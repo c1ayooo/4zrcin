@@ -44,7 +44,9 @@ test('official Neutron source appears first and severity filtering requests the 
   await act(async () => { view = create(React.createElement(POCs)) })
   try {
     const links = view.root.findAllByType('a').map(link => link.props.href)
+    // /logout 是 Page 头部自带的登出链接，先于视图自身的链接渲染。
     assert.deepEqual(links, [
+      '/logout',
       'https://github.com/chainreactors/templates/tree/master/neutron',
       'https://github.com/projectdiscovery/nuclei-templates',
     ])

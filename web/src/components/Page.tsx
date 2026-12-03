@@ -1,4 +1,5 @@
 import { createContext, useContext, useId, type ReactNode } from 'react'
+import { LogOut } from 'lucide-react'
 import { cn } from '@cyber/theme'
 import { Callout } from '@cyber/ui'
 import { useScrollMemory } from '@/lib/view-memory'
@@ -95,22 +96,30 @@ export function Page({ title, status, subtitle, meta, actions, children, scroll 
             <div className="zrcin-subtitle mt-1 max-w-[760px]">{subtitle}</div>
           )}
         </div>
-        {(hasTopRow || hasMetaRow) && (
-          <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 xl:ml-auto">
-            {hasMetaRow && (
-              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[11px] leading-4">
-                {chrome?.stats}
-                {meta}
-              </div>
-            )}
+        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 xl:ml-auto">
+          {hasMetaRow && (
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[11px] leading-4">
+              {chrome?.stats}
+              {meta}
+            </div>
+          )}
+          <div className="flex min-w-0 flex-wrap items-center gap-2.5">
             {hasTopRow && (
-              <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+              <>
                 {chrome?.controls}
                 {actions}
-              </div>
+              </>
             )}
+            <a
+              href="/logout"
+              aria-label="退出登录"
+              title="退出登录"
+              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-hairline text-ink-3 transition-colors hover:border-ink-3/50 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2"
+            >
+              <LogOut className="size-4" aria-hidden="true" />
+            </a>
           </div>
-        )}
+        </div>
 
       </header>
       {chrome?.error && (

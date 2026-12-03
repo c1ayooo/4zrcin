@@ -2116,6 +2116,15 @@ export interface RuntimeSettings {
   max_auxiliary_concurrency: number
 }
 
+/** Response of POST /api/auth/account: the same shape as login — a fresh
+ *  bearer token and the updated account identity. The session cookie is
+ *  re-issued by the same response. */
+export interface AccountUpdateResult {
+  token: string
+  expires_at: number
+  user: { uid: number; username: string }
+}
+
 export interface AssetHost {
   host: string
   ports: { port: string; summary?: string }[]

@@ -1430,7 +1430,7 @@ const loginHTML = `<!doctype html>
 <form class="card" method="post" action="/login">
   <span class="notch" aria-hidden="true"></span>
   <header class="head">
-    <img src="/static/zrcin-wordmark.svg" alt="4zrcin">
+    <img src="/static/zrcin-wordmark.svg" width="50" height="30" alt="4zrcin">
     <span class="eyebrow">控制台</span>
   </header>
   <input type="hidden" name="next" value="{{next}}">
@@ -1464,7 +1464,7 @@ const setupHTML = `<!doctype html>
 <form class="card" method="post" action="/setup">
   <span class="notch" aria-hidden="true"></span>
   <header class="head">
-    <img src="/static/zrcin-wordmark.svg" alt="4zrcin">
+    <img src="/static/zrcin-wordmark.svg" width="50" height="30" alt="4zrcin">
     <span class="eyebrow">初始化</span>
   </header>
   <input type="hidden" name="next" value="{{next}}">

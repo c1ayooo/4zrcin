@@ -561,7 +561,7 @@
   }
 
   .zrcin-wordmark {
-    aspect-ratio: 246 / 54;
+    aspect-ratio: 443 / 265;
     background-color: var(--ink-1);
     mask: url('/zrcin-wordmark.svg') center / contain no-repeat;
   }

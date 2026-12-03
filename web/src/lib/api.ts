@@ -4,6 +4,7 @@
 
 import { decodeLocationPart, locationPath } from './navigation.ts'
 import { focusSearchParams } from './focus.ts'
+import { markWelcomeReturn } from './welcome.ts'
 import type { FocusPage, FocusRequest } from './focus.ts'
 
 import type {
@@ -71,6 +72,7 @@ import type {
   NoteRef,
   RunContext,
   RuntimeSettings,
+  AccountUpdateResult,
   EgressStatus,
   SettingsCheck,
   SettingsView,
@@ -210,6 +212,8 @@ function pbase(): string {
 }
 
 export function redirectToLogin(): void {
+  // 登录成功回来后播一次登录转场（lib/welcome.ts，单会话一次）。
+  markWelcomeReturn()
   const params = new URLSearchParams({ next: locationPath() })
   window.location.assign(`/login?${params}`)
 }
@@ -359,6 +363,11 @@ export const api = {
   // value (a PUT body is never a full replacement).
   saveRuntimeSettings: (body: { auxiliary_concurrency?: number }) =>
     put<RuntimeSettings>('/api/runtime-settings', body),
+  // The operator's self-service account card: rename and re-password, each
+  // closed by the current password. The server re-issues the session on
+  // success, so the login survives both changes.
+  updateAccount: (body: { currentPassword: string; username?: string; newPassword?: string }) =>
+    post<AccountUpdateResult>('/api/auth/account', body),
   // One explicit connectivity check against the saved unified gateway. The key
   // stays on the server; probed/ms/models/source are server metadata: source
   // "host" means the live harness measured it, "self" the controller's probe.

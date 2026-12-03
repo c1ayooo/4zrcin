@@ -36,12 +36,12 @@ test('the rail and compact header expose the shared wordmark at their intended w
   const css = readFileSync(new URL('../src/app.css', import.meta.url), 'utf8')
   const svg = readFileSync(new URL('../public/zrcin-wordmark.svg', import.meta.url), 'utf8')
   assert.match(css, /mask: url\('\/zrcin-wordmark\.svg'\)/)
-  assert.match(svg, /viewBox="0 0 246 54"/)
-  assert.match(css, /aspect-ratio: 246 \/ 54/)
+  assert.match(svg, /viewBox="0 0 443 265"/)
+  assert.match(css, /aspect-ratio: 443 \/ 265/)
 })
 
 test('the Go login uses the shared drawing and preserves its accessible name', () => {
-  assert.match(auth, /<img class="wordmark" src="\/static\/zrcin-wordmark\.svg" width="132" height="29" alt="4zrcin">/)
+  assert.match(auth, /<img src="\/static\/zrcin-wordmark\.svg" width="50" height="30" alt="4zrcin">/)
 })
 
 test('the console and login link to the same tab icon', () => {
@@ -54,6 +54,6 @@ test('the console and login link to the same tab icon', () => {
   // Go embeds a copy of the artwork. Updating only the source leaves the old tab icon in the release.
   const icon = readFileSync(new URL('../public/zrcin-favicon.svg', import.meta.url), 'utf8')
   const embeddedIcon = readFileSync(new URL('../../internal/web/static/zrcin-favicon.svg', import.meta.url), 'utf8')
-  assert.match(icon, /viewBox="0 0 64 64"/)
+  assert.match(icon, /viewBox="0 0 200 200"/)
   assert.equal(embeddedIcon, icon)
 })

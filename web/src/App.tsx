@@ -1,4 +1,5 @@
 import { OperatorAlerts } from '@/components/OperatorAlerts'
+import { WelcomeTransition } from '@/components/WelcomeTransition'
 import { lazy, Suspense, useEffect } from 'react'
 import { Skeleton, SkeletonList } from '@cyber/ui'
 import { api, gotoProject, projectID } from '@/lib/api'
@@ -60,7 +61,10 @@ export default function App() {
   // The URL is the route: /p/<id>/ is one engagement, /g/ is the instance.
   const pid = projectID()
   return (
-    <Suspense fallback={<Boot />}>{pid ? <ProjectApp pid={pid} /> : <GlobalShell />}</Suspense>
+    <>
+      <WelcomeTransition />
+      <Suspense fallback={<Boot />}>{pid ? <ProjectApp pid={pid} /> : <GlobalShell />}</Suspense>
+    </>
   )
 }
 
