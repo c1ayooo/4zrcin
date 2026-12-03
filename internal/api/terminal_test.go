@@ -60,6 +60,21 @@ func ptyHost(t *testing.T) *httptest.Server {
 				send(&pty.ProtocolMessage{Message: &pty.ProtocolMessage_Opened{Opened: &pty.Opened{StreamId: id}}})
 				send(&pty.ProtocolMessage{Message: &pty.ProtocolMessage_Output{Output: &pty.Output{StreamId: id, Data: []byte("hello")}}})
 			case *pty.ProtocolMessage_Input:
+				if string(v.Input.GetData()) == "idle\r" {
+					send(&pty.ProtocolMessage{Message: &pty.ProtocolMessage_Error{Error: &pty.Error{
+						StreamId: v.Input.GetStreamId(), Message: "SSH 终端空闲超过 30m0s",
+					}}})
+					send(&pty.ProtocolMessage{Message: &pty.ProtocolMessage_Closed{Closed: &pty.Closed{
+						StreamId: v.Input.GetStreamId(), Session: &pty.Session{Id: "session", State: "failed"},
+					}}})
+					return
+				}
+				if string(v.Input.GetData()) == "exit\r" {
+					send(&pty.ProtocolMessage{Message: &pty.ProtocolMessage_Closed{Closed: &pty.Closed{
+						StreamId: v.Input.GetStreamId(), Session: &pty.Session{Id: "session", State: "completed"},
+					}}})
+					return
+				}
 				send(&pty.ProtocolMessage{Message: &pty.ProtocolMessage_Output{
 					Output: &pty.Output{StreamId: v.Input.GetStreamId(), Data: append([]byte("echo:"), v.Input.GetData()...)},
 				}})
@@ -73,6 +88,12 @@ func ptyHost(t *testing.T) *httptest.Server {
 func msgStream(msg *pty.ProtocolMessage) string {
 	if out := msg.GetOutput(); out != nil {
 		return out.GetStreamId()
+	}
+	if closed := msg.GetClosed(); closed != nil {
+		return closed.GetStreamId()
+	}
+	if perr := msg.GetError(); perr != nil {
+		return perr.GetStreamId()
 	}
 	return ""
 }

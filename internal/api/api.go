@@ -249,6 +249,15 @@ type Server struct {
 	// direct AOP nodes go over the command channel and do not need it.
 	ShellRunner ShellRunner
 	ShellSealer webshell.Sealer
+	// OpsSealer seals remote-connection credentials for the project's
+	// connection ledger. The hub supplies it with the same instance-key
+	// implementation the managed WebShell uses; unset means the connection
+	// routes answer 503 instead of sealing under a derivable key.
+	OpsSealer OpsSealer
+	// OpsProbe runs one remote-operation task on a node over the node's
+	// existing channel. The hub supplies it; nil means the instance has no
+	// ops execution channel and the probe route answers 503.
+	OpsProbe OpsProbeRunner
 	// LocalHostStatus reports whether the local host is usable right now. nil
 	// disables the gate (bare test servers). A control plane can start in
 	// degraded mode when the model endpoint is down (host.ErrNotReady); the
@@ -332,6 +341,14 @@ type Server struct {
 
 	mu       sync.Mutex
 	accessMu sync.Mutex
+	// opsMu serialises the connection ledger's read-check-write sequences; the
+	// revision check and the atomic file replace must not interleave between
+	// two saves.
+	opsMu sync.Mutex
+	// opsTermMu guards opsTerms: one retained SSH terminal per connection/node,
+	// surviving browser detaches until the node closes it.
+	opsTermMu sync.Mutex
+	opsTerms  map[string]*opsTerminal
 	// identityMu serializes publishing and removing the case's shared run
 	// identity. An old completion must not unlink a replacement's credential.
 	identityMu sync.Mutex
@@ -688,6 +705,26 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/shells/{id}", s.updateShell)
 	mux.HandleFunc("DELETE /api/shells/{id}", s.forgetShell)
 	mux.HandleFunc("POST /api/shells/{id}/op", s.runShellOp)
+	// The remote-connection ledger (4zops): operator-registered SSH/database
+	// connections, operated on the connection's node, every operation recorded.
+	mux.HandleFunc("GET /api/ops/connections", s.listOpsConnections)
+	mux.HandleFunc("POST /api/ops/connections", s.createOpsConnection)
+	mux.HandleFunc("GET /api/ops/connections/{id}", s.getOpsConnection)
+	mux.HandleFunc("PUT /api/ops/connections/{id}", s.updateOpsConnection)
+	mux.HandleFunc("DELETE /api/ops/connections/{id}", s.deleteOpsConnection)
+	mux.HandleFunc("POST /api/ops/connections/{id}/probe", s.probeOpsConnection)
+	mux.HandleFunc("POST /api/ops/connections/{id}/catalog", s.catalogOpsConnection)
+	mux.HandleFunc("POST /api/ops/connections/{id}/browse", s.browseOpsConnection)
+	mux.HandleFunc("POST /api/ops/connections/{id}/query", s.queryOpsConnection)
+	mux.HandleFunc("GET /api/ops/connections/{id}/history", s.listOpsQueries)
+	mux.HandleFunc("POST /api/ops/connections/{id}/history/{query}/rerun", s.rerunOpsQuery)
+	mux.HandleFunc("POST /api/ops/connections/{id}/files/list", s.listOpsFiles)
+	mux.HandleFunc("POST /api/ops/connections/{id}/files/mkdir", s.mkdirOpsFiles)
+	mux.HandleFunc("POST /api/ops/connections/{id}/files/rename", s.renameOpsFiles)
+	mux.HandleFunc("POST /api/ops/connections/{id}/files/delete", s.deleteOpsFiles)
+	mux.HandleFunc("GET /api/ops/connections/{id}/terminal", s.opsTerminalWS)
+	mux.HandleFunc("GET /api/ops/connections/{id}/files/transfer", s.opsTransferWS)
+	mux.HandleFunc("GET /api/ops/actions", s.listOpsActions)
 	mux.HandleFunc("POST /api/intents", s.createIntent)
 	// Plan-text edits are pre-dispatch only: a direction with a run keeps the
 	// brief that run was dispatched with (intent_edit.go).

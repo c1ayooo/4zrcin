@@ -106,6 +106,12 @@ func retryableTerminalOpen(err error) bool {
 // own socket before the next one, so a stream the host did start ends with the
 // connection that carried it.
 func OpenTerminalKind(ctx context.Context, baseURL, token, nodeID string, cols, rows int, kind, name string, singleton bool) (*Terminal, error) {
+	return OpenTerminalKindArgs(ctx, baseURL, token, nodeID, cols, rows, kind, name, singleton, nil)
+}
+
+// OpenTerminalKindArgs is OpenTerminalKind with opener arguments. The SSH
+// source uses one argument: the path of its one-time task ticket.
+func OpenTerminalKindArgs(ctx context.Context, baseURL, token, nodeID string, cols, rows int, kind, name string, singleton bool, args []string) (*Terminal, error) {
 	url := applicationWSURL(baseURL)
 	header := http.Header{}
 	if token != "" {
@@ -122,7 +128,7 @@ func OpenTerminalKind(ctx context.Context, baseURL, token, nodeID string, cols, 
 		if attempt > 1 && wait <= 0 {
 			break
 		}
-		t, err := openTerminalOnce(ctx, url, header, nodeID, cols, rows, kind, name, singleton, wait)
+		t, err := openTerminalOnce(ctx, url, header, nodeID, cols, rows, kind, name, singleton, args, wait)
 		if err == nil {
 			if attempt > 1 {
 				log.Printf("aop: 终端 %s 在第 %d 次尝试后打开（前 %d 次均无首帧）", url, attempt, attempt-1)
@@ -149,7 +155,7 @@ var dialTermWS = ws.Dial
 
 // openTerminalOnce is one dial + open + wait for the host's first frame. On
 // success the socket's read deadline is cleared: it bounded only the greeting.
-func openTerminalOnce(ctx context.Context, url string, header http.Header, nodeID string, cols, rows int, kind, name string, singleton bool, wait time.Duration) (*Terminal, error) {
+func openTerminalOnce(ctx context.Context, url string, header http.Header, nodeID string, cols, rows int, kind, name string, singleton bool, args []string, wait time.Duration) (*Terminal, error) {
 	sock, err := dialTermWS(ctx, url, header)
 	if err != nil {
 		return nil, fmt.Errorf("终端：连接 %s：%w", url, err)
@@ -169,7 +175,7 @@ func openTerminalOnce(ctx context.Context, url string, header http.Header, nodeI
 	}
 	open := &pty.ProtocolMessage{Message: &pty.ProtocolMessage_Open{Open: &pty.Open{
 		StreamId: t.stream, NodeId: nodeID, Kind: kind, Name: name,
-		Cols: int32(cols), Rows: int32(rows), Singleton: singleton,
+		Cols: int32(cols), Rows: int32(rows), Singleton: singleton, Args: append([]string(nil), args...),
 	}}}
 	if err := t.send(open); err != nil {
 		t.shutdown(err)
