@@ -492,6 +492,18 @@ type View struct {
 	GuardrailEditable bool                `json:"guardrail_editable"`
 	Gateway           GatewayView         `json:"gateway"`
 
+	// Recon is the passive-reconnaissance credential summary (cyber.yaml
+	// top-level recon): whether the hunter/tavily keys are set, plus the
+	// source proxy (userinfo masked) and per-query limit. ReconError names a
+	// stored section the engine's own declaration graph rejects — the card
+	// reports it instead of pretending the sources are unconfigured.
+	Recon      ReconView `json:"recon"`
+	ReconError string    `json:"recon_error,omitempty"`
+	// ReconWrite is the write-only credential input. nil leaves the stored
+	// section alone. It never echoes back — Recon above is the source of truth
+	// after a save.
+	ReconWrite *ReconInput `json:"recon_write,omitempty"`
+
 	// RouteManaged says the model half is governed by a multi-account route:
 	// the settings form shows a read-only projection and PUTs carrying model
 	// fields are rejected (the route API owns them).
@@ -557,6 +569,11 @@ func (s *Store) View() View {
 	v.Guardrail = s.GuardrailPolicy()
 	v.GuardrailEditable = s.harness != "" && v.HarnessError == ""
 	v.Gateway = s.gatewayView()
+	if recon, err := s.Recon(); err != nil {
+		v.ReconError = err.Error()
+	} else {
+		v.Recon = recon
+	}
 	retention := s.TrafficRetention()
 	// The wire value is the explicit override or 0: GET must not make the
 	// generated default look like an operator-set number.

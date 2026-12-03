@@ -2056,6 +2056,32 @@ export interface SettingsView {
   guardrail?: SettingsGuardrailSummary
   guardrail_editable?: boolean
   gateway?: SettingsGatewayView
+  /** 测绘源凭据（recon + gateway 命名实例）：hunter/tavily 密钥只有「是否已
+   *  存」，sources 是引擎声明的其余带凭据来源（名单从引擎枚举，不手写），
+   *  同样只有「是否已存」；代理读回打码（*** userinfo），限额为空 = 未设置。
+   *  scan 启动时读取，保存需重启。 */
+  recon?: {
+    hunter_key_set: boolean
+    tavily_key_set: boolean
+    proxy?: string
+    limit?: number
+    source?: string
+    sources?: { name: string; key_set: boolean }[]
+  }
+  /** 已存的 recon 段引擎不接受（声明图拒绝）时点名；卡片如实报错而非当未配置。 */
+  recon_error?: string
+  /** 只写输入。nil = 不动；空密钥保留已存值；clear_* 移除。sources 写
+   *  gateway.<来源>.key，同一来源 clear+key 二义 400。从不回显。 */
+  recon_write?: {
+    hunter_api_key?: string
+    clear_hunter_key?: boolean
+    tavily_key?: string
+    clear_tavily_key?: boolean
+    proxy?: string
+    limit?: number
+    clear_limit?: boolean
+    sources?: Record<string, { key?: string; clear?: boolean }>
+  }
   /** 多账号路由托管中：模型半区只读，连接与账号改走 PUT /api/llm-route。 */
   route_managed?: boolean
 }

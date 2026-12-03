@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"crypto/sha256"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -11,6 +12,8 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/chainreactors/cyber/pkg/assembly"
+	cfg "github.com/chainreactors/cyber/pkg/config"
 	"github.com/c1ayooo/4zrcin/internal/ws"
 )
 
@@ -383,8 +386,83 @@ func (s *Store) SecretValues() []string {
 			}
 		}
 		walk(root)
+		// Declared sections take the engine's own answer for which fields are
+		// secrets (each section's Secrets/SecretPaths) instead of a shell-typed
+		// key list. This is what pulls in the passive sources under their
+		// gateway spellings (`quake.key`, a `kind:`-spelled alias, fofa's
+		// proxy) plus every other declared credential root; recon's keys ride
+		// it the same way.
+		collectDeclaredSecrets(root, &values)
 	}
 	return values
+}
+
+// collectDeclaredSecrets appends the configured secret values of every
+// engine-declared root section. The engine's View reports the configured
+// secret paths without echoing the values, so the values are read back from
+// the section's own fields by path.
+func collectDeclaredSecrets(root *yaml.Node, values *[]string) {
+	sections := assembly.DocumentSections()
+	if root.Kind != yaml.DocumentNode || len(root.Content) == 0 {
+		return
+	}
+	doc := root.Content[0]
+	if doc.Kind != yaml.MappingNode {
+		return
+	}
+	for i := 0; i+1 < len(doc.Content); i += 2 {
+		key, value := doc.Content[i].Value, doc.Content[i+1]
+		if !sections.Has(key) || value.Kind != yaml.MappingNode {
+			continue
+		}
+		fields, err := yamlNodeToAnyMap(value)
+		if err != nil {
+			// A section that cannot be rendered cannot contribute its secrets
+			// to the redaction list. The skip must be visible: a silent one
+			// would leak those values into journals, logs and probe errors.
+			log.Printf("脱敏清单：%s 段无法渲染，它声明的密钥不在清单里：%v", key, err)
+			continue
+		}
+		_, configured := sections.View(cfg.Values{key: fields})
+		for _, path := range configured[key] {
+			if secret := secretValueAt(fields, path); secret != "" {
+				*values = append(*values, secret)
+			}
+		}
+	}
+}
+
+func yamlNodeToAnyMap(node *yaml.Node) (map[string]any, error) {
+	data, err := yaml.Marshal(node)
+	if err != nil {
+		return nil, err
+	}
+	var fields map[string]any
+	if err := yaml.Unmarshal(data, &fields); err != nil {
+		return nil, err
+	}
+	return fields, nil
+}
+
+// secretValueAt resolves a dotted secret path ("quake.key", "fence.llm.api_key")
+// against the section's fields.
+func secretValueAt(fields map[string]any, path string) string {
+	current := fields
+	parts := strings.Split(path, ".")
+	for i, part := range parts {
+		child, ok := current[part]
+		if !ok {
+			return ""
+		}
+		if i == len(parts)-1 {
+			value, _ := child.(string)
+			return value
+		}
+		if current, ok = child.(map[string]any); !ok {
+			return ""
+		}
+	}
+	return ""
 }
 
 // ensureTraffic fills the shared harness traffic section with 4zrcin's bounded
@@ -481,7 +559,7 @@ func validateTrafficFrameBudget(traffic *yaml.Node) error {
 // document is projected down to this set before the Hub reads it.
 var sharedRootKeys = map[string]bool{
 	"llm": true, "traffic": true, "agent": true, "inbox": true,
-	"node": true, "output": true, "misc": true, "gateway": true,
+	"node": true, "output": true, "misc": true, "gateway": true, "recon": true,
 }
 
 // projectSharedDocument keeps only the sections the Hub declares. Everything
@@ -566,4 +644,67 @@ func int64Field(node *yaml.Node, key string) (int64, error) {
 		return 0, fmt.Errorf("harness 配置的 %s 不是整数：%q", key, value.Value)
 	}
 	return n, nil
+}
+
+// validateNodeDocument is the root-and-shape gate for a harness document, and
+// the engine owns it: the document is loaded against the node's own
+// declaration graph (assembly.DocumentSections — the same sealed registry the
+// node's `config validate` runs), so the accepted roots, the per-section
+// shapes and every error message are the engine's, never a shell copy.
+func validateNodeDocument(doc *yaml.Node) error {
+	if doc == nil || doc.Kind != yaml.MappingNode {
+		return fmt.Errorf("harness 配置根节点必须是映射")
+	}
+	document, err := yamlDocumentToMap(doc)
+	if err != nil {
+		return err
+	}
+	option := &cfg.Option{Sections: assembly.DocumentSections()}
+	if err := cfg.LoadConfigDocument(document, option); err != nil {
+		return err
+	}
+	return nil
+}
+
+// yamlDocumentToMap renders a harness document as the plain map the engine's
+// loader decodes. It is a throwaway validation copy: migration and the
+// loader's in-memory rewrites land here, never on the operator's document.
+func yamlDocumentToMap(doc *yaml.Node) (map[string]any, error) {
+	data, err := yaml.Marshal(doc)
+	if err != nil {
+		return nil, fmt.Errorf("编码 harness 配置：%w", err)
+	}
+	var document map[string]any
+	if err := yaml.Unmarshal(data, &document); err != nil {
+		return nil, fmt.Errorf("解析 harness 配置：%w", err)
+	}
+	if document == nil {
+		document = map[string]any{}
+	}
+	return document, nil
+}
+
+// productMapping returns the operator's `<key>` section: top-level first (the
+// layout every harness binary accepts), falling back to the legacy nested
+// `extensions.<key>` block so a pre-migration file still reads. A malformed
+// shape is reported, never rewritten: it is the operator's text.
+func productMapping(doc *yaml.Node, key string) (*yaml.Node, error) {
+	if section := mapGet(doc, key); section != nil {
+		if section.Kind != yaml.MappingNode {
+			return nil, fmt.Errorf("cyber.yaml 的 %s 段必须是映射", key)
+		}
+		return section, nil
+	}
+	extensions := mapGet(doc, "extensions")
+	if extensions == nil || extensions.Kind != yaml.MappingNode {
+		return nil, nil
+	}
+	section := mapGet(extensions, key)
+	if section == nil {
+		return nil, nil
+	}
+	if section.Kind != yaml.MappingNode {
+		return nil, fmt.Errorf("cyber.yaml 的 extensions.%s 段必须是映射", key)
+	}
+	return section, nil
 }

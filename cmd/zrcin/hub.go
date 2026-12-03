@@ -1070,6 +1070,22 @@ func (h *hub) serveSettings(w http.ResponseWriter, r *http.Request) {
 			desiredExplicit := *in.TrafficBodyRetentionBytes != 0
 			trafficChanged = desiredExplicit != current.Explicit || (desiredExplicit && *in.TrafficBodyRetentionBytes != current.Bytes)
 		}
+		// The recon credentials (cyber.yaml recon) are validated before
+		// anything is persisted, so a bad key cannot leave the model half of a
+		// combined save applied.
+		var reconChanged bool
+		if in.ReconWrite != nil {
+			if err := h.settings.ValidateRecon(*in.ReconWrite); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+				return
+			}
+			var err error
+			reconChanged, err = h.settings.ReconDiffers(*in.ReconWrite)
+			if err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+				return
+			}
+		}
 		before := h.settings.Effective()
 		// Save fills the runtime block from the stored file under writeMu, so this
 		// model-only save cannot clobber a concurrent PUT /api/runtime-settings
@@ -1077,6 +1093,12 @@ func (h *hub) serveSettings(w http.ResponseWriter, r *http.Request) {
 		if err := h.settings.Save(settings.File{Model: next}); err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 			return
+		}
+		if in.ReconWrite != nil && reconChanged {
+			if err := h.settings.SetRecon(*in.ReconWrite); err != nil {
+				writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "模型已保存，但测绘源凭据保存失败：" + err.Error()})
+				return
+			}
 		}
 		if in.McpServers != nil || strings.TrimSpace(in.SearchTavilyKey) != "" || in.ClearSearchKey {
 			if err := h.settings.SaveProduct(productIn); err != nil {
@@ -1096,19 +1118,25 @@ func (h *hub) serveSettings(w http.ResponseWriter, r *http.Request) {
 		// capture retention budget.
 		applied, requiresRestart, restartReason := "saved", false, ""
 		after := h.settings.Effective()
-		// traffic.body_retention_bytes is read by scan at process start: like the
-		// product sections it can never be hot-applied. A model change in the same
-		// save rides the restart instead of applying online first.
-		restartReasonText := ""
-		switch {
-		case productChanged && trafficChanged:
-			restartReasonText = "MCP/search 等产品配置与 scan 节点捕获保留上限只在 scan 启动时读取，需要重启本机宿主后生效"
-		case productChanged:
-			restartReasonText = "MCP/search 等产品配置只在 scan 启动时读取，需要重启本机宿主后生效"
-		case trafficChanged:
-			restartReasonText = "scan 节点捕获保留上限只在 scan 启动时读取，需重启本机宿主后生效"
+		// traffic.body_retention_bytes and the recon credentials are read by
+		// scan at process start: like the product sections they can never be
+		// hot-applied. A model change in the same save rides the restart
+		// instead of applying online first.
+		var restartParts []string
+		if productChanged {
+			restartParts = append(restartParts, "MCP/search 等产品配置只在 scan 启动时读取")
 		}
-		if after != before || productChanged || trafficChanged {
+		if trafficChanged {
+			restartParts = append(restartParts, "scan 节点捕获保留上限只在 scan 启动时读取")
+		}
+		if reconChanged {
+			restartParts = append(restartParts, "测绘源凭据只在 scan 启动时读取")
+		}
+		restartReasonText := ""
+		if len(restartParts) > 0 {
+			restartReasonText = strings.Join(restartParts, "，") + "，需要重启本机宿主后生效"
+		}
+		if after != before || productChanged || trafficChanged || reconChanged {
 			applied, requiresRestart, restartReason, err = h.applyModelPath(next, true, restartReasonText)
 			if err != nil {
 				writeJSON(w, http.StatusInternalServerError, map[string]any{
