@@ -17,8 +17,8 @@ import (
 
 	"github.com/c1ayooo/4zops/ops/transfer"
 	"github.com/c1ayooo/4zrcin/internal/ws"
-	pb "github.com/c1ayooo/4zrcin/internal/aop/pb"
-	"github.com/c1ayooo/4zrcin/internal/aop/pty"
+	pb "github.com/chainreactors/cyber/aop"
+	"github.com/chainreactors/cyber/aop/pty"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/anypb"
 )

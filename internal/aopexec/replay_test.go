@@ -3,8 +3,8 @@ package aopexec
 import (
 	"testing"
 
-	pb "github.com/c1ayooo/4zrcin/internal/aop/pb"
 	"github.com/c1ayooo/4zrcin/internal/executor"
+	pb "github.com/chainreactors/cyber/aop"
 )
 
 // turnStart / turnEnd are the two events a run's terminal depends on. The turn

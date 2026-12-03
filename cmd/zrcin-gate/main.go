@@ -14,24 +14,13 @@
 //  5. embedded-artifact freshness: internal/web/static must not gain differences
 //     the rebuild did not have before; a pre-existing dirty tree is not a failure
 //  6. node scripts/check-docs.mjs
-//  7. vendored-code drift: the generated internal/aop/* files and the vendored
-//     IOA protocol source (internal/ioa/protocol) must match the harness source
-//     after normalization; a missing harness checkout is recorded as a skip,
-//     not a failure
-//  8. harness: build cyber-harness + cyber-scan from the independent checkout
+//  7. harness: build cyber-harness + cyber-scan from the independent checkout
 //     (unless -skip-harness)
-//  9. control plane: build bin/zrcin and bin/zrcin-repair
-//  10. build manifest (.build/build-manifest.json) — source, binaries, versions,
-//     the vendored AOP fingerprint, platform/toolchain, and the real upstream
-//     model id when probing is on
+//  8. control plane: build bin/zrcin and bin/zrcin-repair
+//  9. build manifest (.build/build-manifest.json) — source, binaries, versions,
+//     platform/toolchain, and the real upstream model id when probing is on
 //
-// -manifest-only writes the manifest without running any check or build;
-// -check-aop-protos runs only the generated-code half of step 7;
-// -sync-aop-protos replaces the vendored generated files from the harness
-// checkout and then runs that half (the scripts of the same names are thin
-// entries to those two modes). -check-vendored-sources and
-// -sync-vendored-sources are the same two modes for the vendored hand-written
-// source half.
+// -manifest-only writes the manifest without running any check or build.
 //
 // The gate fails on the first failing step: a check that did not run has no
 // result to report, and the embedded-artifact comparison is only meaningful when
@@ -80,13 +69,6 @@ type config struct {
 	noModelProbe   bool
 	modelProbeWait time.Duration
 	harnessConfig  string
-	syncAOPProtos  bool
-	checkAOPProtos bool
-	// syncVendoredSources/checkVendoredSources are the same two modes for the
-	// vendored hand-written source table (internal/ioa/protocol).
-	syncVendoredSources  bool
-	checkVendoredSources bool
-	aopDryRun            bool
 }
 
 func main() {
@@ -102,32 +84,10 @@ func main() {
 	flag.BoolVar(&cfg.noModelProbe, "no-model-probe", false, "关闭模型探测（与 -model-probe=false 等价）")
 	flag.DurationVar(&cfg.modelProbeWait, "model-probe-timeout", 30*time.Second, "模型探测超时")
 	flag.StringVar(&cfg.harnessConfig, "harness-config", "", "harness 配置文件（默认 $ZRCIN_HARNESS_CONFIG 或 ~/.cyber/cyber.yaml）")
-	flag.BoolVar(&cfg.syncAOPProtos, "sync-aop-protos", false, "从 harness 源同步 vendored 的 AOP 生成文件到 internal/aop（scripts/sync-aop-protos.* 的单一实现），随后运行一致性检查")
-	flag.BoolVar(&cfg.checkAOPProtos, "check-aop-protos", false, "只运行 AOP 生成代码与 harness 源的一致性检查；harness 源缺失时记录 skip 且不失败")
-	flag.BoolVar(&cfg.syncVendoredSources, "sync-vendored-sources", false, "从 harness 源同步 vendored 的 Go 源文件到 internal/ioa/protocol（只改 package 与来源头），随后运行一致性检查")
-	flag.BoolVar(&cfg.checkVendoredSources, "check-vendored-sources", false, "只运行 vendored Go 源文件与 harness 源的一致性检查；harness 源缺失时记录 skip 且不失败")
-	flag.BoolVar(&cfg.aopDryRun, "aop-dry-run", false, "同 -dry-run（历史名称，保留兼容）：只列出 -sync-aop-protos/-sync-vendored-sources 将写入的文件")
-	flag.BoolVar(&cfg.aopDryRun, "dry-run", false, "与 -sync-aop-protos 或 -sync-vendored-sources 一起用：只列出将写入的文件，不改动工作树")
 	flag.Parse()
 	if flag.NArg() > 0 {
 		fmt.Fprintf(os.Stderr, "zrcin-gate: 无法识别的参数：%v\n", flag.Args())
 		os.Exit(2)
-	}
-	if cfg.syncAOPProtos {
-		exitUnlessNil(runSyncAOPProtos(cfg))
-		return
-	}
-	if cfg.checkAOPProtos {
-		exitUnlessNil(runCheckAOPProtos(cfg))
-		return
-	}
-	if cfg.syncVendoredSources {
-		exitUnlessNil(runSyncVendoredSources(cfg))
-		return
-	}
-	if cfg.checkVendoredSources {
-		exitUnlessNil(runCheckVendoredSources(cfg))
-		return
 	}
 	if err := run(cfg); err != nil {
 		fmt.Fprintf(os.Stderr, "\nzrcin-gate: %v\n", err)
@@ -135,15 +95,11 @@ func main() {
 	}
 }
 
-// exitUnlessNil prints one top-level error and exits 1, so the early-returning
-// modes (-sync-aop-protos, -check-aop-protos) report exactly like a gate run.
-func exitUnlessNil(err error) {
-	if err == nil {
-		return
-	}
-	fmt.Fprintf(os.Stderr, "zrcin-gate: %v\n", err)
-	os.Exit(1)
-}
+// skipStep marks an optional check whose prerequisite is absent. The gate
+// records the skip in the manifest instead of failing the run.
+type skipStep struct{ reason string }
+
+func (s skipStep) Error() string { return s.reason }
 
 // step is one serial check. Closures keep the numbering honest when optional
 // groups are skipped.
@@ -181,7 +137,6 @@ func run(cfg config) error {
 
 	harness := buildinfo.ResolveHarnessSource(root, cfg.harnessDir)
 	var embedded *buildinfo.EmbeddedArtifacts
-	var aopProto *buildinfo.AOPProtoInfo
 
 	steps := []step{
 		{name: "go build " + strings.Join(goPackages, " "), run: func() error {
@@ -224,32 +179,6 @@ func run(cfg config) error {
 	}
 	steps = append(steps, step{name: "node scripts/check-docs.mjs", run: func() error {
 		return runCommand(root, nil, "node", "scripts/check-docs.mjs")
-	}})
-
-	// Vendored code is a copy of the harness source: generated AOP protocol
-	// files and the hand-written IOA v1 protocol definition. Compare both with
-	// their upstream before building anything from them. A missing harness
-	// checkout is a recorded skip (the harness build step below still owns the
-	// "source is required" rule when it is not skipped).
-	steps = append(steps, step{name: "vendored 代码漂移检查（AOP 生成代码 + IOA 协议源）", run: func() error {
-		aopInfo, aopErr := runAOPProtoCheck(root, harness)
-		aopProto = aopInfo
-		sourceInfo, sourceErr := runVendoredSourceCheck(root, harness)
-		fmt.Printf("（%s；%s）", buildinfo.AOPProtoSummary(aopInfo), buildinfo.VendoredSourceSummary(sourceInfo))
-		// A mismatch (either half) is the failure; a skip means the same missing
-		// harness checkout for both, so report it once.
-		var aopSkip skipStep
-		if aopErr != nil && !errors.As(aopErr, &aopSkip) {
-			return aopErr
-		}
-		var sourceSkip skipStep
-		if sourceErr != nil && !errors.As(sourceErr, &sourceSkip) {
-			return sourceErr
-		}
-		if aopErr != nil {
-			return aopErr
-		}
-		return sourceErr
 	}})
 
 	if !cfg.skipHarness {
@@ -315,7 +244,6 @@ func run(cfg config) error {
 		HarnessConfig: cfg.harnessConfig,
 		ProbeModel:    probe,
 		ProbeTimeout:  cfg.modelProbeWait,
-		AOPProto:      aopProto,
 		Gate:          gateInfo,
 	})
 	if err != nil {

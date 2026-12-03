@@ -5,9 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	pb "github.com/c1ayooo/4zrcin/internal/aop/pb"
-	"github.com/c1ayooo/4zrcin/internal/aop/types"
-	"google.golang.org/protobuf/encoding/protowire"
+	pb "github.com/chainreactors/cyber/aop"
+	command "github.com/chainreactors/cyber/core/types"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/anypb"
 )
@@ -17,69 +16,60 @@ import (
 // the native message with its CommandDetail extension. The session is dedicated to
 // one command at a time so an earlier command cannot be mistaken for this one.
 func (c *Conn) Command(ctx context.Context, sessionID, line string) (string, error) {
-	result, err := c.CommandResult(ctx, sessionID, line)
-	if err != nil {
-		return "", err
-	}
-	return commandResultText(result), nil
+	return c.CommandCollect(ctx, sessionID, line, nil)
 }
 
-// CommandResult is Command's structured form. A rotating command reports its
-// continuation in the result's SessionId, so callers that need the id read the
-// field instead of flattening the console text.
-func (c *Conn) CommandResult(ctx context.Context, sessionID, line string) (*types.CommandResult, error) {
-	message := &types.CommandProtocolMessage{Message: &types.CommandProtocolMessage_Request{Request: &types.CommandRequest{SessionId: sessionID, Line: line}}}
+// CommandCollect is Command with an observer for the target session's events
+// that arrive while the command runs — a landed compaction announces its token
+// accounting on a status event, and the caller wants it from the protocol, not
+// parsed out of the result prose.
+func (c *Conn) CommandCollect(ctx context.Context, sessionID, line string, observe func(*pb.Event)) (string, error) {
+	message := &command.CommandProtocolMessage{Message: &command.CommandProtocolMessage_Request{Request: &command.CommandRequest{SessionId: sessionID, Line: line}}}
 	payload, err := anypb.New(message)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	id := newID()
 	raw, err := proto.Marshal(&pb.Envelope{Id: id, Payload: payload})
 	if err != nil {
-		return nil, err
+		return "", err
 	}
 	if err := c.sock.WriteBinary(raw); err != nil {
-		return nil, err
+		return "", err
 	}
 	for {
 		select {
 		case <-ctx.Done():
-			return nil, fmt.Errorf("命令结果未确认，不自动重发：%w", ctx.Err())
+			return "", fmt.Errorf("命令结果未确认，不自动重发：%w", ctx.Err())
 		case err := <-c.errs:
-			return nil, err
+			return "", err
 		case env, ok := <-c.replies:
 			if !ok {
-				return nil, fmt.Errorf("宿主断开")
+				return "", fmt.Errorf("宿主断开")
 			}
 			if env.ReplyTo != id {
 				continue
 			}
 			var core pb.ProtocolMessage
 			if env.Payload.UnmarshalTo(&core) == nil && core.GetProtocolError() != nil {
-				return nil, fmt.Errorf("宿主拒绝命令：%s", core.GetProtocolError().GetMessage())
+				return "", fmt.Errorf("宿主拒绝命令：%s", core.GetProtocolError().GetMessage())
 			}
-			var response types.CommandProtocolMessage
-			if env.Payload.UnmarshalTo(&response) != nil {
-				return nil, fmt.Errorf("命令回执无法解析")
-			}
-			// The current harness answers a command with a CommandResult reply
-			// (the receipt+event shape is kept for older hosts).
-			if result := response.GetResult(); result != nil {
-				return result, nil
-			}
-			if response.GetReceipt() == nil {
-				return nil, fmt.Errorf("命令回执无法解析")
+			var response command.CommandProtocolMessage
+			if env.Payload.UnmarshalTo(&response) != nil || response.GetReceipt() == nil {
+				return "", fmt.Errorf("命令回执无法解析")
 			}
 		case ev, ok := <-c.events:
 			if !ok {
-				return nil, fmt.Errorf("命令事件流结束")
+				return "", fmt.Errorf("命令事件流结束")
 			}
 			if ev.SessionId != sessionID {
 				continue
 			}
-
+			if observe != nil {
+				observe(ev)
+			}
 			if failure := ev.GetError(); failure != nil {
-				return nil, fmt.Errorf("命令失败：%s", failure.Message)
+				return "", fmt.Errorf("命令失败：%s", failure.Message)
 			}
 			matched := false
 			for _, ext := range ev.Extensions {
@@ -88,7 +78,7 @@ func (c *Conn) CommandResult(ctx context.Context, sessionID, line string) (*type
 				}
 				commandLine, err := commandDetailLine(ext.Value)
 				if err != nil {
-					return nil, err
+					return "", err
 				}
 				matched = commandLine == line
 			}
@@ -101,46 +91,20 @@ func (c *Conn) CommandResult(ctx context.Context, sessionID, line string) (*type
 					text.WriteString(part.GetText().Text)
 				}
 			}
-			// Older hosts have no structured result: keep the event text in a
-			// result so callers see one shape. The continuation id is not
-			// available on this path and stays empty.
-			return &types.CommandResult{Command: line, Presentation: "plain", Content: []*pb.Content{{Value: &pb.Content_Text{Text: &pb.TextContent{Text: text.String()}}}}}, nil
+			return text.String(), nil
 		}
 	}
 }
 
 // CommandDetail is a harness extension, not a second command protocol. Decode
-// only its declared line field without importing unrelated provider schemas.
+// it with the engine's generated type; the declared line field is field 1.
 func commandDetailLine(raw []byte) (string, error) {
-	for len(raw) > 0 {
-		n, t, nbytes := protowire.ConsumeTag(raw)
-		if nbytes < 0 {
-			return "", protowire.ParseError(nbytes)
-		}
-		raw = raw[nbytes:]
-		if n == 1 && t == protowire.BytesType {
-			value, nbytes := protowire.ConsumeString(raw)
-			if nbytes < 0 {
-				return "", protowire.ParseError(nbytes)
-			}
-			return value, nil
-		}
-		nbytes = protowire.ConsumeFieldValue(n, t, raw)
-		if nbytes < 0 {
-			return "", protowire.ParseError(nbytes)
-		}
-		raw = raw[nbytes:]
+	var msg command.CommandDetail
+	if err := proto.Unmarshal(raw, &msg); err != nil {
+		return "", err
 	}
-	return "", fmt.Errorf("命令详情缺少 line")
-}
-
-// commandResultText flattens a CommandResult's text parts.
-func commandResultText(result *types.CommandResult) string {
-	var b strings.Builder
-	for _, part := range result.GetContent() {
-		if part.GetText() != nil {
-			b.WriteString(part.GetText().GetText())
-		}
+	if msg.GetLine() == "" {
+		return "", fmt.Errorf("命令详情缺少 line")
 	}
-	return b.String()
+	return msg.GetLine(), nil
 }

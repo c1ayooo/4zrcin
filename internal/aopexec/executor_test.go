@@ -18,10 +18,10 @@ import (
 	"google.golang.org/protobuf/types/known/anypb"
 
 	"github.com/c1ayooo/4zrcin/internal/aop"
-	pb "github.com/c1ayooo/4zrcin/internal/aop/pb"
-	types "github.com/c1ayooo/4zrcin/internal/aop/types"
 	"github.com/c1ayooo/4zrcin/internal/executor"
 	"github.com/c1ayooo/4zrcin/internal/ws"
+	pb "github.com/chainreactors/cyber/aop"
+	types "github.com/chainreactors/cyber/core/types"
 )
 
 // fakeHost is the smallest AOP host that behaves like the real one on the wire:

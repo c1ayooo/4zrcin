@@ -3,9 +3,9 @@ package aopexec
 import (
 	"testing"
 
-	pb "github.com/c1ayooo/4zrcin/internal/aop/pb"
-	types "github.com/c1ayooo/4zrcin/internal/aop/types"
 	"github.com/c1ayooo/4zrcin/internal/executor"
+	pb "github.com/chainreactors/cyber/aop"
+	types "github.com/chainreactors/cyber/core/types"
 )
 
 // A turn's final usage is the harness's own summary and already includes the

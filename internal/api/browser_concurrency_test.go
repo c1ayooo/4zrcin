@@ -10,10 +10,10 @@ import (
 	"time"
 
 	"github.com/c1ayooo/4zrcin/internal/access"
-	pb "github.com/c1ayooo/4zrcin/internal/aop/pb"
-	"github.com/c1ayooo/4zrcin/internal/aop/types"
 	"github.com/c1ayooo/4zrcin/internal/testutil"
 	"github.com/c1ayooo/4zrcin/internal/ws"
+	pb "github.com/chainreactors/cyber/aop"
+	"github.com/chainreactors/cyber/core/types"
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/anypb"

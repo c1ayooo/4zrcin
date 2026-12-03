@@ -17,11 +17,11 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/anypb"
 
-	"github.com/c1ayooo/4zrcin/internal/aop/guardrail"
-	"github.com/c1ayooo/4zrcin/internal/aop/operation"
-	pb "github.com/c1ayooo/4zrcin/internal/aop/pb"
-	types "github.com/c1ayooo/4zrcin/internal/aop/types"
 	"github.com/c1ayooo/4zrcin/internal/ws"
+	pb "github.com/chainreactors/cyber/aop"
+	"github.com/chainreactors/cyber/aop/operation"
+	types "github.com/chainreactors/cyber/core/types"
+	"github.com/chainreactors/cyber/exts/guardrail"
 )
 
 // The session workspace is a harness fork extension on OpenSessionRequest: the

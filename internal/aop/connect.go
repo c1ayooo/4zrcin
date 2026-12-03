@@ -8,10 +8,10 @@ package aop
 //
 // This file is deliberately separate from client.go: the WebSocket client above
 // is the execution path (turns, events, PTY), while these calls are reads and
-// one bounded config write. Requests and responses are the vendored generated
-// RPC messages (internal/aop/types) encoded with protojson — the codec Connect
-// JSON uses — so a harness field change is caught by the vendoring gate instead
-// of a hand-copied field name. ListEvents decodes the generated response and
+// one bounded config write. Requests and responses are the engine's generated
+// RPC messages (github.com/chainreactors/cyber/core/types) encoded with protojson —
+// the codec Connect JSON uses — so a harness field change fails at compile time
+// instead of a hand-copied field name. ListEvents decodes the generated response and
 // re-marshals each event, because callers relay that proto JSON onwards (history
 // JSONL for /resume, the observation projection, the console); the message shape
 // is generated, the payload stays the harness's own JSON. A rejection is a
@@ -32,8 +32,8 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
-	pb "github.com/c1ayooo/4zrcin/internal/aop/pb"
-	types "github.com/c1ayooo/4zrcin/internal/aop/types"
+	pb "github.com/chainreactors/cyber/aop"
+	types "github.com/chainreactors/cyber/core/types"
 )
 
 // Connect paths. They are the generated service names from

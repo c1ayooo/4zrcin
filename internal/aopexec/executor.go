@@ -11,9 +11,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/c1ayooo/4zrcin/internal/aop/operation"
-	"github.com/c1ayooo/4zrcin/internal/aop/tool"
-	"github.com/c1ayooo/4zrcin/internal/aop/traffic"
+	"github.com/chainreactors/cyber/aop/operation"
+	"github.com/chainreactors/cyber/aop/tool"
+	"github.com/chainreactors/cyber/aop/traffic"
 	"log"
 	"os"
 	"path/filepath"
@@ -25,8 +25,8 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	"github.com/c1ayooo/4zrcin/internal/aop"
-	pb "github.com/c1ayooo/4zrcin/internal/aop/pb"
 	"github.com/c1ayooo/4zrcin/internal/executor"
+	pb "github.com/chainreactors/cyber/aop"
 )
 
 // Executor is the AOP form of executor.Executor.
@@ -174,27 +174,9 @@ func (e *Executor) Run(ctx context.Context, req executor.Request, emit func(exec
 		maxTurns = executor.MaxTurnsCap
 	}
 	// The Hub's node connection owns the open sessions on that scan. A session
-	// predating the connection needs a snapshot; rotating a live session would
-	// discard the IOA inputs already queued in its mailbox.
-	restoreHistory := false
-	if continued && !host.ConnectedAt.IsZero() {
-		createdAt, err := client.SessionCreatedAt(ctx, sess.GetId())
-		if err != nil && !aop.IsConnectNotFound(err) {
-			return executor.Result{ExitCode: -1}, err
-		}
-		restoreHistory = err == nil && createdAt.Before(host.ConnectedAt)
-	}
-	if restoreHistory {
-		rotated, rebuildErr := e.rebuildFromHistory(ctx, conn, req, sess.GetId())
-		if rebuildErr != nil {
-			return executor.Result{ExitCode: -1}, fmt.Errorf("历史恢复失败：%w", rebuildErr)
-		}
-		sess = &pb.Session{Id: rotated, NodeId: sess.GetNodeId(), State: "open"}
-		if watchErr := conn.Watch(ctx, rotated, ""); watchErr != nil {
-			return executor.Result{ExitCode: -1}, fmt.Errorf("历史恢复后订阅失败：%w", watchErr)
-		}
-		_ = writeMarker(req.WorkDir, marker{Node: req.Node, URL: e.BaseURL, Agent: sess.GetNodeId(), Session: rotated})
-	}
+	// predating the connection that the host no longer knows answers
+	// NOT_FOUND on the turn below; the structured ResumeGone result and the
+	// control plane's ResetSession recovery own that path.
 	emit(executor.Event{Kind: "prompt", SessionID: sess.GetId(), Role: "user", At: time.Now(), Text: fullPrompt})
 	turnOpts := aop.TurnOptions{
 		Continue:   continued,

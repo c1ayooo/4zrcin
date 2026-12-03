@@ -15,10 +15,10 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
-	pb "github.com/c1ayooo/4zrcin/internal/aop/pb"
 	"github.com/c1ayooo/4zrcin/internal/executor"
 	"github.com/c1ayooo/4zrcin/internal/model"
 	"github.com/c1ayooo/4zrcin/internal/store"
+	pb "github.com/chainreactors/cyber/aop"
 )
 
 // observationPage is one fake Hub history page: it answers a ListEvents request

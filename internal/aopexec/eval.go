@@ -6,8 +6,8 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	pb "github.com/c1ayooo/4zrcin/internal/aop/pb"
-	types "github.com/c1ayooo/4zrcin/internal/aop/types"
+	pb "github.com/chainreactors/cyber/aop"
+	types "github.com/chainreactors/cyber/core/types"
 )
 
 // evalDetailExtensionURL is the harness evaluator's detail extension on status

@@ -7,9 +7,9 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	pb "github.com/c1ayooo/4zrcin/internal/aop/pb"
-	types "github.com/c1ayooo/4zrcin/internal/aop/types"
 	"github.com/c1ayooo/4zrcin/internal/executor"
+	pb "github.com/chainreactors/cyber/aop"
+	types "github.com/chainreactors/cyber/core/types"
 )
 
 // Subagent observation.
@@ -330,9 +330,9 @@ func foldChildren(res *executor.Result, children map[string]*childSession) {
 }
 
 // delegationModes reads the two string fields 4zrcin needs from the harness's
-// cyber.agent.DelegationDetail extension. The generated type is vendored in
-// internal/aop/types, so the field numbers are the harness's own and a change
-// is caught by the vendoring gate; an unknown or unreadable extension leaves
+// cyber.agent.DelegationDetail extension. The generated type comes from the
+// engine package (github.com/chainreactors/cyber/core/types), so a field
+// change fails at compile time; an unknown or unreadable extension leaves
 // both modes empty rather than guessing them.
 func delegationModes(ev *pb.Event) (runMode, contextMode string) {
 	const delegationDetailURL = "type.googleapis.com/cyber.agent.DelegationDetail"

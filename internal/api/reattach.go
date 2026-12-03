@@ -34,10 +34,10 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	"github.com/c1ayooo/4zrcin/internal/aop"
-	pb "github.com/c1ayooo/4zrcin/internal/aop/pb"
 	"github.com/c1ayooo/4zrcin/internal/aopexec"
 	"github.com/c1ayooo/4zrcin/internal/executor"
 	"github.com/c1ayooo/4zrcin/internal/model"
+	pb "github.com/chainreactors/cyber/aop"
 )
 
 const (

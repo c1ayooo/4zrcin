@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	pb "github.com/c1ayooo/4zrcin/internal/aop/pb"
-	"github.com/c1ayooo/4zrcin/internal/aop/types"
 	"github.com/c1ayooo/4zrcin/internal/ws"
+	pb "github.com/chainreactors/cyber/aop"
+	"github.com/chainreactors/cyber/core/types"
 	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/anypb"
@@ -75,69 +75,5 @@ func TestNativeCommandWaitsForMatchingCompletionWithoutModelTurn(t *testing.T) {
 	result, err := conn.Command(ctx, "s1", "!playwright sessions")
 	if err != nil || !strings.Contains(result, "native returned") {
 		t.Fatalf("native completion %q %v", result, err)
-	}
-}
-
-// The current harness answers a command with a CommandResult reply. A rotating
-// command reports its continuation in the structured SessionId and still prints
-// it in the human sentence; the client must surface both without insisting on the
-// older receipt+event shape.
-func TestNativeCommandAcceptsResultReply(t *testing.T) {
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		conn, err := ws.Upgrade(w, r)
-		if err != nil {
-			return
-		}
-		defer conn.Close()
-		send := func(reply string, value proto.Message) {
-			payload, _ := anypb.New(value)
-			raw, _ := proto.Marshal(&pb.Envelope{Id: "response", ReplyTo: reply, Payload: payload})
-			_ = conn.WriteBinary(raw)
-		}
-		for {
-			raw, err := conn.ReadMessage()
-			if err != nil {
-				return
-			}
-			var env pb.Envelope
-			if proto.Unmarshal(raw, &env) != nil {
-				continue
-			}
-			var cmd types.CommandProtocolMessage
-			if env.Payload.UnmarshalTo(&cmd) == nil && cmd.GetRequest() != nil {
-				send(env.Id, &types.CommandProtocolMessage{Message: &types.CommandProtocolMessage_Result{Result: &types.CommandResult{
-					Command: cmd.GetRequest().GetLine(), Presentation: "plain", SessionId: "s9",
-					Content: []*pb.Content{{Value: &pb.Content_Text{Text: &pb.TextContent{Text: "已恢复 2 条消息（session=s9）"}}}},
-				}}})
-				continue
-			}
-			var core pb.ProtocolMessage
-			if env.Payload.UnmarshalTo(&core) != nil {
-				continue
-			}
-			if core.GetWatchEventsRequest() == nil && core.GetCancelOperation() == nil {
-				t.Errorf("unexpected non-native request: %T", core.Message)
-				return
-			}
-		}
-	}))
-	defer srv.Close()
-	waitTestServerAnswers(t, srv.URL)
-	ctx, cancel := context.WithTimeout(context.Background(), testBudget)
-	defer cancel()
-	conn := dialTestConn(t, New(srv.URL, ""))
-	defer conn.Close()
-	if err := conn.Watch(ctx, "s1", ""); err != nil {
-		t.Fatal(err)
-	}
-	result, err := conn.CommandResult(ctx, "s1", "/resume history.jsonl")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := result.GetSessionId(); got != "s9" {
-		t.Fatalf("result session_id = %q, want the rotated id s9", got)
-	}
-	if text := commandResultText(result); !strings.Contains(text, "session=s9") {
-		t.Fatalf("result text = %q", text)
 	}
 }
