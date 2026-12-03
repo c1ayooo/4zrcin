@@ -362,6 +362,9 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 	if h.settings != nil {
 		srv.ModelSettings = func() (string, string, int) { m := h.settings.Effective(); return m.Provider, m.Model, m.ContextWindow }
 	}
+	// The webshell ledger's sealer (docs/webshell.md): the key follows the
+	// instance secret, so a restart opens what the previous process sealed.
+	wireShells(srv, h.cfg.InstanceSecret)
 
 	// Secret redaction backstop: the gateway key, historic keys and
 	// the console token are replaced with *** at the journal/pulse write points.

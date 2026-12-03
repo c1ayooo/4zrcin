@@ -240,6 +240,13 @@ func (s *Server) registerAgent(mux *http.ServeMux) {
 		s.browserLease(w, r)
 	})
 	mux.HandleFunc("POST /api/intents/{id}/operator", s.requestOperator)
+	// Webshell ledger (docs/webshell.md): a session reads the project's shells, takes one
+	// credential to run it itself, registers what it deployed, and reports what
+	// it saw. The operator face keeps the whole segment to itself.
+	mux.HandleFunc("GET /api/shells", s.listShells)
+	mux.HandleFunc("GET /api/shells/{id}/credential", s.shellCredential)
+	mux.HandleFunc("POST /api/shells", s.registerShellFromSession)
+	mux.HandleFunc("POST /api/shells/{id}/outcome", s.recordShellObserved)
 	mux.HandleFunc("GET /api/participants", s.agentParticipants)
 	mux.HandleFunc("GET /api/participants/self", s.agentSelf)
 	// Model discovery: the same sanitized view the console has, so a run can

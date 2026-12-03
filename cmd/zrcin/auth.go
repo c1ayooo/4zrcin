@@ -637,6 +637,12 @@ func agentRouteHidden(path string) bool {
 		return rest != "graph" // Full-project export remains an operator action.
 	case "retrieval":
 		return rest != "retrieval/status" && rest != "retrieval/index"
+	case "shells":
+		// The webshell ledger is a session-face capability (docs/webshell.md): a session
+		// reads shells, takes one shell's connection material and reports what it
+		// observed under /agent/. The operator's face carries registration and
+		// the node-run operations, which a session never writes.
+		return false
 	case "board", "intents", "facts", "evidence", "goals", "playbooks",
 		"runs", "messages", "participants", "kb", "access", "artifacts", "operator-requests", "actions":
 		// state is absent by default: it is the commander's private memory, and

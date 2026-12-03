@@ -44,6 +44,10 @@ type DB struct {
 	// blocked next step). They are control state, not findings: board/report/
 	// review never read them, and they do not enter the content digest.
 	OperatorRequests []model.OperatorRequest `json:"operator_requests,omitempty"`
+	// Shells is the webshell ledger (one row per managed shell, credential
+	// sealed). It is control state like the operator requests: board/report/
+	// review never read it, and it does not enter the content digest.
+	Shells []model.Shell `json:"shells,omitempty"`
 	// Messages are participant-to-participant conversation. They share the
 	// atomic snapshot because idempotency and delivery state must survive a
 	// restart with the rest of the project, but they are not facts: board,
@@ -1627,6 +1631,10 @@ func (db DB) clone() DB {
 		out.Playbooks[i] = detachPlaybook(out.Playbooks[i])
 	}
 	out.OperatorRequests = append([]model.OperatorRequest(nil), db.OperatorRequests...)
+	out.Shells = append([]model.Shell(nil), db.Shells...)
+	for i := range out.Shells {
+		out.Shells[i] = detachShell(out.Shells[i])
+	}
 	out.Messages = append([]model.Message(nil), db.Messages...)
 	out.Documents = append([]model.Document(nil), db.Documents...)
 	return out

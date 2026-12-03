@@ -48,6 +48,7 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/store"
 	"github.com/c1ayooo/4zrcin/internal/traffic"
 	"github.com/c1ayooo/4zrcin/internal/verifier"
+	"github.com/c1ayooo/4zwebshell/webshell"
 )
 
 // DeliveryMeta is the sender attribution every live transport seam carries.
@@ -240,6 +241,14 @@ type Server struct {
 	// LocalNode is the node the control plane started. A named profile is
 	// served by a local host pool, so only this node can honour one.
 	LocalNode string
+	// ShellRunner executes a webshell operation on a remote node and
+	// ShellSealer seals shell credentials for the ledger (docs/webshell.md).
+	// The hub supplies both; a bare test server leaves them unset and the
+	// shell routes answer 503 instead of running anything. ShellRunner is
+	// the directive channel for tunnel nodes; the console's own host and
+	// direct AOP nodes go over the command channel and do not need it.
+	ShellRunner ShellRunner
+	ShellSealer webshell.Sealer
 	// LocalHostStatus reports whether the local host is usable right now. nil
 	// disables the gate (bare test servers). A control plane can start in
 	// degraded mode when the model endpoint is down (host.ErrNotReady); the
@@ -671,6 +680,14 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/nodes", s.setNodes)
 	mux.HandleFunc("GET /api/nodes/join", s.nodeJoin)
 	mux.HandleFunc("GET /api/nodes/{id}/terminal", s.nodeTerminal)
+	// The webshell ledger is project control state (docs/webshell.md): the
+	// operator registers and operates shells; a session manages shells
+	// through the participant face.
+	mux.HandleFunc("GET /api/shells", s.listShells)
+	mux.HandleFunc("POST /api/shells", s.registerShell)
+	mux.HandleFunc("PUT /api/shells/{id}", s.updateShell)
+	mux.HandleFunc("DELETE /api/shells/{id}", s.forgetShell)
+	mux.HandleFunc("POST /api/shells/{id}/op", s.runShellOp)
 	mux.HandleFunc("POST /api/intents", s.createIntent)
 	// Plan-text edits are pre-dispatch only: a direction with a run keeps the
 	// brief that run was dispatched with (intent_edit.go).
