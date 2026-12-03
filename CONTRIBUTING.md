@@ -36,33 +36,12 @@ gate 默认发一次 `max_tokens=1` 的模型请求以记录真实 model id；�
 
 harness 独立维护在 `c1ayooo/cyber-harness` 的 `tianwu/fixes` 分支，本地构建使用 `scripts/build-harness.ps1` 或 `scripts/build-harness.sh`。gate 通过 `-harness-dir` / `HARNESS_DIR` 或默认的 `.build/harness-src` 找到源码，并按与 `scripts/build-harness.*` 相同的 tags 重建 Hub 与 scan；不要把 harness 源码或二进制复制进本仓库。需要宿主集成测试时，显式设置 `ZRCIN_HARNESS_BIN` 和 `ZRCIN_SCAN_BIN` 分别指向 Hub 与 scan 二进制；未设置时相关测试跳过，它们不替代 gate 的 harness 重建与清单记录。隔离验证及浏览器脚本见[验收说明](scripts/acceptance/README.md)。
 
-AOP 生成代码是 vendored，不在 4zrcin 侧手改：`internal/aop/{pb,pty,traffic,tool,types,operation,guardrail}` 的 `*.pb.go` 是 cyber-harness 生成文件的副本，只允许把 import 改写到 `internal/aop` 路径（`core/types` 的四份文件放在 `internal/aop/types`，保持上游 package 名，因为生成代码在同一包内互相引用）。gate 的“vendored 代码漂移检查”步骤逐对比较 vendored 文件与 harness 源：比较前规范化 protoc 版本头、package 行、import 路径、本地注释与换行，再算 SHA-256；不一致时 gate 失败并打印首个差异与修复命令，harness 源缺失时该步骤记录 skip、不使 gate 失败（harness 构建步骤自己的缺失规则不变）。`-skip-harness` 只跳过 harness 二进制构建，只要源存在该检查仍会运行。构建清单的 `aop_proto` 字段记录状态、fingerprint、per-file 摘要与 harness commit；文件映射见 [internal/aop/pb/README.md](internal/aop/pb/README.md)。
-
-IOA v1 应用协议（`internal/ioa/protocol/message.go`）也是 vendored 源码，不在本仓库手改：它是 harness `core/collaboration/message.go` 的副本，只改 package（`collaboration` → `protocol`）与文件头来源说明。同一个 gate 步骤也逐对比较它（`internal/buildinfo` 的 `VendoredSources` 表，与 AOP 共用规范化比较）；升级后用 `go run ./cmd/zrcin-gate -sync-vendored-sources` 重新复制，只跑检查用 `-check-vendored-sources`（`-dry-run` 只列出将写入的差异）。`internal/ioa/v1.go` 只是保留既有导出名的薄适配层，不要在那里加减协议规则；映射与升级流程见 [internal/ioa/protocol/README.md](internal/ioa/protocol/README.md)。
-
-升级 harness 后重新同步（只复制上游生成文件，不改语义；复制后立即运行同一漂移检查）：
-
-Windows / PowerShell：
-
-```powershell
-pwsh -File scripts/sync-aop-protos.ps1
-pwsh -File scripts/sync-aop-protos.ps1 -aop-dry-run   # 只列出将写入的差异，不写盘
-```
-
-Linux / macOS：
-
-```bash
-bash scripts/sync-aop-protos.sh
-bash scripts/sync-aop-protos.sh -aop-dry-run
-```
-
-两个脚本与 gate 共用 `cmd/zrcin-gate` 的同一实现，harness 源解析顺序与 gate 相同（`-harness-dir`、`HARNESS_DIR`、`.build/harness-src`、同父目录 `cyber-harness`）。只跑检查而不写盘：`go run ./cmd/zrcin-gate -check-aop-protos` 与 `go run ./cmd/zrcin-gate -check-vendored-sources`。同步后仍需按正常流程跑 gate 并提交更新后的生成文件。
+AOP 协议只有一份：`internal/aop` 只 import 引擎包（`github.com/chainreactors/cyber/aop` 及其子包、`exts/guardrail`、`core/types`），本仓不复制任何 `*.pb.go`。协议内容只落在引擎仓的 proto 文件与 anypb sidecar；`internal/ioa/v1.go` 只是保留既有导出名的别名层，不加减协议规则。升级 harness 后本仓 `go mod tidy` 即可，无同步脚本。
 
 ## 变更要求
 
 - 为行为修复添加覆盖真实失败模式的回归测试；协议、授权与数据模型改动需说明兼容性和失败模式。
-- `internal/aop` 下的 `*.pb.go` 是 vendored 生成代码：不要手改，先改 harness fork 再运行同步脚本；任何 AOP 漂移检查失败都按修复指引重新同步，而不是放宽检查。
-- `internal/ioa/protocol` 是 vendored 的 harness 源文件：不要手改，先改 harness 的 `core/collaboration/message.go` 再运行 `-sync-vendored-sources`；`internal/ioa` 的适配层与调用方不保留第二套校验。
+- `internal/aop` 只 import 引擎协议包：协议改动在 harness fork 做，本仓不复制生成代码，`internal/ioa` 的别名层不保留第二套校验。
 - 系统边界与组件职责见[架构文档](docs/01-architecture.md)，持久化契约与恢复细节见[关键机制详解](docs/02-key-mechanisms.md)。修改行为时同步更新对应文档。
 - 一个 PR 聚焦一个问题，描述触发条件、前后行为与验证结果。
 - 不提交 `data/`、`.build/`、`bin/`、`logs/`、`platform.yaml` 或数据快照。发布前用仓库的 `.gitleaks.toml` 扫描待发布内容。
