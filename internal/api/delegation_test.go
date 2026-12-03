@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/collab"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/project"
+	"github.com/c1ayooo/4zrcin/internal/collab"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/project"
 )
 
 func TestReplacementTurnUpdatesWaitBeforeDispatch(t *testing.T) {
@@ -151,7 +151,7 @@ func newParentFixture(t *testing.T) *parentFixture {
 	// The fixture's run stands for a dispatched run, so it carries the archived
 	// dispatch a handoff is allowed to replace (the contract refuses a
 	// replacement whose source has no archive).
-	if _, err := p.Store.UpdateRun(run.ID, func(r *model.Run) { r.BriefPath = ".saker/briefs/" + r.ID + ".md" }); err != nil {
+	if _, err := p.Store.UpdateRun(run.ID, func(r *model.Run) { r.BriefPath = ".zrcin/briefs/" + r.ID + ".md" }); err != nil {
 		t.Fatal(err)
 	}
 	parent, _ = p.Store.GetIntent(parent.ID)

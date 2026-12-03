@@ -17,11 +17,11 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/anypb"
 
-	"github.com/kksty/saker/internal/aop/guardrail"
-	"github.com/kksty/saker/internal/aop/operation"
-	pb "github.com/kksty/saker/internal/aop/pb"
-	types "github.com/kksty/saker/internal/aop/types"
-	"github.com/kksty/saker/internal/ws"
+	"github.com/c1ayooo/4zrcin/internal/aop/guardrail"
+	"github.com/c1ayooo/4zrcin/internal/aop/operation"
+	pb "github.com/c1ayooo/4zrcin/internal/aop/pb"
+	types "github.com/c1ayooo/4zrcin/internal/aop/types"
+	"github.com/c1ayooo/4zrcin/internal/ws"
 )
 
 // The session workspace is a harness fork extension on OpenSessionRequest: the
@@ -328,7 +328,7 @@ func coreMessage(payload *anypb.Any) (*pb.ProtocolMessage, bool) {
 }
 
 // The evaluator goal is a separate extension, not the turn input: the wire must
-// carry saker.RunGoal with the short goal and the pacing spec beside the
+// carry zrcin.RunGoal with the short goal and the pacing spec beside the
 // AgentRunOptions criterion. A host that ignores it falls back to the input.
 func TestRunTurnCarriesRunGoalExtensionBesideAgentRunOptions(t *testing.T) {
 	var mu sync.Mutex

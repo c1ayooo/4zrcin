@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 func admissionServer(t *testing.T) (*Server, *blockingExec) {
@@ -87,8 +87,6 @@ func TestCrossProjectAdmissionReservesInstanceAndProfileCapacity(t *testing.T) {
 	}
 }
 
-
-
 func TestReadyOperatorReceiptSurvivesHandoffAndExplicitRun(t *testing.T) {
 	for _, mode := range []string{"handoff", "run"} {
 		for _, resolution := range []string{model.OperatorCompleted, model.OperatorUnavailable} {
@@ -132,7 +130,6 @@ func TestReadyOperatorReceiptSurvivesHandoffAndExplicitRun(t *testing.T) {
 		}
 	}
 }
-
 
 func TestAdmittedRunCanBeCanceledImmediately(t *testing.T) {
 	s, _ := admissionServer(t)

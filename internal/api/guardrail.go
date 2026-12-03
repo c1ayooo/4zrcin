@@ -25,8 +25,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kksty/saker/internal/aop"
-	"github.com/kksty/saker/internal/aop/guardrail"
+	"github.com/c1ayooo/4zrcin/internal/aop"
+	"github.com/c1ayooo/4zrcin/internal/aop/guardrail"
 )
 
 // guardrailPendingView is one pending tool call as the console renders it. The

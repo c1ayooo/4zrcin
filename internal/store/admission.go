@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 var ErrAutoRedispatchSkipped = errors.New("跳过自动重派")

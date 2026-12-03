@@ -42,7 +42,7 @@ type GatewayInput struct {
 // with stored and submitted credentials redacted.
 func (s *Store) SaveGateway(in GatewayInput, validate func([]byte) error) (bool, error) {
 	if s.harness == "" {
-		return false, fmt.Errorf("%w：没有 harness 配置路径，设置 SAKER_HARNESS_CONFIG", ErrGatewayConfig)
+		return false, fmt.Errorf("%w：没有 harness 配置路径，设置 ZRCIN_HARNESS_CONFIG", ErrGatewayConfig)
 	}
 	gateway, proxy, err := parseGatewayDocument(in.Document)
 	if err != nil {

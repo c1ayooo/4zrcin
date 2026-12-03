@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/testutil"
+	"github.com/c1ayooo/4zrcin/internal/testutil"
 )
 
 const testAPIKey = "sk-test-abcdef0123456789"

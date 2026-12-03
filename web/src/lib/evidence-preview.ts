@@ -51,7 +51,7 @@ export function evidencePreviewFile(e: Evidence): PreviewFile {
 }
 
 export function evidenceIntegrityLabel({ headers, status }: Pick<Response, 'headers' | 'status'>): string | undefined {
-  const state = headers.get('X-Saker-Evidence-Integrity')
+  const state = headers.get('X-Zrcin-Evidence-Integrity')
   if ((status === 200 || status === 206) && state === 'verified') return '已保全，SHA-256 摘要一致'
   if (status === 500 && state === 'no_digest') return '缺少保全摘要'
   if (status === 404 && state === 'missing') return '原件缺失'

@@ -9,9 +9,9 @@ package executor
 import (
 	"context"
 	"encoding/json"
-	"github.com/kksty/saker/internal/aop/operation"
-	"github.com/kksty/saker/internal/aop/tool"
-	"github.com/kksty/saker/internal/aop/traffic"
+	"github.com/c1ayooo/4zrcin/internal/aop/operation"
+	"github.com/c1ayooo/4zrcin/internal/aop/tool"
+	"github.com/c1ayooo/4zrcin/internal/aop/traffic"
 	"strconv"
 	"strings"
 	"time"
@@ -364,7 +364,7 @@ func HasNode(ex Executor, id string) bool {
 }
 
 // TerminalNode is implemented by executors that can open a shell on a node.
-// An AOP host exposes one directly; the local machine is such a host because saker
+// An AOP host exposes one directly; the local machine is such a host because zrcin
 // starts an `aiscan web` for it (D64).
 type TerminalNode interface {
 	TerminalEndpoint(nodeID string) (baseURL, token, agent string, ok bool)

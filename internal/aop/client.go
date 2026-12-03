@@ -29,10 +29,10 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/anypb"
 
-	pb "github.com/kksty/saker/internal/aop/pb"
-	types "github.com/kksty/saker/internal/aop/types"
-	"github.com/kksty/saker/internal/connectretry"
-	"github.com/kksty/saker/internal/ws"
+	pb "github.com/c1ayooo/4zrcin/internal/aop/pb"
+	types "github.com/c1ayooo/4zrcin/internal/aop/types"
+	"github.com/c1ayooo/4zrcin/internal/connectretry"
+	"github.com/c1ayooo/4zrcin/internal/ws"
 )
 
 // Client dials one harness server (aiscan web: the process that hosts the AOP
@@ -480,7 +480,7 @@ const agentRunOptionsTypeURL = "type.googleapis.com/cyber.agent.AgentRunOptions"
 // agentRunOptions encodes the harness's cyber.agent.AgentRunOptions extension
 // from the vendored generated type, so the field numbers are the harness's own
 // and a change is caught by the vendoring gate. Only the acceptance criterion is
-// set: the evaluator's pacing travels on the separate saker RunGoal extension.
+// set: the evaluator's pacing travels on the separate zrcin RunGoal extension.
 func agentRunOptions(criteria string) (*anypb.Any, error) {
 	criteria = strings.TrimSpace(criteria)
 	payload, err := anypb.New(&types.AgentRunOptions{EvalCriteria: criteria})
@@ -685,7 +685,7 @@ func (c *Conn) CancelWatch(reason string) error {
 func (c *Conn) Close() error {
 	// A subscription outlives the stream unless the host is told: make the end
 	// explicit before dropping the socket. Best effort; closing still wins.
-	_ = c.CancelWatch("saker: 连接关闭")
+	_ = c.CancelWatch("zrcin: 连接关闭")
 	return c.sock.Close()
 }
 

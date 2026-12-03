@@ -11,13 +11,13 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/kksty/saker/internal/ws"
+	"github.com/c1ayooo/4zrcin/internal/ws"
 )
 
 // Defaults for the harness's shared `traffic` section, written into the host
 // runtime configuration below. The harness default for body_storage is "none"
 // (bounded previews only, see cyber-harness pkg/config/traffic.go), which keeps
-// the console from showing the exchange's original bytes; Saker switches the
+// the console from showing the exchange's original bytes; 4zrcin switches the
 // local scanner's store to disk and keeps the limits bounded.
 const (
 	defaultTrafficBodyStorage        = "disk"
@@ -131,7 +131,7 @@ func (s *Store) ValidateTrafficBodyRetention(bytes int64) error {
 // through RuntimeConfig: this setting is read by the scan at process start.
 func (s *Store) SetTrafficBodyRetention(bytes int64) error {
 	if s.harness == "" {
-		return fmt.Errorf("没有 harness 配置路径：设置 SAKER_HARNESS_CONFIG")
+		return fmt.Errorf("没有 harness 配置路径：设置 ZRCIN_HARNESS_CONFIG")
 	}
 	if err := s.ValidateTrafficBodyRetention(bytes); err != nil {
 		return err
@@ -257,7 +257,7 @@ func (s *Store) runtimeDocument() (*yaml.Node, error) {
 	}
 	// The scan process reads this document with the harness's strict parser:
 	// shared options plus the sections it declares are accepted, and a misspelt
-	// section fails there with the field named. Saker only has to keep the
+	// section fails there with the field named. 4zrcin only has to keep the
 	// legacy envelope out of the generated document (it was removed from the
 	// harness), so a leftover here is a migration defect rather than operator
 	// input.
@@ -280,7 +280,7 @@ func (s *Store) ValidateRuntimeConfig() error {
 
 // RuntimeConfig materialises the scan-side runtime configuration: the full
 // document (shared sections plus the product sections the local scan declares).
-// The saved document also carries Saker admission and scheduling metadata, which
+// The saved document also carries 4zrcin admission and scheduling metadata, which
 // the harness's strict parser must never see, even on an inactive profile.
 // A content-addressed path makes Host.Update notice changes to file-only
 // settings while a no-op save or admission toggle leaves live sessions alone.
@@ -339,7 +339,7 @@ func (s *Store) SecretValues() []string {
 	// Historic secrets still need redaction, even though they are never selected.
 	if root, doc, err := s.readDocument(); err == nil {
 		// The harness marks upstream keys and subscription/download URLs as
-		// sensitive. Include them in the Saker journal redaction backstop too.
+		// sensitive. Include them in the 4zrcin journal redaction backstop too.
 		if gateway := sectionNode(doc, "gateway"); gateway != nil && gateway.Kind == yaml.MappingNode {
 			for i := 1; i < len(gateway.Content); i += 2 {
 				for _, field := range []string{"key", "url", "proxy"} {
@@ -378,7 +378,7 @@ func (s *Store) SecretValues() []string {
 	return values
 }
 
-// ensureTraffic fills the shared harness traffic section with Saker's bounded
+// ensureTraffic fills the shared harness traffic section with 4zrcin's bounded
 // on-disk defaults. Only absent keys are added: the operator's cyber.yaml is the
 // authority, and a partially specified section (for example body_storage only)
 // must keep every explicit value while the rest falls back to the limits here.
@@ -527,7 +527,7 @@ func sectionNode(doc *yaml.Node, key string) *yaml.Node {
 }
 
 // validateRootDocument rejects a document the harness cannot read. The harness
-// now reads flat root sections, so the only structural rule Saker still owns is
+// now reads flat root sections, so the only structural rule 4zrcin still owns is
 // that the removed `extensions:` envelope is gone; every other root section is
 // either a shared harness option or an extension section the scan validates at
 // startup with the field named.

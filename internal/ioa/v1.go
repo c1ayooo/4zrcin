@@ -3,10 +3,10 @@ package ioa
 // The IOA v1 application protocol itself is defined by cyber-harness and
 // vendored unchanged under internal/ioa/protocol (see
 // internal/ioa/protocol/README.md). This file is the thin adapter that keeps
-// saker's historical exported names so callers and the observer do not change;
+// zrcin's historical exported names so callers and the observer do not change;
 // it must not add rules on top of the vendored definition.
 
-import "github.com/kksty/saker/internal/ioa/protocol"
+import "github.com/c1ayooo/4zrcin/internal/ioa/protocol"
 
 // ProtocolVersion is the harness application metadata version this observer
 // understands. Records without "event" are another application's IOA data and
@@ -16,7 +16,7 @@ const ProtocolVersion = protocol.Version
 // Event is one application event carried directly in IOA meta.
 type Event = protocol.Event
 
-// The application events saker recognizes. Their definition is the vendored
+// The application events zrcin recognizes. Their definition is the vendored
 // harness protocol; these names exist for callers written before it.
 const (
 	EventMessage          = protocol.Message

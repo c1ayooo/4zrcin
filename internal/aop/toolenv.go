@@ -10,18 +10,18 @@ import (
 // ToolEnvExtensionURL is the per-turn tool environment extension on
 // RunTurnRequest. The harness runs a session's shell in an embedded interpreter
 // that does not source BASH_ENV/ENV, so a session init script alone never sets
-// the caller's SAKER_* variables and the model falls back to guessing endpoints.
+// the caller's ZRCIN_* variables and the model falls back to guessing endpoints.
 // This extension carries the absolute values instead: the fork merges them into
 // every tool subprocess of the turn. An old harness ignores the unknown
 // extension, so sending it is additive.
 //
 // The type name is a wire contract with another process; see
 // WorkDirExtensionURL for why it is not renamed with the product.
-const ToolEnvExtensionURL = "type.googleapis.com/saker.ToolEnv"
+const ToolEnvExtensionURL = "type.googleapis.com/zrcin.ToolEnv"
 
 // DisableNativeIOASendEnv is the harness-side switch that hides the native ioa
 // send command without disabling the session's IOA connection. It is a wire
-// contract, not a Saker policy: Saker leaves it unset so project sessions may
+// contract, not a 4zrcin policy: 4zrcin leaves it unset so project sessions may
 // send collaboration messages through IOA directly.
 const DisableNativeIOASendEnv = "CYBER_IOA_SEND_DISABLED"
 

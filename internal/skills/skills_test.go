@@ -27,7 +27,7 @@ func TestEnsureWritesEmbeddedSkills(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"name: saker-report", "findings.json"} {
+	for _, want := range []string{"name: zrcin-report", "findings.json"} {
 		if !strings.Contains(string(body), want) {
 			t.Errorf("skill body missing %q", want)
 		}
@@ -68,7 +68,7 @@ func TestResolveByNameAndPath(t *testing.T) {
 }
 
 // Harness discovers `.cyber/skills` relative to its working directory; Install
-// is how the commander skill lands there, so the session (not saker) expands
+// is how the commander skill lands there, so the session (not zrcin) expands
 // /skill:commander (D78).
 func TestInstallPutsSkillWhereHarnessLooks(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), ".cyber", "skills")
@@ -97,7 +97,7 @@ func TestInstallPutsSkillWhereHarnessLooks(t *testing.T) {
 	// the hit list carries no body, so the skill must name the field that says
 	// a body exists and the call that opens exactly one entry. Without it the
 	// commander either pulls nothing or pulls the whole library.
-	for _, needle := range []string{"name: commander", "$SAKER_API", "$SAKER_API/api/kb", "has_detail", "api/kb?id=", "$SAKER_AUTH", "$SAKER_BATTLE", "`PUT /api/state`", ".saker/auth", "整份重写", "不是轮次日志", "只留对下一轮有价值", "可以自己整份重写或删改", "操作员定义", "说清目标口径怎么被证据满足", "目标是否达成由你", "没有待办、在途意图或显式等待事项", "结束本轮", "可复核的原始证据", "不当作结论或目标完成证明", "不依赖项目是否启用约束文档", "项目里已有事实时", "不会挂起等操作员", "一个意图对应一个可独立验收的结果", "待派发意图可以多于并发数", "槽空出来不会自动派发"} {
+	for _, needle := range []string{"name: commander", "$ZRCIN_API", "$ZRCIN_API/api/kb", "has_detail", "api/kb?id=", "$ZRCIN_AUTH", "$ZRCIN_BATTLE", "`PUT /api/state`", ".zrcin/auth", "整份重写", "不是轮次日志", "只留对下一轮有价值", "可以自己整份重写或删改", "操作员定义", "说清目标口径怎么被证据满足", "目标是否达成由你", "没有待办、在途意图或显式等待事项", "结束本轮", "可复核的原始证据", "不当作结论或目标完成证明", "不依赖项目是否启用约束文档", "项目里已有事实时", "不会挂起等操作员", "一个意图对应一个可独立验收的结果", "待派发意图可以多于并发数", "槽空出来不会自动派发"} {
 		if !strings.Contains(string(body), needle) {
 			t.Errorf("skill body missing %q", needle)
 		}
@@ -189,7 +189,7 @@ func TestInstallPutsSkillWhereHarnessLooks(t *testing.T) {
 	// The battlefield token no longer lives in the host environment: every
 	// session inherits that environment, so the skill reads the per-round
 	// identity file instead.
-	if strings.Contains(string(body), "SAKER_AGENT_TOKEN") {
+	if strings.Contains(string(body), "ZRCIN_AGENT_TOKEN") {
 		t.Error("commander skill still reads the removed host-environment token")
 	}
 	// A current commander may apply an explicit operator instruction to a goal;
@@ -270,13 +270,13 @@ func TestStageCopiesSkillIntoTheCaseAndReturnsRelativePaths(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got[0] != ".saker/skills/demo/SKILL.md" {
+	if len(got) != 1 || got[0] != ".zrcin/skills/demo/SKILL.md" {
 		t.Fatalf("stage = %v, want one relative SKILL.md", got)
 	}
 	if body, err := os.ReadFile(filepath.Join(work, filepath.FromSlash(got[0]))); err != nil || string(body) != "# demo\n" {
 		t.Fatalf("staged skill = %q, %v", body, err)
 	}
-	if _, err := os.Stat(filepath.Join(work, ".saker", "skills", "demo", "notes.txt")); err != nil {
+	if _, err := os.Stat(filepath.Join(work, ".zrcin", "skills", "demo", "notes.txt")); err != nil {
 		t.Fatalf("adjacent asset was not copied: %v", err)
 	}
 }
@@ -469,7 +469,7 @@ func TestCollaborateSkillCarriesIdentityAndBoundary(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, needle := range []string{"name: collaborate", ".saker/identity.json", "idempotency_key", "不是事实", "generation", "worker-note.md", "第二份账本", "篇幅由你判断", "战场态势（只读）", "$BATTLE", "has_detail", "$API/kb?id=", "<meta charset=\"utf-8\">", "curl.exe", "bash 工具描述为准"} {
+	for _, needle := range []string{"name: collaborate", ".zrcin/identity.json", "idempotency_key", "不是事实", "generation", "worker-note.md", "第二份账本", "篇幅由你判断", "战场态势（只读）", "$BATTLE", "has_detail", "$API/kb?id=", "<meta charset=\"utf-8\">", "curl.exe", "bash 工具描述为准"} {
 		if !strings.Contains(string(body), needle) {
 			t.Errorf("collaborate skill missing %q", needle)
 		}
@@ -512,7 +512,7 @@ func TestCollaborateSkillCarriesIdentityAndBoundary(t *testing.T) {
 
 // Native ioa send is open to project sessions: the host and turn environments
 // no longer set the harness switch that hides it. The skills must not keep the
-// retired "closed" claim, and they carry the one Saker-side timing the harness
+// retired "closed" claim, and they carry the one 4zrcin-side timing the harness
 // tool description cannot know — a message to a peer that is not running waits
 // in IOA and is read from that peer's next prompt.
 func TestSkillsStateNativeIOASendDeliveryTiming(t *testing.T) {

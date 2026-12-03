@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/executor"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // A park is our decision: it stops the run without spending an attempt
@@ -136,11 +136,11 @@ type liveFactExec struct {
 func (l *liveFactExec) Name() string { return "live" }
 
 func (l *liveFactExec) Run(ctx context.Context, req executor.Request, emit func(executor.Event)) (executor.Result, error) {
-	if err := os.MkdirAll(filepath.Join(req.WorkDir, ".saker"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(req.WorkDir, ".zrcin"), 0o755); err != nil {
 		return executor.Result{ExitCode: -1}, err
 	}
 	line := `{"kind":"vuln","title":"实时事实","summary":"还没结束就写下的结论"}` + "\n"
-	if err := os.WriteFile(filepath.Join(req.WorkDir, ".saker", "facts.jsonl"), []byte(line), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(req.WorkDir, ".zrcin", "facts.jsonl"), []byte(line), 0o644); err != nil {
 		return executor.Result{ExitCode: -1}, err
 	}
 	select {

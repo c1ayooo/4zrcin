@@ -136,7 +136,7 @@ test('the addressing prelude stays out of the projected body', () => {
   assert.equal(reply.replyTo, 'm_30')
   assert.equal(reply.from.label, '侦察与资产测绘')
 
-  // Text that is not one of saker's addressing headers stays verbatim.
+  // Text that is not one of zrcin's addressing headers stays verbatim.
   const plain = projectedMessageViews([message({ ioa_message_id: 'm_32', text: '普通汇报，没有协作头。' })], people)[0]
   assert.equal(plain.body, '普通汇报，没有协作头。')
   assert.equal(plain.from.label, '未标注')

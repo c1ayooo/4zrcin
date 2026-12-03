@@ -13,13 +13,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/access"
-	"github.com/kksty/saker/internal/aop/tool"
-	"github.com/kksty/saker/internal/artifact"
-	"github.com/kksty/saker/internal/collab"
-	"github.com/kksty/saker/internal/executor"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/access"
+	"github.com/c1ayooo/4zrcin/internal/aop/tool"
+	"github.com/c1ayooo/4zrcin/internal/artifact"
+	"github.com/c1ayooo/4zrcin/internal/collab"
+	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 type loginYieldExec struct {
@@ -67,7 +67,7 @@ func (e *loginYieldExec) Run(ctx context.Context, req executor.Request, emit fun
 		in, _ := e.s.Store.GetIntent(req.IntentID)
 		emit(executor.Event{Kind: "artifact", NativeEventID: "event_1", Native: &tool.Artifact{ResultId: "native_1", Tool: "gogo", Kind: "service", MediaType: "application/json", Data: []byte(`{"port":443}`)}})
 		raw, _ := json.Marshal(map[string]any{"kind": "service", "title": "服务观察", "evidence": []map[string]string{{"artifact": in.RunID + "/native_1"}}})
-		if err := os.WriteFile(filepath.Join(req.WorkDir, ".saker", "facts.jsonl"), append(raw, '\n'), 0600); err != nil {
+		if err := os.WriteFile(filepath.Join(req.WorkDir, ".zrcin", "facts.jsonl"), append(raw, '\n'), 0600); err != nil {
 			return executor.Result{}, err
 		}
 		request := httptest.NewRequest("POST", "/api/intents/"+in.ID+"/operator", strings.NewReader(`{"request":"请完成扫码"}`))
@@ -199,7 +199,7 @@ func TestAccessMetadataAndBriefDoNotContainRawLoginSecrets(t *testing.T) {
 	if got := s.redactSecrets("Authorization: Bearer this-is-a-long-secret-value"); strings.Contains(got, "this-is-a-long-secret-value") {
 		t.Fatal("imported credential is not redacted")
 	}
-	if raw, err := os.ReadFile(filepath.Join(work, ".saker", "access", entry.ID+".json")); err != nil || !strings.Contains(string(raw), "this-is-a-long-secret-value") {
+	if raw, err := os.ReadFile(filepath.Join(work, ".zrcin", "access", entry.ID+".json")); err != nil || !strings.Contains(string(raw), "this-is-a-long-secret-value") {
 		t.Fatal("worker material unavailable")
 	}
 }

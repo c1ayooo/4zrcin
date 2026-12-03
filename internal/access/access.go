@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 const MaxMaterial = 2 << 20

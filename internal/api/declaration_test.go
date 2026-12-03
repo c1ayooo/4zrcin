@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/collab"
-	"github.com/kksty/saker/internal/executor"
-	"github.com/kksty/saker/internal/ledger"
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/collab"
+	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/ledger"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 // declarationFixture is one live run with a journal it actually wrote: root
@@ -375,10 +375,10 @@ func TestStructuredDeclarationRejectsPlaybookWithUnknownSource(t *testing.T) {
 func TestStructuredDeclarationContinuesAFileDeclaration(t *testing.T) {
 	f := newDeclarationFixture(t)
 	line := `{"kind":"vuln","declaration_id":"legacy-1","title":"旧观察","summary":"旧摘要"}` + "\n"
-	if err := os.MkdirAll(filepath.Join(f.work, ".saker"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(f.work, ".zrcin"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(f.work, ".saker", "facts.jsonl"), []byte(line), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(f.work, ".zrcin", "facts.jsonl"), []byte(line), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	decl, err := ledger.ReadDeclaredFrom(f.server.CaseRoot, f.work, 0)

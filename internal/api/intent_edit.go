@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // editIntentRequest is a patch, not a replacement: only the fields present are

@@ -9,7 +9,7 @@ package store
 import (
 	"testing"
 
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 // AddFact normalizes the declared base to observed|inferred and clears any

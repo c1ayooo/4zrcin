@@ -235,7 +235,7 @@ export function Reports({
           </p>
           <ul className="mt-2 space-y-1.5 text-[12px] leading-5">
             {evidenceIssue.map((issue) => (
-              <li key={`${issue.kind}:${issue.id}`} className="saker-break">
+              <li key={`${issue.kind}:${issue.id}`} className="zrcin-break">
                 <span className="font-mono text-ink">{issue.id}</span>
                 <span className="text-ink-2"> · {issue.label}</span>
                 {issue.uri && issue.uri !== issue.id && <span className="text-ink-3"> · {issue.uri}</span>}
@@ -317,12 +317,12 @@ export function Reports({
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px]">
               <span className="inline-flex items-baseline gap-1.5">
                 <span className="text-ink-3">可入报告</span>
-                <b className="saker-nums font-mono font-semibold text-ink">{fmtInt(verdict.precheck.reportable)}</b>
+                <b className="zrcin-nums font-mono font-semibold text-ink">{fmtInt(verdict.precheck.reportable)}</b>
               </span>
               {(verdict.precheck.withdrawn ?? 0) > 0 && (
                 <span className="inline-flex items-baseline gap-1.5">
                   <span className="text-ink-3">已撤回</span>
-                  <b className="saker-nums font-mono font-semibold text-ink">{fmtInt(verdict.precheck.withdrawn ?? 0)}</b>
+                  <b className="zrcin-nums font-mono font-semibold text-ink">{fmtInt(verdict.precheck.withdrawn ?? 0)}</b>
                 </span>
               )}
             </div>
@@ -339,7 +339,7 @@ export function Reports({
               <details className="group rounded-lg border border-hairline" data-testid="unreported-list">
                 <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2 text-[12px] text-ink-2 transition-colors hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
                   <span className="font-medium">未进过报告的事实</span>
-                  <span className="saker-nums font-mono text-[11px] text-ink-3">{fmtInt(unreported.total)} 条</span>
+                  <span className="zrcin-nums font-mono text-[11px] text-ink-3">{fmtInt(unreported.total)} 条</span>
                   <span className="ml-auto text-[11px] text-ink-3 group-open:hidden">展开清单</span>
                   <span className="ml-auto hidden text-[11px] text-ink-3 group-open:inline">收起清单</span>
                 </summary>
@@ -348,7 +348,7 @@ export function Reports({
                     {unreported.items.map((item) => (
                       <li key={item.fact} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[12px] leading-5">
                         <FactRef id={item.fact} onOpenFact={onOpenFact} />
-                        <span className="saker-break min-w-0 flex-1 text-ink-2">{item.title || '（没有标题）'}</span>
+                        <span className="zrcin-break min-w-0 flex-1 text-ink-2">{item.title || '（没有标题）'}</span>
                         {item.previous.length > 0 && (
                           <span className="basis-full text-[11px] leading-relaxed text-ink-3">
                             历史报告 {item.previous.map((p) => (p.claimVersion ? `${p.report}（v${p.claimVersion}）` : `${p.report}（版本未知）`)).join('、')}
@@ -393,7 +393,7 @@ export function Reports({
       <Panel
         title="报告列表"
         extra={
-          <span role="status" aria-live="polite" className="saker-nums font-mono text-[11px] text-ink-3">{rows.length} 份</span>
+          <span role="status" aria-live="polite" className="zrcin-nums font-mono text-[11px] text-ink-3">{rows.length} 份</span>
         }
         bodyClassName="p-0"
       >
@@ -431,12 +431,12 @@ export function Reports({
                       onClick={() => showReport(r.id)}
                       title="打开报告预览"
                       aria-expanded={openedID === r.id}
-                      className="saker-break rounded font-mono text-[13px] font-medium leading-5 text-ink hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                      className="zrcin-break rounded font-mono text-[13px] font-medium leading-5 text-ink hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                     >
                       {r.id}
                     </button>
                     <Badge size="sm" variant="secondary">
-                      <span className="saker-nums font-mono">{r.findings}</span> 条结论
+                      <span className="zrcin-nums font-mono">{r.findings}</span> 条结论
                     </Badge>
                     {r.status === 'stale' && (
                       <Badge size="sm" variant="warning">账本变更后过期</Badge>
@@ -459,7 +459,7 @@ export function Reports({
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-1.5">
                   <StatusIndicator compact status={statusKind(r.status)} label={statusLabel(r.status)} />
-                  <span className="saker-nums whitespace-nowrap font-mono text-[11px] leading-4 text-ink-3">
+                  <span className="zrcin-nums whitespace-nowrap font-mono text-[11px] leading-4 text-ink-3">
                     {fmtTime(r.created_at)}
                     {r.finished_at ? ` → ${fmtTime(r.finished_at)}` : ''}
                   </span>
@@ -563,8 +563,8 @@ function ReportSheet({
     <Sheet open={!!report} onOpenChange={onOpenChange}>
       <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-2xl">
         <SheetHeader className="shrink-0 space-y-2 border-b border-hairline px-5 py-4 pr-12 text-left">
-          <div className="saker-eyebrow">报告预览</div>
-          <SheetTitle className="saker-break font-mono text-[15px] leading-6">{report?.id}</SheetTitle>
+          <div className="zrcin-eyebrow">报告预览</div>
+          <SheetTitle className="zrcin-break font-mono text-[15px] leading-6">{report?.id}</SheetTitle>
           {/* The same caveat as the page header: a `?report=` deep link opens
               straight into this sheet, so the notice has to travel with it. */}
           <div data-testid="report-unfinished-preview" className="text-left">
@@ -575,12 +575,12 @@ function ReportSheet({
               <div className="flex flex-wrap items-center gap-2">
                 <StatusIndicator compact status={statusKind(report.status)} label={statusLabel(report.status)} />
                 <Badge size="sm" variant="secondary">
-                  <span className="saker-nums font-mono">{report.findings}</span> 条结论
+                  <span className="zrcin-nums font-mono">{report.findings}</span> 条结论
                 </Badge>
               </div>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] leading-4 text-ink-3">
-                <span className="saker-nums">生成 {fmtTime(report.created_at)}</span>
-                {report.finished_at && <span className="saker-nums">完成 {fmtTime(report.finished_at)}</span>}
+                <span className="zrcin-nums">生成 {fmtTime(report.created_at)}</span>
+                {report.finished_at && <span className="zrcin-nums">完成 {fmtTime(report.finished_at)}</span>}
                 {report.status === 'ready' ? (
                   <a
                     className="inline-flex items-center gap-1 text-ink-2 hover:text-primary"
@@ -655,7 +655,7 @@ function ReportSheetBody({ report, onOpenFact }: { report: ReportMeta; onOpenFac
             </Callout>
             {failedChecks.length > 0 && (
               <div>
-                <div className="saker-eyebrow mb-1.5">未通过的校验</div>
+                <div className="zrcin-eyebrow mb-1.5">未通过的校验</div>
                 <ul className="space-y-1">
                   {failedChecks.map((c, i) => (
                     <li key={i} className="flex items-start gap-1.5 text-[12px] leading-5">
@@ -684,8 +684,8 @@ function ReportSheetBody({ report, onOpenFact }: { report: ReportMeta; onOpenFac
             {report.status === 'ready' && (findings.data?.length ?? 0) > 0 && (
               <section className="space-y-2" aria-label="报告条目">
                 <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <h3 className="saker-section-title">条目</h3>
-                  <span className="saker-nums font-mono text-[11px] text-ink-3">{findings.data?.length ?? 0} 条</span>
+                  <h3 className="zrcin-section-title">条目</h3>
+                  <span className="zrcin-nums font-mono text-[11px] text-ink-3">{findings.data?.length ?? 0} 条</span>
                   <span className="text-[11px] text-ink-3">描述 · 复现方式 · 证据文件 · 核验记录</span>
                 </div>
                 <ul className="space-y-2">
@@ -733,7 +733,7 @@ function ReportFindingItem({
   return (
     <li className="rounded-lg border border-hairline px-3 py-2.5" data-testid="report-finding">
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-        <span className="saker-break min-w-0 flex-1 text-[12.5px] font-medium leading-5 text-ink">
+        <span className="zrcin-break min-w-0 flex-1 text-[12.5px] font-medium leading-5 text-ink">
           {finding.title || finding.fact || '（没有标题）'}
         </span>
         {/* The conclusion's own fact id: without it a finding is a title with no
@@ -746,11 +746,11 @@ function ReportFindingItem({
       <dl className="mt-1.5 space-y-1 text-[12px] leading-5">
         <div className="flex flex-wrap gap-x-2">
           <dt className="shrink-0 text-ink-3">描述</dt>
-          <dd className="saker-break min-w-0 flex-1 text-ink-2">{finding.description || '（未写描述）'}</dd>
+          <dd className="zrcin-break min-w-0 flex-1 text-ink-2">{finding.description || '（未写描述）'}</dd>
         </div>
         <div className="flex flex-wrap gap-x-2">
           <dt className="shrink-0 text-ink-3">复现方式</dt>
-          <dd className="saker-break min-w-0 flex-1 text-ink-2">{finding.reproduction || '（未写复现方式）'}</dd>
+          <dd className="zrcin-break min-w-0 flex-1 text-ink-2">{finding.reproduction || '（未写复现方式）'}</dd>
         </div>
         <div className="flex flex-wrap items-baseline gap-x-2">
           <dt className="shrink-0 text-ink-3">证据文件</dt>
@@ -762,7 +762,7 @@ function ReportFindingItem({
                 {evidence.map((path) => (
                   <a
                     key={path}
-                    className="saker-break inline-flex items-center gap-1 font-mono text-[11px] text-ink-2 underline-offset-2 hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                    className="zrcin-break inline-flex items-center gap-1 font-mono text-[11px] text-ink-2 underline-offset-2 hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                     href={api.reportFileURL(reportID, path)}
                     target="_blank"
                     rel="noreferrer"
@@ -781,16 +781,16 @@ function ReportFindingItem({
             {review ? (
               <>
                 <StatusIndicator compact status={statusKind(review.verdict)} label={reviewVerdictWord(review)} />
-                <span className="saker-nums font-mono text-[11px] text-ink-3">{fmtTime(review.at)}</span>
+                <span className="zrcin-nums font-mono text-[11px] text-ink-3">{fmtTime(review.at)}</span>
                 <span className="text-[11px] text-ink-3">
                   {review.claim_version ? `断言 v${review.claim_version}` : '断言版本未记录'}
                 </span>
                 {review.verifier_run && (
-                  <span className="saker-break font-mono text-[11px] text-ink-3">运行 {review.verifier_run}</span>
+                  <span className="zrcin-break font-mono text-[11px] text-ink-3">运行 {review.verifier_run}</span>
                 )}
                 {review.by && <span className="text-[11px] text-ink-3">由 {review.by}</span>}
                 {review.notes && (
-                  <span className="saker-break basis-full text-[11px] leading-relaxed text-ink-3">{review.notes}</span>
+                  <span className="zrcin-break basis-full text-[11px] leading-relaxed text-ink-3">{review.notes}</span>
                 )}
               </>
             ) : (

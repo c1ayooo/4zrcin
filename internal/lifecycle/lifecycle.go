@@ -23,9 +23,9 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/kksty/saker/internal/executor"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // Gates are the project's admission switches. They are shared with the API
@@ -929,7 +929,7 @@ func (s *Service) ReapDanglingIntents() {
 		// The crash sweep owns no mapping of its own: the run's recorded
 		// outcome settles through the same table finish uses, so a recovered
 		// row cannot disagree with a normally settled one. At startup this
-		// ordering is guaranteed by Recover (cmd/saker/hub.go runs srv.Recover()
+		// ordering is guaranteed by Recover (cmd/zrcin/hub.go runs srv.Recover()
 		// before go srv.Watch(ctx)): RecoverHandoffs runs first and parks a
 		// direction with an interrupted handoff operation, so by the time the
 		// patrol started here sees one it is already parked, not running.

@@ -9,10 +9,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/collab"
-	"github.com/kksty/saker/internal/decider"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/collab"
+	"github.com/c1ayooo/4zrcin/internal/decider"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 func deadlineOf(t *testing.T, rec *httptest.ResponseRecorder) (store.CommanderDeadline, bool) {
@@ -156,7 +156,7 @@ func TestCommanderDeadlineSessionNeedsTheCommanderRound(t *testing.T) {
 	// The commander's claim, but no round is running.
 	req := httptest.NewRequest(http.MethodPut, "/api/commander/deadline", strings.NewReader(`{"due_at":"`+due+`","note":"收口"}`))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Saker-Actor", collab.CommanderID)
+	req.Header.Set("X-Zrcin-Actor", collab.CommanderID)
 	req = req.WithContext(WithAgentSurface(req.Context()))
 	mux := http.NewServeMux()
 	s.Register(mux)

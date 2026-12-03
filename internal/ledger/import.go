@@ -8,9 +8,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kksty/saker/internal/evidence"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/evidence"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // Imported is one artifact attached to a synthetic intent.

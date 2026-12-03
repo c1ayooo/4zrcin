@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/evidence"
+	"github.com/c1ayooo/4zrcin/internal/evidence"
 )
 
 func TestExplicitCursorRepairRequiresPreservedClaimsAndUnchangedFile(t *testing.T) {

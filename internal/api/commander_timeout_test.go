@@ -8,10 +8,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/decider"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/project"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/decider"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/project"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // The decider bounds a commander round's wall clock (Runner.RoundTimeout). The

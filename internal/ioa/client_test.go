@@ -3,7 +3,7 @@ package ioa
 import (
 	"context"
 	"encoding/json"
-	"github.com/kksty/saker/internal/testutil"
+	"github.com/c1ayooo/4zrcin/internal/testutil"
 	"net/http"
 	"testing"
 )
@@ -75,7 +75,7 @@ func TestSendRejectsMissingAgent(t *testing.T) {
 }
 
 // A host restart can change the IOA space id. The cached value used to be kept
-// forever, so every say failed with 404 until saker itself restarted.
+// forever, so every say failed with 404 until zrcin itself restarted.
 func TestSendReResolvesAfterTheHostRestarts(t *testing.T) {
 	spaceID := "sp-1"
 	srv := testutil.NewServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -190,7 +190,7 @@ func TestSendEventReplyCarriesTheReplyEdgeAndPlainSendDoesNot(t *testing.T) {
 	}
 }
 
-// A message Saker proxies carries the sender identity in content as
+// A message 4zrcin proxies carries the sender identity in content as
 // non-protocol fields (saker_from is the participant id, kind the message
 // semantics) and, when the sender is a project participant, a replyable
 // sentinel in the v1 envelope's source. The harness validates a body only when
@@ -222,11 +222,11 @@ func TestAttributedSendCarriesTheSenderOutsideTheEnvelope(t *testing.T) {
 
 	c := New(srv.URL, "", "local")
 	if _, err := c.SendEventReplyAttributed(context.Background(), "sess", "回复消息", false, "evt-attributed", "orig-1",
-		MessageAttribution{From: "operator", Kind: "question", Source: "saker:operator:p1"}); err != nil {
+		MessageAttribution{From: "operator", Kind: "question", Source: "zrcin:operator:p1"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := c.SendResultAttributed(context.Background(), "sess", "结果", "evt-result", []string{"task-a"},
-		MessageAttribution{From: "pt_in_a", Source: "saker:intent:in_a"}); err != nil {
+		MessageAttribution{From: "pt_in_a", Source: "zrcin:intent:in_a"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := c.Send(context.Background(), "sess", "普通消息", false); err != nil {
@@ -248,7 +248,7 @@ func TestAttributedSendCarriesTheSenderOutsideTheEnvelope(t *testing.T) {
 			t.Fatalf("attribution leaked into the v1 envelope: %v", reply.Meta)
 		}
 	}
-	if source, _ := reply.Meta["source"].(map[string]any); source["session_id"] != "saker:operator:p1" {
+	if source, _ := reply.Meta["source"].(map[string]any); source["session_id"] != "zrcin:operator:p1" {
 		t.Fatalf("reply source = %v, want the operator sentinel", reply.Meta["source"])
 	}
 
@@ -256,7 +256,7 @@ func TestAttributedSendCarriesTheSenderOutsideTheEnvelope(t *testing.T) {
 	if result.Content["saker_from"] != "pt_in_a" || result.Meta["event"] != "task.result" {
 		t.Fatalf("attributed result = content %v meta %v", result.Content, result.Meta)
 	}
-	if source, _ := result.Meta["source"].(map[string]any); source["session_id"] != "saker:intent:in_a" {
+	if source, _ := result.Meta["source"].(map[string]any); source["session_id"] != "zrcin:intent:in_a" {
 		t.Fatalf("result source = %v, want the intent sentinel", result.Meta["source"])
 	}
 
@@ -298,8 +298,8 @@ func TestSendToAddressesASentinelWithoutASession(t *testing.T) {
 	defer srv.Close()
 
 	c := New(srv.URL, "", "local")
-	id, err := c.SendTo(context.Background(), SendTarget{SessionID: "saker:intent:in_1", TaskID: "in_1"}, "离线消息", Outgoing{
-		EventID: "evt-offline", From: "operator", Kind: "say", Source: "saker:operator:p1",
+	id, err := c.SendTo(context.Background(), SendTarget{SessionID: "zrcin:intent:in_1", TaskID: "in_1"}, "离线消息", Outgoing{
+		EventID: "evt-offline", From: "operator", Kind: "say", Source: "zrcin:operator:p1",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -309,13 +309,13 @@ func TestSendToAddressesASentinelWithoutASession(t *testing.T) {
 	}
 	envelope := got.Meta
 	target, _ := envelope["target"].(map[string]any)
-	if target["session_id"] != "saker:intent:in_1" || target["task_id"] != "in_1" {
+	if target["session_id"] != "zrcin:intent:in_1" || target["task_id"] != "in_1" {
 		t.Fatalf("target = %v", target)
 	}
 	if envelope["id"] != "evt-offline" || envelope["event"] != "message" {
 		t.Fatalf("envelope = %v", envelope)
 	}
-	if source, _ := envelope["source"].(map[string]any); source["session_id"] != "saker:operator:p1" {
+	if source, _ := envelope["source"].(map[string]any); source["session_id"] != "zrcin:operator:p1" {
 		t.Fatalf("source = %v, want the operator sentinel", envelope["source"])
 	}
 	if got.Content["text"] != "离线消息" || got.Content["saker_from"] != "operator" || got.Content["kind"] != "say" {

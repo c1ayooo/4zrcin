@@ -33,11 +33,11 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
-	"github.com/kksty/saker/internal/aop"
-	pb "github.com/kksty/saker/internal/aop/pb"
-	"github.com/kksty/saker/internal/aopexec"
-	"github.com/kksty/saker/internal/executor"
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/aop"
+	pb "github.com/c1ayooo/4zrcin/internal/aop/pb"
+	"github.com/c1ayooo/4zrcin/internal/aopexec"
+	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 const (
@@ -223,7 +223,7 @@ func (s *Server) observeAdoptedRun(ctx context.Context, run model.Run, loc aopex
 			s.stampAdoptedTimeout(run, reason)
 			s.Lifecycle.SetCancelCause(run.ID, model.CancelCauseWatchdog)
 			log.Printf("run %s：接续观察超过本轮时限 %s，取消", run.ID, s.Timeout)
-			s.cancelTrackedTurn(run, loc, "saker: 接续观察超过本轮时限")
+			s.cancelTrackedTurn(run, loc, "zrcin: 接续观察超过本轮时限")
 			s.finishReattachedRun(run, loc, lastCursor, res, model.RunCanceled, reason)
 			return
 		}
@@ -247,7 +247,7 @@ func (s *Server) observeAdoptedRun(ctx context.Context, run model.Run, loc aopex
 				reason := fmt.Sprintf("接续观察：宿主时间线连续 %d 次读取失败，取消本轮；最后一次错误：%v", failures, err)
 				log.Printf("run %s：%s", run.ID, reason)
 				s.Lifecycle.SetCancelCause(run.ID, model.CancelCauseRestart)
-				s.cancelTrackedTurn(run, loc, "saker: 接续观察读不到宿主时间线")
+				s.cancelTrackedTurn(run, loc, "zrcin: 接续观察读不到宿主时间线")
 				s.finishReattachedRun(run, loc, lastCursor, res, model.RunCanceled, reason)
 				return
 			}
@@ -298,7 +298,7 @@ func (s *Server) settleAdoptedStopped(run model.Run, loc aopexec.SessionInfo, cu
 	// The observer has no live turn connection, so the host keeps working
 	// unless it is told: the ledger row alone would stop nothing. Best effort,
 	// like the live executor's CancelTurn on ctx cancellation.
-	s.cancelTrackedTurn(run, loc, "saker: 接续观察被停止（"+cause+"）")
+	s.cancelTrackedTurn(run, loc, "zrcin: 接续观察被停止（"+cause+"）")
 	s.finishReattachedRun(run, loc, cursor, res, model.RunCanceled, reason)
 }
 

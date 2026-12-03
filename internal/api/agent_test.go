@@ -14,10 +14,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/aopexec"
-	"github.com/kksty/saker/internal/collab"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/project"
+	"github.com/c1ayooo/4zrcin/internal/aopexec"
+	"github.com/c1ayooo/4zrcin/internal/collab"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/project"
 )
 
 type fakeSay struct {
@@ -131,7 +131,7 @@ func (f *agentFixture) makeLive(t *testing.T) model.Run {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	dir := filepath.Join(f.p.CaseDir, f.target.ID, ".saker")
+	dir := filepath.Join(f.p.CaseDir, f.target.ID, ".zrcin")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -335,7 +335,6 @@ func TestAgentSendValidatesFactsRepliesAndTarget(t *testing.T) {
 		t.Fatalf("missing target: %d %s", rec.Code, rec.Body.String())
 	}
 }
-
 
 func TestAgentParticipantsAndSelf(t *testing.T) {
 	f := newAgentFixture(t)

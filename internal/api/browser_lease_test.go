@@ -11,9 +11,9 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/kksty/saker/internal/access"
-	"github.com/kksty/saker/internal/collab"
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/access"
+	"github.com/c1ayooo/4zrcin/internal/collab"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 func leaseFixture(t *testing.T) (*Server, access.Entry, collab.Identity, collab.Identity) {
@@ -188,7 +188,7 @@ func TestBrowserBindingRequiresCurrentLeaseAndIgnoresLegacyProfile(t *testing.T)
 	if _, err := s.accessSection(work); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(work, ".saker", "access", entry.ID+".json")); !os.IsNotExist(err) {
+	if _, err := os.Stat(filepath.Join(work, ".zrcin", "access", entry.ID+".json")); !os.IsNotExist(err) {
 		t.Fatal("browser binding copied without a lease")
 	}
 }

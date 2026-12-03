@@ -4,8 +4,8 @@ import (
 	"os"
 	"testing"
 
-	"github.com/kksty/saker/internal/testutil"
-	"github.com/kksty/saker/internal/ws"
+	"github.com/c1ayooo/4zrcin/internal/testutil"
+	"github.com/c1ayooo/4zrcin/internal/ws"
 )
 
 // TestMain gives the AOP client's real websocket connections the narrow

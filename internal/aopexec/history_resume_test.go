@@ -1,7 +1,7 @@
 package aopexec
 
 // /resume reports its continuation as CommandResult.session_id (the harness
-// fills it after the rotation). Saker reads that field; the console sentence is
+// fills it after the rotation). 4zrcin reads that field; the console sentence is
 // display text, not a parse contract. A host that reports no id must fail the
 // rebuild with a named error instead of silently running on a fresh session.
 
@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kksty/saker/internal/aop/types"
+	"github.com/c1ayooo/4zrcin/internal/aop/types"
 )
 
 func TestContinuationFromResultReadsTheStructuredField(t *testing.T) {

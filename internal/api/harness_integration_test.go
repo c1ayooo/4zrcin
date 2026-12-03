@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/kksty/saker/internal/testutil"
+	"github.com/c1ayooo/4zrcin/internal/testutil"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -16,28 +16,28 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/access"
-	"github.com/kksty/saker/internal/aop"
-	"github.com/kksty/saker/internal/aopexec"
-	"github.com/kksty/saker/internal/collab"
-	"github.com/kksty/saker/internal/decider"
-	"github.com/kksty/saker/internal/executor"
-	"github.com/kksty/saker/internal/host"
-	"github.com/kksty/saker/internal/ioa"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/node"
-	"github.com/kksty/saker/internal/skills"
-	"github.com/kksty/saker/internal/ws"
+	"github.com/c1ayooo/4zrcin/internal/access"
+	"github.com/c1ayooo/4zrcin/internal/aop"
+	"github.com/c1ayooo/4zrcin/internal/aopexec"
+	"github.com/c1ayooo/4zrcin/internal/collab"
+	"github.com/c1ayooo/4zrcin/internal/decider"
+	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/host"
+	"github.com/c1ayooo/4zrcin/internal/ioa"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/node"
+	"github.com/c1ayooo/4zrcin/internal/skills"
+	"github.com/c1ayooo/4zrcin/internal/ws"
 )
 
 func TestHarnessProjectPauseCancelsModelAndPreventsFurtherRequests(t *testing.T) {
-	bin := os.Getenv("SAKER_HARNESS_BIN")
+	bin := os.Getenv("ZRCIN_HARNESS_BIN")
 	if bin == "" {
-		bin = os.Getenv("SAKER_AISCAN_BIN")
+		bin = os.Getenv("ZRCIN_AISCAN_BIN")
 	}
-	scan := os.Getenv("SAKER_SCAN_BIN")
+	scan := os.Getenv("ZRCIN_SCAN_BIN")
 	if bin == "" || scan == "" {
-		t.Skip("set SAKER_HARNESS_BIN and SAKER_SCAN_BIN for real pause/model cancellation check")
+		t.Skip("set ZRCIN_HARNESS_BIN and ZRCIN_SCAN_BIN for real pause/model cancellation check")
 	}
 	var calls atomic.Int32
 	started, disconnected := make(chan struct{}), make(chan struct{})
@@ -70,7 +70,7 @@ func TestHarnessProjectPauseCancelsModelAndPreventsFurtherRequests(t *testing.T)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	h, err := host.Start(ctx, host.Config{Bin: bin, NodeBin: scan, Dir: dir, Args: []string{"--config", config}, DropEnvPrefixes: []string{"CYBER_", "SAKER_CONSOLE_TOKEN", "SAKER_AGENT_TOKEN"}, RequireProvider: true, ReadyTimeout: 10 * time.Second})
+	h, err := host.Start(ctx, host.Config{Bin: bin, NodeBin: scan, Dir: dir, Args: []string{"--config", config}, DropEnvPrefixes: []string{"CYBER_", "ZRCIN_CONSOLE_TOKEN", "ZRCIN_AGENT_TOKEN"}, RequireProvider: true, ReadyTimeout: 10 * time.Second})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -125,13 +125,13 @@ func TestHarnessProjectPauseCancelsModelAndPreventsFurtherRequests(t *testing.T)
 }
 
 func TestHarnessModelFailureKeepsConsoleTerminalAndRecovers(t *testing.T) {
-	bin := os.Getenv("SAKER_HARNESS_BIN")
+	bin := os.Getenv("ZRCIN_HARNESS_BIN")
 	if bin == "" {
-		bin = os.Getenv("SAKER_AISCAN_BIN")
+		bin = os.Getenv("ZRCIN_AISCAN_BIN")
 	}
-	scan := os.Getenv("SAKER_SCAN_BIN")
+	scan := os.Getenv("ZRCIN_SCAN_BIN")
 	if bin == "" || scan == "" {
-		t.Skip("set SAKER_HARNESS_BIN and SAKER_SCAN_BIN for the real host/PTY contract check")
+		t.Skip("set ZRCIN_HARNESS_BIN and ZRCIN_SCAN_BIN for the real host/PTY contract check")
 	}
 	var paid atomic.Bool
 	gateway := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -152,7 +152,7 @@ func TestHarnessModelFailureKeepsConsoleTerminalAndRecovers(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	args := []string{"--config", config}
-	h, err := host.Start(ctx, host.Config{Bin: bin, NodeBin: scan, Dir: dir, Args: args, DropEnvPrefixes: []string{"CYBER_", "SAKER_CONSOLE_TOKEN", "SAKER_AGENT_TOKEN"}, RequireProvider: true, AllowNotReady: true, ReadyTimeout: 10 * time.Second, Logf: t.Logf})
+	h, err := host.Start(ctx, host.Config{Bin: bin, NodeBin: scan, Dir: dir, Args: args, DropEnvPrefixes: []string{"CYBER_", "ZRCIN_CONSOLE_TOKEN", "ZRCIN_AGENT_TOKEN"}, RequireProvider: true, AllowNotReady: true, ReadyTimeout: 10 * time.Second, Logf: t.Logf})
 	if h == nil || !errors.Is(err, host.ErrNotReady) {
 		t.Fatalf("failed model Start = %v, host=%v", err, h)
 	}
@@ -211,15 +211,15 @@ func TestHarnessModelFailureKeepsConsoleTerminalAndRecovers(t *testing.T) {
 
 // This checks the composed API -> AOP -> real harness -> provider boundary.
 // A fake AOP host cannot detect a syntactically valid but unexpanded /skill.
-// No external model or target is used. Opt in with SAKER_HARNESS_BIN (+ SAKER_SCAN_BIN).
+// No external model or target is used. Opt in with ZRCIN_HARNESS_BIN (+ ZRCIN_SCAN_BIN).
 func TestHarnessExpandsCommanderSkillBeforeCallingModel(t *testing.T) {
-	bin := os.Getenv("SAKER_HARNESS_BIN")
+	bin := os.Getenv("ZRCIN_HARNESS_BIN")
 	if bin == "" {
-		bin = os.Getenv("SAKER_AISCAN_BIN")
+		bin = os.Getenv("ZRCIN_AISCAN_BIN")
 	}
-	scan := os.Getenv("SAKER_SCAN_BIN")
+	scan := os.Getenv("ZRCIN_SCAN_BIN")
 	if bin == "" || scan == "" {
-		t.Skip("set SAKER_HARNESS_BIN and SAKER_SCAN_BIN to run the real harness contract check")
+		t.Skip("set ZRCIN_HARNESS_BIN and ZRCIN_SCAN_BIN to run the real harness contract check")
 	}
 	parallelStarted := make(chan struct{}, 2)
 	parallelRelease := make(chan struct{})
@@ -475,7 +475,7 @@ func TestHarnessExpandsCommanderSkillBeforeCallingModel(t *testing.T) {
 	if err != nil || !strings.Contains(output, "NATIVE-PROFILE-HTTP-FIXTURE") || targetHits.Load() != 1 {
 		t.Fatalf("native profile command = %q, %v (fixture requests=%d)", output, err, targetHits.Load())
 	}
-	if os.Getenv("SAKER_BROWSER_INTEGRATION") == "1" {
+	if os.Getenv("ZRCIN_BROWSER_INTEGRATION") == "1" {
 		t.Run("registered browser ownership", func(t *testing.T) {
 			operatorLease := leaseID(t, leaseCall(t, s, entry, nil, map[string]any{"action": "acquire"}))
 			if _, err := s.runBrowserCommand(ctx, entry, "!playwright open "+quoteNative(target.URL)+" --session "+quoteNative(entry.Session)); err != nil {
@@ -611,20 +611,20 @@ func TestHarnessExpandsCommanderSkillBeforeCallingModel(t *testing.T) {
 
 // The scan node is the benchmark distribution: its main system prompt carries
 // the benchmark identity with "## Authorization Context", "## Key Principles"
-// and the OKF reporting interface, none of which Saker dispatches. Saker sets
-// CYBER_EXCLUDE_TOOLS=benchmark in the host environment (cmd/saker.hostEnv), so
+// and the OKF reporting interface, none of which 4zrcin dispatches. 4zrcin sets
+// CYBER_EXCLUDE_TOOLS=benchmark in the host environment (cmd/zrcin.hostEnv), so
 // a real scan process must build the session prompt without that contract while
 // keeping the scanner pseudo-command section the executor works from. This is
 // the real-build acceptance for that wiring; the host-env side has its own unit
-// test in cmd/saker.
+// test in cmd/zrcin.
 func TestHarnessExcludesBenchmarkContractFromSessionPrompts(t *testing.T) {
-	bin := os.Getenv("SAKER_HARNESS_BIN")
+	bin := os.Getenv("ZRCIN_HARNESS_BIN")
 	if bin == "" {
-		bin = os.Getenv("SAKER_AISCAN_BIN")
+		bin = os.Getenv("ZRCIN_AISCAN_BIN")
 	}
-	scan := os.Getenv("SAKER_SCAN_BIN")
+	scan := os.Getenv("ZRCIN_SCAN_BIN")
 	if bin == "" || scan == "" {
-		t.Skip("set SAKER_HARNESS_BIN and SAKER_SCAN_BIN for the benchmark-contract check")
+		t.Skip("set ZRCIN_HARNESS_BIN and ZRCIN_SCAN_BIN for the benchmark-contract check")
 	}
 	var mu sync.Mutex
 	var inputs []string
@@ -702,7 +702,7 @@ func TestHarnessExcludesBenchmarkContractFromSessionPrompts(t *testing.T) {
 	}
 	// The three delegation modes belong to harness: the tool description is the
 	// only model-visible text that can say what each mode's context carries and
-	// how its result comes back. Saker's prompt only restates the product rule
+	// how its result comes back. 4zrcin's prompt only restates the product rule
 	// (a child's answer is material), so this asserts the harness-side contract
 	// reaches a real session unchanged.
 	subagentDescription := toolDescriptions["subagent"]

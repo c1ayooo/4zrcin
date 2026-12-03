@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/project"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/project"
 )
 
 // decodeActions reads the action contract out of a board response.

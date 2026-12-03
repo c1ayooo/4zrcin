@@ -20,7 +20,7 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/kksty/saker/internal/modelclient"
+	"github.com/c1ayooo/4zrcin/internal/modelclient"
 )
 
 // MaxAuxiliaryConcurrency is the upper bound of the operator-tunable gate that

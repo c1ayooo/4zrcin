@@ -14,8 +14,8 @@ package board
 import (
 	"time"
 
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // LateAfterStop is the annotation attached to one fact that arrived after the

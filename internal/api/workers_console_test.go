@@ -11,8 +11,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 func consoleCall(t *testing.T, s *Server, method, path, actor string, body any) *httptest.ResponseRecorder {
@@ -25,7 +25,7 @@ func consoleCall(t *testing.T, s *Server, method, path, actor string, body any) 
 	}
 	req := httptest.NewRequest(method, path, &buf)
 	if actor != "" {
-		req.Header.Set("X-Saker-Actor", actor)
+		req.Header.Set("X-Zrcin-Actor", actor)
 	}
 	mux := http.NewServeMux()
 	s.Register(mux)

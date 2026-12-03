@@ -9,9 +9,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/ledger"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/ledger"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // The executor's snapshot is raw facts, not the board's port aggregate: same
@@ -192,7 +192,7 @@ func TestGraphEvidencePathsAreDeclarable(t *testing.T) {
 		t.Fatal(err)
 	}
 	workDir := filepath.Join(casesRoot, "in_b")
-	if err := os.MkdirAll(filepath.Join(workDir, ".saker"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(workDir, ".zrcin"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 
@@ -225,7 +225,7 @@ func TestGraphEvidencePathsAreDeclarable(t *testing.T) {
 		t.Fatal(err)
 	}
 	line := `{"kind":"note","title":"复用旧证据","evidence":[` + string(quoted) + `]}` + "\n"
-	if err := os.WriteFile(filepath.Join(workDir, ".saker", "facts.jsonl"), []byte(line), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(workDir, ".zrcin", "facts.jsonl"), []byte(line), 0o644); err != nil {
 		t.Fatal(err)
 	}
 

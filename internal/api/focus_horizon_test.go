@@ -8,11 +8,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kksty/saker/internal/board"
-	"github.com/kksty/saker/internal/decider"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/retrieval"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/board"
+	"github.com/c1ayooo/4zrcin/internal/decider"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/retrieval"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // manyFactLedger seeds n facts across a few directions and returns the store,
@@ -81,7 +81,7 @@ func TestFocusIndexAndAPIExposeTheSameContract(t *testing.T) {
 	if err := writeFocusFiles(workDir, db, in.ID); err != nil {
 		t.Fatal(err)
 	}
-	rawManifest, err := os.ReadFile(filepath.Join(workDir, ".saker", "focus.json"))
+	rawManifest, err := os.ReadFile(filepath.Join(workDir, ".zrcin", "focus.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +216,7 @@ func TestFocusIndexIsDeterministicAndSurvivesHistoryLoss(t *testing.T) {
 	if err := writeFocusFiles(secondDir, db, in.ID); err != nil {
 		t.Fatal(err)
 	}
-	for _, rel := range []string{".saker/focus.json"} {
+	for _, rel := range []string{".zrcin/focus.json"} {
 		a, err := os.ReadFile(filepath.Join(firstDir, filepath.FromSlash(rel)))
 		if err != nil {
 			t.Fatal(err)
@@ -342,7 +342,7 @@ func TestDispatchContextContractIsSessionIndependentForOldPremise(t *testing.T) 
 		Prerequisites int      `json:"prerequisites_total"`
 		Pages         []string `json:"pages"`
 	}
-	raw, err := os.ReadFile(filepath.Join(workDir, ".saker", "context.json"))
+	raw, err := os.ReadFile(filepath.Join(workDir, ".zrcin", "context.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

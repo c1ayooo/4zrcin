@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kksty/saker/internal/executor"
-	"github.com/kksty/saker/internal/host"
+	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/host"
 )
 
 type modelExecStub struct {

@@ -1,7 +1,7 @@
 // Package ledger turns raw executor events into ledger records.
 //
 // Since D18 the executor is expected to declare its own facts in
-// <workdir>/.saker/facts.jsonl. The event stream is still useful for the run log,
+// <workdir>/.zrcin/facts.jsonl. The event stream is still useful for the run log,
 // but it is a poor fact source: guessing facts out of tool arguments is how a
 // board fills up with `bash -c ...`. What remains here are the derived records
 // the ledger can prove by looking at the filesystem.
@@ -16,10 +16,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kksty/saker/internal/evidence"
-	"github.com/kksty/saker/internal/executor"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/evidence"
+	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 type Ingestor struct {

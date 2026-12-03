@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kksty/saker/internal/evidence"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/evidence"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // ProjectFormat identifies a whole-project transfer, as opposed to the
@@ -21,7 +21,7 @@ import (
 // not a reader: a case bundle lacks project.json and the SQLite ledger, so
 // treating one as the other would either fail halfway or create an empty
 // project.
-const ProjectFormat = "saker-project"
+const ProjectFormat = "zrcin-project"
 
 // ProjectVersion is the project archive format version. Bump only when an old
 // reader would misread a new archive.
@@ -149,7 +149,7 @@ func ExportProject(projectDir string, st *store.Store, out, sourceVersion string
 
 	// A private temp file means a failed VACUUM cannot leave a half-written
 	// ledger where a later retry would mistake it for a complete backup.
-	tmpDir, err := os.MkdirTemp("", "saker-project-ledger-")
+	tmpDir, err := os.MkdirTemp("", "zrcin-project-ledger-")
 	if err != nil {
 		return m, err
 	}
@@ -539,7 +539,7 @@ func walkProjectEntries(root, prefix string, wanted func(rel string) bool, entri
 
 // projectCaseFileWanted is the durable subset of a case tree.
 //
-// .verify/.cyber are judgement/runtime state; .saker is mostly the handoff channel
+// .verify/.cyber are judgement/runtime state; .zrcin is mostly the handoff channel
 // and per-run credentials. Worker notes, fact declarations, consumption cursors
 // and explicit repair audits are durable: losing them prevents cross-run memory
 // and makes a stranded declaration impossible to diagnose or recover. Login materials (.access) travel only
@@ -560,7 +560,7 @@ func projectCaseFileWanted(rel string) bool {
 	hasHandoff, hasAccess := false, false
 	for _, part := range parts {
 		switch part {
-		case ".saker":
+		case ".zrcin":
 			hasHandoff = true
 		case ".access":
 			hasAccess = true

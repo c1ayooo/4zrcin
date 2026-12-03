@@ -4,7 +4,7 @@ package api
 //
 // A real cyber-harness process delegates one task per mode (sync/async/fork)
 // through its own subagent tool. The scripted provider answers the child turn
-// and the parent turn; Saker must observe the child session's terminal state and
+// and the parent turn; 4zrcin must observe the child session's terminal state and
 // attribute its usage to the parent run exactly once, from the raw AOP events to
 // the run/project totals.
 
@@ -22,10 +22,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/aopexec"
-	"github.com/kksty/saker/internal/host"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/skills"
+	"github.com/c1ayooo/4zrcin/internal/aopexec"
+	"github.com/c1ayooo/4zrcin/internal/host"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/skills"
 )
 
 type delegationGateway struct {
@@ -101,13 +101,13 @@ func (g *delegationGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 }
 
 func TestHarnessDelegationModesAttributed(t *testing.T) {
-	bin := os.Getenv("SAKER_HARNESS_BIN")
+	bin := os.Getenv("ZRCIN_HARNESS_BIN")
 	if bin == "" {
-		bin = os.Getenv("SAKER_AISCAN_BIN")
+		bin = os.Getenv("ZRCIN_AISCAN_BIN")
 	}
-	scan := os.Getenv("SAKER_SCAN_BIN")
+	scan := os.Getenv("ZRCIN_SCAN_BIN")
 	if bin == "" || scan == "" {
-		t.Skip("set SAKER_HARNESS_BIN and SAKER_SCAN_BIN for the release delegation acceptance")
+		t.Skip("set ZRCIN_HARNESS_BIN and ZRCIN_SCAN_BIN for the release delegation acceptance")
 	}
 
 	gateway := newDelegationGateway()
@@ -130,7 +130,7 @@ func TestHarnessDelegationModesAttributed(t *testing.T) {
 			defer cancel()
 			h, err := host.Start(ctx, host.Config{
 				Bin: bin, NodeBin: scan, Dir: dir, Args: []string{"--config", config},
-				DropEnvPrefixes: []string{"CYBER_", "SAKER_CONSOLE_TOKEN", "SAKER_AGENT_TOKEN"},
+				DropEnvPrefixes: []string{"CYBER_", "ZRCIN_CONSOLE_TOKEN", "ZRCIN_AGENT_TOKEN"},
 				ReadyTimeout:    45 * time.Second, RequireProvider: true, Logf: t.Logf,
 			})
 			if err != nil {
@@ -174,7 +174,7 @@ func TestHarnessDelegationModesAttributed(t *testing.T) {
 				break
 			}
 			// The harness names the execution foreground/background and the
-			// context fresh/fork; Saker keeps both, so the requested mode is
+			// context fresh/fork; 4zrcin keeps both, so the requested mode is
 			// reconstructed from the pair rather than from one field.
 			wantRun, wantContext := "foreground", "fresh"
 			if mode != "sync" {

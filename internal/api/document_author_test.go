@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kksty/saker/internal/collab"
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/collab"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 // documentHistoryRow is the wire shape the console reads for a history row: the
@@ -107,7 +107,7 @@ func TestDocumentAuthorRefusesUnattributableWriters(t *testing.T) {
 			r = r.WithContext(WithIdentity(r.Context(), *id))
 		}
 		if actor != "" {
-			r.Header.Set("X-Saker-Actor", actor)
+			r.Header.Set("X-Zrcin-Actor", actor)
 		}
 		return r
 	}

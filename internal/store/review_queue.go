@@ -3,7 +3,7 @@ package store
 // Review eligibility used by the independent review entry points.
 
 import (
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 // ReviewEligible reports whether a fact can be queued for an independent

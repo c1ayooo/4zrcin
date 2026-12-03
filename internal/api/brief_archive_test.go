@@ -1,7 +1,7 @@
 package api
 
 // A new dispatch archives the mission text it was actually given under the
-// case's .saker/briefs. Resumes do not rewrite it (there is nothing new to
+// case's .zrcin/briefs. Resumes do not rewrite it (there is nothing new to
 // archive), retries keep one file per run, the file never becomes evidence, and
 // known credentials are redacted before it lands on disk (task-25).
 
@@ -17,8 +17,8 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/kksty/saker/internal/executor"
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 type briefExec struct {
@@ -78,7 +78,7 @@ func TestFreshDispatchArchivesBrief(t *testing.T) {
 	if !ok {
 		t.Fatal("run missing")
 	}
-	if run.BriefPath == "" || !strings.Contains(run.BriefPath, ".saker/briefs/"+runID+".md") {
+	if run.BriefPath == "" || !strings.Contains(run.BriefPath, ".zrcin/briefs/"+runID+".md") {
 		t.Fatalf("brief path = %q", run.BriefPath)
 	}
 	abs := filepath.Join(p.CaseDir, filepath.FromSlash(run.BriefPath))
@@ -104,10 +104,10 @@ func TestFreshDispatchArchivesBrief(t *testing.T) {
 	if !strings.Contains(runs.Body.String(), `"brief_path"`) || !strings.Contains(runs.Body.String(), runID) {
 		t.Fatalf("/api/runs does not expose brief_path: %s", runs.Body.String())
 	}
-	// The archive is operator material, not evidence: the ingestor skips .saker.
+	// The archive is operator material, not evidence: the ingestor skips .zrcin.
 	for _, e := range p.Store.Snapshot().Evidence {
-		if strings.Contains(e.URI, ".saker/") {
-			t.Fatalf("ingest harvested a .saker file as evidence: %+v", e)
+		if strings.Contains(e.URI, ".zrcin/") {
+			t.Fatalf("ingest harvested a .zrcin file as evidence: %+v", e)
 		}
 	}
 }
@@ -265,12 +265,12 @@ func TestBriefArchiveRecordsWriteFailureAndPathWritebackGap(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Make the briefs directory uncreatable: .saker exists, and "briefs" is a file.
+	// Make the briefs directory uncreatable: .zrcin exists, and "briefs" is a file.
 	caseDir := filepath.Join(p.CaseDir, in.ID)
-	if err := os.MkdirAll(filepath.Join(caseDir, ".saker"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(caseDir, ".zrcin"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(caseDir, ".saker", "briefs"), []byte("not a dir"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(caseDir, ".zrcin", "briefs"), []byte("not a dir"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	runID, err := s.StartRun(in.ID)
@@ -314,7 +314,7 @@ func TestBriefArchiveRecordsWriteFailureAndPathWritebackGap(t *testing.T) {
 	if run2.BriefPath != "" {
 		t.Fatalf("a pending archive claims a committed path: %q", run2.BriefPath)
 	}
-	archived := filepath.Join(p2.CaseDir, in2.ID, ".saker", "briefs", runID2+".md")
+	archived := filepath.Join(p2.CaseDir, in2.ID, ".zrcin", "briefs", runID2+".md")
 	if _, err := os.Stat(archived); err != nil {
 		t.Fatalf("the file the run actually read is missing from disk: %v", err)
 	}
@@ -341,11 +341,11 @@ func TestRunBriefPathJSONCompatibility(t *testing.T) {
 	if strings.Contains(string(raw), "brief_path") {
 		t.Fatalf("omitempty did not drop an empty path: %s", raw)
 	}
-	raw, err = json.Marshal(model.Run{ID: "r_new", BriefPath: "in_1/.saker/briefs/r_new.md"})
+	raw, err = json.Marshal(model.Run{ID: "r_new", BriefPath: "in_1/.zrcin/briefs/r_new.md"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(raw), `"brief_path":"in_1/.saker/briefs/r_new.md"`) {
+	if !strings.Contains(string(raw), `"brief_path":"in_1/.zrcin/briefs/r_new.md"`) {
 		t.Fatalf("brief_path missing: %s", raw)
 	}
 }

@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/report"
-	"github.com/kksty/saker/internal/store"
-	"github.com/kksty/saker/internal/verifier"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/report"
+	"github.com/c1ayooo/4zrcin/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/verifier"
 )
 
 // newPurposeServer builds the smallest project that can start a report or a

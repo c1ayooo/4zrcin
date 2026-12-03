@@ -8,19 +8,19 @@ import (
 )
 
 // sessionToolEnv computes the environment a session's shell needs to reach the
-// control plane, from the case directory's .saker state the dispatcher already
+// control plane, from the case directory's .zrcin state the dispatcher already
 // writes for the turn. The values are absolute: the host has no reliable notion
 // of the control-plane base, and asking the model to walk up from $PWD is what
 // produced guessed URLs and the 404 storm.
 //
 // It returns nil, not a half-built environment, when the case has no identity
-// for this turn: a missing SAKER_API must read as "not set", never as an empty
+// for this turn: a missing ZRCIN_API must read as "not set", never as an empty
 // string the model could mistake for a value. Values are never logged.
 func sessionToolEnv(caseDir string) map[string]string {
 	if strings.TrimSpace(caseDir) == "" {
 		return nil
 	}
-	handoffDir := filepath.Join(caseDir, ".saker")
+	handoffDir := filepath.Join(caseDir, ".zrcin")
 	raw, err := os.ReadFile(filepath.Join(handoffDir, "identity.json"))
 	if err != nil {
 		return nil
@@ -39,26 +39,26 @@ func sessionToolEnv(caseDir string) map[string]string {
 		return nil
 	}
 	env := map[string]string{
-		"SAKER_API":     api,
-		"SAKER_PROJECT": project,
-		"SAKER_SELF":    strings.TrimSpace(id.IntentID),
-		"SAKER_AGENT":   api + "/agent/" + project + "/api",
-		"SAKER_BATTLE":  api + "/p/" + project + "/api",
+		"ZRCIN_API":     api,
+		"ZRCIN_PROJECT": project,
+		"ZRCIN_SELF":    strings.TrimSpace(id.IntentID),
+		"ZRCIN_AGENT":   api + "/agent/" + project + "/api",
+		"ZRCIN_BATTLE":  api + "/p/" + project + "/api",
 	}
-	// .saker/auth holds the ready-to-use "Authorization: Bearer …" line, which is
-	// exactly what $SAKER_AUTH is documented to be. Reading it (instead of the raw
+	// .zrcin/auth holds the ready-to-use "Authorization: Bearer …" line, which is
+	// exactly what $ZRCIN_AUTH is documented to be. Reading it (instead of the raw
 	// token in identity.json) keeps the shell contract identical to the init
 	// script's fallback.
 	if auth, err := os.ReadFile(filepath.Join(handoffDir, "auth")); err == nil {
 		if line := strings.TrimSpace(string(auth)); line != "" {
-			env["SAKER_AUTH"] = line
+			env["ZRCIN_AUTH"] = line
 		}
 	}
 	if bin, err := os.Executable(); err == nil {
 		if abs, absErr := filepath.Abs(bin); absErr == nil {
 			bin = abs
 		}
-		env["SAKER_BIN"] = filepath.ToSlash(bin)
+		env["ZRCIN_BIN"] = filepath.ToSlash(bin)
 	}
 	return env
 }

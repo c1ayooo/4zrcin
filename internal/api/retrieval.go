@@ -8,8 +8,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/kksty/saker/internal/collab"
-	"github.com/kksty/saker/internal/retrieval"
+	"github.com/c1ayooo/4zrcin/internal/collab"
+	"github.com/c1ayooo/4zrcin/internal/retrieval"
 )
 
 // factQuery is the read query a fact list/search carries. A fact has no

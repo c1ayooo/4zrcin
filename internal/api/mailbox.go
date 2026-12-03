@@ -10,8 +10,8 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/kksty/saker/internal/collab"
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/collab"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 // inboxLimit bounds how many native messages one run carries. The rest stay in
@@ -53,12 +53,12 @@ func (s *Server) startupInbox(participant, runID, prefix, _ string) string {
 }
 
 // actorOf resolves who is speaking on the console API. The gate stamps
-// X-Saker-Actor from the agent token (cmd/saker auth.wrap), so a harness write is
+// X-Zrcin-Actor from the agent token (cmd/zrcin auth.wrap), so a harness write is
 // attributed to the commander even when the model forgets the header; a request
 // on the operator credential stays the operator. The header remains a claim
 // about the speaker, not a second security boundary.
 func actorOf(r *http.Request) string {
-	if r != nil && strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Saker-Actor")), collab.CommanderID) {
+	if r != nil && strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Zrcin-Actor")), collab.CommanderID) {
 		return collab.CommanderID
 	}
 	return collab.OperatorID

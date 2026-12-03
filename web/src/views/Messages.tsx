@@ -207,10 +207,10 @@ export function Messages({ boardState, participantID, onClearParticipant, onOpen
           </div>
         </WorkspaceSidebar>
 
-        <section className="saker-panel saker-conversation flex min-h-min min-w-0 flex-1 flex-col overflow-hidden rounded-xl @3xl:min-h-0" aria-label="项目对话">
-          <header className="saker-panel-header flex shrink-0 flex-wrap items-center gap-2.5 border-b border-hairline px-4 py-2.5">
+        <section className="zrcin-panel zrcin-conversation flex min-h-min min-w-0 flex-1 flex-col overflow-hidden rounded-xl @3xl:min-h-0" aria-label="项目对话">
+          <header className="zrcin-panel-header flex shrink-0 flex-wrap items-center gap-2.5 border-b border-hairline px-4 py-2.5">
             <MessageSquare className="size-4 text-primary" aria-hidden="true" />
-            <h2 className="saker-section-title">对话</h2>
+            <h2 className="zrcin-section-title">对话</h2>
             <span role="status" className={cn('inline-flex items-center gap-1.5 text-[11px]', observed.status === 'live' ? 'text-success' : 'text-ink-3')}>
               <span className="size-1.5 rounded-full bg-current" aria-hidden="true" />
               {STREAM_LABEL[observed.status]}
@@ -269,7 +269,7 @@ export function Messages({ boardState, participantID, onClearParticipant, onOpen
                 清除筛选
               </Button>
             )}
-            <span className="saker-nums ml-auto whitespace-nowrap text-[11px] text-ink-3">{visible.length} 条</span>
+            <span className="zrcin-nums ml-auto whitespace-nowrap text-[11px] text-ink-3">{visible.length} 条</span>
           </div>
 
           {observed.error && (
@@ -289,7 +289,7 @@ export function Messages({ boardState, participantID, onClearParticipant, onOpen
               role="region"
               aria-label="对话记录"
               tabIndex={0}
-              className="saker-scroll h-full overflow-y-auto overscroll-contain focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/40"
+              className="zrcin-scroll h-full overflow-y-auto overscroll-contain focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/40"
             >
               <div ref={conversationRef} className="mx-auto max-w-[60rem] px-3 py-3 sm:px-6">
                 {observed.loading && views.length === 0 && <SkeletonList count={5} />}
@@ -341,7 +341,7 @@ export function Messages({ boardState, participantID, onClearParticipant, onOpen
               condensed to a chat bar so it does not cover the conversation. */}
           <div
             ref={composerRef}
-            className="saker-conversation-composer max-h-[min(46dvh,16rem)] shrink-0 overflow-y-auto overscroll-contain border-t border-hairline @3xl:max-h-[46dvh]"
+            className="zrcin-conversation-composer max-h-[min(46dvh,16rem)] shrink-0 overflow-y-auto overscroll-contain border-t border-hairline @3xl:max-h-[46dvh]"
           >
             <ChatComposer
               compact
@@ -446,7 +446,7 @@ function DayDivider({ day }: { day: string }) {
   return (
     <div className="my-3 flex items-center gap-2 text-[10px] text-ink-3">
       <span className="h-px flex-1 bg-hairline" />
-      <span className="rounded-full bg-surface-2/60 px-2 py-0.5 font-mono saker-nums">{day}</span>
+      <span className="rounded-full bg-surface-2/60 px-2 py-0.5 font-mono zrcin-nums">{day}</span>
       <span className="h-px flex-1 bg-hairline" />
     </div>
   )
@@ -459,7 +459,7 @@ function MechanicalNotices({ views }: { views: ProjectedMessageView[] }) {
       <summary className="flex cursor-pointer list-none flex-wrap items-center justify-center gap-x-2 gap-y-1 rounded-xl px-3 py-1.5 text-[11px] text-ink-2 hover:bg-surface-2 focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
         <Server aria-hidden="true" className="size-3.5 text-ink-3" />
         机械通知 {views.length} 条
-        <span className="saker-nums text-ink-3">{fmtTime(latest.message.created_at).slice(6)}</span>
+        <span className="zrcin-nums text-ink-3">{fmtTime(latest.message.created_at).slice(6)}</span>
         <ChevronRight aria-hidden="true" className="size-3.5 text-ink-3 group-open/notices:rotate-90" />
       </summary>
       <div className="border-t border-hairline px-2 sm:px-3">
@@ -488,7 +488,7 @@ function NativeRecords({ people }: { people: Participant[] }) {
         <ul className="mt-1 space-y-0.5 pl-0.5">
           <li><span className="text-ink-2">一条卡片 = IOA 里的一次投递原始记录</span>；「记录详情」里是 IOA 消息 id、发送节点和原始会话 id。</li>
           <li><span className="text-ink-2">意图</span>：左边是来源、右边是接收方，标题已还原成会话/参与者名称。显示「控制台直投」表示控制台经 IOA 直接送进对方会话，IOA 记录里没有来源会话，发送方以内容里的 <code>saker_from</code> 为准。</li>
-          <li><span className="text-ink-2">寻址头</span>：Saker 注入的 <code>[collab]</code>、<code>[消息]</code>、<code>[机械通知]</code> 都已拆成字段，正文从换行之后开始。</li>
+          <li><span className="text-ink-2">寻址头</span>：4zrcin 注入的 <code>[collab]</code>、<code>[消息]</code>、<code>[机械通知]</code> 都已拆成字段，正文从换行之后开始。</li>
           <li><span className="text-ink-2">会话短串</span>（如 <code>9da4e9bb76…</code>）：接收方 harness 会话 id 前 10 位，只用于和「运行」页核对。</li>
         </ul>
       </details>
@@ -588,14 +588,14 @@ function NativeMessage({ rec, maps, defer, fresh }: { rec: IOARecord; maps: Reco
       {view.sameSession && <Badge size="sm" variant="warning">来源与目标为同一会话</Badge>}
       {env?.interrupt && <Badge size="sm" variant="warning" title="要求中断对方当前模型请求后立即投递">中断式投递</Badge>}
       {env?.status && <Badge size="sm" variant="muted" title="harness 报告的投递状态">{env.status}</Badge>}
-      <time className="saker-nums ml-auto shrink-0 font-mono text-[11px] text-ink-3" title={rec.created_at || rec.observed_at}>{fmtTime(rec.created_at || rec.observed_at)}</time>
+      <time className="zrcin-nums ml-auto shrink-0 font-mono text-[11px] text-ink-3" title={rec.created_at || rec.observed_at}>{fmtTime(rec.created_at || rec.observed_at)}</time>
     </div>
     <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 px-3 pt-1 text-[11px] text-ink-3">
       {chips.map((chip, i) => (
         <span key={chip.key} className="flex items-center gap-1.5">{i > 0 && <span aria-hidden className="text-ink-3/50">·</span>}{chip.node}</span>
       ))}
     </div>
-    <div data-ioa-body className="saker-break mx-3 my-2 whitespace-pre-wrap rounded-r-md border-l-2 border-info/50 bg-surface-2/40 px-3 py-2 text-[12.5px] leading-relaxed text-ink-2">{view.body || '（无正文）'}</div>
+    <div data-ioa-body className="zrcin-break mx-3 my-2 whitespace-pre-wrap rounded-r-md border-l-2 border-info/50 bg-surface-2/40 px-3 py-2 text-[12.5px] leading-relaxed text-ink-2">{view.body || '（无正文）'}</div>
     <details data-ioa-details className="border-t border-hairline px-3 py-1.5 text-[11px] text-ink-3">
       <summary className="cursor-pointer select-none hover:text-ink">记录详情（原始 id 与时间）</summary>
       <div className="mt-1 space-y-0.5">
@@ -617,7 +617,7 @@ function DetailLine({ label, value, hint }: { label: string; value: string; hint
   return (
     <div className="flex gap-2">
       <span className="w-16 shrink-0 text-ink-3/80">{label}</span>
-      <span className="saker-break min-w-0 flex-1 font-mono" title={hint ?? value}>{value}</span>
+      <span className="zrcin-break min-w-0 flex-1 font-mono" title={hint ?? value}>{value}</span>
     </div>
   )
 }
@@ -636,7 +636,7 @@ function ParticipantRow({ p, onOpenIntent }: { p: Participant; onOpenIntent?: (i
         />
         <span className="min-w-0 truncate text-[12px] font-medium text-ink">{p.title}</span>
         {p.kind === 'commander' && <Badge size="sm" variant="secondary">指挥官</Badge>}
-        <span className="saker-nums ml-auto shrink-0 font-mono text-[11px] text-ink-3">#{p.generation ?? 0}</span>
+        <span className="zrcin-nums ml-auto shrink-0 font-mono text-[11px] text-ink-3">#{p.generation ?? 0}</span>
       </div>
       <div className="mt-0.5 truncate font-mono text-[11px] text-ink-3">{p.id}</div>
       {intentID && onOpenIntent && (

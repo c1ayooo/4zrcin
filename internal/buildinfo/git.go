@@ -64,7 +64,7 @@ func hasGit() error {
 	return nil
 }
 
-// collectSource records the saker checkout itself. This is the one piece the
+// collectSource records the zrcin checkout itself. This is the one piece the
 // manifest cannot do without: without a commit there is nothing to trace back.
 func collectSource(root string) (SourceIdentity, error) {
 	if err := hasGit(); err != nil {
@@ -124,7 +124,7 @@ func collectPatch(root string) (string, []UntrackedFile, error) {
 	sort.Strings(paths)
 
 	h := sha256.New()
-	_, _ = io.WriteString(h, "saker-build-manifest-patch-v1\n")
+	_, _ = io.WriteString(h, "zrcin-build-manifest-patch-v1\n")
 	_, _ = io.WriteString(h, "diff:\n")
 	_, _ = io.WriteString(h, diff)
 	_, _ = io.WriteString(h, "\nuntracked:\n")
@@ -351,8 +351,8 @@ type HarnessSource struct {
 	Found  bool
 }
 
-// ResolveHarnessSource implements the shared lookup used by cmd/saker-gate,
-// cmd/saker-manifest and the scripts.
+// ResolveHarnessSource implements the shared lookup used by cmd/zrcin-gate,
+// cmd/zrcin-manifest and the scripts.
 func ResolveHarnessSource(root, explicit string) HarnessSource {
 	if p := strings.TrimSpace(explicit); p != "" {
 		dir := absFrom(root, p)
@@ -367,7 +367,7 @@ func ResolveHarnessSource(root, explicit string) HarnessSource {
 		origin string
 	}{
 		{filepath.Join(root, ".build", "harness-src"), "default .build/harness-src"},
-		// A sibling checkout is the documented local layout (saker and
+		// A sibling checkout is the documented local layout (zrcin and
 		// cyber-harness cloned next to each other). No deeper guessing: a stale
 		// unrelated directory must not be picked up as the harness.
 		{filepath.Join(root, "..", "cyber-harness"), "sibling ../cyber-harness"},
@@ -395,8 +395,8 @@ func isHarnessDir(dir string) bool {
 // It is identical on both platforms: the repository is the same, only the shell
 // running the command differs.
 func HarnessCloneHint(root string) string {
-	return "找不到 harness 源码：本仓库不内置 harness/。先单独 clone kksty/cyber-harness 的 saker/fixes：" +
-		"\n  git clone --branch saker/fixes https://github.com/kksty/cyber-harness.git " + filepath.Join(root, ".build", "harness-src") +
+	return "找不到 harness 源码：本仓库不内置 harness/。先单独 clone c1ayooo/cyber-harness 的 tianwu/fixes：" +
+		"\n  git clone --branch tianwu/fixes https://github.com/c1ayooo/cyber-harness.git " + filepath.Join(root, ".build", "harness-src") +
 		"\n或把已有 checkout 用 -harness-dir（Go 参数）、HARNESS_DIR 环境变量或 .build/harness-src 指过来。"
 }
 

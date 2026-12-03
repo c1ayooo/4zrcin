@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/testutil"
+	"github.com/c1ayooo/4zrcin/internal/testutil"
 )
 
 func TestEchoRoundTrip(t *testing.T) {

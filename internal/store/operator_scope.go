@@ -35,7 +35,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 // OperatorScopeFile is the bypass file's name inside a project directory.

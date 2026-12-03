@@ -66,8 +66,8 @@ export function CommanderCard({ board, compact = false, onOpen }: { board?: Boar
         title={open ? '收起指挥官状态' : '展开指挥官状态'}
       >
         <Bot className="h-4 w-4 shrink-0 text-ai" aria-hidden="true" />
-        <span className="saker-section-title">指挥官</span>
-        <span className="saker-nums ml-auto flex min-w-0 items-center gap-1.5 rounded-full border border-hairline bg-surface-2/60 px-2 py-0.5 text-[11px] text-ink-2">
+        <span className="zrcin-section-title">指挥官</span>
+        <span className="zrcin-nums ml-auto flex min-w-0 items-center gap-1.5 rounded-full border border-hairline bg-surface-2/60 px-2 py-0.5 text-[11px] text-ink-2">
           <span className={`size-1.5 shrink-0 rounded-full ${dot}`} aria-hidden="true" />
           <span className="truncate">{board ? PHASE_LABEL[phase] ?? phase : '等待状态'}</span>
         </span>
@@ -75,14 +75,14 @@ export function CommanderCard({ board, compact = false, onOpen }: { board?: Boar
       </button>
 
       {open && (
-        <div id={bodyID} className="saker-scroll saker-commander-body space-y-2 overflow-y-auto border-t border-hairline px-3 py-2">
+        <div id={bodyID} className="zrcin-scroll zrcin-commander-body space-y-2 overflow-y-auto border-t border-hairline px-3 py-2">
           <div className="flex items-center justify-between gap-2">
             <span className="text-[12px] font-medium text-ink">{dec?.rounds ? `第 ${fmtInt(dec.rounds)} 轮` : '决策轮'}</span>
             {active && activity?.since && (
-              <span className="saker-nums font-mono text-[11px] text-info">本阶段 {fmtDuration(activity.since, undefined, now)}</span>
+              <span className="zrcin-nums font-mono text-[11px] text-info">本阶段 {fmtDuration(activity.since, undefined, now)}</span>
             )}
             {!active && dec?.uptime_seconds ? (
-              <span className="saker-nums ml-auto font-mono text-[11px] text-ink-3">
+              <span className="zrcin-nums ml-auto font-mono text-[11px] text-ink-3">
                 已跑 {fmtUptime(dec.uptime_seconds)}
               </span>
             ) : null}
@@ -90,7 +90,7 @@ export function CommanderCard({ board, compact = false, onOpen }: { board?: Boar
 
           <div className="flex items-center gap-1.5 text-[11px] text-ink-3">
             {activity?.wake && (
-              <span className="saker-nums shrink-0 rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-ink-2">
+              <span className="zrcin-nums shrink-0 rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-ink-2">
                 {activity.wake}
               </span>
             )}
@@ -103,7 +103,7 @@ export function CommanderCard({ board, compact = false, onOpen }: { board?: Boar
             <div className="space-y-1.5 border-t border-hairline pt-2">
               <div className="flex items-center justify-between text-[11px] text-ink-3">
                 <span>
-                  在跑 <span className="saker-nums font-mono font-semibold text-ink-2">{running.length}</span>
+                  在跑 <span className="zrcin-nums font-mono font-semibold text-ink-2">{running.length}</span>
                 </span>
                 {dec?.model && <span className="truncate normal-case tracking-normal">{dec.model}</span>}
               </div>
@@ -119,7 +119,7 @@ export function CommanderCard({ board, compact = false, onOpen }: { board?: Boar
                       <span className="truncate text-ink-2" title={item.title}>
                         {item.title}
                       </span>
-                      <span className="saker-nums ml-auto shrink-0 font-mono text-[11px] text-ink-3">
+                      <span className="zrcin-nums ml-auto shrink-0 font-mono text-[11px] text-ink-3">
                         静默 {idle}s · {events} 事件
                       </span>
                     </div>
@@ -140,7 +140,7 @@ export function CommanderCard({ board, compact = false, onOpen }: { board?: Boar
               lives on the graph page header; this card keeps the decider's own
               measured spend and the way to its log. */}
           <div className="flex items-center gap-1.5 border-t border-hairline pt-2 text-[11px] text-ink-3">
-            <span className="saker-nums font-mono">决策 {fmtInt(dec?.tokens_total)} tok</span>
+            <span className="zrcin-nums font-mono">决策 {fmtInt(dec?.tokens_total)} tok</span>
             <button
               type="button"
               className="ml-auto inline-flex items-center gap-1 rounded text-primary transition-colors hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"

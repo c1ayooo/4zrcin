@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/collab"
-	"github.com/kksty/saker/internal/executor"
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/collab"
+	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 func TestPersistentInstructionAPIKeepsPausedGuidanceOutsideFacts(t *testing.T) {
@@ -67,7 +67,6 @@ func TestCommanderEveryTurnReceivesCurrentInstructionsIncludingRevocation(t *tes
 	}
 }
 
-
 func TestParticipantCannotReadCommanderSavedMessages(t *testing.T) {
 	f := newAgentFixture(t)
 	for _, path := range []string{"/api/instructions", "/api/instructions/example"} {
@@ -83,10 +82,10 @@ func TestSavedMessageIsAbsentWhenWorkerSessionContinues(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.MkdirAll(filepath.Join(s.CaseRoot, task.ID, ".saker"), 0755); err != nil {
+	if err := os.MkdirAll(filepath.Join(s.CaseRoot, task.ID, ".zrcin"), 0755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(s.CaseRoot, task.ID, ".saker", "aop-session.json"), []byte(`{"url":"http://fixture","session":"session-fixture","agent":"local"}`), 0600); err != nil {
+	if err := os.WriteFile(filepath.Join(s.CaseRoot, task.ID, ".zrcin", "aop-session.json"), []byte(`{"url":"http://fixture","session":"session-fixture","agent":"local"}`), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(executor.SessionPath(filepath.Join(s.CaseRoot, task.ID)), []byte("{\"seq\":1}\n"), 0600); err != nil {

@@ -1,6 +1,6 @@
 // Package aopexec runs an intent through a harness AOP host (docs/06, D43).
 // It is now the only execution transport: the control plane's own machine is a
-// host too, started and supervised by saker (D64).
+// host too, started and supervised by zrcin (D64).
 //
 // One run is one turn in a host session. The control plane supervises local
 // hosts; the fork's WorkDir extension binds tools to the case directory. The
@@ -11,9 +11,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/kksty/saker/internal/aop/operation"
-	"github.com/kksty/saker/internal/aop/tool"
-	"github.com/kksty/saker/internal/aop/traffic"
+	"github.com/c1ayooo/4zrcin/internal/aop/operation"
+	"github.com/c1ayooo/4zrcin/internal/aop/tool"
+	"github.com/c1ayooo/4zrcin/internal/aop/traffic"
 	"log"
 	"os"
 	"path/filepath"
@@ -24,9 +24,9 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
-	"github.com/kksty/saker/internal/aop"
-	pb "github.com/kksty/saker/internal/aop/pb"
-	"github.com/kksty/saker/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/aop"
+	pb "github.com/c1ayooo/4zrcin/internal/aop/pb"
+	"github.com/c1ayooo/4zrcin/internal/executor"
 )
 
 // Executor is the AOP form of executor.Executor.
@@ -81,7 +81,7 @@ func (e *Executor) Run(ctx context.Context, req executor.Request, emit func(exec
 		defer func() {
 			cctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
-			_ = conn.CloseSession(cctx, sess.GetId(), "saker: "+req.Purpose+" 一次性 run 结束")
+			_ = conn.CloseSession(cctx, sess.GetId(), "zrcin: "+req.Purpose+" 一次性 run 结束")
 		}()
 	}
 
@@ -97,7 +97,7 @@ func (e *Executor) Run(ctx context.Context, req executor.Request, emit func(exec
 		}
 		cctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		_ = conn.CloseSession(cctx, sess.GetId(), "saker: "+why)
+		_ = conn.CloseSession(cctx, sess.GetId(), "zrcin: "+why)
 		// The pointer session() wrote must not outlive the session it names.
 		_ = os.Remove(markerPath(req.WorkDir))
 	}
@@ -126,7 +126,7 @@ func (e *Executor) Run(ctx context.Context, req executor.Request, emit func(exec
 		return executor.Result{ExitCode: -1}, promptErr
 	}
 
-	// The evaluator's goal is not the turn input: it travels as the Saker
+	// The evaluator's goal is not the turn input: it travels as the 4zrcin
 	// RunGoal extension (with the optional round pacing), so the executor gets
 	// the whole brief and the evaluator judges the short control-plane goal
 	// instead of "you are an executor…". An old harness ignores the unknown
@@ -155,7 +155,7 @@ func (e *Executor) Run(ctx context.Context, req executor.Request, emit func(exec
 	// The subscription is an explicit operation on the host. Release it when
 	// this turn is over (all return paths) instead of leaving it to the socket
 	// teardown. Best effort: the turn's result does not depend on the frame.
-	defer func() { _ = conn.CancelWatch("saker: 回合结束") }()
+	defer func() { _ = conn.CancelWatch("zrcin: 回合结束") }()
 
 	turnID := fmt.Sprintf("turn-%d", time.Now().UnixNano())
 	// rootAlias is the stable session id the harness reports as the runtime
@@ -416,7 +416,7 @@ func (e *Executor) Run(ctx context.Context, req executor.Request, emit func(exec
 			// The host's stream still ends with turn_ended, but the turn is over
 			// for us either way: cancelling is a request, not a wait.
 			stopCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			_ = conn.CancelTurn(stopCtx, sess.GetId(), turnID, "saker: 取消")
+			_ = conn.CancelTurn(stopCtx, sess.GetId(), turnID, "zrcin: 取消")
 			cancel()
 			drain(conn, accept, func(ev *pb.Event) bool {
 				return ev.GetTurnEnded() != nil && ev.GetSessionId() == sess.GetId()
@@ -579,11 +579,11 @@ func (e *Executor) session(ctx context.Context, conn *aop.Conn, req executor.Req
 	// to the host: otherwise every re-dispatch leaves a session behind that
 	// nobody will ever continue.
 	if old, ok := readMarker(req.WorkDir); ok && old.URL == e.BaseURL {
-		_ = conn.CloseSession(ctx, old.Session, "saker: 重派")
+		_ = conn.CloseSession(ctx, old.Session, "zrcin: 重派")
 	}
-	title := "saker"
+	title := "zrcin"
 	if req.IntentID != "" {
-		title = "saker: " + req.IntentID
+		title = "zrcin: " + req.IntentID
 	}
 	// The session owns its workspace: tools resolve relative paths there instead
 	// of the agent process directory (<data>), so a run that writes
@@ -635,7 +635,7 @@ func (e *Executor) sessionAgent(ctx context.Context, c *aop.Client, nodeID strin
 }
 
 // ErrNoSession means the case has no AOP session to continue.
-var ErrNoSession = errors.New("要续话，但这个 case 没有 AOP 会话（.saker/aop-session.json）")
+var ErrNoSession = errors.New("要续话，但这个 case 没有 AOP 会话（.zrcin/aop-session.json）")
 
 // skillPrompt references explicitly selected files. AOP has no per-turn -s
 // field; discoverable skills use the harness's /skill:name input instead.
@@ -699,7 +699,7 @@ func promptFor(prompt, workDir, hostDir string) (string, error) {
 		return "", fmt.Errorf("宿主工作目录 %s 与本轮 case %s 不在同一个卷上：AOP 节点要求 case 在宿主的工作目录里面", hostDir, abs)
 	}
 	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
-		return "", fmt.Errorf("宿主的工作目录是 %s，不包含本轮 case %s：把宿主起在实例根（saker 的 --data 目录）上，或给这个意图换一个节点", hostDir, abs)
+		return "", fmt.Errorf("宿主的工作目录是 %s，不包含本轮 case %s：把宿主起在实例根（zrcin 的 --data 目录）上，或给这个意图换一个节点", hostDir, abs)
 	}
 	rel = filepath.ToSlash(rel)
 	b.WriteString("本轮的工作目录是 `" + abs + "`（宿主进程目录 `" + hostDir + "` 下的 `" + rel + "`）。\n")

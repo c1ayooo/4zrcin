@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/retrieval"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/retrieval"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // GraphVersion is the executor snapshot format. Bump only when an old reader
@@ -43,7 +43,7 @@ const (
 )
 
 // Graph is the executor's read-only snapshot of the ledger, written to
-// <workdir>/.saker/graph.json at dispatch.
+// <workdir>/.zrcin/graph.json at dispatch.
 //
 // It carries raw observations and the conclusions someone actually wrote down:
 // facts, notes, the other intents and the goals. It deliberately carries no
@@ -202,7 +202,7 @@ func BuildTaskGraph(db store.DB, scope, intentID string) Graph {
 			count = len(in.FromFactIDs)
 		}
 	}
-	g.Context = &TaskContext{IntentID: intentID, Prerequisites: count, Manifest: ".saker/context.json", Query: "/api/graph?root=intent:" + intentID + "&direction=ancestors&depth=0"}
+	g.Context = &TaskContext{IntentID: intentID, Prerequisites: count, Manifest: ".zrcin/context.json", Query: "/api/graph?root=intent:" + intentID + "&direction=ancestors&depth=0"}
 	g.Goals = nil
 	return g
 }
@@ -418,16 +418,16 @@ func graphIntentOf(in model.Intent, runs map[string]model.Run) GraphIntent {
 
 func graphFactOf(f model.Fact, byEvidence map[string]string) GraphFact {
 	row := GraphFact{
-		ID:         f.ID,
-		Kind:       f.Kind,
-		Title:      graphClip(f.Title, graphTitleRunes),
-		Summary:    graphClip(f.Summary, graphSummaryRunes),
+		ID:                 f.ID,
+		Kind:               f.Kind,
+		Title:              graphClip(f.Title, graphTitleRunes),
+		Summary:            graphClip(f.Summary, graphSummaryRunes),
 		Withdrawn:          f.Withdrawn(),
 		DeclaredConfidence: f.DeclaredConfidence,
-		Origin:     f.Origin,
-		Intent:     f.IntentID,
-		Tags:       append([]string(nil), f.Tags...),
-		At:         f.CreatedAt,
+		Origin:             f.Origin,
+		Intent:             f.IntentID,
+		Tags:               append([]string(nil), f.Tags...),
+		At:                 f.CreatedAt,
 	}
 	if f.Assumption() {
 		row.Label = model.AssumptionLabel

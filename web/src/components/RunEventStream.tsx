@@ -107,7 +107,7 @@ const GroupCard = memo(function GroupCard({ group, events, runID, sessionID, ope
         <span className="min-w-0 flex-1 space-y-1">
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
             {failed && <Badge size="sm" variant="warning">异常</Badge>}
-            <span className="saker-break line-clamp-2 text-[13px] font-medium leading-5 text-ink">
+            <span className="zrcin-break line-clamp-2 text-[13px] font-medium leading-5 text-ink">
               {summary.slice(0, 160)}
             </span>
             {evaluator && (
@@ -124,8 +124,8 @@ const GroupCard = memo(function GroupCard({ group, events, runID, sessionID, ope
           </span>
           <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] leading-4 text-ink-3">
             {first.kind !== summary && <span className="font-mono">{first.kind}</span>}
-            {source && source !== summary && <span className="saker-break font-mono">{source}</span>}
-            {guardrail?.tool && guardrail.tool !== source && <span className="saker-break font-mono">{guardrail.tool}</span>}
+            {source && source !== summary && <span className="zrcin-break font-mono">{source}</span>}
+            {guardrail?.tool && guardrail.tool !== source && <span className="zrcin-break font-mono">{guardrail.tool}</span>}
             <span>回合 {group.turn || 1}</span>
             {group.result?.duration_ms !== undefined && <span>{(group.result.duration_ms / 1000).toFixed(2)}s</span>}
             <span className="ml-auto whitespace-nowrap">{fmtTime(first.at)}</span>
@@ -163,7 +163,7 @@ const GroupCard = memo(function GroupCard({ group, events, runID, sessionID, ope
                 {guardrailEvent ? (
                   <GuardrailEventRow event={event} sessionID={sessionID} />
                 ) : (
-                  <pre className="saker-break whitespace-pre-wrap text-[12px] leading-relaxed text-ink-2">{event.text || ''}</pre>
+                  <pre className="zrcin-break whitespace-pre-wrap text-[12px] leading-relaxed text-ink-2">{event.text || ''}</pre>
                 )}
                 {mediaPath && (
                   <div className="mt-2">
@@ -176,7 +176,7 @@ const GroupCard = memo(function GroupCard({ group, events, runID, sessionID, ope
                     <div className="mt-2 text-xs text-ink-3">
                       {event.kind === 'tool_call' ? '工具参数（解码）' : '原始事件 / 返回'}
                     </div>
-                    <pre className="saker-break whitespace-pre-wrap text-[11px] text-ink-3">
+                    <pre className="zrcin-break whitespace-pre-wrap text-[11px] text-ink-3">
                       {JSON.stringify(event.kind === 'tool_call' ? eventArguments(event) : event.raw, null, 2)}
                     </pre>
                   </>

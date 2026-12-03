@@ -3,7 +3,7 @@ package buildinfo
 // Vendored hand-written source drift guard.
 //
 // cyber-harness defines the IOA v1 application protocol in
-// core/collaboration/message.go. Saker must understand those records but does
+// core/collaboration/message.go. 4zrcin must understand those records but does
 // not take a Go module dependency on the harness, so it keeps a copy under
 // internal/ioa/protocol. The copy is plain Go source that only imports the
 // standard library; the only edits are the package clause (collaboration ->
@@ -32,7 +32,7 @@ type VendoredSourceFile struct {
 	Name string
 	// HarnessPath is the source file in the cyber-harness checkout.
 	HarnessPath string
-	// VendoredPath is the copy in the saker checkout.
+	// VendoredPath is the copy in the zrcin checkout.
 	VendoredPath string
 	// VendoredPackage renames the source file's package clause.
 	VendoredPackage string
@@ -53,10 +53,10 @@ var VendoredSources = []VendoredSourceFile{
 		HeaderTemplate: "// Vendored from cyber-harness (github.com/chainreactors/cyber).\n" +
 			"//\n" +
 			"// Source: core/collaboration/message.go\n" +
-			"// Checkout: saker/fixes @ {{commit}}\n" +
+			"// Checkout: tianwu/fixes @ {{commit}}\n" +
 			"//\n" +
 			"// Only the package clause and this header differ from the upstream file.\n" +
-			"// Do not hand-edit: sync with `go run ./cmd/saker-gate -sync-vendored-sources`\n" +
+			"// Do not hand-edit: sync with `go run ./cmd/zrcin-gate -sync-vendored-sources`\n" +
 			"// and see internal/ioa/protocol/README.md.",
 	},
 }
@@ -64,7 +64,7 @@ var VendoredSources = []VendoredSourceFile{
 // vendoredSourceFixHint is printed when the vendored source drifted from the
 // harness definition.
 const vendoredSourceFixHint = "修复：从 harness 源重新同步 vendored Go 源文件（只复制上游源文件，只改 package 与来源头）：\n" +
-	"  go run ./cmd/saker-gate -sync-vendored-sources\n" +
+	"  go run ./cmd/zrcin-gate -sync-vendored-sources\n" +
 	"不要手改 vendored 源文件；升级流程见 CONTRIBUTING.md 与 internal/ioa/protocol/README.md。"
 
 // VendoredSourceInfo is the result of one vendored source drift check.
@@ -98,7 +98,7 @@ func vendoredSourceSpec() vendoredCheckSpec {
 		TableTitle:      "vendored Go 源文件",
 		MismatchTitle:   "vendored Go 源文件",
 		Noun:            "源文件",
-		FingerprintSeed: "saker-vendored-source-v1\n",
+		FingerprintSeed: "zrcin-vendored-source-v1\n",
 		FixHint:         vendoredSourceFixHint,
 		Pairs:           pairs,
 	}

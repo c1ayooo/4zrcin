@@ -3,8 +3,8 @@ package api
 import (
 	"bytes"
 	"encoding/json"
-	"github.com/kksty/saker/internal/collab"
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/collab"
+	"github.com/c1ayooo/4zrcin/internal/model"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -71,7 +71,6 @@ func TestGoalChangesRequireLiveCommanderAndOperatorSource(t *testing.T) {
 	}
 }
 
-
 func TestExecutorBroadcastWritesOneRecordPerLiveDirection(t *testing.T) {
 	s, p := newBindingServer(t)
 	posts := installPostRecorder(s)
@@ -107,8 +106,6 @@ func TestExecutorBroadcastWritesOneRecordPerLiveDirection(t *testing.T) {
 		t.Fatal("broadcast wrote a ledger message row")
 	}
 }
-
-
 
 func TestNodeJoinCredentialIsExplicitOperatorOnly(t *testing.T) {
 	s, _ := newBindingServer(t)

@@ -19,12 +19,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kksty/saker/internal/board"
-	"github.com/kksty/saker/internal/evidence"
-	"github.com/kksty/saker/internal/executor"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/skills"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/board"
+	"github.com/c1ayooo/4zrcin/internal/evidence"
+	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/skills"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // Layout inside <caseRoot>/reports/<id>/.
@@ -107,13 +107,13 @@ type Meta struct {
 
 // Generator owns one report run at a time.
 type Generator struct {
-	ScopeFor   func() string
-	Admit      func(context.Context) (func(), error)
-	Store      *store.Store
-	Exec       executor.Executor
-	CaseRoot   string
-	Scope      string
-	Timeout    time.Duration
+	ScopeFor func() string
+	Admit    func(context.Context) (func(), error)
+	Store    *store.Store
+	Exec     executor.Executor
+	CaseRoot string
+	Scope    string
+	Timeout  time.Duration
 	// Node is where the report is written; empty means the executor's default.
 	Node string
 	// NodeFor overrides Node at generation time. The report is a documentation

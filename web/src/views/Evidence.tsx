@@ -60,7 +60,7 @@ export function EvidenceView() {
       <Panel
         title="证据文件"
         extra={page && (
-          <span className="saker-nums font-mono text-[11px] text-ink-3">
+          <span className="zrcin-nums font-mono text-[11px] text-ink-3">
             {page.total} 个 · 合计 {fmtBytes(page.total_bytes)}
           </span>
         )}
@@ -131,21 +131,21 @@ export function EvidenceView() {
                   >
                     <Eye className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-3" />
                     <span className="min-w-0 flex-1">
-                      <span className="saker-break block font-mono text-[13px] leading-5 text-ink">
+                      <span className="zrcin-break block font-mono text-[13px] leading-5 text-ink">
                         {e.name || e.uri.split('/').pop() || e.uri}
                       </span>
-                      <span className="saker-break mt-0.5 block font-mono text-[11px] leading-4 text-ink-3">
+                      <span className="zrcin-break mt-0.5 block font-mono text-[11px] leading-4 text-ink-3">
                         {e.uri}
                       </span>
                       <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] leading-4 text-ink-3">
-                        <span className="saker-break">{e.mime || '未知类型'}</span>
-                        <span className="saker-nums font-mono">{fmtBytes(e.size)}</span>
+                        <span className="zrcin-break">{e.mime || '未知类型'}</span>
+                        <span className="zrcin-nums font-mono">{fmtBytes(e.size)}</span>
                         <span className="font-mono">意图 {shortID(e.intent_id)}</span>
                       </span>
                     </span>
                   </button>
                   <div className="flex shrink-0 flex-col items-end gap-1">
-                    <span className="saker-nums whitespace-nowrap font-mono text-[11px] leading-4 text-ink-3">
+                    <span className="zrcin-nums whitespace-nowrap font-mono text-[11px] leading-4 text-ink-3">
                       {fmtTime(e.created_at)}
                     </span>
                     <Button asChild size="icon-xs" variant="ghost">
@@ -176,7 +176,7 @@ export function EvidenceView() {
             }}>
               下一页
             </Button>
-            <span role="status" className="saker-nums font-mono">
+            <span role="status" className="zrcin-nums font-mono">
               第 {cursors.length} 页 · 按时间倒序
             </span>
           </div>

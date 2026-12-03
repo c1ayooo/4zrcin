@@ -66,20 +66,20 @@ func TestChildEnvLeavesGoodPathAlone(t *testing.T) {
 // Settings arrive as "K=V"; they override the inherited environment instead of
 // being appended twice.
 func TestChildEnvAppliesOverrides(t *testing.T) {
-	t.Setenv("SAKER_HOST_TEST", "old")
+	t.Setenv("ZRCIN_HOST_TEST", "old")
 	h := &Host{cfg: Config{Logf: func(string, ...any) {}}}
-	env := h.childEnv([]string{"SAKER_HOST_TEST=new"})
-	if got := envValue(env, "SAKER_HOST_TEST"); got != "new" {
+	env := h.childEnv([]string{"ZRCIN_HOST_TEST=new"})
+	if got := envValue(env, "ZRCIN_HOST_TEST"); got != "new" {
 		t.Fatalf("override = %q", got)
 	}
 	n := 0
 	for _, kv := range env {
-		if strings.HasPrefix(kv, "SAKER_HOST_TEST=") {
+		if strings.HasPrefix(kv, "ZRCIN_HOST_TEST=") {
 			n++
 		}
 	}
 	if n != 1 {
-		t.Fatalf("SAKER_HOST_TEST appears %d times", n)
+		t.Fatalf("ZRCIN_HOST_TEST appears %d times", n)
 	}
 }
 
@@ -106,7 +106,7 @@ func TestChildEnvDropsInheritedPrefixes(t *testing.T) {
 	}
 }
 
-// Tool exclusions belong to the harness environment. Removing Saker's flag
+// Tool exclusions belong to the harness environment. Removing 4zrcin's flag
 // must preserve both inherited deployment settings and explicit fixture values.
 func TestChildEnvKeepsHarnessToolExclusions(t *testing.T) {
 	t.Setenv("CYBER_EXCLUDE_TOOLS", "ioa")

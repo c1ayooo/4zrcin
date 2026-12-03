@@ -4,17 +4,17 @@ package api
 //
 // The declaring process is the real harness's bash tool subprocess: the harness
 // injects CYBER_INVOCATION_SESSION/TURN/CALL at the tool boundary, the control
-// plane injects SAKER_AUTH/SAKER_AGENT through its per-turn tool environment,
+// plane injects ZRCIN_AUTH/ZRCIN_AGENT through its per-turn tool environment,
 // and curl posts one declaration per request. Nothing in the request is taken
-// from model prose: Saker proves the run from the credential and proves the
+// from model prose: 4zrcin proves the run from the credential and proves the
 // session/turn/call from the journal it wrote itself. That is the one property a
 // file line cannot carry, so it has to be checked across a process boundary,
 // not with an in-process request fixture.
 //
 // The scripted gateway only decides *what the model says* (which curl commands,
-// in which order). The harness, its tool subprocess, the Saker mux, the journal
-// and the ledger are the real ones. Opt in with SAKER_HARNESS_BIN and
-// SAKER_SCAN_BIN; the test skips without the pair, like the other real-harness
+// in which order). The harness, its tool subprocess, the 4zrcin mux, the journal
+// and the ledger are the real ones. Opt in with ZRCIN_HARNESS_BIN and
+// ZRCIN_SCAN_BIN; the test skips without the pair, like the other real-harness
 // integration tests.
 
 import (
@@ -31,11 +31,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/aopexec"
-	"github.com/kksty/saker/internal/collab"
-	"github.com/kksty/saker/internal/host"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/skills"
+	"github.com/c1ayooo/4zrcin/internal/aopexec"
+	"github.com/c1ayooo/4zrcin/internal/collab"
+	"github.com/c1ayooo/4zrcin/internal/host"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/skills"
 )
 
 // declarationHarnessCall is one provider request seen by the scripted gateway.
@@ -154,7 +154,7 @@ func (g *declarationHarnessGateway) snapshot() ([]declarationHarnessCall, []stri
 // whose declared proof does not exist, and a forgery that claims a call id the
 // journal never recorded. The invocation ids come only from the environment.
 const declarationFirstCallScript = `set -u
-post() { curl -sS -X POST -H "$SAKER_AUTH" -H 'Content-Type: application/json' --data "$1" "$SAKER_AGENT/declarations"; }
+post() { curl -sS -X POST -H "$ZRCIN_AUTH" -H 'Content-Type: application/json' --data "$1" "$ZRCIN_AGENT/declarations"; }
 mk() { printf '{"session_id":"%s","turn_id":"%s","call_id":"%s","declaration_id":"%s",%s}' "$CYBER_INVOCATION_SESSION" "$CYBER_INVOCATION_TURN" "$CYBER_INVOCATION_CALL" "$1" "$2"; }
 cat > proof.txt <<'PROOF'
 id=1' or '1'='1
@@ -164,8 +164,8 @@ echo '@@A1-REPEAT'; post "$(mk decl-a '"kind":"vuln","title":"SQL 注入","summa
 echo '@@B1'; post "$(mk decl-b '"kind":"cred","title":"运维口令","summary":"从配置读到口令","evidence":["proof.txt"]')"; echo
 echo '@@PB1'; post "$(mk decl-pb '"kind":"playbook","title":"批量枚举端点","summary":"目标允许出错且端点有序时","doc":"for i in 1 2 3; do curl -s /$i; done","tags":["technique:enum"],"from_fact_ids":["decl-a"]')"; echo
 echo '@@C1'; post "$(mk decl-c '"kind":"note","title":"缺证据观察","summary":"疑似路径存在","evidence":["missing-proof.txt"]')"; echo
-echo '@@FORGED'; curl -sS -X POST -H "$SAKER_AUTH" -H 'Content-Type: application/json' --data "$(printf '{"session_id":"%s","turn_id":"%s","call_id":"forged-call","declaration_id":"decl-forged","kind":"vuln","title":"伪造调用"}' "$CYBER_INVOCATION_SESSION" "$CYBER_INVOCATION_TURN")" "$SAKER_AGENT/declarations"; echo
-printf '%s\n%s\n%s\n%s\n' "$SAKER_AUTH" "$CYBER_INVOCATION_SESSION" "$CYBER_INVOCATION_TURN" "$CYBER_INVOCATION_CALL" > .saker/replay.txt
+echo '@@FORGED'; curl -sS -X POST -H "$ZRCIN_AUTH" -H 'Content-Type: application/json' --data "$(printf '{"session_id":"%s","turn_id":"%s","call_id":"forged-call","declaration_id":"decl-forged","kind":"vuln","title":"伪造调用"}' "$CYBER_INVOCATION_SESSION" "$CYBER_INVOCATION_TURN")" "$ZRCIN_AGENT/declarations"; echo
+printf '%s\n%s\n%s\n%s\n' "$ZRCIN_AUTH" "$CYBER_INVOCATION_SESSION" "$CYBER_INVOCATION_TURN" "$CYBER_INVOCATION_CALL" > .zrcin/replay.txt
 echo '@@DONE'
 `
 
@@ -173,12 +173,12 @@ echo '@@DONE'
 // later tool call. The invocation metadata moves to this call; the assertion
 // version is what has to change.
 const declarationCorrectionScript = `set -u
-post() { curl -sS -X POST -H "$SAKER_AUTH" -H 'Content-Type: application/json' --data "$1" "$SAKER_AGENT/declarations"; }
+post() { curl -sS -X POST -H "$ZRCIN_AUTH" -H 'Content-Type: application/json' --data "$1" "$ZRCIN_AGENT/declarations"; }
 mk() { printf '{"session_id":"%s","turn_id":"%s","call_id":"%s","declaration_id":"%s",%s}' "$CYBER_INVOCATION_SESSION" "$CYBER_INVOCATION_TURN" "$CYBER_INVOCATION_CALL" "$1" "$2"; }
 echo '@@A2'; post "$(mk decl-a '"kind":"vuln","title":"SQL 注入","summary":"id 与 sort 参数可注入","evidence":["proof.txt"]')"; echo
 `
 
-// declarationAgentGate mounts the participant surface the way cmd/saker does:
+// declarationAgentGate mounts the participant surface the way cmd/zrcin does:
 // the bearer token resolves to the run's identity and the project in the URL
 // must match. The declaration handler then reads the journal, not the request.
 func declarationAgentGate(s *Server) http.Handler {
@@ -230,13 +230,13 @@ func declarationResponses(t *testing.T, output string) map[string]string {
 }
 
 func TestHarnessStructuredDeclarationJointAcceptance(t *testing.T) {
-	bin := os.Getenv("SAKER_HARNESS_BIN")
+	bin := os.Getenv("ZRCIN_HARNESS_BIN")
 	if bin == "" {
-		bin = os.Getenv("SAKER_AISCAN_BIN")
+		bin = os.Getenv("ZRCIN_AISCAN_BIN")
 	}
-	scan := os.Getenv("SAKER_SCAN_BIN")
+	scan := os.Getenv("ZRCIN_SCAN_BIN")
 	if bin == "" || scan == "" {
-		t.Skip("set SAKER_HARNESS_BIN and SAKER_SCAN_BIN for the structured declaration joint acceptance")
+		t.Skip("set ZRCIN_HARNESS_BIN and ZRCIN_SCAN_BIN for the structured declaration joint acceptance")
 	}
 
 	s, p := newBindingServer(t)
@@ -265,7 +265,7 @@ func TestHarnessStructuredDeclarationJointAcceptance(t *testing.T) {
 	defer cancel()
 	h, err := host.Start(ctx, host.Config{
 		Bin: bin, NodeBin: scan, Dir: dir, Args: []string{"--config", config},
-		DropEnvPrefixes: []string{"CYBER_", "SAKER_CONSOLE_TOKEN", "SAKER_AGENT_TOKEN"},
+		DropEnvPrefixes: []string{"CYBER_", "ZRCIN_CONSOLE_TOKEN", "ZRCIN_AGENT_TOKEN"},
 		ReadyTimeout:    45 * time.Second, RequireProvider: true, Logf: t.Logf,
 	})
 	if err != nil {
@@ -335,8 +335,8 @@ func TestHarnessStructuredDeclarationJointAcceptance(t *testing.T) {
 	}
 
 	// The invocation ids the harness exported are the run's own session and the
-	// tool call ids Saker wrote into the journal.
-	replayRaw, err := os.ReadFile(filepath.Join(workDir, ".saker", "replay.txt"))
+	// tool call ids 4zrcin wrote into the journal.
+	replayRaw, err := os.ReadFile(filepath.Join(workDir, ".zrcin", "replay.txt"))
 	if err != nil {
 		t.Fatalf("replay identity was not saved: %v", err)
 	}
@@ -428,7 +428,7 @@ func TestHarnessStructuredDeclarationJointAcceptance(t *testing.T) {
 	// rotation path: the run is no longer current, so it cannot write history.
 	deadline := time.Now().Add(10 * time.Second)
 	for {
-		if _, statErr := os.Stat(filepath.Join(workDir, ".saker", "auth")); os.IsNotExist(statErr) {
+		if _, statErr := os.Stat(filepath.Join(workDir, ".zrcin", "auth")); os.IsNotExist(statErr) {
 			break
 		}
 		if time.Now().After(deadline) {

@@ -6,12 +6,12 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	pb "github.com/kksty/saker/internal/aop/pb"
-	types "github.com/kksty/saker/internal/aop/types"
+	pb "github.com/c1ayooo/4zrcin/internal/aop/pb"
+	types "github.com/c1ayooo/4zrcin/internal/aop/types"
 )
 
 // evalDetailExtensionURL is the harness evaluator's detail extension on status
-// events (state eval_start / eval_end / eval_error). Saker decodes the vendored
+// events (state eval_start / eval_end / eval_error). 4zrcin decodes the vendored
 // generated cyber.agent.EvalDetail instead of a hand-written copy of the field
 // numbers, so a harness field change is caught by the vendoring gate. An unknown
 // or absent extension leaves the status event untouched, which is what an older

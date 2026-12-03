@@ -77,14 +77,14 @@ export const ProjectedMessage = memo(function ProjectedMessage({
             </Badge>
           )}
           <span className="ml-auto flex shrink-0 items-center gap-1.5">
-            <time dateTime={created || undefined} className="font-mono saker-nums" title={created || undefined}>{created ? fmtTime(created).slice(6) : '—'}</time>
+            <time dateTime={created || undefined} className="font-mono zrcin-nums" title={created || undefined}>{created ? fmtTime(created).slice(6) : '—'}</time>
             <Badge size="sm" variant={statusVariant(view.status)} title={view.statusHint}>
               {view.statusLabel}
             </Badge>
           </span>
         </div>
         {view.replyTo && (
-          <div className="saker-break mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] leading-4 text-ink-3">
+          <div className="zrcin-break mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] leading-4 text-ink-3">
             <span title="这条消息引用（回复）的 IOA 消息 id">
               回复 <span className="font-mono">{view.replyTo}</span>
             </span>
@@ -95,7 +95,7 @@ export const ProjectedMessage = memo(function ProjectedMessage({
           body={view.body}
           revealAt={revealAt}
           className={cn(
-            'saker-break min-w-0 max-w-full whitespace-pre-wrap break-words px-3 py-2 text-[12.5px] leading-relaxed',
+            'zrcin-break min-w-0 max-w-full whitespace-pre-wrap break-words px-3 py-2 text-[12.5px] leading-relaxed',
             view.checkpoint
               ? 'rounded-lg border border-dashed border-hairline bg-surface-2/40 font-mono text-[11.5px] text-ink-2'
               : 'rounded-2xl rounded-tl-md border border-hairline bg-card text-ink',
@@ -107,7 +107,7 @@ export const ProjectedMessage = memo(function ProjectedMessage({
               <ChevronRight className="size-3 group-open:rotate-90" aria-hidden="true" />
               记录详情
             </summary>
-            <div className="saker-break flex flex-wrap gap-x-2 py-1 font-mono">
+            <div className="zrcin-break flex flex-wrap gap-x-2 py-1 font-mono">
               <span title="IOA 传输层消息 id">IOA {view.key}</span>
               {sender.node && <span>发送节点 {sender.node}</span>}
               {view.message.event_id && <span title="回复与去重引用此事件 ID">事件 {view.message.event_id}</span>}

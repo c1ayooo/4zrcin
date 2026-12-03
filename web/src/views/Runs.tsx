@@ -360,7 +360,7 @@ export function Runs({
             className="flex max-h-[min(52dvh,24rem)] min-h-0 flex-1 flex-col @3xl:max-h-none"
             bodyClassName="flex min-h-0 flex-1 flex-col p-0"
             extra={
-              <span className="saker-nums font-mono text-[11px] text-ink-3">
+              <span className="zrcin-nums font-mono text-[11px] text-ink-3">
                 共 {fmtInt(runs.data?.length ?? 0)} 次
               </span>
             }
@@ -467,7 +467,7 @@ export function Runs({
                               ⚠ {r.warnings!.length}
                             </span>
                           )}
-                          <span className="saker-nums ml-auto font-mono text-[11px] text-ink-3">
+                          <span className="zrcin-nums ml-auto font-mono text-[11px] text-ink-3">
                             {fmtDuration(r.started_at, r.ended_at)}
                           </span>
                         </div>
@@ -476,7 +476,7 @@ export function Runs({
                         </div>
                         <div className="mt-0.5 flex items-center gap-2 text-[11px] text-ink-3">
                           <span className="min-w-0 flex-1 truncate" title={r.model}>{r.model || fmtTime(r.started_at)}</span>
-                          <span className="saker-nums shrink-0">{fmtInt(group.runs.length)} 次</span>
+                          <span className="zrcin-nums shrink-0">{fmtInt(group.runs.length)} 次</span>
                         </div>
                         {needle && !matchesFilter(r) && (
                           <div className="text-[11px] font-medium text-primary">匹配历史运行，可在详情下拉选择</div>
@@ -498,7 +498,7 @@ export function Runs({
           extra={
             current && (
               <>
-                <span className="saker-nums hidden font-mono text-[11px] text-ink-3 sm:inline">
+                <span className="zrcin-nums hidden font-mono text-[11px] text-ink-3 sm:inline">
                   {fmtTime(current.started_at)}
                 </span>
                 {current.status === 'running' && (
@@ -536,16 +536,16 @@ export function Runs({
           {current && (
             <div className="flex min-h-0 flex-col @3xl:h-full">
               {/* Status strip: the one-glance verdict + run totals. */}
-              <div className="saker-run-summary shrink-0 space-y-2.5 border-b border-hairline px-3 py-3">
+              <div className="zrcin-run-summary shrink-0 space-y-2.5 border-b border-hairline px-3 py-3">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px] text-ink-2">
                   <StatusIndicator compact status={statusKind(current.status)} label={runStatusLabel(current)} />
-                  {current.model && <span className="saker-break min-w-0 font-mono text-[11px]">{current.model}</span>}
-                  {current.node && <span className="saker-break min-w-0 text-[11px] text-ink-3">{current.node}</span>}
+                  {current.model && <span className="zrcin-break min-w-0 font-mono text-[11px]">{current.model}</span>}
+                  {current.node && <span className="zrcin-break min-w-0 text-[11px] text-ink-3">{current.node}</span>}
                   {current.warnings?.length && !current.warnings_dismissed ? (
                     <span className="text-warning">⚠ {current.warnings.length} 条交接告警</span>
                   ) : null}
                 </div>
-                <div className="saker-run-metrics grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-hairline bg-hairline @3xl:grid-cols-4 [&>div]:bg-card [&>div]:px-2.5 [&>div]:py-2">
+                <div className="zrcin-run-metrics grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-hairline bg-hairline @3xl:grid-cols-4 [&>div]:bg-card [&>div]:px-2.5 [&>div]:py-2">
                   <StatTile label="耗时" icon={<Clock3 className="size-3.5 text-info" aria-hidden="true" />} value={fmtDuration(current.started_at, current.ended_at)} />
                   <StatTile label="事件" icon={<Activity className="size-3.5 text-info" aria-hidden="true" />} value={current.events == null ? '—' : fmtInt(current.events)} />
                   <StatTile label="Token 用量" icon={<Coins className="size-3.5 text-ai" aria-hidden="true" />} value={runTokens == null ? '—' : fmtInt(runTokens)} />
@@ -760,7 +760,7 @@ export function Runs({
                     <div className="min-w-0">
                       <div className="w-fit rounded border border-warning/25 bg-warning/12 px-1 font-medium text-warning">取消原因</div>
                       <div
-                        className="saker-break mt-1 text-[11px] leading-relaxed text-ink-2"
+                        className="zrcin-break mt-1 text-[11px] leading-relaxed text-ink-2"
                         title={cancelCauseText(current.cancel_cause)}
                       >
                         {runCancelReason(current)}
@@ -770,7 +770,7 @@ export function Runs({
                   {current.brief_path && (
                     <div className="flex items-center gap-1.5">
                       <span className="shrink-0 text-ink-3">任务书归档</span>
-                      <span className="saker-break min-w-0 flex-1 truncate font-mono text-[11px] text-ink-2" title={current.brief_path}>
+                      <span className="zrcin-break min-w-0 flex-1 truncate font-mono text-[11px] text-ink-2" title={current.brief_path}>
                         {current.brief_path}
                       </span>
                       <Button
@@ -789,7 +789,7 @@ export function Runs({
                           : '只读路径'}
                       </span>
                       {copyFeedback?.key === current.brief_path && copyFeedback.status === 'failed' && (
-                        <span role="status" className="saker-break basis-full text-[11px] text-destructive">
+                        <span role="status" className="zrcin-break basis-full text-[11px] text-destructive">
                           剪贴板不可用；上面的路径可以直接选中手工复制。
                         </span>
                       )}
@@ -801,12 +801,12 @@ export function Runs({
                     </div>
                   )}
                   {current.brief_archive?.status === 'pending' && (
-                    <div className="saker-break rounded-md border border-warning/25 bg-warning/12 px-2.5 py-1.5 text-[11px] leading-relaxed text-warning" data-testid="brief-archive-pending">
+                    <div className="zrcin-break rounded-md border border-warning/25 bg-warning/12 px-2.5 py-1.5 text-[11px] leading-relaxed text-warning" data-testid="brief-archive-pending">
                       任务书文件可能已经写成，但账本路径没有写回：本次下发无法按引用追溯。不要用后来的任务书措辞补写这份归档。
                     </div>
                   )}
                   {current.brief_archive?.status === 'write_failed' && (
-                    <div className="saker-break rounded-md border border-destructive/25 bg-destructive/12 px-2.5 py-1.5 text-[11px] leading-relaxed text-destructive" data-testid="brief-archive-failed">
+                    <div className="zrcin-break rounded-md border border-destructive/25 bg-destructive/12 px-2.5 py-1.5 text-[11px] leading-relaxed text-destructive" data-testid="brief-archive-failed">
                       任务书归档写入失败：{current.brief_archive.error || '未知原因'}；本次下发无法追溯。
                     </div>
                   )}
@@ -849,7 +849,7 @@ export function Runs({
                       {!current.ingest.committed && (
                         <>
                           {(current.ingest.pending ?? []).slice(0, 8).map((p, i) => (
-                            <div key={`${p.declaration_id ?? p.location ?? i}`} className="saker-break text-[11px] leading-relaxed text-ink-2">
+                            <div key={`${p.declaration_id ?? p.location ?? i}`} className="zrcin-break text-[11px] leading-relaxed text-ink-2">
                               <span className="font-mono text-ink-1">{p.declaration_id || p.title || '未命名声明'}</span>
                               {p.location ? <span className="ml-1 font-mono text-ink-3">{p.location}</span> : null}
                               {(p.reasons ?? []).length > 0 ? <span>：{(p.reasons ?? []).join('；')}</span> : null}
@@ -861,13 +861,13 @@ export function Runs({
                             </div>
                           )}
                           {(current.ingest.reasons ?? []).length > 0 && (
-                            <div className="saker-break text-[11px] leading-relaxed text-ink-3">
+                            <div className="zrcin-break text-[11px] leading-relaxed text-ink-3">
                               {(current.ingest.reasons ?? []).join('；')}
                             </div>
                           )}
                           <div className="text-[11px] text-ink-3">
-                            修复只按同一批声明幂等补写账本，不重跑执行者、不重做外部动作：先停止 saker 并暂停项目，再执行
-                            <span className="ml-1 font-mono">saker-repair --project &lt;项目&gt; --intent {current.intent_id} --ingest --commit</span>
+                            修复只按同一批声明幂等补写账本，不重跑执行者、不重做外部动作：先停止 zrcin 并暂停项目，再执行
+                            <span className="ml-1 font-mono">zrcin-repair --project &lt;项目&gt; --intent {current.intent_id} --ingest --commit</span>
                           </div>
                         </>
                       )}
@@ -908,7 +908,7 @@ export function Runs({
                           )}
                         </div>
                         {current.warnings!.map((w, i) => (
-                          <div key={i} className="saker-break text-[11px] leading-relaxed text-ink-2">
+                          <div key={i} className="zrcin-break text-[11px] leading-relaxed text-ink-2">
                             {/subagent/i.test(w) && (
                               <Badge size="sm" variant="warning" className="mr-1">
                                 原生 subagent
@@ -926,7 +926,7 @@ export function Runs({
                       </summary>
                       <div className="mt-1 space-y-1">
                         {current.infos!.map((info, i) => (
-                          <div key={i} className="saker-break text-[11px] leading-relaxed text-ink-3">
+                          <div key={i} className="zrcin-break text-[11px] leading-relaxed text-ink-3">
                             {info}
                           </div>
                         ))}
@@ -985,9 +985,9 @@ export function Runs({
               <RunTokenSection key={`tokens-${current.id}`} runID={current.id} />
 
               {/* Event stream: mono, timestamps in ink-3, the raw source of truth. */}
-              <div className="saker-panel-header sticky top-0 z-10 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-hairline px-3 py-2">
+              <div className="zrcin-panel-header sticky top-0 z-10 flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-b border-hairline px-3 py-2">
                 <h2 className="text-caption font-semibold text-ink">事件流</h2>
-                <span className="saker-nums font-mono text-[11px] text-ink-3">{events.length} 条</span>
+                <span className="zrcin-nums font-mono text-[11px] text-ink-3">{events.length} 条</span>
                 {locateNote ? (
                   <span className={`text-[11px] ${locateNote.tone === 'warning' ? 'text-warning' : 'text-primary'}`}>{locateNote.text}</span>
                 ) : reviewFocus !== null ? (
@@ -995,7 +995,7 @@ export function Runs({
                 ) : null}
                 <span className="ml-auto text-[11px] text-ink-3">每 3 秒刷新</span>
               </div>
-              <ScrollArea className="saker-run-stream min-h-0 @3xl:min-h-40 @3xl:flex-1">
+              <ScrollArea className="zrcin-run-stream min-h-0 @3xl:min-h-40 @3xl:flex-1">
                 <div ref={streamRef} className="space-y-0.5 p-2">
                   {error && <Callout tone="destructive">{error}</Callout>}
                   {eventRun === selected && eventError && eventMissing && (
@@ -1014,7 +1014,7 @@ export function Runs({
                       </div>
                       <details className="mt-1">
                         <summary className="cursor-pointer text-[11px] text-ink-3 hover:text-ink">错误详情</summary>
-                        <div className="saker-break mt-1 font-mono text-[11px] text-ink-3">{eventError}</div>
+                        <div className="zrcin-break mt-1 font-mono text-[11px] text-ink-3">{eventError}</div>
                       </details>
                     </Callout>
                   )}

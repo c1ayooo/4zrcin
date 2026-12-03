@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kksty/saker/internal/board"
-	"github.com/kksty/saker/internal/evidence"
-	"github.com/kksty/saker/internal/executor"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/board"
+	"github.com/c1ayooo/4zrcin/internal/evidence"
+	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // hookExec is a harness stand-in whose behavior and mutations are supplied by the
@@ -351,7 +351,7 @@ func TestReportRunInjectsTheReportSkillBody(t *testing.T) {
 	if !strings.Contains(got.Prompt, "## 一、产物") {
 		t.Fatalf("report prompt does not carry the outline: %q", got.Prompt)
 	}
-	if strings.Contains(got.Prompt, "/skill:saker-report") {
+	if strings.Contains(got.Prompt, "/skill:zrcin-report") {
 		t.Fatalf("report prompt still depends on skill discovery: %q", got.Prompt)
 	}
 	if len(got.Skills) != 0 {

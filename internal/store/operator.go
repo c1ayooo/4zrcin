@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 // RegisterOperatorWait persists a business yield before the API interrupts

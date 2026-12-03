@@ -3,7 +3,7 @@ package store
 import (
 	"testing"
 
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 // TestSettleIntentForRunTable walks the settlement table: every run outcome and
@@ -202,7 +202,7 @@ func TestSettleIntentForRunHandoffKeepsPending(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The gate reads the dispatch archive a real run leaves behind.
-	if _, err := s.UpdateRun(run.ID, func(r *model.Run) { r.BriefPath = ".saker/briefs/" + run.ID + ".md" }); err != nil {
+	if _, err := s.UpdateRun(run.ID, func(r *model.Run) { r.BriefPath = ".zrcin/briefs/" + run.ID + ".md" }); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.BeginHandoff(in.ID, 0); err != nil {

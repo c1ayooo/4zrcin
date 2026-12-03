@@ -13,11 +13,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/kksty/saker/internal/board"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/retrieval"
-	"github.com/kksty/saker/internal/state"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/board"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/retrieval"
+	"github.com/c1ayooo/4zrcin/internal/state"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // Runner owns the wake/debounce loop and writes every round to the decision

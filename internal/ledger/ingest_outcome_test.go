@@ -9,8 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // A partial settlement must be a structured, persisted state, not only a
@@ -67,7 +67,7 @@ func TestSettlementReportsAndRecoversPendingDeclarations(t *testing.T) {
 		t.Fatalf("pending = %+v", partial.Pending)
 	}
 	pending := partial.Pending[0]
-	if pending.DeclarationID != "blocked" || pending.Location != ".saker/facts.jsonl#bytes="+
+	if pending.DeclarationID != "blocked" || pending.Location != ".zrcin/facts.jsonl#bytes="+
 		strconv.Itoa(len(healthy))+"-"+strconv.Itoa(len(healthy)+len(blocked)) {
 		t.Fatalf("pending declaration = %+v", pending)
 	}

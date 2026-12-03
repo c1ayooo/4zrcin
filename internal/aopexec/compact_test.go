@@ -12,9 +12,9 @@ import (
 
 	"google.golang.org/protobuf/types/known/anypb"
 
-	pb "github.com/kksty/saker/internal/aop/pb"
-	types "github.com/kksty/saker/internal/aop/types"
-	"github.com/kksty/saker/internal/executor"
+	pb "github.com/c1ayooo/4zrcin/internal/aop/pb"
+	types "github.com/c1ayooo/4zrcin/internal/aop/types"
+	"github.com/c1ayooo/4zrcin/internal/executor"
 )
 
 func compactEvent(t *testing.T, state string, detail *types.CompactDetail) *pb.Event {

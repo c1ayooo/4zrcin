@@ -8,9 +8,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/kksty/saker/internal/collab"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/collab"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // maxDirectiveRunes is one bound for every operator text entry point. It is the
@@ -225,8 +225,8 @@ func (s *Server) writeIntentDirective(w http.ResponseWriter, r *http.Request, te
 func (s *Server) escalateDirectionDirective(ctx context.Context, target model.Intent, src model.Message) (model.Message, error) {
 	return s.sendOutgoing(ctx, outgoingMessage{
 		To: collab.CommanderID, From: collab.OperatorID, Kind: "escalation",
-		Text:     "操作员给意图 " + target.ID + " 直发了一条消息（" + src.ID + "），原文：\n" + src.Text,
-		EventID:  messageEventID("escalation\x00" + s.projectID() + "\x00" + src.ID),
+		Text:      "操作员给意图 " + target.ID + " 直发了一条消息（" + src.ID + "），原文：\n" + src.Text,
+		EventID:   messageEventID("escalation\x00" + s.projectID() + "\x00" + src.ID),
 		InReplyTo: src.ID,
 	})
 }

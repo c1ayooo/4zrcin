@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // The board is the commander's and operator's shared glance: an incomplete
@@ -21,7 +21,7 @@ func TestBoardExposesIncompleteIngestSeparatelyFromRunStatus(t *testing.T) {
 				CursorBefore: 100, CursorAfter: 100,
 				Pending: []model.PendingDeclaration{{
 					DeclarationID: "decl_b", Kind: "note", Title: "第二句",
-					Location: ".saker/facts.jsonl#bytes=120-180",
+					Location: ".zrcin/facts.jsonl#bytes=120-180",
 					Reasons:  []string{"落事实失败：fixture"},
 				}},
 				Reasons: []string{"落事实失败：fixture"},
@@ -37,7 +37,7 @@ func TestBoardExposesIncompleteIngestSeparatelyFromRunStatus(t *testing.T) {
 		row.Persisted != 1 || row.Declared != 2 || len(row.Pending) != 1 {
 		t.Fatalf("row = %+v", row)
 	}
-	if loc := row.Pending[0].Location; loc != ".saker/facts.jsonl#bytes=120-180" {
+	if loc := row.Pending[0].Location; loc != ".zrcin/facts.jsonl#bytes=120-180" {
 		t.Fatalf("location = %q", loc)
 	}
 	// A settled run does not appear, so "done" is not mistaken for "still owed".

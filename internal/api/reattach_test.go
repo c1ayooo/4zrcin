@@ -24,12 +24,12 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/anypb"
 
-	pb "github.com/kksty/saker/internal/aop/pb"
-	"github.com/kksty/saker/internal/aopexec"
-	"github.com/kksty/saker/internal/executor"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
-	"github.com/kksty/saker/internal/ws"
+	pb "github.com/c1ayooo/4zrcin/internal/aop/pb"
+	"github.com/c1ayooo/4zrcin/internal/aopexec"
+	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/ws"
 )
 
 // trackedRunFixture is one project with one running intent run and its case.
@@ -68,7 +68,7 @@ func writeTrackedSession(t *testing.T, workDir, session, turn string) {
 // past the terminal, which the boot probe re-reads from the start.
 func writeTrackedSessionAt(t *testing.T, workDir, session, turn, cursor string) {
 	t.Helper()
-	dir := filepath.Join(workDir, ".saker")
+	dir := filepath.Join(workDir, ".zrcin")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}

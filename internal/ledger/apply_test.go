@@ -4,8 +4,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 func openApplyLedger(t *testing.T) *store.Store {
@@ -31,7 +31,7 @@ func applyLine(id, summary string, offset int64) DeclaredFact {
 	return DeclaredFact{
 		DeclarationID: id,
 		Offset:        offset,
-		Location:      ".saker/facts.jsonl#bytes=0-10",
+		Location:      ".zrcin/facts.jsonl#bytes=0-10",
 		Kind:          "vuln",
 		Title:         "同一观察",
 		Summary:       summary,

@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/executor"
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 // The idle guard reads the observed child-session state, not a tool-call count.

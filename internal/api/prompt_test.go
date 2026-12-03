@@ -6,12 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/board"
-	"github.com/kksty/saker/internal/collab"
-	"github.com/kksty/saker/internal/contract"
-	"github.com/kksty/saker/internal/decider"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/board"
+	"github.com/c1ayooo/4zrcin/internal/collab"
+	"github.com/c1ayooo/4zrcin/internal/contract"
+	"github.com/c1ayooo/4zrcin/internal/decider"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 func testDB() store.DB {
@@ -98,11 +98,11 @@ func TestBuildPromptSections(t *testing.T) {
 		runInputFile,
 		"不要把整份文件读进上下文",
 		"## 事实写入",
-		`"$SAKER_BIN" declare`,
+		`"$ZRCIN_BIN" declare`,
 		"发现的事实写入账本",
 		// The evidence example must be a path the model can copy: the old
 		// placeholder ("本目录真实文件") said nothing about where to put it, and
-		// the false rule "`.saker/` 里的不算" contradicted the ledger (any real
+		// the false rule "`.zrcin/` 里的不算" contradicted the ledger (any real
 		// file under the case counts, as long as the declared path matches).
 		`"evidence":["api-users.json"]`,
 		"证据放 case 根目录",
@@ -144,8 +144,8 @@ func TestBuildPromptSections(t *testing.T) {
 	// minimum that must survive a missing skill.
 	for _, unwanted := range []string{
 		"交接契约（必读）",
-		"不要用 `.saker/` 里的文件当证据",
-		"`.saker/`、`.cyber/` 里的不算",
+		"不要用 `.zrcin/` 里的文件当证据",
+		"`.zrcin/`、`.cyber/` 里的不算",
 		// The fact doc (commands, raw response) must not ride the brief: it is
 		// read by fact id (docs/17 §3.1).
 		"Apache-Coyote/1.1",
@@ -261,7 +261,7 @@ func TestHandoffContractStaysCompact(t *testing.T) {
 }
 
 // The graph and the handoff declare evidence on one base: the run's own case
-// directory. The old prompt taught the "../" shape for `.saker/graph.json` and then
+// directory. The old prompt taught the "../" shape for `.zrcin/graph.json` and then
 // required every declared facts path to open "在 case 根下", so models copied
 // the graph form into facts.jsonl and the ledger dropped whole fact lines.
 // Reused cross-case evidence is legal; the boundary is the project cases
@@ -419,7 +419,7 @@ func TestBuildPromptLeavesToolUseToTheHarness(t *testing.T) {
 		"## 纪律",
 		"## 事实写入",
 		"证据放 case 根目录",
-		`"$SAKER_BIN" declare`,
+		`"$ZRCIN_BIN" declare`,
 		"写入账本",
 		"## 打法（可选）",
 		"是否记录由你判断",
@@ -568,7 +568,7 @@ func TestBuildPromptCarriesEvalAndPlaybooks(t *testing.T) {
 		},
 	}
 	p := BuildPrompt(db, db.Intents[0], "", "", "/data/kb", 0, false)
-	for _, want := range []string{"## 验收标准", "可复现的凭据复用", "## 可复用打法", "[确认] ThinkPHP RCE", "curl /index.php", ".saker/kb/entries", "已复制到本轮 case", "### f_note · note"} {
+	for _, want := range []string{"## 验收标准", "可复现的凭据复用", "## 可复用打法", "[确认] ThinkPHP RCE", "curl /index.php", ".zrcin/kb/entries", "已复制到本轮 case", "### f_note · note"} {
 		if !strings.Contains(p, want) {
 			t.Fatalf("prompt missing %q:\n%s", want, p)
 		}
@@ -843,7 +843,7 @@ func TestBuildPromptRecordsRecoveredWorkerNoteWithoutBody(t *testing.T) {
 		"正文由操作员审阅",
 		// The recycling contract is always there for a worker, note or not.
 		"## 上下文与回收",
-		"`.saker/worker-note.md`",
+		"`.zrcin/worker-note.md`",
 		// The shared battlefield is readable with the round's own token.
 		"战场态势（只读）",
 	} {

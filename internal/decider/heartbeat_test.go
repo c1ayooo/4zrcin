@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kksty/saker/internal/board"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/board"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // A start point or built-in constraint the operator just rewrote is global

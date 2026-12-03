@@ -5,12 +5,12 @@ package api
 // scripted provider with a small context window. The harness must decide to
 // compact on its own, publish compact_start/compact_end with the typed
 // cyber.agent.CompactDetail extension, and report the resolved window in the
-// turn usage; Saker must record both.
+// turn usage; 4zrcin must record both.
 //
 // The gateway scripts *what the model says* (a summary when asked, then a short
 // reply); the harness's compaction decision, the extension payload, the window
-// report and Saker's decoding are the real ones. Opt in with SAKER_HARNESS_BIN
-// and SAKER_SCAN_BIN.
+// report and 4zrcin's decoding are the real ones. Opt in with ZRCIN_HARNESS_BIN
+// and ZRCIN_SCAN_BIN.
 
 import (
 	"context"
@@ -26,10 +26,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/aopexec"
-	"github.com/kksty/saker/internal/collab"
-	"github.com/kksty/saker/internal/host"
-	"github.com/kksty/saker/internal/skills"
+	"github.com/c1ayooo/4zrcin/internal/aopexec"
+	"github.com/c1ayooo/4zrcin/internal/collab"
+	"github.com/c1ayooo/4zrcin/internal/host"
+	"github.com/c1ayooo/4zrcin/internal/skills"
 )
 
 type compactionGateway struct {
@@ -134,13 +134,13 @@ func (g *compactionGateway) requestCount() int {
 }
 
 func TestHarnessCompactionEmitsTypedBoundary(t *testing.T) {
-	bin := os.Getenv("SAKER_HARNESS_BIN")
+	bin := os.Getenv("ZRCIN_HARNESS_BIN")
 	if bin == "" {
-		bin = os.Getenv("SAKER_AISCAN_BIN")
+		bin = os.Getenv("ZRCIN_AISCAN_BIN")
 	}
-	scan := os.Getenv("SAKER_SCAN_BIN")
+	scan := os.Getenv("ZRCIN_SCAN_BIN")
 	if bin == "" || scan == "" {
-		t.Skip("set SAKER_HARNESS_BIN and SAKER_SCAN_BIN for the real-build compaction acceptance")
+		t.Skip("set ZRCIN_HARNESS_BIN and ZRCIN_SCAN_BIN for the real-build compaction acceptance")
 	}
 
 	s, _, st := newCommanderServer(t)
@@ -167,7 +167,7 @@ func TestHarnessCompactionEmitsTypedBoundary(t *testing.T) {
 	defer cancel()
 	h, err := host.Start(ctx, host.Config{
 		Bin: bin, NodeBin: scan, Dir: dir, Args: []string{"--config", config},
-		DropEnvPrefixes: []string{"CYBER_", "SAKER_CONSOLE_TOKEN", "SAKER_AGENT_TOKEN"},
+		DropEnvPrefixes: []string{"CYBER_", "ZRCIN_CONSOLE_TOKEN", "ZRCIN_AGENT_TOKEN"},
 		ReadyTimeout:    45 * time.Second, RequireProvider: true, Logf: t.Logf,
 	})
 	if err != nil {

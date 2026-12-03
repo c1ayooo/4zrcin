@@ -3,7 +3,7 @@ package aopexec
 // Typed context-compaction detail.
 //
 // The harness emits compact_start / compact_end / compact_error as status
-// events and attaches cyber.agent.CompactDetail to the end/error states. Saker
+// events and attaches cyber.agent.CompactDetail to the end/error states. 4zrcin
 // decodes the vendored generated message instead of a hand-written copy of the
 // field numbers, so a harness field change is caught by the vendoring gate. The
 // state string names the phase; the typed detail is what marks a completed
@@ -15,8 +15,8 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	pb "github.com/kksty/saker/internal/aop/pb"
-	types "github.com/kksty/saker/internal/aop/types"
+	pb "github.com/c1ayooo/4zrcin/internal/aop/pb"
+	types "github.com/c1ayooo/4zrcin/internal/aop/types"
 )
 
 // compactDetailExtensionURL is the harness's typed compaction detail on status

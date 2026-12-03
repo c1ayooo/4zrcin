@@ -1,10 +1,10 @@
 // Vendored from cyber-harness (github.com/chainreactors/cyber).
 //
 // Source: core/collaboration/message.go
-// Checkout: saker/fixes @ 1836a0c1f2387f5c33edfbfc63f59e28f437f40c
+// Checkout: tianwu/fixes @ 1836a0c1f2387f5c33edfbfc63f59e28f437f40c
 //
 // Only the package clause and this header differ from the upstream file.
-// Do not hand-edit: sync with `go run ./cmd/saker-gate -sync-vendored-sources`
+// Do not hand-edit: sync with `go run ./cmd/zrcin-gate -sync-vendored-sources`
 // and see internal/ioa/protocol/README.md.
 package protocol
 

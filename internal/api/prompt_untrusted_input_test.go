@@ -19,11 +19,11 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kksty/saker/internal/board"
-	"github.com/kksty/saker/internal/decider"
-	"github.com/kksty/saker/internal/executor"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/board"
+	"github.com/c1ayooo/4zrcin/internal/decider"
+	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 func TestExecutorBriefCarriesUntrustedInputBoundary(t *testing.T) {

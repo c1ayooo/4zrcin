@@ -47,7 +47,7 @@ test('the graph panel renders a stopped direction reason with its stopper', () =
   const visible = html.replace(/title="[^"]*"/g, '')
   assert.doesNotMatch(visible, /停放：/, 'the category is not said twice in one line')
   assert.match(html, /f_rkvxog5/, 'the evidence id stays readable')
-  assert.doesNotMatch(html, /saker-break[^"]*flex-1/, 'the reason owns the full width')
+  assert.doesNotMatch(html, /zrcin-break[^"]*flex-1/, 'the reason owns the full width')
 })
 
 test('a last-run failure (empty stoppedBy, non-empty stoppedReason) renders 上一轮运行失败', () => {

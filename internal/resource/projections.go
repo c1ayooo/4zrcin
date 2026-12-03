@@ -4,8 +4,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/kksty/saker/internal/access"
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/access"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 // resourceForEntry projects one `.access/` entry. A browser entry is an owned

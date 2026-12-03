@@ -27,7 +27,7 @@ func (h *Host) NodeBinary() string {
 //
 // Candidate values only travel through a temporary file, never via argv or logs.
 func (h *Host) ScanConfigCheck(ctx context.Context, candidate []byte) (ok bool, detail string, err error) {
-	f, err := os.CreateTemp("", "saker-scan-config-*.yaml")
+	f, err := os.CreateTemp("", "zrcin-scan-config-*.yaml")
 	if err != nil {
 		return false, "", errors.New("无法建立临时配置校验文件")
 	}

@@ -53,7 +53,7 @@ export function POCs() {
       <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_21rem]">
         <Panel
           title="模板目录"
-          extra={list.data && <span className="saker-nums text-[12px] text-ink-3">{filtered ? `匹配 ${matched} / ${total}` : `共 ${total} 条`}</span>}
+          extra={list.data && <span className="zrcin-nums text-[12px] text-ink-3">{filtered ? `匹配 ${matched} / ${total}` : `共 ${total} 条`}</span>}
           bodyClassName="p-0"
         >
           <div className="space-y-3 border-b border-hairline px-4 py-3">
@@ -79,7 +79,7 @@ export function POCs() {
                   <Chip key={level} active={severity === level} onClick={() => filter(severity === level ? '' : level)}>
                     <span className={`size-1.5 rounded-full ${severityDot(level)}`} aria-hidden="true" />
                     {severityLabel(level)}
-                    <span className="saker-nums text-[11px]">{counts[level] ?? 0}</span>
+                    <span className="zrcin-nums text-[11px]">{counts[level] ?? 0}</span>
                   </Chip>
                 ))}
               </div>
@@ -91,7 +91,7 @@ export function POCs() {
               <div className="p-4" role="alert">
                 <Callout tone="destructive" icon={<TriangleAlert className="size-4" />}>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="saker-break">{list.error}</span>
+                    <span className="zrcin-break">{list.error}</span>
                     <Button size="xs" variant="outline" disabled={pending} onClick={list.reload}>重试</Button>
                   </div>
                 </Callout>
@@ -126,18 +126,18 @@ export function POCs() {
                     <FileCode2 className="mt-0.5 size-4 shrink-0 text-ink-3" aria-hidden="true" />
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <span className="saker-break text-[13px] font-medium text-ink">{row.name || row.id}</span>
+                        <span className="zrcin-break text-[13px] font-medium text-ink">{row.name || row.id}</span>
                         {row.severity && <Badge size="sm" variant={severityVariant(row.severity)}>{severityLabel(row.severity)}</Badge>}
                         <span className="text-[11px] text-ink-3">{row.metadata_only ? '仅元数据' : '已有文件'}</span>
                       </div>
                       <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-ink-3">
-                        <span className="saker-break font-mono">{row.id} · {row.file}</span>
-                        {row.author && <span className="saker-break">{row.author}</span>}
-                        {row.tags && <span className="saker-break">{row.tags}</span>}
+                        <span className="zrcin-break font-mono">{row.id} · {row.file}</span>
+                        {row.author && <span className="zrcin-break">{row.author}</span>}
+                        {row.tags && <span className="zrcin-break">{row.tags}</span>}
                       </div>
-                      {row.metadata_error && <p className="saker-break text-[11px] text-warning">{row.metadata_error}</p>}
+                      {row.metadata_error && <p className="zrcin-break text-[11px] text-warning">{row.metadata_error}</p>}
                     </div>
-                    <span className="saker-nums shrink-0 text-[11px] text-ink-3">{fmtBytes(row.size)}</span>
+                    <span className="zrcin-nums shrink-0 text-[11px] text-ink-3">{fmtBytes(row.size)}</span>
                   </li>
                 ))}
               </ul>
@@ -146,7 +146,7 @@ export function POCs() {
 
           {(matched > PAGE_SIZE || offset > 0) && (
             <div className="flex flex-wrap items-center justify-between gap-2 border-t border-hairline px-4 py-2.5" role="group" aria-label="模板分页">
-              <span className="saker-nums text-[12px] text-ink-3">第 {page} / {pageCount} 页</span>
+              <span className="zrcin-nums text-[12px] text-ink-3">第 {page} / {pageCount} 页</span>
               <div className="flex gap-1.5">
                 <Button size="xs" variant="outline" disabled={pending || offset === 0} onClick={() => setOffset(offset - PAGE_SIZE)}>
                   <ChevronLeft className="size-3.5" /> 上一页
@@ -234,7 +234,7 @@ function ImportPanel({ inputRef, onImport }: { inputRef: React.RefObject<HTMLInp
         </Button>
       </form>
 
-      {error && <div role="alert"><Callout tone="destructive"><span className="saker-break">{error}</span></Callout></div>}
+      {error && <div role="alert"><Callout tone="destructive"><span className="zrcin-break">{error}</span></Callout></div>}
       {result && (
         <Callout tone={skipped ? 'warning' : imported ? 'success' : 'info'}>
           {imported || skipped ? <p>新增 {imported - updated} · 更新 {updated} · 跳过 {skipped}</p> : <p>该目录下没有 YAML 文件。</p>}
@@ -242,7 +242,7 @@ function ImportPanel({ inputRef, onImport }: { inputRef: React.RefObject<HTMLInp
             <details className="mt-1.5" open={!imported}>
               <summary className="cursor-pointer">查看跳过原因（{skipped}）</summary>
               <ul className="mt-1.5 max-h-48 list-disc space-y-1 overflow-auto pl-4">
-                {result.errors.map((reason, index) => <li key={index} className="saker-break">{reason}</li>)}
+                {result.errors.map((reason, index) => <li key={index} className="zrcin-break">{reason}</li>)}
               </ul>
             </details>
           )}

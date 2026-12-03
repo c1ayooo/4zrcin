@@ -2,7 +2,7 @@ package api
 
 import (
 	"context"
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/model"
 	"path/filepath"
 	"time"
 )

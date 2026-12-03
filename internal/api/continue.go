@@ -8,8 +8,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/kksty/saker/internal/aopexec"
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/aopexec"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 // The worker note is the cross-turn memory of a direction whose harness session
@@ -23,7 +23,7 @@ import (
 // act on while writing. Length stays the worker's judgement, the same contract
 // the commander note has (D106).
 const (
-	workerNoteFile = ".saker/worker-note.md"
+	workerNoteFile = ".zrcin/worker-note.md"
 	// continueNoteRunes caps the operator's remark on a continue, matching the
 	// retry note budget.
 	continueNoteRunes = 500
@@ -213,7 +213,7 @@ func (s *Server) continuePrompt(in model.Intent, prev model.Run, note, workerNot
 			writeWorkerNote(&b, workerNoteFromPreviousRun, workerNote)
 		} else {
 			b.WriteString("\n## 你的笔记\n")
-			b.WriteString("上一轮压缩过上下文，但 `.saker/worker-note.md` 不存在或为空：先按 facts 与 graph 重建已完成的部分。\n")
+			b.WriteString("上一轮压缩过上下文，但 `.zrcin/worker-note.md` 不存在或为空：先按 facts 与 graph 重建已完成的部分。\n")
 		}
 	} else {
 		b.WriteString("\n## 你的笔记\n")

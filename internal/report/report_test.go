@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/skills"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/skills"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // fixture builds a complete, valid report directory and returns its parts so a
@@ -491,13 +491,13 @@ func readSnapshotFile(t *testing.T, dir string) snapshot {
 // grading, no per-finding pages.
 // BuildPrompt is the control-plane half: material locations, the writable count
 // and the authorization scope. The style half (two artifacts, the per-finding
-// shape, the findings.json fields, what not to write) lives in the saker-report
+// shape, the findings.json fields, what not to write) lives in the zrcin-report
 // skill body the generator prepends. Before this split the prompt repeated the
 // skill's artifacts and invariants, so the two could drift apart without any
 // test noticing; this pins the single-source boundary.
 func TestBuildPromptDefersStyleToTheReportSkill(t *testing.T) {
 	p := BuildPrompt(2, "https://example.test")
-	for _, want := range []string{"saker-report", Snapshot, Findings, IndexFile, EvidenceDir, "可写结论 2 条", "https://example.test"} {
+	for _, want := range []string{"zrcin-report", Snapshot, Findings, IndexFile, EvidenceDir, "可写结论 2 条", "https://example.test"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("prompt missing control-plane material %q:\n%s", want, p)
 		}

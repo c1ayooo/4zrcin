@@ -349,19 +349,19 @@
 
   /* ---------------------------------------------------------------- chrome */
 
-  .saker-rail {
+  .zrcin-rail {
     background: var(--surface-1);
   }
 
-  .saker-rail-brand {
+  .zrcin-rail-brand {
     background: radial-gradient(ellipse at top left, color-mix(in oklab, var(--primary) 11%, transparent), transparent 74%);
   }
 
-  .saker-nav-item[aria-current="page"] {
+  .zrcin-nav-item[aria-current="page"] {
     background: color-mix(in oklab, var(--primary) 9%, var(--surface-2));
   }
 
-  .saker-nav-item[aria-current="page"]::before {
+  .zrcin-nav-item[aria-current="page"]::before {
     position: absolute;
     inset-block: 25%;
     inset-inline-start: 0;
@@ -371,107 +371,107 @@
     content: '';
   }
 
-  .saker-page-header {
+  .zrcin-page-header {
     background: linear-gradient(115deg, color-mix(in oklab, var(--primary) 6%, var(--card)), var(--card) 48%);
   }
 
 
   /* The one card recipe: hairline border on a card tint, no stacked shadows. */
-  .saker-panel {
+  .zrcin-panel {
     background: var(--card);
     border: 1px solid color-mix(in oklab, var(--border) 63%, var(--hairline));
     box-shadow: 0 1px 2px rgb(15 23 42 / 0.07);
   }
 
-  .dark .saker-panel {
+  .dark .zrcin-panel {
     box-shadow: var(--shadow-soft);
   }
 
-  .saker-panel-header {
+  .zrcin-panel-header {
     border-start-start-radius: inherit;
     border-start-end-radius: inherit;
     background: color-mix(in oklab, var(--surface-2) 42%, var(--card));
   }
 
-  .saker-conversation [aria-label="对话记录"] {
+  .zrcin-conversation [aria-label="对话记录"] {
     background: color-mix(in oklab, var(--background) 60%, var(--card));
     scrollbar-gutter: stable;
   }
 
-  .saker-conversation-composer,
-  .saker-run-summary {
+  .zrcin-conversation-composer,
+  .zrcin-run-summary {
     background: color-mix(in oklab, var(--surface-2) 22%, var(--card));
   }
 
-  .saker-conversation-composer [data-directive-composer] {
+  .zrcin-conversation-composer [data-directive-composer] {
     margin-inline: auto;
     max-inline-size: 60rem;
   }
 
-  .saker-run-metrics > div > div:nth-child(2) {
+  .zrcin-run-metrics > div > div:nth-child(2) {
     font-size: clamp(0.95rem, 2cqi, 1.125rem);
     overflow-wrap: anywhere;
   }
 
-  .saker-metric-grid {
+  .zrcin-metric-grid {
     display: grid;
     gap: 1px;
     background: var(--hairline);
   }
 
-  .saker-metric-grid > * {
+  .zrcin-metric-grid > * {
     background: var(--card);
     padding: clamp(0.65rem, 1.2vi, 1rem) clamp(0.5rem, 1.65vi, 1.25rem);
   }
 
-  .saker-metric-grid > * > .saker-nums {
+  .zrcin-metric-grid > * > .zrcin-nums {
     font-size: clamp(1.35rem, 1.15rem + 0.85vi, 1.9rem);
     line-height: 1.1;
   }
 
-  .saker-metric-cards {
+  .zrcin-metric-cards {
     gap: clamp(0.375rem, 1vi, 0.875rem);
     background: transparent;
   }
 
-  .saker-metric-cards > * {
+  .zrcin-metric-cards > * {
     border: 1px solid var(--border);
     border-radius: var(--radius-xl);
     background: linear-gradient(155deg, color-mix(in oklab, var(--surface-2) 46%, var(--card)), var(--card) 72%);
   }
 
   @media (width < 40rem) {
-    .saker-fleet-metrics > * {
+    .zrcin-fleet-metrics > * {
       grid-column: span 2;
     }
 
-    .saker-fleet-metrics > :nth-child(n + 4) {
+    .zrcin-fleet-metrics > :nth-child(n + 4) {
       grid-column: span 3;
     }
   }
 
-  .saker-project-card {
+  .zrcin-project-card {
     background: linear-gradient(155deg, color-mix(in oklab, var(--surface-2) 59%, var(--card)), var(--card) 78%);
   }
 
-  .saker-project-card:hover,
-  .saker-project-card:focus-within {
+  .zrcin-project-card:hover,
+  .zrcin-project-card:focus-within {
     border-color: color-mix(in oklab, var(--ink-3) 46%, var(--border));
   }
 
-  .saker-project-emblem {
+  .zrcin-project-emblem {
     background: color-mix(in oklab, var(--primary) 12%, var(--surface-2));
     border: 1px solid color-mix(in oklab, var(--primary) 24%, var(--hairline));
   }
 
   /* A recessed block inside a card (metric strip, log well, list table). */
-  .saker-inset {
+  .zrcin-inset {
     background: color-mix(in oklab, var(--surface-2) 72%, transparent);
     border: 1px solid var(--hairline);
   }
 
   /* The rail's faint grid: reads as graph paper under the nav, not as texture. */
-  .saker-grid {
+  .zrcin-grid {
     background-image: linear-gradient(
         to right,
         color-mix(in oklab, var(--border) 40%, transparent) 1px,
@@ -485,13 +485,13 @@
     background-size: 24px 24px;
   }
 
-  .saker-mono {
+  .zrcin-mono {
     font-family: var(--font-mono);
     font-variant-ligatures: none;
   }
 
   /* Numerals in metrics must align column to column. */
-  .saker-nums {
+  .zrcin-nums {
     font-variant-numeric: tabular-nums;
     font-feature-settings: "tnum" 1;
   }
@@ -499,7 +499,7 @@
   /* ------------------------------------------------------------ typography */
 
   /* Small all-caps-ish label above a title or a metric. CJK keeps its case. */
-  .saker-eyebrow {
+  .zrcin-eyebrow {
     font-size: 11px;
     line-height: 16px;
     font-weight: 500;
@@ -508,7 +508,7 @@
   }
 
   /* Section heading inside a card / panel header. */
-  .saker-section-title {
+  .zrcin-section-title {
     font-size: 14px;
     line-height: 20px;
     font-weight: 600;
@@ -516,7 +516,7 @@
   }
 
   /* Secondary explanatory line under a title. */
-  .saker-subtitle {
+  .zrcin-subtitle {
     font-size: 12.5px;
     line-height: 19px;
     color: var(--ink-2);
@@ -524,7 +524,7 @@
   }
 
   /* Metric value: mono, tabular, tight. */
-  .saker-stat {
+  .zrcin-stat {
     font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
     font-size: 26px;
@@ -537,15 +537,15 @@
   /* ------------------------------------------------------------ behaviours */
 
   /* Long evidence names and tool output must never widen the layout. */
-  .saker-break {
+  .zrcin-break {
     overflow-wrap: anywhere;
     word-break: break-word;
   }
 
-  .saker-hover-row {
+  .zrcin-hover-row {
     transition: background-color 120ms ease, border-color 120ms ease;
   }
-  .saker-hover-row:hover {
+  .zrcin-hover-row:hover {
     background: color-mix(in oklab, var(--surface-2) 80%, transparent);
   }
 
@@ -555,15 +555,15 @@
    * jump a scrollbar-width sideways when the scrollbar appears, and keep a
    * nested scroll from chaining out into the page.
    */
-  .saker-scroll {
+  .zrcin-scroll {
     overscroll-behavior: contain;
     scrollbar-gutter: stable;
   }
 
-  .saker-wordmark {
+  .zrcin-wordmark {
     aspect-ratio: 246 / 54;
     background-color: var(--ink-1);
-    mask: url('/saker-wordmark.svg') center / contain no-repeat;
+    mask: url('/zrcin-wordmark.svg') center / contain no-repeat;
   }
 
 
@@ -587,13 +587,13 @@
    * ripples, minimap live rings): there the movement *is* the information.
    */
 
-  @keyframes saker-progress {
+  @keyframes zrcin-progress {
     from { transform: translateX(-100%); }
     to { transform: translateX(400%); }
   }
 
-  .saker-progress-indeterminate {
-    animation: saker-progress 1.4s ease-in-out infinite;
+  .zrcin-progress-indeterminate {
+    animation: zrcin-progress 1.4s ease-in-out infinite;
   }
 
   /*
@@ -614,7 +614,7 @@
     button:not(:disabled):active {
       scale: none;
     }
-    .saker-progress-indeterminate {
+    .zrcin-progress-indeterminate {
       animation: none;
       transform: translateX(100%);
     }
@@ -632,42 +632,42 @@
 
 /* Radix measures scrollbars with a table wrapper. Use block sizing so a long
    event or toolbar cannot stretch the vertical stream beyond the viewport. */
-.saker-run-stream [data-radix-scroll-area-viewport] > div {
+.zrcin-run-stream [data-radix-scroll-area-viewport] > div {
   display: block !important;
 }
 
 @media (width >= 1440px) {
   :root {
-    --saker-control: 38px;
-    --saker-control-sm: 34px;
+    --zrcin-control: 38px;
+    --zrcin-control-sm: 34px;
   }
 }
 @media (width >= 2200px) {
   :root {
-    --saker-control: 40px;
-    --saker-control-sm: 36px;
+    --zrcin-control: 40px;
+    --zrcin-control-sm: 36px;
   }
 }
 
-.saker-settings .saker-panel-header {
+.zrcin-settings .zrcin-panel-header {
   min-block-size: 3.25rem;
   padding-inline: 1.125rem;
 }
-.saker-settings .saker-panel-header .saker-section-title {
+.zrcin-settings .zrcin-panel-header .zrcin-section-title {
   font-size: 15px;
 }
-.saker-settings input:not([type="checkbox"]) {
-  block-size: var(--saker-control, 36px);
+.zrcin-settings input:not([type="checkbox"]) {
+  block-size: var(--zrcin-control, 36px);
 }
-.saker-settings-tabs [aria-selected="true"] {
+.zrcin-settings-tabs [aria-selected="true"] {
   background: var(--card);
   color: var(--ink-1);
   box-shadow: var(--shadow-soft);
 }
-.saker-settings-tabs [aria-selected="true"] svg {
+.zrcin-settings-tabs [aria-selected="true"] svg {
   color: var(--primary);
 }
-.saker-settings-actions {
+.zrcin-settings-actions {
   padding-block-start: 0.875rem;
   border-block-start: 1px solid var(--hairline);
 }
@@ -685,7 +685,7 @@
  * more specific property.
  * ========================================================================== */
 
-.saker-graph-stage {
+.zrcin-graph-stage {
   /*
    * Named container so an unrelated `container-type` deeper in the tree cannot
    * capture these queries. `size` (not `inline-size`) is required for the
@@ -698,7 +698,7 @@
   container: graph / size;
 }
 
-.saker-graph-stage > * {
+.zrcin-graph-stage > * {
   --graph-gutter: clamp(12px, 0.85cqi, 22px);
   --graph-left: calc(var(--graph-gutter) + env(safe-area-inset-left, 0px));
   --graph-right: calc(var(--graph-gutter) + env(safe-area-inset-right, 0px));
@@ -711,57 +711,57 @@
   --graph-footer-space: 0px;
   --graph-overlay-height: calc(100cqb - var(--graph-top) - var(--graph-bottom) - var(--graph-gutter) - var(--graph-footer-space));
 }
-.saker-graph-stage.has-timeline > * {
+.zrcin-graph-stage.has-timeline > * {
   --graph-footer-space: calc(var(--graph-timeline-height) + var(--graph-gutter));
 }
 
-.saker-graph-corner-tl {
+.zrcin-graph-corner-tl {
   top: calc(var(--graph-top) + var(--graph-filter-offset));
   left: var(--graph-left);
 }
-.saker-graph-corner-tr {
+.zrcin-graph-corner-tr {
   top: var(--graph-top);
   right: var(--graph-right);
 }
-.saker-graph-corner-bl {
+.zrcin-graph-corner-bl {
   bottom: calc(var(--graph-bottom) + var(--graph-footer-space));
   left: var(--graph-left);
 }
-.saker-graph-corner-br {
+.zrcin-graph-corner-br {
   bottom: calc(var(--graph-bottom) + var(--graph-footer-space));
   right: var(--graph-right);
 }
 
-.saker-graph-overlay-scroll {
+.zrcin-graph-overlay-scroll {
   overscroll-behavior: contain;
 }
 
 /* A right-hand dock/panel is clamped by the map's width, never by 100vw (which
    ignores the rail and the scrollbar and so can overflow horizontally). */
-.saker-graph-dock {
+.zrcin-graph-dock {
   max-inline-size: calc(100cqi - var(--graph-left, 12px) - var(--graph-right, 12px));
 }
-.saker-graph-dock-right {
+.zrcin-graph-dock-right {
   right: var(--graph-right, 12px);
 }
-.saker-graph-under-toolbar {
+.zrcin-graph-under-toolbar {
   top: calc(var(--graph-top) + var(--graph-tool-row) + var(--graph-gutter));
 }
-.saker-graph-panel {
+.zrcin-graph-panel {
   bottom: calc(var(--graph-bottom) + var(--graph-footer-space));
 }
 
-.saker-graph-filter,
-.saker-graph-stack {
+.zrcin-graph-filter,
+.zrcin-graph-stack {
   min-inline-size: min(12rem, 55cqi);
   max-inline-size: min(32rem, 55cqi);
 }
-.saker-graph-filter {
+.zrcin-graph-filter {
   inline-size: clamp(12.5rem, 13cqi, 16rem);
   min-block-size: 3.125rem;
   max-block-size: max(3.125rem, calc(var(--graph-overlay-height) * 0.48 - var(--graph-filter-offset)));
 }
-.saker-graph-stack {
+.zrcin-graph-stack {
   /* Wider than the filter card: the legend is a two-column swatch list and the
      commander card carries a phase line plus running directions. The old
      12.5–17rem column wrapped every status label and forced the cards to grow
@@ -773,40 +773,40 @@
      while open), so the three cards fill this budget instead of fighting it. */
   max-block-size: max(3.5rem, calc(var(--graph-overlay-height) * 0.72));
 }
-.saker-graph-stack > .saker-scroll {
+.zrcin-graph-stack > .zrcin-scroll {
   scrollbar-gutter: auto;
 }
 /* The legend body is the card's flexible remainder while open; its rows scroll
    inside that share instead of growing the column past the map. */
-.saker-graph-legend-body {
+.zrcin-graph-legend-body {
   overscroll-behavior: contain;
   max-block-size: max(6rem, 33cqb);
 }
-.saker-commander-body {
+.zrcin-commander-body {
   overscroll-behavior: contain;
   max-block-size: max(5rem, 34cqb);
 }
-.saker-graph-filter > .saker-graph-grip {
+.zrcin-graph-filter > .zrcin-graph-grip {
   translate: 42% 42%;
 }
-.saker-graph-grip {
+.zrcin-graph-grip {
   background: var(--card);
   border: 1px solid var(--hairline);
   border-radius: 7px;
 }
-.saker-graph-grip:hover,
-.saker-graph-grip:active {
+.zrcin-graph-grip:hover,
+.zrcin-graph-grip:active {
   background: var(--surface-2);
   color: var(--ink-1);
 }
 
 /* The dock's left edge is a pointer target: 8px is right for a cursor, but a
    finger needs the 24px minimum target (WCAG 2.5.8). */
-.saker-dock-handle {
+.zrcin-dock-handle {
   inline-size: 0.5rem;
 }
 @media (pointer: coarse) {
-  .saker-dock-handle {
+  .zrcin-dock-handle {
     inline-size: 1.5rem;
   }
 }
@@ -817,74 +817,74 @@
  * the rail and a dock shrink the map.
  */
 @container graph (inline-size < 44rem) {
-  .saker-graph-list-id {
+  .zrcin-graph-list-id {
     display: none;
   }
 }
 @container graph (inline-size < 38rem) {
-  .saker-graph-list-lineage {
+  .zrcin-graph-list-lineage {
     display: none;
   }
 }
 /* The wide columns are declared the same way in both directions so the window
    width can never re-show a column the map has no room for. */
 @container graph (inline-size >= 44rem) {
-  .saker-graph-list-id {
+  .zrcin-graph-list-id {
     display: block;
   }
 }
 @container graph (inline-size >= 38rem) {
-  .saker-graph-list-lineage {
+  .zrcin-graph-list-lineage {
     display: block;
   }
 }
 /* Visible only while the map is wide enough for the shortcut hint to fit. */
-.saker-graph-list-hint {
+.zrcin-graph-list-hint {
   display: none;
 }
 @container graph (inline-size >= 40rem) {
-  .saker-graph-list-hint {
+  .zrcin-graph-list-hint {
     display: inline;
   }
 }
 
-.saker-graph-toolbar {
+.zrcin-graph-toolbar {
   flex-flow: row nowrap;
 }
-.saker-graph-tool {
+.zrcin-graph-tool {
   inline-size: var(--graph-tool-size);
   block-size: var(--graph-tool-size);
 }
-.saker-graph-tool-icon {
+.zrcin-graph-tool-icon {
   inline-size: clamp(16px, 1.05cqi, 19px);
   block-size: clamp(16px, 1.05cqi, 19px);
 }
-.saker-graph-tool-text {
+.zrcin-graph-tool-text {
   inline-size: auto;
   min-inline-size: var(--graph-tool-size);
   gap: 6px;
   padding-inline: 9px;
 }
-.saker-graph-zoom {
+.zrcin-graph-zoom {
   min-inline-size: 3.25rem;
 }
 @container graph (inline-size < 46rem) {
-  .saker-graph-stage > * {
+  .zrcin-graph-stage > * {
     --graph-filter-offset: calc(var(--graph-tool-row) + var(--graph-gutter));
   }
-  .saker-graph-filter {
+  .zrcin-graph-filter {
     max-inline-size: calc(100cqi - var(--graph-left) - var(--graph-right));
   }
-  .saker-graph-tool-text {
+  .zrcin-graph-tool-text {
     inline-size: var(--graph-tool-size);
     padding-inline: 0;
   }
-  .saker-graph-tool-text > span {
+  .zrcin-graph-tool-text > span {
     display: none;
   }
 }
 @container graph (inline-size < 40rem) {
-  .saker-graph-stage > * {
+  .zrcin-graph-stage > * {
     --graph-timeline-height: 6.75rem;
   }
 }
@@ -897,8 +897,8 @@
  * back; clearing the selection brings them straight back.
  */
 @container graph (inline-size < 44rem) {
-  .saker-graph-stage:has(.saker-graph-panel, [data-graph-chat]) .saker-graph-filter,
-  .saker-graph-stage:has(.saker-graph-panel, [data-graph-chat]) .saker-graph-stack {
+  .zrcin-graph-stage:has(.zrcin-graph-panel, [data-graph-chat]) .zrcin-graph-filter,
+  .zrcin-graph-stage:has(.zrcin-graph-panel, [data-graph-chat]) .zrcin-graph-stack {
     display: none;
   }
 }
@@ -911,7 +911,7 @@
  * that state; the strip is taller on a narrow map, where its controls and counts
  * wrap to two rows.
  */
-.saker-graph-timeline {
+.zrcin-graph-timeline {
   inset-inline: var(--graph-left) var(--graph-right);
   bottom: var(--graph-bottom);
   margin-inline: auto;
@@ -924,21 +924,21 @@
   gap: 2px 14px;
   padding-inline: 14px;
 }
-.saker-graph-timeline-heading {
+.zrcin-graph-timeline-heading {
   grid-area: heading;
 }
-.saker-graph-timeline-counts {
+.zrcin-graph-timeline-counts {
   grid-area: counts;
   justify-self: end;
 }
-.saker-graph-timeline-actions {
+.zrcin-graph-timeline-actions {
   grid-area: actions;
   justify-self: end;
 }
-.saker-graph-timeline-track {
+.zrcin-graph-timeline-track {
   grid-area: track;
 }
-.saker-graph-timeline-range {
+.zrcin-graph-timeline-range {
   appearance: none;
   border-radius: 4px;
   background: transparent;
@@ -946,17 +946,17 @@
   --timeline-track-color: color-mix(in oklab, var(--ink-3) 35%, var(--surface-2));
   --timeline-track: linear-gradient(to right, var(--primary) var(--timeline-progress), var(--timeline-track-color) var(--timeline-progress));
 }
-.saker-graph-timeline-range::-webkit-slider-runnable-track {
+.zrcin-graph-timeline-range::-webkit-slider-runnable-track {
   height: 6px;
   border-radius: 10px;
   background: var(--timeline-track);
 }
-.saker-graph-timeline-range::-moz-range-track {
+.zrcin-graph-timeline-range::-moz-range-track {
   height: 6px;
   border-radius: 10px;
   background: var(--timeline-track);
 }
-.saker-graph-timeline-range::-webkit-slider-thumb {
+.zrcin-graph-timeline-range::-webkit-slider-thumb {
   appearance: none;
   width: 15px;
   height: 15px;
@@ -966,7 +966,7 @@
   background: var(--primary);
   box-shadow: 0 0 0 1px var(--primary);
 }
-.saker-graph-timeline-range::-moz-range-thumb {
+.zrcin-graph-timeline-range::-moz-range-thumb {
   width: 11px;
   height: 11px;
   border: 2px solid var(--card);
@@ -975,24 +975,24 @@
   box-shadow: 0 0 0 1px var(--primary);
 }
 @container graph (inline-size < 40rem) {
-  .saker-graph-timeline {
+  .zrcin-graph-timeline {
     grid-template: 'heading actions' auto 'track track' auto 'counts counts' auto / minmax(0, 1fr) auto;
     gap: 2px 8px;
     padding-inline: 10px;
   }
-  .saker-graph-timeline-counts {
+  .zrcin-graph-timeline-counts {
     justify-self: start;
   }
 }
 @container graph (inline-size < 26rem) {
-  .saker-graph-timeline-latest-label,
-  .saker-graph-timeline-endpoint {
+  .zrcin-graph-timeline-latest-label,
+  .zrcin-graph-timeline-endpoint {
     display: none;
   }
-  .saker-graph-timeline-track {
+  .zrcin-graph-timeline-track {
     grid-template-columns: minmax(0, 1fr);
   }
-  .saker-graph-timeline-actions button {
+  .zrcin-graph-timeline-actions button {
     inline-size: 30px;
     padding-inline: 0;
   }

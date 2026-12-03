@@ -7,16 +7,16 @@ import (
 	"path/filepath"
 	"strconv"
 
-	"github.com/kksty/saker/internal/retrieval"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/retrieval"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // The focus index written into the run's case. It is a bounded, frozen index of
 // the hot/warm rows next to the complete premise directory — not a second
 // ledger and not the full text of anything.
 const (
-	focusFile = ".saker/focus.json"
-	focusDir  = ".saker/focus"
+	focusFile = ".zrcin/focus.json"
+	focusDir  = ".zrcin/focus"
 
 	// focusMaxPages bounds the on-disk index. When a projection has more
 	// hot/warm rows than fit, the manifest says how many were omitted and points
@@ -108,7 +108,7 @@ func writeFocusFilesAt(workDir, prefix string, db store.DB, intentID string) err
 		WarmQuery:     retrieval.FocusLayerQuery(intentID, retrieval.FocusWarm),
 		ColdQuery:     retrieval.FocusLayerQuery(intentID, retrieval.FocusCold),
 		FactQuery:     "/api/facts?intent=" + intentID,
-		Premises:      path.Join(prefix, ".saker/context.json"),
+		Premises:      path.Join(prefix, ".zrcin/context.json"),
 		PremisesQuery: retrieval.FocusPremisesQuery(intentID),
 		Experience:    "/api/experience?intent=" + intentID,
 		ReasonCounts:  retrieval.FocusReasonCounts(items),

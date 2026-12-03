@@ -22,9 +22,9 @@ import (
 // forbiddenImports are the layers that decide or render. Lifecycle may receive
 // their output through Options seams; importing them would let it reach back.
 var forbiddenImports = []string{
-	"github.com/kksty/saker/internal/decider",
-	"github.com/kksty/saker/internal/api",
-	"github.com/kksty/saker/internal/board",
+	"github.com/c1ayooo/4zrcin/internal/decider",
+	"github.com/c1ayooo/4zrcin/internal/api",
+	"github.com/c1ayooo/4zrcin/internal/board",
 }
 
 // forbiddenCalls are the entry points that create, reshape or start work. A

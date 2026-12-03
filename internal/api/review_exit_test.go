@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 // T3: Readiness reports a live reviewable premise as it stands, omits removed
@@ -100,7 +100,10 @@ func TestFocusSessionShowsLiveAndRedactsWithdrawn(t *testing.T) {
 		withdrawn      bool
 	}{}
 	for _, f := range page.Facts {
-		byID[f.ID] = struct{ title, summary string; withdrawn bool }{f.Title, f.Summary, f.Withdrawn}
+		byID[f.ID] = struct {
+			title, summary string
+			withdrawn      bool
+		}{f.Title, f.Summary, f.Withdrawn}
 	}
 	if got := byID[u.ID]; got.title != "live title" || got.summary != "live summary" || got.withdrawn {
 		t.Fatalf("live fact misreported in focus: %+v", got)

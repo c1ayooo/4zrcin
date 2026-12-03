@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kksty/saker/internal/collab"
-	"github.com/kksty/saker/internal/decider"
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/collab"
+	"github.com/c1ayooo/4zrcin/internal/decider"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 func TestNotebookAuthenticatesWriterAndFencesOldRound(t *testing.T) {

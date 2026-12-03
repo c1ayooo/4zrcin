@@ -1,4 +1,4 @@
-# Saker 关键机制详解
+# 4zrcin 关键机制详解
 
 本文说明支撑渗透过程可监督、可复现的机制：运行与记录、结论与证据、通信与观测、会话恢复和离线核对。一次渗透测试如何推进见 [README](../README.md#它怎么工作)，系统职责与名词见[架构文档](01-architecture.md)。
 
@@ -51,11 +51,11 @@ AOP 运行观测与账本记录提供不同来源的信号。节点连接反映�
 先暂停对应项目并停止实例，之后使用精确意图 ID 定位交接游标或未完成入账。以下为 Windows 上的构建与预览命令。
 
 ```powershell
-go build -o bin/saker-repair.exe ./cmd/saker-repair
-./bin/saker-repair.exe --project <项目绝对目录> --intent <意图ID>
-./bin/saker-repair.exe --project <项目绝对目录> --intent <意图ID> --ingest
+go build -o bin/zrcin-repair.exe ./cmd/zrcin-repair
+./bin/zrcin-repair.exe --project <项目绝对目录> --intent <意图ID>
+./bin/zrcin-repair.exe --project <项目绝对目录> --intent <意图ID> --ingest
 ```
 
 预览仅读取数据。输出中的 `persisted` 表示已核对声明数，`pending` 列出待处理声明的 ID、字节范围及原因，`skipped` 和 `truncated` 分别提示跳过的行数和本批读取是否达到上限。
 
-核对预览后可加 `--commit` 写回。带 `--ingest` 时，修复工具根据结构化入账结果重读 `facts.jsonl` 的同一批声明，幂等补写账本与消费游标。提交保留修复前的备份和审计记录。工具入口见 [cmd/saker-repair](../cmd/saker-repair)。
+核对预览后可加 `--commit` 写回。带 `--ingest` 时，修复工具根据结构化入账结果重读 `facts.jsonl` 的同一批声明，幂等补写账本与消费游标。提交保留修复前的备份和审计记录。工具入口见 [cmd/zrcin-repair](../cmd/zrcin-repair)。

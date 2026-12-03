@@ -1,7 +1,7 @@
 // Package ioa sends a message into a live harness session through the IOA
 // server that aiscan web mounts beside AOP.
 //
-// Saker does not need a harness fork for "say": aiscan web already embeds the
+// 4zrcin does not need a harness fork for "say": aiscan web already embeds the
 // IOA server at <host>/ioa, and the harness IOA extension turns a targeted
 // message into Runtime.Deliver -> session inbox -> the same run. This package
 // is only the HTTP client for that already-existing path.
@@ -148,7 +148,7 @@ func (c *Client) Read(ctx context.Context, after string, limit int) ([]Message, 
 // The space/sender/target ids are cached per host. A host restart can change
 // them, so a "gone" response clears the cache and the request is retried once
 // after re-resolving; without that, every later say kept POSTing to an id that
-// no longer existed until saker itself was restarted.
+// no longer existed until zrcin itself was restarted.
 func (c *Client) Send(ctx context.Context, sessionID, text string, interrupt bool) (string, error) {
 	return c.SendEvent(ctx, sessionID, text, interrupt, "")
 }
@@ -170,7 +170,7 @@ func (c *Client) SendEventReply(ctx context.Context, sessionID, text string, int
 
 // MessageAttribution is the sender identity a proxied message carries. The
 // display attribution (From/Kind) rides in content outside the v1 envelope:
-// a Saker-delivered message has no live source session of its own, so without
+// a 4zrcin-delivered message has no live source session of its own, so without
 // the content fields the console could not tell operator, commander and
 // executor apart. Source is the protocol half: the sender participant's stable
 // sentinel in source.session_id, which is what a harness reply can target.
@@ -187,7 +187,7 @@ type MessageAttribution struct {
 	FactRefs  []string
 	InReplyTo string
 	// Source is the stable sentinel session of the participant on whose behalf
-	// Saker writes the record (commander/operator/intent). The v1 envelope
+	// 4zrcin writes the record (commander/operator/intent). The v1 envelope
 	// carries it as source.session_id so a reply targets the participant
 	// instead of the IOA node id; attribution content stays unchanged.
 	Source string
@@ -222,7 +222,7 @@ func (c *Client) SendEventReplyAttributed(ctx context.Context, sessionID, text s
 }
 
 // SendTarget is the wire address of one outgoing record: a live session, a
-// stable sentinel session Saker uses for a participant that has none, and/or the
+// stable sentinel session 4zrcin uses for a participant that has none, and/or the
 // participant's task id (the intent id for an executor). A session lets the
 // harness deliver into a live run; a sentinel/task-only address stays in IOA as
 // "saved" for the projection and the target's next prompt.

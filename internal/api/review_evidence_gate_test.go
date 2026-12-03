@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 // 零证据的 vuln 结论不再在入口被拒绝：没有"能否写 verified"的状态需要证据闸保护，

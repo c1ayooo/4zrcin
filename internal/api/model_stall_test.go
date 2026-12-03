@@ -10,11 +10,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/decider"
-	"github.com/kksty/saker/internal/executor"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/project"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/decider"
+	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/project"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // ---- model_stall detector (task-31, final-e2e I1) ----
@@ -94,7 +94,7 @@ func TestModelStallDetectorZeroDisables(t *testing.T) {
 	}
 }
 
-// The threshold is configurable without a new CLI flag: SAKER_MODEL_STALL_LIMIT=0
+// The threshold is configurable without a new CLI flag: ZRCIN_MODEL_STALL_LIMIT=0
 // turns the detector off, a positive value changes the cycle count.
 func TestModelStallLimitConfigurable(t *testing.T) {
 	dir := t.TempDir()

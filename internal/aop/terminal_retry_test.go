@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	pb "github.com/kksty/saker/internal/aop/pb"
-	"github.com/kksty/saker/internal/aop/pty"
-	"github.com/kksty/saker/internal/ws"
+	pb "github.com/c1ayooo/4zrcin/internal/aop/pb"
+	"github.com/c1ayooo/4zrcin/internal/aop/pty"
+	"github.com/c1ayooo/4zrcin/internal/ws"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/anypb"
 )

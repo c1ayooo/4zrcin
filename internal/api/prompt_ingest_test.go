@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // The next brief must locate the previous batch that did not commit. This is the
@@ -22,7 +22,7 @@ func TestBuildPromptLocatesPreviousIncompleteIngest(t *testing.T) {
 				CursorBefore: 120, CursorAfter: 120,
 				Pending: []model.PendingDeclaration{{
 					DeclarationID: "decl_b", Title: "第二句",
-					Location: ".saker/facts.jsonl#bytes=120-180",
+					Location: ".zrcin/facts.jsonl#bytes=120-180",
 					Reasons:  []string{"落事实失败：fixture"},
 				}},
 			},
@@ -32,7 +32,7 @@ func TestBuildPromptLocatesPreviousIncompleteIngest(t *testing.T) {
 	if !strings.Contains(p, "## 上一轮未完成入账") {
 		t.Fatalf("missing ingest section:\n%s", p)
 	}
-	if !strings.Contains(p, "decl_b") || !strings.Contains(p, ".saker/facts.jsonl#bytes=120-180") {
+	if !strings.Contains(p, "decl_b") || !strings.Contains(p, ".zrcin/facts.jsonl#bytes=120-180") {
 		t.Fatalf("declaration is not locatable:\n%s", p)
 	}
 	if !strings.Contains(p, "不重跑执行者") {

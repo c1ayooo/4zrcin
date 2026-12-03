@@ -1,8 +1,8 @@
 package buildinfo
 
 // The vendored source drift check is the safety net for the IOA v1 application
-// protocol: saker keeps a copy of cyber-harness's core/collaboration/message.go
-// and must not silently fall behind it. These tests build a throwaway saker root
+// protocol: zrcin keeps a copy of cyber-harness's core/collaboration/message.go
+// and must not silently fall behind it. These tests build a throwaway zrcin root
 // and harness checkout so the same three states as the generated-code check
 // (consistent, different, absent) are proven without either real checkout.
 

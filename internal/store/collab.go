@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 var ErrWaitInvalid = errors.New("等待条件不合法")

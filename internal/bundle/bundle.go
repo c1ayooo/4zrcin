@@ -25,8 +25,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kksty/saker/internal/evidence"
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/evidence"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 // Version is the bundle format version. Bump only when an old reader would
@@ -62,9 +62,9 @@ type Manifest struct {
 	Missing    []string  `json:"missing,omitempty"`
 }
 
-// skipDirs never travel: .saker is the handoff channel, .verify is a judgement,
+// skipDirs never travel: .zrcin is the handoff channel, .verify is a judgement,
 // .cyber is harness runtime state.
-var skipDirs = map[string]bool{".saker": true, ".verify": true, ".cyber": true, ".access": true, ".native": true}
+var skipDirs = map[string]bool{".zrcin": true, ".verify": true, ".cyber": true, ".access": true, ".native": true}
 
 // ledgerFacts is the sliver of the ledger export needs: counts, and the evidence
 // rows whose original bytes must still be checkable.

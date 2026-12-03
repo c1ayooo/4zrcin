@@ -1,6 +1,6 @@
 package api
 
-// D152 (revised): Saker no longer predicts the model window. The harness owns
+// D152 (revised): 4zrcin no longer predicts the model window. The harness owns
 // feasibility/compaction; when it reports a context limit, dispatch retries once
 // with a degraded brief (hard constraints and handoff contract kept, optional
 // summaries replaced by ids/pointers), and never loops.
@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/executor"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 func TestContextLimitFailureDetection(t *testing.T) {
@@ -141,10 +141,10 @@ func TestDispatchRetriesOnceWithSlimBriefAfterHarnessContextLimit(t *testing.T) 
 		t.Fatal(err)
 	}
 	caseDir := filepath.Join(s.CaseRoot, in.ID)
-	if err := os.MkdirAll(filepath.Join(caseDir, ".saker"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(caseDir, ".zrcin"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(caseDir, ".saker", "worker-note.md"),
+	if err := os.WriteFile(filepath.Join(caseDir, ".zrcin", "worker-note.md"),
 		[]byte("笔记标记："+strings.Repeat("历史判断", 100)), 0o644); err != nil {
 		t.Fatal(err)
 	}

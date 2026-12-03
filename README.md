@@ -1,6 +1,6 @@
-# Saker
+# 4zrcin
 
-Saker 是面向授权渗透测试的平台：指挥官与执行者两个自主 agent 在操作员给定的授权范围内规划并执行渗透测试，操作员负责边界、关键决定与结果验收。平台不预设打法——侦察什么、怎么验证、是否利用，由模型按现场判断；Saker 负责把真实工具跑起来、把过程变得可见、把结论留成可复核的记录。
+4zrcin 是面向授权渗透测试的平台：指挥官与执行者两个自主 agent 在操作员给定的授权范围内规划并执行渗透测试，操作员负责边界、关键决定与结果验收。平台不预设打法——侦察什么、怎么验证、是否利用，由模型按现场判断；4zrcin 负责把真实工具跑起来、把过程变得可见、把结论留成可复核的记录。
 
 它采用单用户、单实例、多项目部署，由 Go 控制面、Web 控制台和独立的 harness 宿主组成。
 
@@ -67,9 +67,9 @@ flowchart LR
 在仓库根目录打开 PowerShell，构建控制面并检查命令行参数。
 
 ```powershell
-go build -o .\bin\saker.exe ./cmd/saker
-.\bin\saker.exe --version
-.\bin\saker.exe --help
+go build -o .\bin\zrcin.exe ./cmd/zrcin
+.\bin\zrcin.exe --version
+.\bin\zrcin.exe --help
 ```
 
 如果本机已经部署并启动实例，可在浏览器打开 `http://127.0.0.1:8080`，使用实例目录中的 `console.token` 登录。可在 PowerShell 检查健康端点的 HTTP 状态。
@@ -83,9 +83,9 @@ go build -o .\bin\saker.exe ./cmd/saker
 在仓库根目录打开终端。WSL 中也使用这组命令，并构建 Linux 可执行文件。
 
 ```bash
-go build -o bin/saker ./cmd/saker
-./bin/saker --version
-./bin/saker --help
+go build -o bin/zrcin ./cmd/zrcin
+./bin/zrcin --version
+./bin/zrcin --help
 ```
 
 对于已启动的本机实例，使用实例目录中的 `console.token` 登录 `http://127.0.0.1:8080`，并检查健康端点。
@@ -134,6 +134,6 @@ pnpm build
 
 ## 授权与安全
 
-Saker 只用于你自己拥有或已取得明确书面授权的渗透测试目标。未授权访问、越权测试和由此产生的后果不在本项目支持范围内。漏洞报告、部署要求与凭据处理见[安全策略](SECURITY.md)；开发环境、检查命令与提交约定见[贡献指南](CONTRIBUTING.md)和[协作约定](AGENTS.md)。
+4zrcin 只用于你自己拥有或已取得明确书面授权的渗透测试目标。未授权访问、越权测试和由此产生的后果不在本项目支持范围内。漏洞报告、部署要求与凭据处理见[安全策略](SECURITY.md)；开发环境、检查命令与提交约定见[贡献指南](CONTRIBUTING.md)和[协作约定](AGENTS.md)。
 
 项目以 [AGPL-3.0](LICENSE) 发布。第三方内容的来源与许可见 [NOTICE](NOTICE)。

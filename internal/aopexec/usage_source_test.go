@@ -3,13 +3,13 @@ package aopexec
 import (
 	"testing"
 
-	pb "github.com/kksty/saker/internal/aop/pb"
-	types "github.com/kksty/saker/internal/aop/types"
-	"github.com/kksty/saker/internal/executor"
+	pb "github.com/c1ayooo/4zrcin/internal/aop/pb"
+	types "github.com/c1ayooo/4zrcin/internal/aop/types"
+	"github.com/c1ayooo/4zrcin/internal/executor"
 )
 
 // A turn's final usage is the harness's own summary and already includes the
-// evaluator's tokens. Saker must record that provenance and the evaluator route
+// evaluator's tokens. 4zrcin must record that provenance and the evaluator route
 // without adding the evaluator again: a status verdict after the turn terminal
 // must not change a single token.
 // The evaluator wrapper sums tokens without forwarding the executor's requests

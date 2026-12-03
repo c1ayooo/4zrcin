@@ -2,7 +2,7 @@ package buildinfo
 
 // Shared vendored-code drift engine.
 //
-// Saker copies two classes of files from the cyber-harness checkout: generated
+// 4zrcin copies two classes of files from the cyber-harness checkout: generated
 // AOP protocol files (see aopproto.go) and hand-written upstream source (see
 // vendoredsource.go). Both are copies of a harness file, both may only change
 // the package clause, import paths and a local comment header, and both must
@@ -42,7 +42,7 @@ const (
 	VendoredStatusSkipped = "skipped"
 )
 
-// vendoredFilePair is one row of a vendored table: the harness file, the saker
+// vendoredFilePair is one row of a vendored table: the harness file, the zrcin
 // copy, and the rewrites that turn one into the other. The two tables convert
 // their own exported rows into this internal shape so the engine has one input.
 type vendoredFilePair struct {
@@ -50,7 +50,7 @@ type vendoredFilePair struct {
 	Name string
 	// HarnessPath is the source file in the cyber-harness checkout.
 	HarnessPath string
-	// VendoredPath is the copy in the saker checkout.
+	// VendoredPath is the copy in the zrcin checkout.
 	VendoredPath string
 	// VendoredPackage renames the package clause when vendoring moved a file
 	// into a differently named package.
@@ -105,7 +105,7 @@ type vendoredCheckInfo struct {
 	// Reason explains a skipped status (harness source absent).
 	Reason *string `json:"reason,omitempty"`
 	// HarnessDir is the compared harness checkout, repository-relative when it
-	// lives inside the saker root (slash-separated either way).
+	// lives inside the zrcin root (slash-separated either way).
 	HarnessDir string `json:"harness_dir,omitempty"`
 	// HarnessCommit is the harness commit when the checkout is a git tree; a
 	// source tarball legitimately has none.
@@ -180,7 +180,7 @@ func canonicalVendoredLines(content []byte, rules vendoredRules) []canonicalVend
 		// from the vendored copy. Folding the whole file would also rewrite the
 		// go_package path inside the generated raw descriptor string literal,
 		// which is length-prefixed wire data: the edit corrupts the descriptor
-		// and saker panics at init. The raw descriptor must stay byte-identical
+		// and zrcin panics at init. The raw descriptor must stay byte-identical
 		// to the harness file.
 		if inImports || strings.HasPrefix(trimmed, "import ") {
 			for _, rewrite := range rules.Rewrites {
@@ -198,7 +198,7 @@ func canonicalVendoredLines(content []byte, rules vendoredRules) []canonicalVend
 		out = append(out, canonicalVendoredLine{text: line, line: i + 1})
 	}
 	// Import order is not part of the code contract. Vendoring rewrites the
-	// module prefix (cyber/aop -> saker/internal/aop/pb), and that rewrite can
+	// module prefix (cyber/aop -> zrcin/internal/aop/pb), and that rewrite can
 	// change a package's alphabetical position: the harness file is gofmt-sorted
 	// before the rewrite, so the vendored copy may be gofmt-sorted differently.
 	// Sorting each import block here compares the imports as a set on both sides
@@ -283,7 +283,7 @@ func compareVendoredFiles(vendored, harness []byte, pair vendoredFilePair) *vend
 		}
 		mismatch.SakerLine = vendoredLines[i].line
 		mismatch.HarnessLine = harnessLines[i].line
-		mismatch.Detail = fmt.Sprintf("saker 第 %d 行 %s 与 harness 第 %d 行 %s 不同",
+		mismatch.Detail = fmt.Sprintf("zrcin 第 %d 行 %s 与 harness 第 %d 行 %s 不同",
 			vendoredLines[i].line, clipText(vendoredLines[i].text, 160),
 			harnessLines[i].line, clipText(harnessLines[i].text, 160))
 		return mismatch
@@ -291,11 +291,11 @@ func compareVendoredFiles(vendored, harness []byte, pair vendoredFilePair) *vend
 	switch {
 	case len(vendoredLines) > len(harnessLines):
 		mismatch.SakerLine = vendoredLines[limit].line
-		mismatch.Detail = fmt.Sprintf("saker 从第 %d 行起多出 %d 行规范化代码",
+		mismatch.Detail = fmt.Sprintf("zrcin 从第 %d 行起多出 %d 行规范化代码",
 			vendoredLines[limit].line, len(vendoredLines)-len(harnessLines))
 	case len(harnessLines) > len(vendoredLines):
 		mismatch.HarnessLine = harnessLines[limit].line
-		mismatch.Detail = fmt.Sprintf("saker 缺少 %d 行规范化代码（harness 从第 %d 行起）",
+		mismatch.Detail = fmt.Sprintf("zrcin 缺少 %d 行规范化代码（harness 从第 %d 行起）",
 			len(harnessLines)-len(vendoredLines), harnessLines[limit].line)
 	default:
 		return nil
@@ -409,7 +409,7 @@ func checkVendoredFiles(root, harnessDir string, spec vendoredCheckSpec) *vendor
 			info.Mismatches = append(info.Mismatches, vendoredMismatch{
 				Path:        pair.VendoredPath,
 				HarnessPath: pair.HarnessPath,
-				Detail:      "saker 缺少 vendored " + spec.Noun + "：" + pair.VendoredPath,
+				Detail:      "zrcin 缺少 vendored " + spec.Noun + "：" + pair.VendoredPath,
 			})
 			continue
 		}
@@ -509,13 +509,13 @@ type vendoredSyncResult struct {
 // AOPProtoSyncResult is the generated-code spelling of vendoredSyncResult.
 type AOPProtoSyncResult = vendoredSyncResult
 
-// vendoredCopyFunc renders the saker copy of one harness file. Generated files
+// vendoredCopyFunc renders the zrcin copy of one harness file. Generated files
 // use the documented import/package rewrites; vendored sources also prepend a
 // local source header that records the checkout they came from.
 type vendoredCopyFunc func(harnessContent []byte, pair vendoredFilePair, commit string) []byte
 
 // syncVendoredFiles copies one vendored table from the harness checkout into
-// saker, applying only the documented rewrites. The upgrade path is a table
+// zrcin, applying only the documented rewrites. The upgrade path is a table
 // entry, never a hand edit.
 func syncVendoredFiles(root, harnessDir string, spec vendoredCheckSpec, copyFile vendoredCopyFunc, dryRun bool) (*vendoredSyncResult, error) {
 	resolved := strings.TrimSpace(harnessDir)

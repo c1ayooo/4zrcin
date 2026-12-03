@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/decider"
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/decider"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 func waitingNote(s *Server) *ProjectNote {

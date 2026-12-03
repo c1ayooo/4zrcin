@@ -4,7 +4,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 // A running intent parks in one step: the stop fields are written first (so

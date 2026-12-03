@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kksty/saker/internal/collab"
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/collab"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 func editBody(version any, fields map[string]any) map[string]any {
@@ -107,7 +107,7 @@ func TestEditIntentPlanRecordsTheCommanderAsEditor(t *testing.T) {
 	s.Register(mux)
 	req := httptest.NewRequest(http.MethodPatch, "/api/intents/"+in.ID, strings.NewReader(`{"version":0,"eval":"指挥官改"}`))
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Saker-Actor", collab.CommanderID)
+	req.Header.Set("X-Zrcin-Actor", collab.CommanderID)
 	rec := httptest.NewRecorder()
 	mux.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {

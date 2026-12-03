@@ -4,7 +4,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 // A review proves one assertion version: the record binds to the version the
@@ -96,7 +96,7 @@ func TestClaimHashCoversTheAssertionNotTheBookkeeping(t *testing.T) {
 	h := claimHash(base)
 	bookkeeping := base
 	bookkeeping.Origin, bookkeeping.SourceRunID = model.OriginDeclared, "r_1"
-	bookkeeping.DeclarationRef, bookkeeping.DeclarationID, bookkeeping.ID = ".saker/facts.jsonl#bytes=1-2", "obs", "f_1"
+	bookkeeping.DeclarationRef, bookkeeping.DeclarationID, bookkeeping.ID = ".zrcin/facts.jsonl#bytes=1-2", "obs", "f_1"
 	bookkeeping.Title = "another display label"
 	bookkeeping.Severity = model.SeverityHigh
 	at := base.CreatedAt

@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kksty/saker/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/executor"
 )
 
 // writeRunEvents lays down a synthetic run journal. The tail endpoint reads the

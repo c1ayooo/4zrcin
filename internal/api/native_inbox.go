@@ -17,7 +17,7 @@ import (
 	"log"
 	"strings"
 
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 // NativeMessage is one IOA-native message addressed to a participant, as the
@@ -207,7 +207,7 @@ func formatNativeNoticeLine(m NativeMessage) string {
 
 // nativeMessageIdentity is the id a receiving model should quote back: the
 // application identity (the v1 envelope event id) when the sender set one, else
-// the IOA transport id. A Saker-written record carries the application id it
+// the IOA transport id. A 4zrcin-written record carries the application id it
 // assigned as its event id, so a reply addressed to this id resolves through the
 // projection; the transport id is an internal cursor/dedupe key, not a name.
 func nativeMessageIdentity(m NativeMessage) string {

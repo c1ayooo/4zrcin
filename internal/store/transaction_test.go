@@ -6,7 +6,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 func TestFailedLedgerWritesRestoreWholeCommittedState(t *testing.T) {
@@ -142,7 +142,6 @@ func TestInterruptedHandoffRecoveryRequiresExplicitRetry(t *testing.T) {
 		t.Fatalf("recovery=%+v", cur)
 	}
 }
-
 
 func TestOldRunSettlementCannotConsumeHandoffWait(t *testing.T) {
 	for _, terminal := range []string{model.RunDone, model.RunCanceled, model.RunFailed} {

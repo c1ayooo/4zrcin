@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	pb "github.com/kksty/saker/internal/aop/pb"
-	"github.com/kksty/saker/internal/connectretry"
-	"github.com/kksty/saker/internal/ws"
+	pb "github.com/c1ayooo/4zrcin/internal/aop/pb"
+	"github.com/c1ayooo/4zrcin/internal/connectretry"
+	"github.com/c1ayooo/4zrcin/internal/ws"
 	"google.golang.org/protobuf/types/known/anypb"
 )
 

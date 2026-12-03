@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kksty/saker/internal/executor"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/skills"
+	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/skills"
 )
 
 func TestDispatchRefusesAnIncompleteSkillSelectionBeforeRunningExecutor(t *testing.T) {
@@ -73,7 +73,7 @@ func TestDispatchStagesSelectedSkillsInsideTheCase(t *testing.T) {
 		t.Fatal("executor received no staged skills")
 	}
 	for _, p := range cap.req.Skills {
-		if filepath.IsAbs(p) || !strings.HasPrefix(filepath.ToSlash(p), ".saker/skills/") {
+		if filepath.IsAbs(p) || !strings.HasPrefix(filepath.ToSlash(p), ".zrcin/skills/") {
 			t.Fatalf("skill reference is not case-relative: %q", p)
 		}
 		if _, err := os.Stat(filepath.Join(cap.req.WorkDir, filepath.FromSlash(p))); err != nil {
@@ -84,7 +84,7 @@ func TestDispatchStagesSelectedSkillsInsideTheCase(t *testing.T) {
 	// pointer is readable even when no skill was explicitly selected.
 	foundCollaborate := false
 	for _, p := range cap.req.Skills {
-		if filepath.ToSlash(p) == ".saker/skills/collaborate/SKILL.md" {
+		if filepath.ToSlash(p) == ".zrcin/skills/collaborate/SKILL.md" {
 			foundCollaborate = true
 		}
 	}

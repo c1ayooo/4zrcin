@@ -1,7 +1,7 @@
 package api
 
 // A real commander session runs one round before the Hub and scan restart.
-// After deleting the case marker, Saker locates the original session from the
+// After deleting the case marker, 4zrcin locates the original session from the
 // ledger and restores its history into a continuation before the next turn.
 
 import (
@@ -19,10 +19,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/aopexec"
-	"github.com/kksty/saker/internal/collab"
-	"github.com/kksty/saker/internal/host"
-	"github.com/kksty/saker/internal/skills"
+	"github.com/c1ayooo/4zrcin/internal/aopexec"
+	"github.com/c1ayooo/4zrcin/internal/collab"
+	"github.com/c1ayooo/4zrcin/internal/host"
+	"github.com/c1ayooo/4zrcin/internal/skills"
 )
 
 type historyGateway struct {
@@ -89,13 +89,13 @@ func (g *historyGateway) saw(marker string) bool {
 }
 
 func TestHarnessResumeAfterRestartRebuildsHistory(t *testing.T) {
-	bin := os.Getenv("SAKER_HARNESS_BIN")
+	bin := os.Getenv("ZRCIN_HARNESS_BIN")
 	if bin == "" {
-		bin = os.Getenv("SAKER_AISCAN_BIN")
+		bin = os.Getenv("ZRCIN_AISCAN_BIN")
 	}
-	scan := os.Getenv("SAKER_SCAN_BIN")
+	scan := os.Getenv("ZRCIN_SCAN_BIN")
 	if bin == "" || scan == "" {
-		t.Skip("set SAKER_HARNESS_BIN and SAKER_SCAN_BIN for the resume/history acceptance")
+		t.Skip("set ZRCIN_HARNESS_BIN and ZRCIN_SCAN_BIN for the resume/history acceptance")
 	}
 
 	s, _, st := newCommanderServer(t)
@@ -117,7 +117,7 @@ func TestHarnessResumeAfterRestartRebuildsHistory(t *testing.T) {
 		t.Helper()
 		h, err := host.Start(context.Background(), host.Config{
 			Bin: bin, NodeBin: scan, Dir: dir, Addr: addr, Args: []string{"--config", config},
-			DropEnvPrefixes: []string{"CYBER_", "SAKER_CONSOLE_TOKEN", "SAKER_AGENT_TOKEN"},
+			DropEnvPrefixes: []string{"CYBER_", "ZRCIN_CONSOLE_TOKEN", "ZRCIN_AGENT_TOKEN"},
 			ReadyTimeout:    45 * time.Second, RequireProvider: true, Logf: t.Logf,
 		})
 		if err != nil {
@@ -151,7 +151,7 @@ func TestHarnessResumeAfterRestartRebuildsHistory(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.Stop()
-	marker := filepath.Join(s.CommanderDir(), ".saker", "aop-session.json")
+	marker := filepath.Join(s.CommanderDir(), ".zrcin", "aop-session.json")
 	if err := os.Remove(marker); err != nil && !os.IsNotExist(err) {
 		t.Fatal(err)
 	}

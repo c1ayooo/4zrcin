@@ -12,7 +12,7 @@ package api
 // handoff receipt, and the following pressure round must not repeat the handoff.
 // The gateway is scripted so the run is deterministic; the harness, the tool
 // execution path and the note API are the real ones. Opt in with
-// SAKER_HARNESS_BIN (and SAKER_SCAN_BIN); otherwise the test skips, like the other
+// ZRCIN_HARNESS_BIN (and ZRCIN_SCAN_BIN); otherwise the test skips, like the other
 // real-harness integration tests.
 
 import (
@@ -30,12 +30,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/aopexec"
-	"github.com/kksty/saker/internal/collab"
-	"github.com/kksty/saker/internal/decider"
-	"github.com/kksty/saker/internal/host"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/skills"
+	"github.com/c1ayooo/4zrcin/internal/aopexec"
+	"github.com/c1ayooo/4zrcin/internal/collab"
+	"github.com/c1ayooo/4zrcin/internal/decider"
+	"github.com/c1ayooo/4zrcin/internal/host"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/skills"
 )
 
 // handoffHarnessCall is one provider request seen by the scripted gateway.
@@ -137,12 +137,12 @@ func (g *handoffHarnessGateway) ServeHTTP(w http.ResponseWriter, r *http.Request
 		g.mu.Unlock()
 		body := fmt.Sprintf(`{"state":"handoff note from the real harness round","version":%s,"run_id":"%s"}`, version, runID)
 		command := fmt.Sprintf(
-			`printf '%%s' %s > .saker/handoff-note.json && curl -s -X PUT -H "$(cat .saker/auth)" -H "Content-Type: application/json" --data-binary @.saker/handoff-note.json %s`,
+			`printf '%%s' %s > .zrcin/handoff-note.json && curl -s -X PUT -H "$(cat .zrcin/auth)" -H "Content-Type: application/json" --data-binary @.zrcin/handoff-note.json %s`,
 			handoffHarnessShellQuote(body), handoffHarnessShellQuote(g.stateURL))
 		g.record(command)
 		handoffHarnessWriteToolCall(w, req.Stream, "call_note_put", "bash", `{"command":`+handoffHarnessJSONString(command)+`}`)
 	case strings.Contains(call.lastUser, "本轮交接；"):
-		command := `curl -s -H "$(cat .saker/auth)" ` + handoffHarnessShellQuote(g.stateURL)
+		command := `curl -s -H "$(cat .zrcin/auth)" ` + handoffHarnessShellQuote(g.stateURL)
 		g.record(command)
 		handoffHarnessWriteToolCall(w, req.Stream, "call_note_get", "bash", `{"command":`+handoffHarnessJSONString(command)+`}`)
 	default:
@@ -215,7 +215,7 @@ func handoffHarnessClip(s string, n int) string {
 }
 
 // handoffHarnessConsoleGate is the minimal project-mux gate for this test: the
-// production gate (cmd/saker) resolves the bearer token to a collab identity and
+// production gate (cmd/zrcin) resolves the bearer token to a collab identity and
 // mounts it only on the note path for the commander. The same resolution and
 // the same rule are used here; the operator has no token and stays operator.
 func handoffHarnessConsoleGate(t *testing.T, s *Server, mux *http.ServeMux) http.Handler {
@@ -261,13 +261,13 @@ func handoffHarnessConsoleGate(t *testing.T, s *Server, mux *http.ServeMux) http
 }
 
 func TestHarnessCommanderNoteReceiptRoundTrip(t *testing.T) {
-	bin := os.Getenv("SAKER_HARNESS_BIN")
+	bin := os.Getenv("ZRCIN_HARNESS_BIN")
 	if bin == "" {
-		bin = os.Getenv("SAKER_AISCAN_BIN")
+		bin = os.Getenv("ZRCIN_AISCAN_BIN")
 	}
-	scan := os.Getenv("SAKER_SCAN_BIN")
+	scan := os.Getenv("ZRCIN_SCAN_BIN")
 	if bin == "" || scan == "" {
-		t.Skip("set SAKER_HARNESS_BIN and SAKER_SCAN_BIN to run the real harness handoff round-trip")
+		t.Skip("set ZRCIN_HARNESS_BIN and ZRCIN_SCAN_BIN to run the real harness handoff round-trip")
 	}
 
 	s, _, st := newCommanderServer(t)

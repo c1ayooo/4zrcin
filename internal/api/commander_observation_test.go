@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/kksty/saker/internal/executor"
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 // commanderChildExec returns one observed child session, the way a real

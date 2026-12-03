@@ -5,12 +5,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/kksty/saker/internal/aop"
+	"github.com/c1ayooo/4zrcin/internal/aop"
 )
 
 func TestSessionToolEnvMatchesCaseState(t *testing.T) {
 	dir := t.TempDir()
-	sakerDir := filepath.Join(dir, ".saker")
+	sakerDir := filepath.Join(dir, ".zrcin")
 	if err := os.MkdirAll(sakerDir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -25,12 +25,12 @@ func TestSessionToolEnvMatchesCaseState(t *testing.T) {
 
 	env := sessionToolEnv(dir)
 	want := map[string]string{
-		"SAKER_API":     "http://127.0.0.1:8080",
-		"SAKER_PROJECT": "p-1",
-		"SAKER_SELF":    "in-9",
-		"SAKER_AGENT":   "http://127.0.0.1:8080/agent/p-1/api",
-		"SAKER_BATTLE":  "http://127.0.0.1:8080/p/p-1/api",
-		"SAKER_AUTH":    "Authorization: Bearer tok-xyz",
+		"ZRCIN_API":     "http://127.0.0.1:8080",
+		"ZRCIN_PROJECT": "p-1",
+		"ZRCIN_SELF":    "in-9",
+		"ZRCIN_AGENT":   "http://127.0.0.1:8080/agent/p-1/api",
+		"ZRCIN_BATTLE":  "http://127.0.0.1:8080/p/p-1/api",
+		"ZRCIN_AUTH":    "Authorization: Bearer tok-xyz",
 	}
 	for key, value := range want {
 		if env[key] != value {
@@ -42,8 +42,8 @@ func TestSessionToolEnvMatchesCaseState(t *testing.T) {
 	if _, ok := env[aop.DisableNativeIOASendEnv]; ok {
 		t.Fatalf("session tool env disables native IOA sending: %v", env)
 	}
-	if env["SAKER_BIN"] == "" {
-		t.Fatal("SAKER_BIN is empty; the shell cannot call the native read verbs")
+	if env["ZRCIN_BIN"] == "" {
+		t.Fatal("ZRCIN_BIN is empty; the shell cannot call the native read verbs")
 	}
 }
 

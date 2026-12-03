@@ -6,7 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"github.com/kksty/saker/internal/collab"
+	"github.com/c1ayooo/4zrcin/internal/collab"
 )
 
 // The three project documents are operator-owned (AGENTS.md L41). The route lives
@@ -25,7 +25,7 @@ func TestDocumentWritesAreOperatorOnly(t *testing.T) {
 			req = req.WithContext(WithIdentity(req.Context(), *id))
 		}
 		if actor != "" {
-			req.Header.Set("X-Saker-Actor", actor)
+			req.Header.Set("X-Zrcin-Actor", actor)
 		}
 		w := httptest.NewRecorder()
 		mux.ServeHTTP(w, req)

@@ -1,7 +1,7 @@
 package buildinfo
 
-// The vendored AOP drift check is the safety net for the one place saker copies
-// generated code across repositories. These tests build a throwaway saker root
+// The vendored AOP drift check is the safety net for the one place zrcin copies
+// generated code across repositories. These tests build a throwaway zrcin root
 // and a throwaway harness checkout, so they can prove the three states the gate
 // must distinguish (consistent, different, absent) without either real checkout.
 
@@ -49,7 +49,7 @@ func writeAOPProtoHarnessFixture(t *testing.T, harnessDir string) {
 	}
 }
 
-// writeAOPProtoVendoredFixture writes only the saker side of the pair set, in
+// writeAOPProtoVendoredFixture writes only the zrcin side of the pair set, in
 // the exact form a sync from the fixture harness produces.
 func writeAOPProtoVendoredFixture(t *testing.T, root string) {
 	t.Helper()
@@ -121,7 +121,7 @@ func TestCheckAOPProtoConsistent(t *testing.T) {
 }
 
 // TestCheckAOPProtoIgnoresVendoringNoise proves the documented normalization:
-// generator toolchain versions, saker's local comment and CRLF checked-out
+// generator toolchain versions, zrcin's local comment and CRLF checked-out
 // files must not read as protocol drift, while a code change must.
 func TestCheckAOPProtoIgnoresVendoringNoise(t *testing.T) {
 	root, harnessDir := t.TempDir(), t.TempDir()
@@ -298,7 +298,7 @@ func TestSyncAOPProtoCopiesRewritesAndChecks(t *testing.T) {
 	// The core/types files are vendored as one package under internal/aop/types
 	// with their upstream package name, because the generated files reference
 	// each other unqualified (agent.pb.go names CommandSpec). Their imports of
-	// the harness type package must resolve inside saker.
+	// the harness type package must resolve inside zrcin.
 	typesCommand := readFixtureFile(t, root, "internal/aop/types/command.pb.go")
 	if !strings.HasPrefix(typesCommand, "// Code generated") || !strings.Contains(typesCommand, "\npackage types\n") {
 		t.Fatalf("types package not kept:\n%s", typesCommand)

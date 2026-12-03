@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 func TestCollaborationSectionKeepsPeersAndHandoff(t *testing.T) {
@@ -27,7 +27,7 @@ func TestCollaborationSectionKeepsPeersAndHandoff(t *testing.T) {
 
 	section := s.collaborationSection(self)
 	for _, want := range []string{"## 自主协作", "申请接班", "另一意图", "pt_in_",
-		"harness skill `collaborate`", ".saker/skills/collaborate/SKILL.md", ".saker/identity.json"} {
+		"harness skill `collaborate`", ".zrcin/skills/collaborate/SKILL.md", ".zrcin/identity.json"} {
 		if !strings.Contains(section, want) {
 			t.Fatalf("collaboration section missing %q:\n%s", want, section)
 		}

@@ -30,17 +30,17 @@ import (
 
 	"google.golang.org/protobuf/encoding/protojson"
 
-	"github.com/kksty/saker/internal/aop"
-	pb "github.com/kksty/saker/internal/aop/pb"
+	"github.com/c1ayooo/4zrcin/internal/aop"
+	pb "github.com/c1ayooo/4zrcin/internal/aop/pb"
 	// The observed-event JSON carries harness typed extensions inside Any
 	// fields. protojson can only resolve a type whose generated descriptor is
 	// registered in this process, so the vendored harness types must stay
 	// linked: without them a SessionStarted carrying cyber.chat.SessionHistory
 	// failed to decode and the event was dropped with its cursor advanced.
-	_ "github.com/kksty/saker/internal/aop/types"
-	"github.com/kksty/saker/internal/aopexec"
-	"github.com/kksty/saker/internal/executor"
-	"github.com/kksty/saker/internal/model"
+	_ "github.com/c1ayooo/4zrcin/internal/aop/types"
+	"github.com/c1ayooo/4zrcin/internal/aopexec"
+	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 // The observation cadence is a variable so a test can drive the loop without

@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/aopexec"
-	"github.com/kksty/saker/internal/executor"
-	"github.com/kksty/saker/internal/host"
+	"github.com/c1ayooo/4zrcin/internal/aopexec"
+	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/host"
 )
 
 // probeHostExec is an executor plus the terminal endpoint lookup the hub's node
@@ -31,10 +31,10 @@ func (e probeHostExec) TerminalEndpoint(string) (string, string, string, bool) {
 }
 
 func TestProbeTrackedSessionReadsARealHostTimeline(t *testing.T) {
-	bin := os.Getenv("SAKER_HARNESS_BIN")
-	scan := os.Getenv("SAKER_SCAN_BIN")
+	bin := os.Getenv("ZRCIN_HARNESS_BIN")
+	scan := os.Getenv("ZRCIN_SCAN_BIN")
 	if bin == "" || scan == "" {
-		t.Skip("set SAKER_HARNESS_BIN and SAKER_SCAN_BIN for the reattachment acceptance")
+		t.Skip("set ZRCIN_HARNESS_BIN and ZRCIN_SCAN_BIN for the reattachment acceptance")
 	}
 
 	s, _, _ := newCommanderServer(t)
@@ -50,7 +50,7 @@ func TestProbeTrackedSessionReadsARealHostTimeline(t *testing.T) {
 	}
 	h, err := host.Start(context.Background(), host.Config{
 		Bin: bin, NodeBin: scan, Dir: dir, Args: []string{"--config", config},
-		DropEnvPrefixes: []string{"CYBER_", "SAKER_CONSOLE_TOKEN", "SAKER_AGENT_TOKEN"},
+		DropEnvPrefixes: []string{"CYBER_", "ZRCIN_CONSOLE_TOKEN", "ZRCIN_AGENT_TOKEN"},
 		ReadyTimeout:    45 * time.Second, RequireProvider: true, Logf: t.Logf,
 	})
 	if err != nil {

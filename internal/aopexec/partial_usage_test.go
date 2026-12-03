@@ -3,7 +3,7 @@ package aopexec
 import (
 	"testing"
 
-	"github.com/kksty/saker/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/executor"
 )
 
 func TestCanceledTurnRetainsAllObservedCallsAndFinalTotalsDoNotDoubleCount(t *testing.T) {

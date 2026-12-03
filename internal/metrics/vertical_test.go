@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/collab"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/collab"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 var t0 = time.Date(2026, 1, 2, 3, 0, 0, 0, time.UTC)
@@ -146,9 +146,6 @@ func TestMetricHandoffReceiptUnavailableBoundaries(t *testing.T) {
 }
 
 // ---- 2. operator instruction consumption latency -------------------------
-
-
-
 
 // ---- 3. facts after stop --------------------------------------------------
 

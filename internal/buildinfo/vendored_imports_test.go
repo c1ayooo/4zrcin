@@ -37,13 +37,13 @@ func TestVendoredRawDescriptorKeepsHarnessPath(t *testing.T) {
 		HarnessPath:  "aop/traffic/protocol.pb.go",
 		VendoredPath: "internal/aop/traffic/protocol.pb.go",
 		Rewrites: []AOPProtoRewrite{
-			{Harness: "github.com/chainreactors/cyber/aop", Vendored: "github.com/kksty/saker/internal/aop/pb"},
+			{Harness: "github.com/chainreactors/cyber/aop", Vendored: "github.com/c1ayooo/4zrcin/internal/aop/pb"},
 		},
 	}
 	harness := []byte("package traffic\n\nimport (\n\toperation \"github.com/chainreactors/cyber/aop\"\n)\n\n" +
 		"const rawDesc = \"\\x12ROUTING_MODE_CLEAR\\x10\\x06B4Z2github.com/chainreactors/cyber/aop;trafficb\\x06proto3\"\n")
 	vendored := vendoredContent(harness, pair.rules())
-	if !strings.Contains(string(vendored), "operation \"github.com/kksty/saker/internal/aop/pb\"") {
+	if !strings.Contains(string(vendored), "operation \"github.com/c1ayooo/4zrcin/internal/aop/pb\"") {
 		t.Fatalf("import not rewritten:\n%s", vendored)
 	}
 	if !strings.Contains(string(vendored), "github.com/chainreactors/cyber/aop;traffic") {
@@ -55,7 +55,7 @@ func TestVendoredRawDescriptorKeepsHarnessPath(t *testing.T) {
 
 	// The buggy copy (the whole file was rewritten) differs from the harness
 	// file and must be reported, not silently accepted as normalized-equivalent.
-	broken := []byte(strings.ReplaceAll(string(harness), "github.com/chainreactors/cyber/aop;traffic", "github.com/kksty/saker/internal/aop/pb;traffic"))
+	broken := []byte(strings.ReplaceAll(string(harness), "github.com/chainreactors/cyber/aop;traffic", "github.com/c1ayooo/4zrcin/internal/aop/pb;traffic"))
 	if mismatch := compareVendoredFiles(broken, harness, pair); mismatch == nil {
 		t.Fatal("a rewritten raw descriptor was accepted as drift-free")
 	}
@@ -77,8 +77,8 @@ func TestVendoredImportOrderAfterRewriteIsNotDrift(t *testing.T) {
 		HarnessPath:  "exts/guardrail/guardrail.pb.go",
 		VendoredPath: "internal/aop/guardrail/guardrail.pb.go",
 		Rewrites: []AOPProtoRewrite{
-			{Harness: "github.com/chainreactors/cyber/aop", Vendored: "github.com/kksty/saker/internal/aop/pb"},
-			{Harness: "github.com/chainreactors/cyber/aop/operation", Vendored: "github.com/kksty/saker/internal/aop/operation"},
+			{Harness: "github.com/chainreactors/cyber/aop", Vendored: "github.com/c1ayooo/4zrcin/internal/aop/pb"},
+			{Harness: "github.com/chainreactors/cyber/aop/operation", Vendored: "github.com/c1ayooo/4zrcin/internal/aop/operation"},
 		},
 	}
 	harness := []byte(`package guardrail
@@ -93,8 +93,8 @@ import (
 	vendored := []byte(`package guardrail
 
 import (
-	operation "github.com/kksty/saker/internal/aop/operation"
-	aop "github.com/kksty/saker/internal/aop/pb"
+	operation "github.com/c1ayooo/4zrcin/internal/aop/operation"
+	aop "github.com/c1ayooo/4zrcin/internal/aop/pb"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 )
 `)

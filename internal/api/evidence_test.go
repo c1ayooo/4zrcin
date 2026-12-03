@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/evidence"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/evidence"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // The old list returned every row. Traversal must stay stable across equal
@@ -130,7 +130,7 @@ func TestServeEvidenceReportsIntegrityForRangeAndHead(t *testing.T) {
 			}
 			rec := httptest.NewRecorder()
 			mux.ServeHTTP(rec, req)
-			if got := rec.Header().Get("X-Saker-Evidence-Integrity"); rec.Code != c.status || got != c.expected {
+			if got := rec.Header().Get("X-Zrcin-Evidence-Integrity"); rec.Code != c.status || got != c.expected {
 				t.Fatalf("status = %d, integrity = %q; want %d, %q", rec.Code, got, c.status, c.expected)
 			}
 		})

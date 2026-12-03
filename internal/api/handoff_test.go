@@ -7,9 +7,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/executor"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // handoffExec writes a facts.jsonl the way a real agent would and finishes.
@@ -26,7 +26,7 @@ func (h *handoffExec) Run(ctx context.Context, req executor.Request, emit func(e
 			return executor.Result{ExitCode: -1}, err
 		}
 	}
-	dir := filepath.Join(req.WorkDir, ".saker")
+	dir := filepath.Join(req.WorkDir, ".zrcin")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return executor.Result{ExitCode: -1}, err
 	}

@@ -31,7 +31,7 @@ type GatewayView struct {
 	Document string `json:"document,omitempty"`
 }
 
-// gatewaySecretFields are the per-instance fields the harness (and Saker's own
+// gatewaySecretFields are the per-instance fields the harness (and 4zrcin's own
 // redaction backstop in SecretValues) treats as key material. They are masked on
 // read and preserved from the stored document when a save posts maskedValue.
 var gatewaySecretFields = []string{"key", "url", "proxy"}

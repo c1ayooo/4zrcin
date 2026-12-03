@@ -3,9 +3,9 @@ package api
 import (
 	"testing"
 
-	"github.com/kksty/saker/internal/aop"
-	"github.com/kksty/saker/internal/executor"
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/aop"
+	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 // The resume budget exists to bound a retry storm, not to count refusals. A

@@ -71,7 +71,7 @@ export function OperatorAlerts({projectID}:{projectID:string}) {
     notified.current = latest.id
     setDismissed(false)
     if (!visible && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
-      const n = new Notification('Saker：收到发给操作员的消息', { body: latest.text.slice(0, 140), tag: `saker:${projectID}` })
+      const n = new Notification('4zrcin：收到发给操作员的消息', { body: latest.text.slice(0, 140), tag: `zrcin:${projectID}` })
       n.onclick = () => { window.focus(); navigate(`${window.location.pathname}?view=messages`); n.close() }
     }
   }, [data, location, projectID, visible])

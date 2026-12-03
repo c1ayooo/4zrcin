@@ -1,6 +1,6 @@
 package api
 
-// Durable session locator (`.saker/aop-session.json`).
+// Durable session locator (`.zrcin/aop-session.json`).
 //
 // The transport-local case marker is now a cache: each run records the same
 // pointer on its ledger row (host URL, agent, native session, turn, committed
@@ -13,8 +13,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/kksty/saker/internal/aopexec"
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/aopexec"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 // persistSessionPointer copies the case marker onto the run row after the

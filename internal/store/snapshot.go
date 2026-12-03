@@ -3,7 +3,7 @@ package store
 import (
 	"maps"
 
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 func detachGoal(g model.Goal) model.Goal {

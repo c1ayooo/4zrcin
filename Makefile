@@ -1,4 +1,4 @@
-# Saker · 常用命令（Windows 上可用 git-bash / WSL / make，或直接用 scripts/ 里的脚本）
+# 4zrcin · 常用命令（Windows 上可用 git-bash / WSL / make，或直接用 scripts/ 里的脚本）
 #
 #   make gate      本地 gate：与 scripts/gate.ps1 / scripts/gate.sh 同一套检查
 #                  （Go 构建/静态检查/测试、前端 typecheck/test/build、嵌入产物新鲜度、
@@ -6,7 +6,7 @@
 #   make manifest  只生成构建清单 -> .build/build-manifest.json（不做检查/构建）
 #   make harness   从仓库外的 harness checkout 构建执行器 -> bin/cyber-harness + bin/cyber-scan
 #                  （源码不在本仓库：HARNESS_DIR，默认 .build/harness-src）
-#   make repair    构建离线游标修复工具 -> bin/saker-repair（用法见 README「离线修复交接游标」）
+#   make repair    构建离线游标修复工具 -> bin/zrcin-repair（用法见 README「离线修复交接游标」）
 #   make web       构建控制台前端 -> internal/web/static（产物入库，跑控制面的人不需要 Node）
 #   make run       从源码启动控制台（需先 make harness）
 #   make test      跑全部测试
@@ -25,18 +25,18 @@ HARNESS_DIR ?= .build/harness-src
 
 .PHONY: gate manifest harness repair web run test race fmt clean
 
-# 本地 gate 的单一实现在 cmd/saker-gate；这里只是又一层薄入口（脚本是另外两个）。
+# 本地 gate 的单一实现在 cmd/zrcin-gate；这里只是又一层薄入口（脚本是另外两个）。
 gate:
-	go run ./cmd/saker-gate $(GATE_ARGS)
+	go run ./cmd/zrcin-gate $(GATE_ARGS)
 
 manifest:
-	go run ./cmd/saker-gate -manifest-only $(GATE_ARGS)
+	go run ./cmd/zrcin-gate -manifest-only $(GATE_ARGS)
 
 harness:
 	@test -f "$(HARNESS_DIR)/go.mod" || { \
 	  echo "找不到 $(HARNESS_DIR)/go.mod：本仓库不内置 harness 源码。" >&2; \
-	  echo "先单独 clone kksty/cyber-harness 的 saker/fixes，再用 HARNESS_DIR 指过去，例如：" >&2; \
-	  echo "  git clone --branch saker/fixes https://github.com/kksty/cyber-harness.git .build/harness-src" >&2; \
+	  echo "先单独 clone c1ayooo/cyber-harness 的 tianwu/fixes，再用 HARNESS_DIR 指过去，例如：" >&2; \
+	  echo "  git clone --branch tianwu/fixes https://github.com/c1ayooo/cyber-harness.git .build/harness-src" >&2; \
 	  echo "  make harness HARNESS_DIR=.build/harness-src" >&2; \
 	  exit 1; \
 	}
@@ -44,10 +44,10 @@ harness:
 	cd "$(HARNESS_DIR)" && go build -tags "$(filter-out full,$(TAGS))" -o "$(CURDIR)/$(BIN)/cyber-scan$(EXE)" ./cmd/cyber-scan
 	@echo "ok: $(BIN)/cyber-harness$(EXE) + cyber-scan$(EXE)"
 
-# 离线游标修复工具：停掉 saker 且项目暂停后，对单个意图显式预览/提交消费游标。
+# 离线游标修复工具：停掉 zrcin 且项目暂停后，对单个意图显式预览/提交消费游标。
 repair:
-	go build -o "$(BIN)/saker-repair$(EXE)" ./cmd/saker-repair
-	@echo "ok: $(BIN)/saker-repair$(EXE)"
+	go build -o "$(BIN)/zrcin-repair$(EXE)" ./cmd/zrcin-repair
+	@echo "ok: $(BIN)/zrcin-repair$(EXE)"
 
 # 前端产物是 go:embed 的来源，所以它入库；只有改界面时才需要 Node。
 web:
@@ -56,10 +56,10 @@ web:
 	@echo "ok: internal/web/static"
 
 run:
-	go run ./cmd/saker --addr 127.0.0.1:8080 --data ./data --harness ./$(BIN)/cyber-harness$(EXE) --scan ./$(BIN)/cyber-scan$(EXE)
+	go run ./cmd/zrcin --addr 127.0.0.1:8080 --data ./data --harness ./$(BIN)/cyber-harness$(EXE) --scan ./$(BIN)/cyber-scan$(EXE)
 
 test:
-	# Scope matches cmd/saker-gate: ./data lives inside the module and a real
+	# Scope matches cmd/zrcin-gate: ./data lives inside the module and a real
 	# engagement drops target source there, which makes ./... fail.
 	go test ./cmd/... ./internal/...
 

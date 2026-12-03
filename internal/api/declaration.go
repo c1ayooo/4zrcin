@@ -5,7 +5,7 @@ package api
 // A tool subprocess cannot write a line into facts.jsonl with a provable
 // identity: the file only says what bytes were appended. The harness now puts
 // the invocation's session/turn/call into the tool environment, so the tool can
-// submit the same declaration through this endpoint and Saker can check the
+// submit the same declaration through this endpoint and 4zrcin can check the
 // three ids against the run journal it wrote itself. The file channel remains
 // the default until the switch is accepted; both channels share the ledger's
 // declaration identity and upsert.
@@ -21,9 +21,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kksty/saker/internal/executor"
-	"github.com/kksty/saker/internal/ledger"
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/ledger"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 // structuredDeclarationRequest is one declaration plus the invocation identity
@@ -47,7 +47,7 @@ type structuredDeclarationResponse struct {
 }
 
 // declarationInvocationWait bounds the journal race: the harness publishes the
-// ToolCall before executing the tool, but Saker's journal line may still be in
+// ToolCall before executing the tool, but 4zrcin's journal line may still be in
 // flight when the tool submits. The event exists by then; we wait for the copy.
 var declarationInvocationWait = 2 * time.Second
 
@@ -170,7 +170,7 @@ func (s *Server) runWorkDir(run model.Run) string {
 }
 
 // declarationInvocationAllowed scans the run journal for the exact tool call and
-// proves the session belongs to this run. The journal is Saker's own record of
+// proves the session belongs to this run. The journal is 4zrcin's own record of
 // the AOP stream, so a fabricated id cannot pass: the harness must have emitted
 // the call first.
 func (s *Server) declarationInvocationAllowed(run model.Run, sessionID, turnID, callID string) (bool, string) {

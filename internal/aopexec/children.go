@@ -7,9 +7,9 @@ import (
 
 	"google.golang.org/protobuf/proto"
 
-	pb "github.com/kksty/saker/internal/aop/pb"
-	types "github.com/kksty/saker/internal/aop/types"
-	"github.com/kksty/saker/internal/executor"
+	pb "github.com/c1ayooo/4zrcin/internal/aop/pb"
+	types "github.com/c1ayooo/4zrcin/internal/aop/types"
+	"github.com/c1ayooo/4zrcin/internal/executor"
 )
 
 // Subagent observation.
@@ -329,7 +329,7 @@ func foldChildren(res *executor.Result, children map[string]*childSession) {
 	// was measured. ChildUsage.UsageKnown carries the child's own coverage.
 }
 
-// delegationModes reads the two string fields Saker needs from the harness's
+// delegationModes reads the two string fields 4zrcin needs from the harness's
 // cyber.agent.DelegationDetail extension. The generated type is vendored in
 // internal/aop/types, so the field numbers are the harness's own and a change
 // is caught by the vendoring gate; an unknown or unreadable extension leaves

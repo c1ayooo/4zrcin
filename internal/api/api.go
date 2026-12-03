@@ -25,36 +25,36 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/kksty/saker/internal/aopexec"
-	"github.com/kksty/saker/internal/assets"
-	"github.com/kksty/saker/internal/board"
-	"github.com/kksty/saker/internal/bundle"
-	"github.com/kksty/saker/internal/collab"
-	"github.com/kksty/saker/internal/decider"
-	"github.com/kksty/saker/internal/evidence"
-	"github.com/kksty/saker/internal/executor"
-	"github.com/kksty/saker/internal/host"
-	"github.com/kksty/saker/internal/kb"
-	"github.com/kksty/saker/internal/ledger"
-	"github.com/kksty/saker/internal/lifecycle"
-	"github.com/kksty/saker/internal/metrics"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/pocs"
-	"github.com/kksty/saker/internal/project"
-	"github.com/kksty/saker/internal/report"
-	"github.com/kksty/saker/internal/retrieval"
-	"github.com/kksty/saker/internal/skills"
-	"github.com/kksty/saker/internal/state"
-	"github.com/kksty/saker/internal/store"
-	"github.com/kksty/saker/internal/traffic"
-	"github.com/kksty/saker/internal/verifier"
+	"github.com/c1ayooo/4zrcin/internal/aopexec"
+	"github.com/c1ayooo/4zrcin/internal/assets"
+	"github.com/c1ayooo/4zrcin/internal/board"
+	"github.com/c1ayooo/4zrcin/internal/bundle"
+	"github.com/c1ayooo/4zrcin/internal/collab"
+	"github.com/c1ayooo/4zrcin/internal/decider"
+	"github.com/c1ayooo/4zrcin/internal/evidence"
+	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/host"
+	"github.com/c1ayooo/4zrcin/internal/kb"
+	"github.com/c1ayooo/4zrcin/internal/ledger"
+	"github.com/c1ayooo/4zrcin/internal/lifecycle"
+	"github.com/c1ayooo/4zrcin/internal/metrics"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/pocs"
+	"github.com/c1ayooo/4zrcin/internal/project"
+	"github.com/c1ayooo/4zrcin/internal/report"
+	"github.com/c1ayooo/4zrcin/internal/retrieval"
+	"github.com/c1ayooo/4zrcin/internal/skills"
+	"github.com/c1ayooo/4zrcin/internal/state"
+	"github.com/c1ayooo/4zrcin/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/traffic"
+	"github.com/c1ayooo/4zrcin/internal/verifier"
 )
 
 // DeliveryMeta is the sender attribution every live transport seam carries.
 // From is the sender's participant id (operator, commander, an executor's
 // pt_<intent>, or the mechanical ledger) and Kind is the message semantics
 // (question/result/notice/...). The live IOA envelope has no source session for
-// a message Saker proxies, so this is the only place the receiving projection
+// a message 4zrcin proxies, so this is the only place the receiving projection
 // can learn who spoke. Empty fields mean "unattributed", never a guess.
 type DeliveryMeta struct {
 	From string
@@ -75,7 +75,7 @@ type PostMessageRequest struct {
 	// ToParticipantID is the recipient (commander, operator, or pt_<intent>).
 	ToParticipantID string
 	// From is the sender's participant id; it is the projection's only way to
-	// name the speaker of a message Saker proxies.
+	// name the speaker of a message 4zrcin proxies.
 	From string
 	// Kind is the message semantics (operator_request_resolved, notice, ...).
 	Kind string
@@ -166,7 +166,7 @@ type Server struct {
 	//
 	// Every seam carries DeliveryMeta: the sender's participant id and the
 	// message semantics. The live transport has no source session for a message
-	// Saker proxies, so without this the console could not tell operator,
+	// 4zrcin proxies, so without this the console could not tell operator,
 	// commander and executor apart; the hub writes them into the IOA record's
 	// non-protocol content fields and the projection reads them back.
 	Say func(ctx context.Context, in model.Intent, sess aopexec.SessionInfo, text string, interrupt bool, meta DeliveryMeta) (string, error)
@@ -328,7 +328,7 @@ type Server struct {
 	identityMu sync.Mutex
 	// commanderMu guards commanderIdent, the commander session's credential. It
 	// is reused across rounds (per session, not per round) so a long-lived shell
-	// holding the exported SAKER_AUTH does not go stale between rounds.
+	// holding the exported ZRCIN_AUTH does not go stale between rounds.
 	commanderMu    sync.Mutex
 	commanderIdent *collab.Identity
 	// browserActive is guarded by accessMu. Native network I/O does not hold
@@ -398,7 +398,7 @@ const defaultModelStallLimit = 3
 // "0" disables the detector, a positive integer changes the cycle count.
 // The Server field wins when it was set explicitly (tests do that); New() only
 // consults the environment for its default.
-const modelStallEnv = "SAKER_MODEL_STALL_LIMIT"
+const modelStallEnv = "ZRCIN_MODEL_STALL_LIMIT"
 
 func configuredModelStallLimit() int {
 	raw := strings.TrimSpace(os.Getenv(modelStallEnv))
@@ -529,7 +529,7 @@ func (s *Server) SetContextWindow(n int) {
 // ModelContext is the context budget the settings page resolved, or 0 when it
 // is unknown (a profile left on "auto" before the harness reports one). The
 // harness owns window resolution and reports it as usage.detail.context_window;
-// Saker records that per run. 0 is the honest value for "not reported yet", not
+// 4zrcin records that per run. 0 is the honest value for "not reported yet", not
 // a guess at 128000: readers that need a percentage must render unknown instead
 // of dividing by an invented window (D80/D152).
 func (s *Server) ModelContext() int {
@@ -550,7 +550,7 @@ func New(st *store.Store, ex executor.Executor, dataDir, caseRoot string) *Serve
 		toolCache: map[string]toolFile{},
 
 		// Liveness default: three consecutive empty replies is a stall, not a
-		// slow model (SAKER_MODEL_STALL_LIMIT overrides; 0 disables). A bare
+		// slow model (ZRCIN_MODEL_STALL_LIMIT overrides; 0 disables). A bare
 		// Server literal keeps 0 (disabled) unless the field is set, so tests
 		// construct exactly the behaviour they assert.
 		ModelStallLimit: configuredModelStallLimit(),
@@ -767,7 +767,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/project/pause", s.projectPause)
 	mux.HandleFunc("POST /api/project/resume", s.projectResume)
 	// The commander's own global stop request. It is the one /api/project/ route
-	// the harness surface may reach (cmd/saker auth.agentRouteHidden): a round that
+	// the harness surface may reach (cmd/zrcin auth.agentRouteHidden): a round that
 	// judged the engagement should stop must be able to say so globally, instead
 	// of parking a direction and letting the wake loop spend another round on the
 	// parked result. Resume and append-goal stay operator-only.
@@ -775,7 +775,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/project/closeout", s.projectCloseout)
 	// Append a new independent goal and, if the project was parked in a resumable
 	// stand-by, re-arm it. It sits under /api/project/ on purpose: that segment is
-	// operator-only on the harness surface (cmd/saker auth.agentRouteHidden), so an
+	// operator-only on the harness surface (cmd/zrcin auth.agentRouteHidden), so an
 	// agent token cannot append goals or resume the project; the participant mux
 	// never registers it either.
 	mux.HandleFunc("POST /api/project/append-goal", s.appendGoalAndContinue)
@@ -2104,7 +2104,7 @@ func (s *Server) readLiveDeclarations(intentID, workDir, sourceRun string, offse
 // ---- dispatch ----
 
 // archiveBrief writes the final prompt of a new dispatch to
-// `<case>/.saker/briefs/<runID>.md` and returns its case-relative path. It is the
+// `<case>/.zrcin/briefs/<runID>.md` and returns its case-relative path. It is the
 // operator's record of what the run was asked: multiple runs on one direction
 // keep one file each, and a retried direction does not overwrite the old one.
 //
@@ -2116,7 +2116,7 @@ func (s *Server) archiveBrief(workDir, runID, prompt string) (rel, digest string
 	body := []byte(s.redactSecrets(prompt))
 	sum := sha256.Sum256(body)
 	digest = hex.EncodeToString(sum[:])
-	dir := filepath.Join(workDir, ".saker", "briefs")
+	dir := filepath.Join(workDir, ".zrcin", "briefs")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return "", digest, len(body), err
 	}
@@ -2164,7 +2164,7 @@ func (s *Server) dispatch(base context.Context, in model.Intent, runID, nodeID s
 	}
 	// The ask file is how a running executor reaches the decider mid-run; the
 	// directory has to exist before the harness starts, not when it first asks.
-	_ = os.MkdirAll(filepath.Join(workDir, ".saker"), 0o755)
+	_ = os.MkdirAll(filepath.Join(workDir, ".zrcin"), 0o755)
 	logDir := filepath.Join(s.DataDir, "runs")
 	_ = os.MkdirAll(logDir, 0o755)
 	logPath := filepath.Join(logDir, runID+".jsonl")
@@ -2197,7 +2197,7 @@ func (s *Server) dispatch(base context.Context, in model.Intent, runID, nodeID s
 		defer tcancel()
 	}
 	declarationStart := int64(0)
-	if info, err := os.Stat(filepath.Join(workDir, ".saker", "facts.jsonl")); err == nil {
+	if info, err := os.Stat(filepath.Join(workDir, ".zrcin", "facts.jsonl")); err == nil {
 		declarationStart = info.Size()
 	} else if !os.IsNotExist(err) {
 		s.finish(runID, in.ID, model.RunFailed, "读取声明边界失败："+err.Error(), executor.Result{}, 0)
@@ -2241,14 +2241,14 @@ func (s *Server) dispatch(base context.Context, in model.Intent, runID, nodeID s
 		log.Printf("run %s: 发布输入快照失败：%v", runID, inputErr)
 	}
 	// The executor's file tools are confined to the case; a KB in <data>/kb is
-	// outside them. Copy it inside .saker so `read`/`glob` work without a shell
+	// outside them. Copy it inside .zrcin so `read`/`glob` work without a shell
 	// (Windows nodes often have cmd.exe, not grep).
 	if s.KBDir != "" {
 		var err error
 		if s.KB != nil {
-			err = s.KB.CopyTo(filepath.Join(workDir, ".saker", "kb"))
+			err = s.KB.CopyTo(filepath.Join(workDir, ".zrcin", "kb"))
 		} else {
-			err = kb.CopyTo(s.KBDir, filepath.Join(workDir, ".saker", "kb"))
+			err = kb.CopyTo(s.KBDir, filepath.Join(workDir, ".zrcin", "kb"))
 		}
 		if err != nil {
 			log.Printf("run %s: 复制知识库失败：%v", runID, err)
@@ -2341,7 +2341,7 @@ func (s *Server) dispatch(base context.Context, in model.Intent, runID, nodeID s
 		return p
 	}
 	prompt = appendDispatchSections(prompt)
-	// Saker does not predict the window: the harness owns feasibility,
+	// 4zrcin does not predict the window: the harness owns feasibility,
 	// compaction and overflow recovery. If it reports a context limit, the
 	// post-run path retries once with the degraded brief (context_limit.go).
 	if waitSection != "" {
@@ -2361,7 +2361,7 @@ func (s *Server) dispatch(base context.Context, in model.Intent, runID, nodeID s
 	// prompt: queued is a promise that the next run carries it, not a mailbox
 	// nobody opens. The section marks what it shows as accepted, so a message is
 	// injected exactly once (D86). Its own caps (row count, byte budget) bound
-	// it; Saker does not shrink it against a window it cannot predict.
+	// it; 4zrcin does not shrink it against a window it cannot predict.
 	prompt += s.startupInbox(collab.ParticipantID(in.ID), runID, "", "")
 	// Every dispatch archives the mission text it was actually given, a first
 	// dispatch and a continuation alike: after the fact, that file is the only
@@ -2727,7 +2727,7 @@ func (s *Server) finish(runID, intentID, status, reason string, res executor.Res
 // settling its real terminal prevents a later replay. Rows without a known
 // terminal still converge to canceled/restart.
 //
-// The AOP session pointers (`.saker/aop-session.json`)
+// The AOP session pointers (`.zrcin/aop-session.json`)
 // that a restart invalidates are not its job: they belong to the host layer and
 // are swept once at startup (and once per endpoint change) by
 // host.SweepStaleSessions, before projects attach — see watchdog-liveness §4.2
@@ -2990,7 +2990,7 @@ func (s *Server) serveEvidence(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 403, "证据路径越界")
 		return
 	case err != nil:
-		w.Header().Set("X-Saker-Evidence-Integrity", "missing")
+		w.Header().Set("X-Zrcin-Evidence-Integrity", "missing")
 		writeErr(w, 404, "证据文件已不存在："+e.URI)
 		return
 	}
@@ -3001,22 +3001,22 @@ func (s *Server) serveEvidence(w http.ResponseWriter, r *http.Request) {
 	if err := evidence.Verify(s.CaseRoot, e); err != nil {
 		switch {
 		case errors.Is(err, evidence.ErrDigestMismatch), errors.Is(err, evidence.ErrCorrupt):
-			w.Header().Set("X-Saker-Evidence-Integrity", "mismatch")
+			w.Header().Set("X-Zrcin-Evidence-Integrity", "mismatch")
 			writeErr(w, http.StatusConflict, "证据内容与登记摘要不符，已拒绝提供："+err.Error())
 		case errors.Is(err, evidence.ErrMissing):
-			w.Header().Set("X-Saker-Evidence-Integrity", "missing")
+			w.Header().Set("X-Zrcin-Evidence-Integrity", "missing")
 			writeErr(w, 404, "证据文件已不存在："+e.URI)
 		case errors.Is(err, evidence.ErrOutside):
 			writeErr(w, 403, "证据路径越界")
 		case errors.Is(err, evidence.ErrNoDigest):
-			w.Header().Set("X-Saker-Evidence-Integrity", "no_digest")
+			w.Header().Set("X-Zrcin-Evidence-Integrity", "no_digest")
 			writeErr(w, 500, "读取证据失败："+err.Error())
 		default:
 			writeErr(w, 500, "读取证据失败："+err.Error())
 		}
 		return
 	}
-	w.Header().Set("X-Saker-Evidence-Integrity", "verified")
+	w.Header().Set("X-Zrcin-Evidence-Integrity", "verified")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	if r.URL.Query().Get("download") == "1" {
 		// FormatMediaType is the single writer of this header: it emits
@@ -3026,7 +3026,7 @@ func (s *Server) serveEvidence(w http.ResponseWriter, r *http.Request) {
 	} else {
 		w.Header().Set("Content-Disposition", "inline")
 		// The console's preview sheet frames PDFs. The instance-wide
-		// X-Frame-Options: DENY (cmd/saker withSecurityHeaders) would block that
+		// X-Frame-Options: DENY (cmd/zrcin withSecurityHeaders) would block that
 		// same-origin frame; this handler writes into the same response header
 		// map, so this endpoint — and only this one — relaxes it to SAMEORIGIN.
 		// Console pages keep DENY, and document types are CSP-sandboxed below.
@@ -3866,7 +3866,7 @@ func (s *Server) createGoal(w http.ResponseWriter, r *http.Request) {
 // pinGoal is the operator's manual seal: one evidence row plus the reason. It
 // is deliberately operator-only — a session closes its goal through
 // completeGoal, which enforces the ledger's citation rules — so a guessed
-// intent id cannot hand-stamp the operator's endpoint (cmd/saker auth also
+// intent id cannot hand-stamp the operator's endpoint (cmd/zrcin auth also
 // 404s /met for the harness credential).
 func (s *Server) pinGoal(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
@@ -4390,7 +4390,7 @@ func commanderClaim(r *http.Request) bool {
 	if id, ok := identityOf(r); ok && id.ParticipantID == collab.CommanderID {
 		return true
 	}
-	return strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Saker-Actor")), collab.CommanderID)
+	return strings.EqualFold(strings.TrimSpace(r.Header.Get("X-Zrcin-Actor")), collab.CommanderID)
 }
 
 // projectStandby is the commander's explicit "stop this engagement" action. The
@@ -5021,7 +5021,7 @@ func readRunEventTail(dataDir, runID string, lines int) ([]json.RawMessage, int,
 }
 
 // Keep the submitted input visible even after it falls outside the recent tail.
-// The operator can inspect exactly what Saker submitted, without rebuilding a
+// The operator can inspect exactly what 4zrcin submitted, without rebuilding a
 // prompt from current project state or pretending to expose host-only history.
 //
 // The file is streamed, not slurped: a long engagement's journal can reach

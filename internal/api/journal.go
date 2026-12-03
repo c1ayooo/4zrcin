@@ -20,7 +20,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/kksty/saker/internal/traffic"
+	"github.com/c1ayooo/4zrcin/internal/traffic"
 	"log"
 	"os"
 	"path/filepath"
@@ -30,9 +30,9 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/kksty/saker/internal/access"
-	"github.com/kksty/saker/internal/executor"
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/access"
+	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 // ---- secret redaction (task-13, prefixes in task-20) ----
@@ -712,7 +712,7 @@ func (s *Server) NoteInjected(runID, source, messageID string, bytes int, sectio
 // longer used to infer how many children are active (SessionActivity comes from
 // the children's own events).
 const nativeSubagentTool = "subagent"
-const nativeSubagentInfo = "本轮使用 harness 原生 subagent：子会话归父会话管理（父会话结束会取消并等待子会话），Saker 账本不单独登记其 run，usage 计入本 run 的观测，Saker 不单独取消；异步子会话的结果在后续回合到达，由父执行者声明为事实。"
+const nativeSubagentInfo = "本轮使用 harness 原生 subagent：子会话归父会话管理（父会话结束会取消并等待子会话），4zrcin 账本不单独登记其 run，usage 计入本 run 的观测，4zrcin 不单独取消；异步子会话的结果在后续回合到达，由父执行者声明为事实。"
 
 func (s *Server) noteNativeSubagentUsage(runID string, ev executor.Event) {
 	if runID == "" || ev.Tool != nativeSubagentTool || (ev.Kind != executor.KindToolCall && ev.Kind != executor.KindToolResult) {

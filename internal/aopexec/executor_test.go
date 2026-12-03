@@ -17,11 +17,11 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/anypb"
 
-	"github.com/kksty/saker/internal/aop"
-	pb "github.com/kksty/saker/internal/aop/pb"
-	types "github.com/kksty/saker/internal/aop/types"
-	"github.com/kksty/saker/internal/executor"
-	"github.com/kksty/saker/internal/ws"
+	"github.com/c1ayooo/4zrcin/internal/aop"
+	pb "github.com/c1ayooo/4zrcin/internal/aop/pb"
+	types "github.com/c1ayooo/4zrcin/internal/aop/types"
+	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/ws"
 )
 
 // fakeHost is the smallest AOP host that behaves like the real one on the wire:
@@ -48,7 +48,7 @@ type fakeHost struct {
 	watchIDs []string
 	// cancelOps records CancelOperation requests (subscription/PTY release).
 	cancelOps []*pb.CancelOperation
-	// runGoals records the decoded saker.RunGoal extension of each RunTurn
+	// runGoals records the decoded zrcin.RunGoal extension of each RunTurn
 	// request, and runCriteria the AgentRunOptions eval criterion if present.
 	runGoals    []runGoalFixture
 	runCriteria []string
@@ -150,7 +150,7 @@ func delegationExtension(t *testing.T, runMode, contextMode string) *anypb.Any {
 	return extension
 }
 
-// runGoalFixture is one decoded saker.RunGoal extension as the fake host read
+// runGoalFixture is one decoded zrcin.RunGoal extension as the fake host read
 // it off the wire, plus whether the request carried it at all.
 type runGoalFixture struct {
 	Goal       string `json:"goal"`
@@ -490,7 +490,7 @@ func TestRunStreamsTurnEvents(t *testing.T) {
 	if !CanResume(work) {
 		t.Fatal("the marker was not written, so steer could not work")
 	}
-	if h.opened != 1 || h.titles[0] != "saker: i1" {
+	if h.opened != 1 || h.titles[0] != "zrcin: i1" {
 		t.Fatalf("opened=%d titles=%v", h.opened, h.titles)
 	}
 }
@@ -499,14 +499,14 @@ func TestRunStreamsTurnEvents(t *testing.T) {
 // short control-plane goal as the separate RunGoal extension: the evaluator
 // judges the goal, the agent reads the whole brief. The old workaround (write
 // the brief to a case file, send a short "read that file" input) is gone, so no
-// `.saker/brief.md` may appear and the turn input must carry the full brief.
+// `.zrcin/brief.md` may appear and the turn input must carry the full brief.
 func TestEvaluatedRunSendsGoalExtensionAndFullBrief(t *testing.T) {
 	work := t.TempDir()
 	h := &fakeHost{sessions: map[string]bool{}, hostDir: filepath.Dir(work)}
 	ex, done := newFake(t, h)
 	defer done()
 
-	brief := "## 意图\nUNIQUE-EXECUTOR-BRIEF 枚举攻击面\n\n## 交接（必做）\n写 .saker/facts.jsonl"
+	brief := "## 意图\nUNIQUE-EXECUTOR-BRIEF 枚举攻击面\n\n## 交接（必做）\n写 .zrcin/facts.jsonl"
 	_, err := ex.Run(context.Background(), executor.Request{
 		IntentID: "i1", Prompt: brief, WorkDir: work,
 		Goal: "枚举攻击面", Eval: "产出一份候选清单", EvalRounds: "3",
@@ -515,15 +515,15 @@ func TestEvaluatedRunSendsGoalExtensionAndFullBrief(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := os.Stat(filepath.Join(work, ".saker", "brief.md")); !os.IsNotExist(err) {
-		t.Fatalf("the removed brief-file workaround wrote .saker/brief.md: %v", err)
+	if _, err := os.Stat(filepath.Join(work, ".zrcin", "brief.md")); !os.IsNotExist(err) {
+		t.Fatalf("the removed brief-file workaround wrote .zrcin/brief.md: %v", err)
 	}
 	p := h.prompts[0]
-	if !strings.Contains(p, "UNIQUE-EXECUTOR-BRIEF") || strings.Contains(p, "先读取 `.saker/brief.md`") {
+	if !strings.Contains(p, "UNIQUE-EXECUTOR-BRIEF") || strings.Contains(p, "先读取 `.zrcin/brief.md`") {
 		t.Fatalf("turn input is not the full executor brief: %q", p)
 	}
 	if len(h.runGoals) != 1 || !h.runGoals[0].Present {
-		t.Fatalf("RunTurn carried no saker.RunGoal extension: %+v", h.runGoals)
+		t.Fatalf("RunTurn carried no zrcin.RunGoal extension: %+v", h.runGoals)
 	}
 	if h.runGoals[0].Goal != "枚举攻击面" || h.runGoals[0].EvalRounds != "3" {
 		t.Fatalf("RunGoal = %+v", h.runGoals[0])
@@ -590,7 +590,7 @@ func TestTurnEndCancelsTheWatchSubscription(t *testing.T) {
 
 func TestRunReferencesSkillFileAndKeepsItsBaseDirectory(t *testing.T) {
 	work := t.TempDir()
-	dir := filepath.Join(t.TempDir(), "saker-report")
+	dir := filepath.Join(t.TempDir(), "zrcin-report")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -622,18 +622,18 @@ func TestRunReferencesSkillFileAndKeepsItsBaseDirectory(t *testing.T) {
 // control-plane path was emitted and the file tools rejected it.
 func TestRelativeSkillReferenceResolvesInsideTheCase(t *testing.T) {
 	work := t.TempDir()
-	dir := filepath.Join(work, ".saker", "skills", "demo")
+	dir := filepath.Join(work, ".zrcin", "skills", "demo")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "SKILL.md"), []byte("# demo\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	got, err := skillPrompt([]string{".saker/skills/demo/SKILL.md"}, work)
+	got, err := skillPrompt([]string{".zrcin/skills/demo/SKILL.md"}, work)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(got, ".saker/skills/demo/SKILL.md") || strings.Contains(got, work) {
+	if !strings.Contains(got, ".zrcin/skills/demo/SKILL.md") || strings.Contains(got, work) {
 		t.Fatalf("relative skill reference = %q", got)
 	}
 }

@@ -61,7 +61,7 @@ test('a project evidence row keeps its ledger metadata and project-scoped URLs',
 // a missing original, a changed file, and a legacy row without a digest.
 test('evidence preview labels only the integrity result reported by the server', () => {
   const label = (status: number, state: string) =>
-    evidenceIntegrityLabel({ status, headers: new Headers({ 'X-Saker-Evidence-Integrity': state }) })
+    evidenceIntegrityLabel({ status, headers: new Headers({ 'X-Zrcin-Evidence-Integrity': state }) })
   assert.equal(label(206, 'verified'), '已保全，SHA-256 摘要一致')
   assert.equal(label(500, 'no_digest'), '缺少保全摘要')
   assert.equal(label(404, 'missing'), '原件缺失')

@@ -3,7 +3,7 @@
 // IOA owns the transport record: the message id, the raw content, the reply
 // edge (`refs.messages`) and whether the target session was live when the record
 // was created. The hub projects those records onto the project's participants
-// (`cmd/saker/ioa_projection.go`); this module is the pure part of the console
+// (`cmd/zrcin/ioa_projection.go`); this module is the pure part of the console
 // view: status and participant labels, the reply edge, checkpoints, and the
 // sort/filter/page window. It never invents a participant — an address outside
 // the projection keeps its raw id.

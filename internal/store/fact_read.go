@@ -3,7 +3,7 @@ package store
 import (
 	"strings"
 
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 // ReadFacts returns detached facts from one committed watermark. A nil version

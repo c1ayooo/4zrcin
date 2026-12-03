@@ -11,9 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/aopexec"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/aopexec"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 func sessionPointerFixture(t *testing.T) (*Server, *store.Store, string, model.Intent, model.Run, string) {
@@ -58,7 +58,7 @@ func TestSessionPointerPersistsAndRehydratesMarker(t *testing.T) {
 	}
 
 	// Lose the case file: the ledger is now the source.
-	if err := os.RemoveAll(filepath.Join(work, ".saker")); err != nil {
+	if err := os.RemoveAll(filepath.Join(work, ".zrcin")); err != nil {
 		t.Fatal(err)
 	}
 	if _, ok := aopexec.ReadSession(work); ok {
@@ -194,7 +194,7 @@ func TestSessionPointerSurvivesReopen(t *testing.T) {
 	defer reopened.Close()
 	s2 := New(reopened, nil, dir, cases)
 	// The case marker is lost; only the reopened ledger remains.
-	if err := os.RemoveAll(filepath.Join(work, ".saker")); err != nil {
+	if err := os.RemoveAll(filepath.Join(work, ".zrcin")); err != nil {
 		t.Fatal(err)
 	}
 	info, ok := s2.readSession(work)

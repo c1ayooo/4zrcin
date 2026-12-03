@@ -13,7 +13,7 @@ import (
 	"errors"
 	"testing"
 
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 func TestIdenticalActionResolutionIsANoOpSuccess(t *testing.T) {

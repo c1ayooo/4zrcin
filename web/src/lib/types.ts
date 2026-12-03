@@ -1,5 +1,5 @@
 // Wire types for the ledger API. They mirror internal/model, internal/board and
-// the handler payloads in internal/api + cmd/saker/hub.go one for one: the console
+// the handler payloads in internal/api + cmd/zrcin/hub.go one for one: the console
 // adds no interpretation the server does not already make.
 
 export type IntentStatus =
@@ -790,7 +790,7 @@ export interface PendingDeclaration {
   source_ref?: string
   kind?: string
   title?: string
-  /** Byte span in `.saker/facts.jsonl`, e.g. `.saker/facts.jsonl#bytes=120-180`. */
+  /** Byte span in `.zrcin/facts.jsonl`, e.g. `.zrcin/facts.jsonl#bytes=120-180`. */
   location?: string
   reasons?: string[]
 }
@@ -1256,7 +1256,7 @@ export interface IOAProjectedMessage {
   content_type?: string
   /** Message semantics the sender declared (question/result/notice/...). */
   kind?: string
-  /** Fact ids the message cites (Saker writes them into IOA content). */
+  /** Fact ids the message cites (4zrcin writes them into IOA content). */
   fact_refs?: string[]
   created_at?: string
   refs_messages?: string[]

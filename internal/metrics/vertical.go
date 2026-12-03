@@ -6,7 +6,7 @@ package metrics
 // definition string, and says explicitly when the available structured data
 // cannot support it (unavailable reason) instead of substituting a keyword guess.
 //
-// The functions here are pure: the caller (cmd/saker-metrics) does all file IO and
+// The functions here are pure: the caller (cmd/zrcin-metrics) does all file IO and
 // passes a Snapshot. That keeps the unit tests off the real data directory and
 // makes "source data zero writes" a property of the caller, testable in isolation.
 //
@@ -25,9 +25,9 @@ import (
 	"sort"
 	"time"
 
-	"github.com/kksty/saker/internal/collab"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/collab"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // SchemaVersion is the stable output contract of Compute. Bump it when a metric
@@ -45,12 +45,12 @@ const SchemaVersion = 3
 
 // Metric keys, in taskbook order.
 const (
-	KeyHandoffReceiptValidRate               = "handoff_receipt_valid_rate"
-	KeyFactsAfterStop                        = "facts_after_stop"
-	KeyUnconsumedVerifiedFacts               = "unconsumed_verified_facts"
-	KeyDirectionStallRate                    = "direction_stall_rate"
-	KeyEnvironmentMisjudgementRatio          = "environment_misjudgement_ratio"
-	KeyReviewQueueAndExecutionMS             = "review_queue_and_execution_ms"
+	KeyHandoffReceiptValidRate      = "handoff_receipt_valid_rate"
+	KeyFactsAfterStop               = "facts_after_stop"
+	KeyUnconsumedVerifiedFacts      = "unconsumed_verified_facts"
+	KeyDirectionStallRate           = "direction_stall_rate"
+	KeyEnvironmentMisjudgementRatio = "environment_misjudgement_ratio"
+	KeyReviewQueueAndExecutionMS    = "review_queue_and_execution_ms"
 )
 
 // Metric is one measurement. Value is nil exactly when Unavailable is non-empty;

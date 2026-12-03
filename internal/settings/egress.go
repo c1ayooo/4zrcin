@@ -3,7 +3,7 @@ package settings
 // The tool egress: which upstream the scan node will dial (`cyberhub.proxy`),
 // whether capture is on, and the minimal document a throwaway probe process
 // needs. This file only describes saved configuration; "is it reachable" is a
-// probe that belongs to the console (cmd/saker/egress.go), because running it
+// probe that belongs to the console (cmd/zrcin/egress.go), because running it
 // here would make a settings read perform network I/O.
 
 import (

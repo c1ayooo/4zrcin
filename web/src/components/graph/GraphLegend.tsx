@@ -151,7 +151,7 @@ export function GraphLegend({ className, palette = DEFAULT_GRAPH_PALETTE }: { cl
   return (
     // The card is a column: the title row (with the collapse control) is pinned,
     // the body is the only part that scrolls. The bottom-left stack bounds the
-    // card's height (app.css `.saker-graph-stack`), so an expanded legend scrolls
+    // card's height (app.css `.zrcin-graph-stack`), so an expanded legend scrolls
     // inside the map instead of growing up under the page banner. `min-h-10` is
     // the title row: the control stays reachable even in the smallest box.
     // `shrink-0` keeps that promise: without it the legend is the only flexible
@@ -159,7 +159,7 @@ export function GraphLegend({ className, palette = DEFAULT_GRAPH_PALETTE }: { cl
     // that scrolled a few pixels instead of the stack scrolling. The stack is the
     // scroll container; each card keeps its full height inside it.
     <div
-      className={`saker-graph-dock flex min-h-10 w-full flex-col overflow-hidden rounded-xl border border-hairline bg-card text-caption shadow-lifted ${
+      className={`zrcin-graph-dock flex min-h-10 w-full flex-col overflow-hidden rounded-xl border border-hairline bg-card text-caption shadow-lifted ${
         open ? 'min-h-40 flex-1' : 'shrink-0'
       } ${className ?? ''}`}
       data-testid="graph-legend"
@@ -172,7 +172,7 @@ export function GraphLegend({ className, palette = DEFAULT_GRAPH_PALETTE }: { cl
         className="flex min-h-10 w-full shrink-0 items-center gap-2 px-3 py-1.5 text-left transition-colors hover:bg-surface-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
       >
         <Map className="size-4 shrink-0 text-info" aria-hidden="true" />
-        <span className="saker-section-title">图例</span>
+        <span className="zrcin-section-title">图例</span>
         {!open && (
           <span className="ml-auto hidden items-center gap-2 whitespace-nowrap text-[11px] text-ink-3 @sm/graph:flex">
             <span className="flex items-center gap-1"><Dot color={colors.info} />事实</span>
@@ -183,7 +183,7 @@ export function GraphLegend({ className, palette = DEFAULT_GRAPH_PALETTE }: { cl
       </button>
 
       {open && (
-        <div id={bodyID} className="saker-scroll saker-graph-legend-body min-h-0 flex-1 overflow-y-auto border-t border-hairline px-3 py-2.5">
+        <div id={bodyID} className="zrcin-scroll zrcin-graph-legend-body min-h-0 flex-1 overflow-y-auto border-t border-hairline px-3 py-2.5">
           <GroupTitle>事实（节点）</GroupTitle>
           <div className="grid grid-cols-2 gap-x-3 gap-y-0.5">
             {FACT_KINDS.map((name) => (
@@ -265,7 +265,7 @@ export function GraphLegend({ className, palette = DEFAULT_GRAPH_PALETTE }: { cl
           <div className="space-y-0.5">
             <Row title="选中节点后，画布用 1、2、3…… 标出主干顺序">
               <span
-                className="saker-nums flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border text-[9px] font-semibold"
+                className="zrcin-nums flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border text-[9px] font-semibold"
                 style={{ borderColor: colors.info, color: colors.ink }}
                 aria-hidden="true"
               >

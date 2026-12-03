@@ -8,9 +8,9 @@ import (
 	"os"
 	"time"
 
-	"github.com/kksty/saker/internal/kb"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/kb"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 func (s *Server) getPlaybook(w http.ResponseWriter, r *http.Request) {

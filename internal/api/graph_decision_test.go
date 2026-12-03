@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // The decision surfaces are built from decisionDB, and nothing else proves that
@@ -93,7 +93,7 @@ func TestTaskManifestMarksPremisesRecordedWithdrawnMissing(t *testing.T) {
 	if err := writeTaskManifest(work, "", db, in.ID); err != nil {
 		t.Fatal(err)
 	}
-	raw, err := os.ReadFile(filepath.Join(work, ".saker", "context", "premises-0001.json"))
+	raw, err := os.ReadFile(filepath.Join(work, ".zrcin", "context", "premises-0001.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

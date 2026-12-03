@@ -20,23 +20,23 @@ description: 执行者平台手册：身份、登录材料与浏览器现场、�
 
 一条事实是否成立由读它的人按正文、证据判断，不由账本盖状态：只重申原件里能直接读出的值的条目（`host`/`service` 的原值条目、`artifact`/`loot` 的原件属性）是观察，其余判断要写清能证伪它的最小重跑。`note` 只作线索。
 
-你的身份在 case 目录的 `.saker/identity.json`：`token` 只对**本轮**有效，`api_base` 是控制面地址，
+你的身份在 case 目录的 `.zrcin/identity.json`：`token` 只对**本轮**有效，`api_base` 是控制面地址，
 `project_id`、`participant_id`、`run_id`、`generation` 是服务端发给你的身份。不要在 fact、
-playbook、证据、消息正文或日志里复制 token；本轮结束它就失效。`.saker/auth` 是同一凭据的一行现成
-`Authorization: Bearer …`；每个命令里 `$SAKER_AUTH` / `$SAKER_API` / `$SAKER_AGENT` / `$SAKER_BATTLE` /
-`$SAKER_PROJECT` / `$SAKER_SELF` 已经注入（本轮令牌），优先直接用，文件只在为空时兜底。
+playbook、证据、消息正文或日志里复制 token；本轮结束它就失效。`.zrcin/auth` 是同一凭据的一行现成
+`Authorization: Bearer …`；每个命令里 `$ZRCIN_AUTH` / `$ZRCIN_API` / `$ZRCIN_AGENT` / `$ZRCIN_BATTLE` /
+`$ZRCIN_PROJECT` / `$ZRCIN_SELF` 已经注入（本轮令牌），优先直接用，文件只在为空时兜底。
 
 控制面接口在 `${api_base}/agent/${project_id}/api`。下面的变量已经可用；为空时（非 bash 或注入失败）
 再按文件构造（Git Bash 自带 sed）：
 
 ```sh
-ID=.saker/identity.json
-BASE=${SAKER_API:-$(sed -n 's/.*"api_base": *"\([^"]*\)".*/\1/p' "$ID")}
-PROJECT=${SAKER_PROJECT:-$(sed -n 's/.*"project_id": *"\([^"]*\)".*/\1/p' "$ID")}
-API=${SAKER_AGENT:-$BASE/agent/$PROJECT/api}
-BATTLE=${SAKER_BATTLE:-$BASE/p/$PROJECT/api}
-AUTH=${SAKER_AUTH:-"Authorization: Bearer $(cat .saker/auth)"}
-SELF=${SAKER_SELF:-$(sed -n 's/.*"intent_id": *"\([^"]*\)".*/\1/p' "$ID")}
+ID=.zrcin/identity.json
+BASE=${ZRCIN_API:-$(sed -n 's/.*"api_base": *"\([^"]*\)".*/\1/p' "$ID")}
+PROJECT=${ZRCIN_PROJECT:-$(sed -n 's/.*"project_id": *"\([^"]*\)".*/\1/p' "$ID")}
+API=${ZRCIN_AGENT:-$BASE/agent/$PROJECT/api}
+BATTLE=${ZRCIN_BATTLE:-$BASE/p/$PROJECT/api}
+AUTH=${ZRCIN_AUTH:-"Authorization: Bearer $(cat .zrcin/auth)"}
+SELF=${ZRCIN_SELF:-$(sed -n 's/.*"intent_id": *"\([^"]*\)".*/\1/p' "$ID")}
 ```
 
 **战场态势（只读）**：同一令牌可以读 `$BATTLE` 下的 board、意图列表、目标、证据、打法、run 列表等
@@ -45,11 +45,11 @@ SELF=${SAKER_SELF:-$(sed -n 's/.*"intent_id": *"\([^"]*\)".*/\1/p' "$ID")}
 `$BATTLE` 只读：动作仍走 `$API`，由服务端按你的身份限定范围；
 操作员收件箱不在只读范围里。
 
-会话还导出了 `$SAKER_BIN`，读命令的输出已格式化，直接读，不要再拿 python 解析：
-`"$SAKER_BIN" board`、`"$SAKER_BIN" wake`、`"$SAKER_BIN" facts --ids f_x`、`"$SAKER_BIN" changes`、`"$SAKER_BIN" inbox`、
-`"$SAKER_BIN" focus --intent in_x [--limit N --cursor C]`、`"$SAKER_BIN" readiness --intent in_x`。
+会话还导出了 `$ZRCIN_BIN`，读命令的输出已格式化，直接读，不要再拿 python 解析：
+`"$ZRCIN_BIN" board`、`"$ZRCIN_BIN" wake`、`"$ZRCIN_BIN" facts --ids f_x`、`"$ZRCIN_BIN" changes`、`"$ZRCIN_BIN" inbox`、
+`"$ZRCIN_BIN" focus --intent in_x [--limit N --cursor C]`、`"$ZRCIN_BIN" readiness --intent in_x`。
 输出末尾的 `truncated/dropped/has_more/next_cursor` 是分页契约：未读完时换小 `--limit` 重试，不要把截断当成全集。
-变量为空时读 `.saker/auth` 与 `.saker/identity.json`。
+变量为空时读 `.zrcin/auth` 与 `.zrcin/identity.json`。
 
 ## 本轮工作
 
@@ -67,7 +67,7 @@ SELF=${SAKER_SELF:-$(sed -n 's/.*"intent_id": *"\([^"]*\)".*/\1/p' "$ID")}
 
 多站点可复用同一浏览器，先用 harness 原生工具列出页面并根据实际 URL 选中目标标签页，不能假定 attach 的第一个页面就是目标。相同站点的不同账号必须分别建立独立浏览器上下文/会话，并记录账号与 session 的对应关系；不能用两个共享上下文的标签页隔离账号，也不能在同伴使用的现场里切换身份。外部 CDP 的账号隔离需要不同用户目录与端口。同一 CDP 只登记一次，由持有者串行操作。
 
-- `GET $API/access`：操作员提供的登录材料元数据。状态/请求材料可由 `GET $API/access/<id>/material` 读取，派发时也会准备 `.saker/access/index.json` 和对应文件。浏览器绑定在领取后读取，不再无条件复制给每个执行者。
+- `GET $API/access`：操作员提供的登录材料元数据。状态/请求材料可由 `GET $API/access/<id>/material` 读取，派发时也会准备 `.zrcin/access/index.json` 和对应文件。浏览器绑定在领取后读取，不再无条件复制给每个执行者。
 - 使用共享浏览器现场前，`POST $API/access/<id>/lease`，正文 `{"action":"acquire","note":"本轮使用目的"}`。服务端绑定你的 run 和代次，返回 `lease.id`；重复领取同一份占用是幂等的，其他持有者占用时返回 409，不循环抢占。占用者与状态由 `GET $API/access` 查看；可与同伴协商或转做其他独立工作。
 - 领取成功后，`GET $API/access/<id>/material?lease_id=<领取返回的 id>` 获取浏览器 session 和可选 CDP 地址。现场必须与本轮的执行宿主一致；跨宿主使用状态文件。工具用法由 harness 提供，租约不验证登录有效性。
 - 浏览器操作全部完成后，`POST $API/access/<id>/lease`，正文 `{"action":"release","lease_id":"bl_x"}` 归还。lease_id 属于这一次领取，旧 run/旧代次不能归还新占用。人工交接或本轮结束前，若现场没有在途操作则先归还；若结果不明，保留占用并说明情况。结束、取消、重启或超时不会自动把未知现场转交别人，操作员确认空闲后才能恢复。此协作锁覆盖已注册现场与控制面操作，不是原生工具或外部 CDP 的沙箱。
@@ -82,7 +82,7 @@ SELF=${SAKER_SELF:-$(sed -n 's/.*"intent_id": *"\([^"]*\)".*/\1/p' "$ID")}
 
 ### 世界知识与 HTTP 观察
 
-`GET $API/kb?q=<关键词>&tags=<标签>&limit=5` 查询当前已发布世界知识；即使本轮的 `.saker/kb` 文件快照较旧，接口也会读取最新版本。查询只回摘要（id/title/description/tags/has_detail/n_commands），正文用 `GET $API/kb?id=<id>` 单条取。按需查询，不整库反复读取。
+`GET $API/kb?q=<关键词>&tags=<标签>&limit=5` 查询当前已发布世界知识；即使本轮的 `.zrcin/kb` 文件快照较旧，接口也会读取最新版本。查询只回摘要（id/title/description/tags/has_detail/n_commands），正文用 `GET $API/kb?id=<id>` 单条取。按需查询，不整库反复读取。
 
 发现有来源、带适用条件且可跨项目成立的事实时，可 `POST $API/kb/candidates`，正文为 `{"entry":{"id":"稳定ID","title":"…","description":"何时查","detail":"事实正文","applicability":"适用条件","source":"来源说明","source_refs":["来源引用"],"tags":["主题"]},"reason":"为什么跨项目成立"}`。候选不会直接进入世界 KB。环境现状、工具教程、项目凭据留在各自位置；不必为收集知识额外开轮。
 
@@ -125,7 +125,7 @@ curl -s -H "$AUTH" "$API/runs/<run_id>/events/tail?lines=40"
 ## 发消息
 
 协作消息直接走原生 `ioa send`（文本、目标与 `--ref-messages` 的用法以 harness 工具描述为准）。
-Saker 不在账本里保存消息副本，也没有消息队列、撤回、ack 或已读回执：一条消息就是一条 IOA 记录。
+4zrcin 不在账本里保存消息副本，也没有消息队列、撤回、ack 或已读回执：一条消息就是一条 IOA 记录。
 
 - 目标用同伴当前的 run/session 地址；`/participants` 的 `run_id` 是定位入口，不要自己编地址。
 - 也可以直接用 `/participants` 的 `id`（`pt_in_x`）：只保证对方下一次运行读（`IOA 已保存`），不会活投递。
@@ -136,7 +136,7 @@ Saker 不在账本里保存消息副本，也没有消息队列、撤回、ack �
 - 消息只有三种可观察位置：`IOA 已保存`（记录存在，收件人下次运行读）、`收件箱已接收`
   （创建时对方在活跃运行中，harness 已交给该会话）、`已回复`（后来的消息引用它）。
   这些都不表示对方已读。
-- 需要 Saker 的 peer 规则校验，或给操作员发记录型提醒时，走 `POST $API/messages`：它同样只把记录
+- 需要 4zrcin 的 peer 规则校验，或给操作员发记录型提醒时，走 `POST $API/messages`：它同样只把记录
   写入 IOA 并返回应用 id；`delivery=accepted` 只表示 IOA 收下了。同一 `idempotency_key` 重试复用
   同一个事件 id，换了正文还用同一个 key 会被拒绝为 409。
 
@@ -188,7 +188,7 @@ curl -s -H "$AUTH" -H 'Content-Type: application/json' -X POST "$API/intents" -d
 
 ## 读当前事实
 
-`.saker/run-input.json` 的 `graph` 指向本轮的冻结快照。下面的接口读取当前账本：
+`.zrcin/run-input.json` 的 `graph` 指向本轮的冻结快照。下面的接口读取当前账本：
 
 ```sh
 curl -s -H "$AUTH" "$API/facts?intent=in_x&limit=20"
@@ -202,13 +202,13 @@ curl -s -H "$AUTH" "$API/facts/f_x"      # 正文、证据 URI、复核
 ## 笔记与回收
 
 默认策略是**一轮跑完就回收**：结束一轮不是失败。长会话的压缩由 harness 负责；跨轮记忆是
-本轮交接声明与 `.saker/worker-note.md`，不是会话上下文里还没写下来的细节。
+本轮交接声明与 `.zrcin/worker-note.md`，不是会话上下文里还没写下来的细节。
 
 - 写入事实时按任务书「事实写入」节的写法；笔记不是事实、不能当证据，也不是第二份账本：事实与证据用 id / 位置引用，别抄正文。
 - 笔记是你的：写判断与下一步，过时内容随时删改或整份重写；篇幅由你判断，控制面不截断，写长了只会多占你下一轮的上下文。
-- 核对 `.saker/run-input.json` 的 `run_id` 和 `state=ready` 后，按清单读取所需图谱摘要；需要细节按 fact ID 查。
+- 核对 `.zrcin/run-input.json` 的 `run_id` 和 `state=ready` 后，按清单读取所需图谱摘要；需要细节按 fact ID 查。
   （`GET /agent/<项目>/api/facts/{id}`）或只读相关段落——图是索引，不是要背下来的文档。
-- 边做边把**判断与下一步**写进 `.saker/worker-note.md`；这一轮做完，或判断继续挖的边际收益变小，
+- 边做边把**判断与下一步**写进 `.zrcin/worker-note.md`；这一轮做完，或判断继续挖的边际收益变小，
   就写清下一步并收口。控制面会读这份笔记、图与 facts，决定是否续跑或换人；本轮怎么推进仍由你按当前约束与现场判断。
 - 接手时用当前任务书和账本版本核对笔记。未确认的状态保留为未知，按 ID 查阅原记录。
 - 续跑（同一会话的下一轮）不是默认动作：只在长链重活需要保留轨迹、且原会话还在时由
@@ -235,7 +235,7 @@ curl -s -H "$AUTH" -H 'Content-Type: application/json' -X POST "$API/intents/$SE
 
 ## 宿主环境（只补系统提示之外的部分）
 
-控制台可以跑在 **Windows 或 Linux/macOS** 上，同一份技能在两边都成立。宿主、shell 与路径口径以系统提示词的 `## Environment` 段和 bash 工具描述为准，不要靠试错反推；这里只补 Saker 侧的坑。
+控制台可以跑在 **Windows 或 Linux/macOS** 上，同一份技能在两边都成立。宿主、shell 与路径口径以系统提示词的 `## Environment` 段和 bash 工具描述为准，不要靠试错反推；这里只补 4zrcin 侧的坑。
 
 - **临时文件**：两边都**写在当前工作目录下的相对路径**（`raw/`、`./tmp/`）最稳。Windows 宿主没有 shell 级 `/tmp` 映射——bash 重定向落 `C:\tmp\`（通常不存在），只有内建 `curl` 的文件参数（`-o`/`-D`/`-c`/`--trace-ascii`）才锚到工作目录并建父目录，外部程序（`head`/`cat`/`grep`）拿到的是字面 `/tmp/...`；Linux/macOS 宿主 `/tmp` 就是系统临时目录。
 - **文本编码**：宿主按 UTF-8 注入（Windows 上另给 `PYTHONUTF8=1`、`PYTHONIOENCODING=utf-8`），脚本里仍显式写 `open(..., encoding="utf-8")`。读站点文件别假定 UTF-8（老站常是 GBK，先探测再解码，读错编码拿到的是乱码不是内容）；POST 中文先写 UTF-8 文件再 `--data-binary @file`，不要直接拼进 shell 参数。
@@ -258,11 +258,11 @@ curl -s -H "$AUTH" -H 'Content-Type: application/json' -X POST "$API/intents/$SE
   自建测试页则写 `<meta charset="utf-8">`。
 ## 按任务补齐上下文
 
-`.saker/run-input.json` 就绪时，`context` 指向本轮完整的挂载事实目录和分页文件，`graph` 指向有界图谱。使用同一参与者身份可实时查询：
+`.zrcin/run-input.json` 就绪时，`context` 指向本轮完整的挂载事实目录和分页文件，`graph` 指向有界图谱。使用同一参与者身份可实时查询：
 
 - `GET $API/facts?q=&kind=&intent=&status=&tag=&cursor=&limit=50`，过滤取交集，沿 next_cursor 读到 has_more=false。
 - `GET $API/graph?root=intent:<自己的 intent_id>&direction=ancestors&depth=0`，或从 fact 读前驱/后继。边界 not_loaded 可以继续展开，与 missing、withdrawn 不同。
-- `.saker/inputs/<run_id>/.saker/context/premises-*.json` 是本意图挂载事实的目录（`run-input.json` 的 `pages` 列出同一路径；每行只有 `id`/`version`/`state`）：`recorded` 记录在账本里（登记的原件打不开只算证据缺口：派发照常，另记 gap）；`withdrawn` 已被作者撤回；`missing` 被引用但账本里没有。挂载不是背书，核验记录不在这个目录里，按事实读取。
+- `.zrcin/inputs/<run_id>/.zrcin/context/premises-*.json` 是本意图挂载事实的目录（`run-input.json` 的 `pages` 列出同一路径；每行只有 `id`/`version`/`state`）：`recorded` 记录在账本里（登记的原件打不开只算证据缺口：派发照常，另记 gap）；`withdrawn` 已被作者撤回；`missing` 被引用但账本里没有。挂载不是背书，核验记录不在这个目录里，按事实读取。
 - `GET $API/facts/<id>/history` 读取历史版本、来源 run 与声明位置。
 - `POST $API/facts/<id>/withdraw`，正文 `{"reason":"…"}`：撤回本意图写错的整条事实（写入探针、重复项）。它只把记录移出可用面（不能支持目标完成、交接或报告），不删除记录与证据，历史仍可查；作者可撤回自己写的事实，操作员可撤回任何事实。不要再用一条“已作废”的 note 去覆盖脏记录。
 - `PUT $API/intents/$SELF/context`：整份替换自己意图的阅读选择，正文 `{"version":<当前 context_version>,"references":["f_x"],"pins":["f_y"],"entities":["entity:…"]}`。版本 CAS：409 表示版本或当前 run 所有权已变化，重读后再提交；参与者只能编辑自己当前 run 持有的意图。

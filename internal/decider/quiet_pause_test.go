@@ -3,7 +3,7 @@ package decider
 import (
 	"context"
 	"errors"
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/model"
 	"sync/atomic"
 	"testing"
 	"time"

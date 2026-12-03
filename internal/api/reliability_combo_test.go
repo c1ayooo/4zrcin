@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/evidence"
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/evidence"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 // F5: a handoff snapshot records identities, not frozen prose. The brief is
@@ -61,7 +61,7 @@ func TestHandoffBriefIsRebuiltFromTheFrozenPremise(t *testing.T) {
 	now := time.Now()
 	if _, err := f.p.Store.UpdateRun(f.run.ID, func(r *model.Run) {
 		r.Status, r.EndedAt = model.RunDone, &now
-		r.BriefPath = ".saker/briefs/" + r.ID + ".md"
+		r.BriefPath = ".zrcin/briefs/" + r.ID + ".md"
 	}); err != nil {
 		t.Fatal(err)
 	}

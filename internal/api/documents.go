@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kksty/saker/internal/collab"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/collab"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // documentView is one of the three project documents as the console reads it.
@@ -123,7 +123,7 @@ func (s *Server) documentHistory(w http.ResponseWriter, r *http.Request) {
 //
 // An empty return is not a fallback: the store refuses an unsigned save, so a
 // caller that cannot be attributed (a session identity without a run, or a bare
-// X-Saker-Actor claim) is refused instead of being recorded as the operator.
+// X-Zrcin-Actor claim) is refused instead of being recorded as the operator.
 func documentAuthor(r *http.Request) string {
 	if id, ok := identityOf(r); ok {
 		return strings.TrimSpace(id.RunID)

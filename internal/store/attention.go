@@ -5,7 +5,7 @@ import (
 	"sort"
 	"time"
 
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 // AttentionReason is a recorded reason to offer a GLOBAL decision opportunity.

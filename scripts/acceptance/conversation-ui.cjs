@@ -1,6 +1,6 @@
 // Browser acceptance on a loopback fixture server with native EventSource.
 // Build the frontend, then run node scripts/acceptance/conversation-ui.cjs.
-// SAKER_CHROME overrides the local Chrome executable.
+// ZRCIN_CHROME overrides the local Chrome executable.
 const fs = require('node:fs');
 const path = require('node:path');
 const { spawn } = require('node:child_process');
@@ -14,7 +14,7 @@ fs.mkdirSync(out, { recursive: true });
 
 const profile = fs.mkdtempSync(path.join(out, 'chrome-'));
 const chrome = spawn(
-  process.env.SAKER_CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  process.env.ZRCIN_CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe',
   [
     '--headless=new',
     '--disable-gpu',

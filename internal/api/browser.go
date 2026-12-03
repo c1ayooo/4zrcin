@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kksty/saker/internal/access"
-	"github.com/kksty/saker/internal/aop"
-	"github.com/kksty/saker/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/access"
+	"github.com/c1ayooo/4zrcin/internal/aop"
+	"github.com/c1ayooo/4zrcin/internal/executor"
 )
 
 type browserControl struct {
@@ -190,7 +190,7 @@ func (s *Server) runBrowserCommand(ctx context.Context, entry access.Entry, line
 		if err != nil {
 			return "", err
 		}
-		session, err := conn.OpenSession(ctx, agentID, "saker browser: "+entry.ID, dir)
+		session, err := conn.OpenSession(ctx, agentID, "zrcin browser: "+entry.ID, dir)
 		if err != nil {
 			return "", err
 		}

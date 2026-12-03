@@ -3,14 +3,14 @@ package ioa
 // Conformance tests for the IOA v1 application protocol.
 //
 // The accept/reject tables are copied from cyber-harness
-// core/collaboration/message_test.go at saker/fixes @ 1836a0c1 so saker's
+// core/collaboration/message_test.go at tianwu/fixes @ 1836a0c1 so zrcin's
 // observer agrees with the protocol owner. They are vendored as a test fixture,
 // not generated: when the harness definition changes, sync
 // internal/ioa/protocol/message.go and update this file together (see
 // internal/ioa/protocol/README.md).
 //
 // The drift matrix at the bottom pins one case per validation rule that had
-// diverged between saker's former hand-copied v1.go and the harness definition,
+// diverged between zrcin's former hand-copied v1.go and the harness definition,
 // so a regression in either direction fails a named test.
 
 import (

@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/collab"
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/collab"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 func writeSayMarker(t *testing.T, workDir string) {
 	t.Helper()
-	path := filepath.Join(workDir, ".saker")
+	path := filepath.Join(workDir, ".zrcin")
 	if err := os.MkdirAll(path, 0o755); err != nil {
 		t.Fatal(err)
 	}

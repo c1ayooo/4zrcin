@@ -22,8 +22,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // ErrMessageTransportUnavailable means this instance has no IOA write path (an
@@ -190,7 +190,6 @@ func sameStrings(a, b []string) bool {
 	}
 	return true
 }
-
 
 // sentStatus is the HTTP answer for one send: a fresh write is 202, a replayed
 // idempotency key is 200 with created=false.

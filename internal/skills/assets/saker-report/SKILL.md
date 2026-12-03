@@ -1,5 +1,5 @@
 ---
-name: saker-report
+name: zrcin-report
 description: 报告体例：产物是 index.md 与 findings.json；每条漏洞只写描述、复现方式、证据文件和核验记录。
 ---
 

@@ -12,10 +12,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/executor"
-	"github.com/kksty/saker/internal/host"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/project"
+	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/host"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/project"
 )
 
 func TestNodeListShowsModelFailureWithoutInventingAnUnboundNode(t *testing.T) {
@@ -79,7 +79,7 @@ func (nodeExec) TerminalEndpoint(id string) (baseURL, token, agent string, ok bo
 // best-effort remove does, without hiding it behind a sleep.
 func testDir(t *testing.T) string {
 	t.Helper()
-	dir, err := os.MkdirTemp("", "saker-api-*")
+	dir, err := os.MkdirTemp("", "zrcin-api-*")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -26,11 +26,11 @@ board 的 `goals.needs_review` 表示旧完成证明的依据已变化。核对�
 恢复后按 ID 核对已经写入的意图、消息、证据和动作。交付、上下文确认与外部结果各自记录，结果未知时先核对。
 
 任务开头会给出项目 id、控制面地址和你的会话目录。令牌与基址已经注入每条命令，直接使用：
-`$SAKER_AUTH` 是一行现成的 `Authorization: Bearer …`，`$SAKER_BATTLE` 是战场与笔记基址，
-`$SAKER_AGENT` 是参与者基址，`$SAKER_API` 是控制面地址，`$SAKER_PROJECT` 是项目 id，
-`$SAKER_BIN` 是 saker 可执行文件，读状态优先用它。它们随会话更新，
-不必自己读文件或拼地址；若为空（非 bash 或注入失败），用 `-H "$(cat .saker/auth)"` 并以
-`.saker/identity.json` 的 `api_base` / `project_id` 兜底。
+`$ZRCIN_AUTH` 是一行现成的 `Authorization: Bearer …`，`$ZRCIN_BATTLE` 是战场与笔记基址，
+`$ZRCIN_AGENT` 是参与者基址，`$ZRCIN_API` 是控制面地址，`$ZRCIN_PROJECT` 是项目 id，
+`$ZRCIN_BIN` 是 zrcin 可执行文件，读状态优先用它。它们随会话更新，
+不必自己读文件或拼地址；若为空（非 bash 或注入失败），用 `-H "$(cat .zrcin/auth)"` 并以
+`.zrcin/identity.json` 的 `api_base` / `project_id` 兜底。
 
 ## 推进义务
 
@@ -47,19 +47,19 @@ board 的 `goals.needs_review` 表示旧完成证明的依据已变化。核对�
 ## 先看 board
 
 ```sh
-"$SAKER_BIN" board
+"$ZRCIN_BIN" board
 ```
 
-saker 的输出已经是给模型读的格式化文本（每行一条记录、字段顺序固定，末尾带
+zrcin 的输出已经是给模型读的格式化文本（每行一条记录、字段顺序固定，末尾带
 `truncated` / `dropped` / `has_more` / `next_cursor`）：**不要再用 python 解析**；要翻页就把
 `next_cursor` 原样传给 `--cursor`。看到 `truncated=true` 或 `dropped>0` 时不要把它当成
 完整结果：用更小的 `--limit` 重试同一段（focus 也支持 `--limit` / `--cursor`），或用
 `/api/intents`、`/api/facts` 等接口分页。写操作仍用 API/curl。
 
-`$SAKER_BIN` 为空或不可用时用 curl 兜底：
+`$ZRCIN_BIN` 为空或不可用时用 curl 兜底：
 
 ```sh
-curl -s -H "$SAKER_AUTH" "$SAKER_BATTLE/board"
+curl -s -H "$ZRCIN_AUTH" "$ZRCIN_BATTLE/board"
 ```
 
 board 只有计数和 top-N。深度要靠自己查：
@@ -78,7 +78,7 @@ board 只有计数和 top-N。深度要靠自己查：
 | 在跑 run 的事件尾部 | `GET /api/runs/r_x/events?limit=40`（board 的 `pulse` 有脉搏） |
 | 全部证据 | `GET /api/evidence` |
 | 本项目 HTTP 观察 | `GET /api/traffic/flows?q=&run=&offset=0&limit=100` 查摘要，`GET /api/traffic/flow?ref=<URL 编码引用>` 按需读请求/响应；捕获不等于漏洞 |
-| 战场知识 / 世界知识 | `GET /api/playbooks`、`GET $SAKER_API/api/kb?q=<关键词>&tags=<标签1,标签2>&limit=10`（实例级，路径在控制面根上；不带参数返回整库）。查询只回摘要（id/title/description/tags/has_detail/n_commands），正文用 `GET $SAKER_API/api/kb?id=<id>` 单条取 |
+| 战场知识 / 世界知识 | `GET /api/playbooks`、`GET $ZRCIN_API/api/kb?q=<关键词>&tags=<标签1,标签2>&limit=10`（实例级，路径在控制面根上；不带参数返回整库）。查询只回摘要（id/title/description/tags/has_detail/n_commands），正文用 `GET $ZRCIN_API/api/kb?id=<id>` 单条取 |
 | 自己的笔记 | `GET /api/state`（与战场同一令牌） |
 | 人工交接 / 登录材料 / 原生工具结果 | `GET /api/operator-requests`、`GET /api/access`、`GET /api/artifacts?run=&q=&limit=50`；原件按引用读取 |
 
@@ -88,15 +88,15 @@ board 只有计数和 top-N。深度要靠自己查：
 
 持续指令保存操作员的偏好、待办和提醒。可用 `POST /api/instructions/<id>/ack` 确认已读，正文带 `version` 和当前 `run_id`。
 
-消息以 IOA 为准：Saker 不在账本里保存副本，也没有消息队列、撤回、ack 或已读回执。你发出去的话就是
+消息以 IOA 为准：4zrcin 不在账本里保存副本，也没有消息队列、撤回、ack 或已读回执。你发出去的话就是
 一条 IOA 记录：对方在跑时立刻收到，没在跑时留在 IOA，由它下一次运行提示词的「未读消息（IOA）」
 读到。`delivery=accepted` 只表示 IOA 收下了，不是对方读过；需要更正就再写一条有内容的新消息。
 
 提示词里显示的 `message_id` 是应用身份（envelope event id），回话或引用时直接填写。协作消息直接走
 原生 `ioa send`（用法以 harness 工具描述为准），回复用 `--ref-messages` 引用原消息；发给不在跑的
-执行者的消息留在 IOA，由对方下一次运行提示词的「未读消息（IOA）」读到。需要 Saker 的 peer 规则
-校验时用 `POST $SAKER_AGENT/messages`，它同样只写 IOA。
-宿主环境按系统提示的 `## Environment` 与 bash 工具描述判断，不要假定。Saker 侧只补：临时文件写会话目录内的相对路径 `./tmp/`（Windows 没有 `/tmp` 映射）；中文请求体先写成 UTF-8 文件再发送（控制台代码页可能把 shell 里的中文转成 GBK）；Windows 内建 `curl` 是纯 Go 实现、不支持部分 GNU 参数（如 `--max-filesize`）。
+执行者的消息留在 IOA，由对方下一次运行提示词的「未读消息（IOA）」读到。需要 4zrcin 的 peer 规则
+校验时用 `POST $ZRCIN_AGENT/messages`，它同样只写 IOA。
+宿主环境按系统提示的 `## Environment` 与 bash 工具描述判断，不要假定。4zrcin 侧只补：临时文件写会话目录内的相对路径 `./tmp/`（Windows 没有 `/tmp` 映射）；中文请求体先写成 UTF-8 文件再发送（控制台代码页可能把 shell 里的中文转成 GBK）；Windows 内建 `curl` 是纯 Go 实现、不支持部分 GNU 参数（如 `--max-filesize`）。
 
 ## 再动
 
@@ -113,7 +113,7 @@ board 只有计数和 top-N。深度要靠自己查：
 | 停放 / 重派 / 重开 | `POST /api/intents/in_x/park\|retry\|reopen`，`{"reason":"…"}` / `{"note":"…"}` / 无 body：不再做、被取代、等事实被更正、先停下之后再说都用 park，理由必写——运行中的意图也可以直接 park，控制面会先停运行再停放。停放与重开是一对——等的事实到手就 `reopen` 接回原意图（无 body），不要新建意图接盘；执行者没有这些动作，它要重开或改停只能 handoff 给你 |
 | 判定完成（没有 run 收口的意图） | `POST /api/intents/in_x/settle`，`{"note":"为什么这一轮算达成","fact_ids":["f_x"]}`（或 `run_ids`）：只对 parked，或带停止字段（上一轮失败或被停）的 pending 生效，必须写说明并至少引用一条已记录的事实或运行；完成行带 `done_declared_by`，与 run 自己收口的完成区分开；操作员停的意图不能这样翻案 |
 | 续跑已结束/停放/上一轮失败的意图 | `POST /api/intents/in_x/continue`，`{"note":"…"}`：续同一个 harness 会话，任务书按当前状态重建后随本轮输入重发（会话里的旧原文只是历史），另附上一轮的上下文与笔记；done/parked 可用，带停止字段的 pending（上一轮失败或被停）也可以；没有原会话时改用 retry 重派新会话。continue 不改变意图的目标与 `eval`（任务书按原意图正文重建）；要让执行者做另一个目标，新建带自己 `eval` 的意图，消息不改任务书 |
-| 请求停止项目（全局暂停，等操作员恢复） | `POST /api/project/standby`，`{"reason":"…","stop_reason":"blocked|low_value|goal_achieved"}`，请求头额外带 `-H "X-Saker-Actor: commander"`：项目暂停、在跑意图取消、本轮正常收尾；恢复只能由操作员点「继续项目」。`goal_achieved` 只能用于目标已经完成的情况：必须先用 `POST /api/goals/g_x/complete` 盖章，否则控制面返回 409；目标未达成但继续无价值时用 `blocked` 或 `low_value`。控制面只接受“有进行中的指挥官轮次可归因 + 指挥官身份声明”的停止请求，执行者不能停整个项目。先写清笔记与证据，判断边界见「判断」一节 |
+| 请求停止项目（全局暂停，等操作员恢复） | `POST /api/project/standby`，`{"reason":"…","stop_reason":"blocked|low_value|goal_achieved"}`，请求头额外带 `-H "X-Zrcin-Actor: commander"`：项目暂停、在跑意图取消、本轮正常收尾；恢复只能由操作员点「继续项目」。`goal_achieved` 只能用于目标已经完成的情况：必须先用 `POST /api/goals/g_x/complete` 盖章，否则控制面返回 409；目标未达成但继续无价值时用 `blocked` 或 `low_value`。控制面只接受“有进行中的指挥官轮次可归因 + 指挥官身份声明”的停止请求，执行者不能停整个项目。先写清笔记与证据，判断边界见「判断」一节 |
 | 目标完成 | `POST /api/goals/g_x/complete`，`{"from":["f_x"],"note":"说清目标口径怎么被证据满足"}`。`from` 里的每条事实都要有自己的证据。 |
 | 提名打法 | `POST /api/playbooks/nominate`，`{"title":"…","when":"…","doc":"…","tags":["product:x"],"outcome":"success","from_fact_ids":["f_x"]}`（只写候选，必须有出处） |
 | 提名世界事实 | `POST /api/kb/candidates`，`{"entry":{"id":"稳定ID","title":"…","description":"何时查","detail":"事实","applicability":"适用条件","source":"来源说明","source_refs":["来源引用"],"tags":["主题"]},"reason":"为何跨项目成立"}`；只提名，不改已发布知识，不为提炼额外开轮 |
@@ -164,12 +164,12 @@ readiness 列出意图挂载的事实各自的当前状态。
 
 笔记是给退位交接后的新会话和上下文压缩后的你自己看的：交接轮整份重写；判断发生变化时更新它；按计划推进、没有新判断的轮次不写，一轮没有动作也是正常结果。接手时用当前项目文档和账本版本核对历史笔记。
 
-笔记走战场接口同一基址的 `/api/state`（`$SAKER_BATTLE/state`，同一个令牌）：
+笔记走战场接口同一基址的 `/api/state`（`$ZRCIN_BATTLE/state`，同一个令牌）：
 
 ```sh
-curl -s -H "$SAKER_AUTH" "$SAKER_BATTLE/state"
-curl -s -H "$SAKER_AUTH" -H 'Content-Type: application/json' \
-  -X PUT "$SAKER_BATTLE/state" -d '{"state":"…","version":0,"run_id":"本轮 run_id","fact_versions":{}}'
+curl -s -H "$ZRCIN_AUTH" "$ZRCIN_BATTLE/state"
+curl -s -H "$ZRCIN_AUTH" -H 'Content-Type: application/json' \
+  -X PUT "$ZRCIN_BATTLE/state" -d '{"state":"…","version":0,"run_id":"本轮 run_id","fact_versions":{}}'
 ```
 
 示例中的 `version`、`run_id` 必须换成 GET 返回的当前值；0 只表示旧文件尚无账本版本。
@@ -187,7 +187,7 @@ curl -s -H "$SAKER_AUTH" -H 'Content-Type: application/json' \
 - 目标是否达成由你对照操作员设定的验收口径，用账本中的事实和原始证据判断。达成时，在目标 `note` 里写清证据如何满足验收。证据不足时，说明哪项验收条件缺少什么证据。缺少验收口径时，请操作员补充。
 - **目标完成引用的每条事实都要有自己的原始证据且原件校验通过；已撤回的事实和 note 不能作为验收依据。**
 - 你的交付物是账本里的结论与证据；后续交付由操作员处理。
-- 整个项目是否还值得继续也由你判断：目标不可达、授权阻塞、或继续推进只会空转时，先把结论与证据写进笔记，再带 `-H "X-Saker-Actor: commander"` `POST /api/project/standby` 请求全局停止，并带结构化 `stop_reason`：`blocked`（授权/可达性阻塞）或 `low_value`（继续空转）。**目标已完成不是 standby 的理由**：先用 `POST /api/goals/g_x/complete` 盖章，再按正常收口结束本轮；只有确实要全局停项目时才用 `stop_reason=goal_achieved`，且控制面会拒绝任何仍未达成的目标。它是真暂停（重启后仍暂停、暂停原因持久化、在跑意图取消），只有操作员能恢复，所以不要用它逃避困难或当单步失败的替代。
+- 整个项目是否还值得继续也由你判断：目标不可达、授权阻塞、或继续推进只会空转时，先把结论与证据写进笔记，再带 `-H "X-Zrcin-Actor: commander"` `POST /api/project/standby` 请求全局停止，并带结构化 `stop_reason`：`blocked`（授权/可达性阻塞）或 `low_value`（继续空转）。**目标已完成不是 standby 的理由**：先用 `POST /api/goals/g_x/complete` 盖章，再按正常收口结束本轮；只有确实要全局停项目时才用 `stop_reason=goal_achieved`，且控制面会拒绝任何仍未达成的目标。它是真暂停（重启后仍暂停、暂停原因持久化、在跑意图取消），只有操作员能恢复，所以不要用它逃避困难或当单步失败的替代。
 - 所有目标已完成、没有待办、在途意图或显式等待事项时结束本轮；没有新工作时不制造收尾任务。
 - 跨意图的分工与推进顺序、是否复查历史结论、是否续话/换人由你自主判断；单个意图内怎么打由执行者决定。历史结论只描述当时条件。
 - 优先复用已记录的事实；某条挂载事实的断言变化后，先 `GET /api/facts/<id>` 重读再依赖它。
@@ -216,9 +216,9 @@ continue 与新建意图的差别是会话事实：continue 在原会话上续�
 
 continue 的任务书按**原意图正文**重建，目标和 `eval` 不变；评估器仍按原意图的验收判分。`say`/消息只是临时提示，不改变任务书与 `eval`。要让执行者去做另一个目标（例如支援另一条意图），**新建一条带自己 `eval` 的意图**；不要把新目标写在消息里当续跑。
 
-同一观察更正或补证据时沿用 declaration_id/source_ref，更新同一 fact。新断言版本使旧核验记录只对应旧断言。用结构化声明提交时证据在声明时即保全；只有旧的 `.saker/facts.jsonl` 入口仍可能在意图收口时登记，看到「已声明、待登记」按旧入口处理。引用事实时说明来源与证据缺口。
+同一观察更正或补证据时沿用 declaration_id/source_ref，更新同一 fact。新断言版本使旧核验记录只对应旧断言。用结构化声明提交时证据在声明时即保全；只有旧的 `.zrcin/facts.jsonl` 入口仍可能在意图收口时登记，看到「已声明、待登记」按旧入口处理。引用事实时说明来源与证据缺口。
 
-操作员明确要求改变终点时，可使用 POST /api/goals 创建，或 POST /api/goals/<id>/update、/close；必须带 operator_message_id 指向操作员发给你的那条消息（消息在 IOA 里的应用身份）。update 带 statement/start，close 带 reason；保留原意，不扩大授权。/met 仍由操作员手动执行。向操作员发记录型提醒使用 POST $SAKER_AGENT/messages，to=operator，正文与幂等键按消息契约；accepted 只表示 IOA 收下了，不代表已读。
+操作员明确要求改变终点时，可使用 POST /api/goals 创建，或 POST /api/goals/<id>/update、/close；必须带 operator_message_id 指向操作员发给你的那条消息（消息在 IOA 里的应用身份）。update 带 statement/start，close 带 reason；保留原意，不扩大授权。/met 仍由操作员手动执行。向操作员发记录型提醒使用 POST $ZRCIN_AGENT/messages，to=operator，正文与幂等键按消息契约；accepted 只表示 IOA 收下了，不代表已读。
 
 交接时使用本轮提供的笔记版本和运行标识提交。记录未决事项，保留影响接手的错误或阻塞。
 

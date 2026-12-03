@@ -153,7 +153,7 @@ const PAGES = {
 const selectedPages = pagesArg ? pagesArg.split(',').map((s) => s.trim()).filter(Boolean) : ['settings', 'workers', 'projects'];
 for (const id of selectedPages) if (!PAGES[id]) throw Error('unknown --pages entry: ' + id);
 const profileDir = fs.mkdtempSync(path.join(defaultOut, 'gallery-chrome-'));
-const chrome = spawn(process.env.SAKER_CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', [
+const chrome = spawn(process.env.ZRCIN_CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', [
   '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
   '--remote-debugging-port=0', '--remote-debugging-address=127.0.0.1',
   '--user-data-dir=' + profileDir, 'about:blank',
@@ -845,7 +845,7 @@ function api(url) {
       const width = viewportArg ? viewportWidth : 1440;
       const height = viewportArg ? viewportHeight : page.height;
       await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
-      await call('Page.navigate', { url: 'http://saker.test' + page.route });
+      await call('Page.navigate', { url: 'http://zrcin.test' + page.route });
       let ready = false;
       for (let i = 0; i < 100 && !ready; i++) {
         ready = await evaluate('document.body.innerText.includes(' + JSON.stringify(page.expected) + ')');
@@ -944,7 +944,7 @@ function api(url) {
       if (id === 'runs') {
         await checkDisclosure('运行列表', 'main > .\\@container', 768);
         assert.ok(await evaluate(`(() => {
-          const viewport = document.querySelector('.saker-run-stream [data-radix-scroll-area-viewport]');
+          const viewport = document.querySelector('.zrcin-run-stream [data-radix-scroll-area-viewport]');
           return viewport && viewport.clientWidth > 0 && viewport.scrollWidth <= viewport.clientWidth;
         })()`), 'run events fit their scroll pane');
         // Event prose used to follow an inline strip of raw metadata at the same weight.
@@ -959,25 +959,25 @@ function api(url) {
       if (id === 'state') await checkDisclosure('意图列表', 'main > .\\@container', 768);
       if (id === 'overview') {
         // Three metrics in two columns left a blank tile and pushed down the inbox.
-        assert.equal(await evaluate(`getComputedStyle(document.querySelector('[aria-label="关键指标"] .saker-metric-grid')).gridTemplateColumns.split(' ').length`), 3);
+        assert.equal(await evaluate(`getComputedStyle(document.querySelector('[aria-label="关键指标"] .zrcin-metric-grid')).gridTemplateColumns.split(' ').length`), 3);
       }
       if (id === 'graph-map') {
         assert.ok(await evaluate(`(() => {
-          const search = document.querySelector('.saker-graph-filter').getBoundingClientRect();
-          const tools = document.querySelector('.saker-graph-toolbar').getBoundingClientRect();
+          const search = document.querySelector('.zrcin-graph-filter').getBoundingClientRect();
+          const tools = document.querySelector('.zrcin-graph-toolbar').getBoundingClientRect();
           return search.right <= tools.left || search.top >= tools.bottom;
         })()`), 'graph search and view controls do not overlap');
         if (width < 704) {
           // Collapsing the two bottom overlays gives the small map back its height.
           assert.deepEqual(await evaluate(`(() => {
             const menu = document.querySelector('button[aria-label="更多图谱操作"]');
-            const toggle = document.querySelector('.saker-graph-minimap button');
+            const toggle = document.querySelector('.zrcin-graph-minimap button');
             const commander = document.querySelector('[title="展开指挥官状态"]');
             return [menu.getClientRects().length, toggle.getAttribute('aria-expanded'), commander?.getAttribute('aria-expanded'), !!document.querySelector('[data-testid="graph-minimap"]')];
           })()`), [1, 'false', 'false', false]);
-          await evaluate(`document.querySelector('.saker-graph-minimap button').click()`);
+          await evaluate(`document.querySelector('.zrcin-graph-minimap button').click()`);
           assert.ok(await evaluate(`Boolean(document.querySelector('[data-testid="graph-minimap"]'))`), 'minimap can still be opened');
-          await evaluate(`document.querySelector('.saker-graph-minimap button[aria-expanded]').click()`);
+          await evaluate(`document.querySelector('.zrcin-graph-minimap button[aria-expanded]').click()`);
           assert.ok(await evaluate(`!document.querySelector('[data-testid="graph-minimap"]')`), 'minimap can be closed again');
           await evaluate(`document.querySelector('[aria-label="更多图谱操作"]').dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}))`);
           assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('[role="menuitem"]'), item => item.textContent.trim())`), ['导出全图', '刷新']);

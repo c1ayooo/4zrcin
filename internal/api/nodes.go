@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kksty/saker/internal/executor"
-	"github.com/kksty/saker/internal/host"
+	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/host"
 )
 
 // nodeView projects configured execution locations and native scan discovery.

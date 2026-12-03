@@ -41,12 +41,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/board"
-	"github.com/kksty/saker/internal/collab"
-	"github.com/kksty/saker/internal/contract"
-	"github.com/kksty/saker/internal/decider"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/board"
+	"github.com/c1ayooo/4zrcin/internal/collab"
+	"github.com/c1ayooo/4zrcin/internal/contract"
+	"github.com/c1ayooo/4zrcin/internal/decider"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 var updatePromptGolden = flag.Bool("update-prompt-golden", false, "regenerate internal/api/testdata/prompt-golden/dispatch-and-commander.json")
@@ -267,7 +267,7 @@ func buildGolden(t *testing.T) goldenDoc {
 		scenarios[i].Anchors = extractAnchors(t, scenarios[i].Prompt, markers[scenarios[i].ID])
 	}
 	return goldenDoc{
-		Schema:         "saker.prompt-golden/v1",
+		Schema:         "zrcin.prompt-golden/v1",
 		Version:        11,
 		Description:    "P0-5 提示词/日志金样：固定夹具下的派发任务书与指挥官回合提示词版本化段落、预算常量与日志锚点。",
 		Normalization:  []string{"统一换行到 \\n", "唯一动态数据「当前时间：<RFC3339>」整行替换为「当前时间：<normalized-time>」", "夹具不含绝对路径、随机 id 或平台相关路径"},
@@ -287,7 +287,7 @@ func buildGolden(t *testing.T) goldenDoc {
 			"v4 执行者开头恢复「意图是下一步、不是规定怎么打」：照做/改造/换路/上报由执行者判断，平台不校验是否照做；派发者附带的路线与步骤只是参考、不是完成条件。",
 			"v4 指挥官身份补回「意图不是待办清单」、代办目标变更须带 operator_message_id，并声明它附带的路线只是参考。",
 			"v5 4.1 核验降级：派发任务书新增「## 子任务（可选）」（原生 subagent 的 sync/fork/async 用法与「子任务的回答是材料，先提炼成事实、线索或证据」规则）；事实渲染不再有 verified/unverified 状态行与「视为未验证」措辞，只讲撤回与证据。",
-			"v6 4.5 任务书收窄：交接契约从逐条手册压缩为六条（身份/断言类型/结论可复核/证据/更正撤回与死后打捞/收口）+ 评估器条件行；子任务段只留产品契约（回答是材料、须提炼入账、用量计入本 run），sync/async/fork 的上下文与返回方式归 harness 工具描述，不在 Saker 提示词重复。",
+			"v6 4.5 任务书收窄：交接契约从逐条手册压缩为六条（身份/断言类型/结论可复核/证据/更正撤回与死后打捞/收口）+ 评估器条件行；子任务段只留产品契约（回答是材料、须提炼入账、用量计入本 run），sync/async/fork 的上下文与返回方式归 harness 工具描述，不在 4zrcin 提示词重复。",
 			"v7 提示词/技能体检：子任务段改为按本轮工具面条件描述、删掉 fork 用法复述、补「后台结果在后续回合读入、结算后可能读不到」的时序边界；声明示例补 severity；三形态机制与子会话归属只保留 harness 工具描述一处定义。",
 			"v8 4.3 提议并入意图：指挥官身份段删掉「批准提议只做同意或驳回」与提议前提继承规则，改为执行者可直接登记待派发意图、登记只是计划与痕迹不起 run，是否派发/并入/改写/停放由指挥官判断。",
 			"v9 交接节改为事实写入的写法说明（发现的事实写入账本，kind 按实际断言选择），去掉必做/可选的表态与「没有声明=没有交接」。",

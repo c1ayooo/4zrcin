@@ -10,7 +10,7 @@ import (
 // WorkDirExtensionURL is the harness fork's per-session workspace extension on
 // OpenSessionRequest. Upstream AOP has no session working directory, and one
 // agent process serves every run, so without this a session resolves relative
-// paths against the agent's process directory (saker's <data>). The fork reads
+// paths against the agent's process directory (zrcin's <data>). The fork reads
 // the value (JSON with work_dir and single_task) and binds the workspace plus
 // the native mailbox scheduling policy (D110, D129).
 //
@@ -21,7 +21,7 @@ import (
 // log line, the session quietly keeps the agent's process directory, and every
 // relative path a run writes lands there instead of the case directory. Change
 // both sides together, or neither.
-const WorkDirExtensionURL = "type.googleapis.com/saker.WorkDir"
+const WorkDirExtensionURL = "type.googleapis.com/zrcin.WorkDir"
 
 type workDirPayload struct {
 	WorkDir    string `json:"work_dir"`

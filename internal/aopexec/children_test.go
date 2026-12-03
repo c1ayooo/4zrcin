@@ -5,7 +5,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/kksty/saker/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/executor"
 )
 
 // runFakeChild runs one fake turn with the given child fixture and returns the

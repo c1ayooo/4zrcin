@@ -20,13 +20,13 @@ import (
 //
 // The type name is a wire contract with another process; see
 // WorkDirExtensionURL for why it is not renamed with the product.
-const RunGoalExtensionURL = "type.googleapis.com/saker.RunGoal"
+const RunGoalExtensionURL = "type.googleapis.com/zrcin.RunGoal"
 
 type runGoalPayload struct {
 	Goal string `json:"goal"`
 	// EvalRounds accepts the same values as AgentRunOptions.eval_rounds: a hard
 	// round number or natural language the evaluator follows. The fork reads it
-	// as a raw value so a number is not rejected; saker always sends a string.
+	// as a raw value so a number is not rejected; zrcin always sends a string.
 	EvalRounds string `json:"eval_rounds,omitempty"`
 }
 

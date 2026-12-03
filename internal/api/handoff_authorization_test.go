@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // A replacement session must read the operator's own words. The handoff block
@@ -25,7 +25,7 @@ func TestHandoffSectionPutsVerbatimAuthorizationBeforeTheNote(t *testing.T) {
 	auth := handoffAuthorization{
 		Briefing:    long,
 		SourceRun:   "r_old",
-		SourceBrief: ".saker/briefs/r_old.md",
+		SourceBrief: ".zrcin/briefs/r_old.md",
 	}
 	got := handoffSection(store.DB{}, in, h, auth)
 
@@ -47,7 +47,7 @@ func TestHandoffSectionPutsVerbatimAuthorizationBeforeTheNote(t *testing.T) {
 		}
 	}
 	// The pointer to the archived dispatch, so a reader can recover the bytes.
-	if !strings.Contains(got, ".saker/briefs/r_old.md") || !strings.Contains(got, "r_old") {
+	if !strings.Contains(got, ".zrcin/briefs/r_old.md") || !strings.Contains(got, "r_old") {
 		t.Fatalf("archive pointer missing from the handoff:\n%s", got)
 	}
 }
@@ -95,7 +95,7 @@ func TestHandoffDispatchCarriesAuthorizationVerbatim(t *testing.T) {
 		t.Fatal(err)
 	}
 	if src, err = p.Store.UpdateRun(src.ID, func(r *model.Run) {
-		r.BriefPath = ".saker/briefs/" + r.ID + ".md"
+		r.BriefPath = ".zrcin/briefs/" + r.ID + ".md"
 		// Freeze the set the replaced session actually read: the handoff has to
 		// name these ids so the replacement can re-read them by id.
 		r.InstructionVersions = map[string]uint64{instr.ID: instr.Version}
@@ -131,7 +131,7 @@ func TestHandoffDispatchCarriesAuthorizationVerbatim(t *testing.T) {
 	if noteAt >= 0 && noteAt < authAt {
 		t.Fatalf("the handoff note precedes the operator text:\n%s", prompt)
 	}
-	for _, want := range []string{"样例项目", ".saker/briefs/" + src.ID + ".md"} {
+	for _, want := range []string{"样例项目", ".zrcin/briefs/" + src.ID + ".md"} {
 		if !strings.Contains(prompt, want) {
 			t.Fatalf("handoff prompt missing %q:\n%s", want, prompt)
 		}
@@ -147,7 +147,7 @@ func TestHandoffDispatchCarriesAuthorizationVerbatim(t *testing.T) {
 // "archived"; a failed write is not silently treated as a missing old feature.
 func TestHandoffNamesArchiveState(t *testing.T) {
 	base := handoffAuthorization{
-		Briefing: "范围", SourceRun: "r_old", SourceBrief: ".saker/briefs/r_old.md",
+		Briefing: "范围", SourceRun: "r_old", SourceBrief: ".zrcin/briefs/r_old.md",
 		SourceArchiveStatus: model.BriefArchivePending,
 	}
 	got := handoffSection(store.DB{}, model.Intent{ID: "in_1"}, model.Handoff{FromRun: "r_old"}, base)

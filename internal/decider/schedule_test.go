@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // observed is what the stub commander saw: the round's prompt and the wake that

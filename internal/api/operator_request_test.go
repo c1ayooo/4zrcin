@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/collab"
-	"github.com/kksty/saker/internal/decider"
-	"github.com/kksty/saker/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/collab"
+	"github.com/c1ayooo/4zrcin/internal/decider"
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 // The inbox is the one operator read: the fallback authorization request is
@@ -298,7 +298,6 @@ func TestOperatorRequestResolutionWritesIOAInsteadOfALedgerRow(t *testing.T) {
 		}
 	}
 }
-
 
 func record(mux *http.ServeMux, req *http.Request) *httptest.ResponseRecorder {
 	rec := httptest.NewRecorder()

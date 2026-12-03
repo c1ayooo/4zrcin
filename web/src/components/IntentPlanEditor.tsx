@@ -112,7 +112,7 @@ export function IntentPlanEditor({ intent, onSaved }: { intent: Intent; onSaved?
       className="rounded-lg border border-hairline bg-surface-2/40 px-2.5 py-2"
     >
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="saker-eyebrow normal-case tracking-normal text-ink-2">计划正文</span>
+        <span className="zrcin-eyebrow normal-case tracking-normal text-ink-2">计划正文</span>
         <Badge
           size="sm"
           variant="muted"
@@ -175,7 +175,7 @@ export function IntentPlanEditor({ intent, onSaved }: { intent: Intent; onSaved?
             <Button size="sm" variant="ghost" disabled={busy || !dirty} onClick={() => setDraft(base)}>
               撤销修改
             </Button>
-            <span className="saker-nums font-mono text-[11px] text-ink-3">将以 v{base.version} 保存</span>
+            <span className="zrcin-nums font-mono text-[11px] text-ink-3">将以 v{base.version} 保存</span>
             {dirty && (
               <Badge size="sm" variant="warning">
                 未保存

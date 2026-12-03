@@ -1,4 +1,4 @@
-// Package model defines the ledger objects of Saker.
+// Package model defines the ledger objects of 4zrcin.
 //
 // Every object here is intentionally small and plain: no hashes, no CVSS, no
 // version numbers, no leases. See docs/06-decisions.md for why.
@@ -123,7 +123,7 @@ const (
 	CancelCauseRoundTimeout = "round_timeout"
 )
 
-// Fact origins. Declared facts come from <workdir>/.saker/facts.jsonl, derived
+// Fact origins. Declared facts come from <workdir>/.zrcin/facts.jsonl, derived
 // facts are computed by the ledger from the filesystem, heuristic facts are the
 // fallback extraction. The board ranks them in that order (docs/06, D18).
 const (
@@ -467,7 +467,7 @@ func Settled(status string) bool {
 // from the fact, its evidence and its reviews together. A withdrawn row stays
 // readable but cannot support a premise, a receipt or a report finding.
 // DeclarationInvocation is the trusted tool-call identity a structured
-// declaration was submitted under. Saker verifies it against the run journal
+// declaration was submitted under. 4zrcin verifies it against the run journal
 // before the ledger write; it is never taken from model prose.
 type DeclarationInvocation struct {
 	RunID     string `json:"run_id,omitempty"`
@@ -1029,7 +1029,7 @@ const (
 
 // PendingDeclaration locates one handoff line whose ledger write did not commit.
 // DeclarationID is the writer's identity when it supplied one; Location is the
-// byte span in .saker/facts.jsonl, so an operator can open the exact line
+// byte span in .zrcin/facts.jsonl, so an operator can open the exact line
 // without replaying the executor.
 type PendingDeclaration struct {
 	DeclarationID string   `json:"declaration_id,omitempty"`
@@ -1257,7 +1257,7 @@ type Run struct {
 	// SessionURL / SessionAgent / SessionTurn / SessionCursor are the durable
 	// trajectory locator for that native session: which host owned it, which
 	// agent served it, the last turn and the committed delivery cursor. The case
-	// file (.saker/aop-session.json) is now the transport-local cache; it can be
+	// file (.zrcin/aop-session.json) is now the transport-local cache; it can be
 	// rehydrated from these fields after a restart or a lost case directory. A
 	// new run on the same direction overwrites them, which is the rotation rule.
 	SessionURL    string `json:"session_url,omitempty"`
@@ -1304,7 +1304,7 @@ type Run struct {
 	LastState string `json:"last_state,omitempty"`
 	// Compacted records that the harness compressed this run's session context
 	// during the turn. Compaction is lossy, so a later continue treats the
-	// session's memory as clipped and leans on `.saker/worker-note.md` and facts.
+	// session's memory as clipped and leans on `.zrcin/worker-note.md` and facts.
 	Compacted bool `json:"compacted,omitempty"`
 	// LastEventKind / LastEventTool / LastEventText are the most recent
 	// meaningful executor event, touched in memory as events arrive. They are
@@ -1357,7 +1357,7 @@ type Run struct {
 	ContextWindow int    `json:"context_window,omitempty"`
 	LogPath       string `json:"log_path,omitempty"`
 	// BriefPath is the archived snapshot of the dispatch prompt, relative to the
-	// case root (`<case>/.saker/briefs/<runID>.md`). Every run that dispatches
+	// case root (`<case>/.zrcin/briefs/<runID>.md`). Every run that dispatches
 	// text to a model writes one — a fresh dispatch, a resume/wake, a steer
 	// continuation and a handoff run alike — because "what did this run actually
 	// read" is the only evidence a later reader can trust, and a handoff is now

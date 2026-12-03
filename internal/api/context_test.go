@@ -9,8 +9,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 func TestRunContextReadsCase(t *testing.T) {
@@ -29,7 +29,7 @@ func TestRunContextReadsCase(t *testing.T) {
 	}
 
 	dir := filepath.Join(root, in.ID)
-	sakerDir := filepath.Join(dir, ".saker")
+	sakerDir := filepath.Join(dir, ".zrcin")
 	if err := os.MkdirAll(sakerDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +86,7 @@ func TestRunContextReadsCase(t *testing.T) {
 	for _, f := range got.Files {
 		names[f.Name] = true
 	}
-	if !names["notes.md"] || !names[".saker/prompt.txt"] {
+	if !names["notes.md"] || !names[".zrcin/prompt.txt"] {
 		t.Fatalf("files = %+v", got.Files)
 	}
 	session := httptest.NewRecorder()

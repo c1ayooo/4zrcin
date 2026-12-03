@@ -12,11 +12,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/aopexec"
-	"github.com/kksty/saker/internal/executor"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
-	"github.com/kksty/saker/internal/testutil"
+	"github.com/c1ayooo/4zrcin/internal/aopexec"
+	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/testutil"
 )
 
 // sessionExec records dispatched requests without doing any work. The native
@@ -145,10 +145,10 @@ func (h *nativeSessionRPC) handler(t *testing.T) http.Handler {
 			accepted := h.resetAccepted
 			h.mu.Unlock()
 			if !accepted {
-				_, _ = w.Write([]byte(`{"requestId":"saker","rejected":{"code":"NOT_FOUND","message":"session not found"}}`))
+				_, _ = w.Write([]byte(`{"requestId":"zrcin","rejected":{"code":"NOT_FOUND","message":"session not found"}}`))
 				return
 			}
-			_, _ = w.Write([]byte(`{"requestId":"saker","accepted":{"previous":{"id":"sess-gone"},"current":{"session":{"id":"sess-new"}}}}`))
+			_, _ = w.Write([]byte(`{"requestId":"zrcin","accepted":{"previous":{"id":"sess-gone"},"current":{"session":{"id":"sess-new"}}}}`))
 		default:
 			http.NotFound(w, r)
 		}
@@ -490,10 +490,10 @@ func TestResumeGoneRetriesOnResetSession(t *testing.T) {
 	defer srv.Close()
 	f := newNativeFixture(t, srv.URL)
 	work := filepath.Join(f.server.CaseRoot, f.intent.ID)
-	if err := os.MkdirAll(filepath.Join(work, ".saker"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(work, ".zrcin"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(work, ".saker", "aop-session.json"),
+	if err := os.WriteFile(filepath.Join(work, ".zrcin", "aop-session.json"),
 		[]byte(`{"url":"`+srv.URL+`","agent":"local","session":"sess-gone"}`), 0o644); err != nil {
 		t.Fatal(err)
 	}

@@ -4,9 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/kksty/saker/internal/aopexec"
-	"github.com/kksty/saker/internal/executor"
-	"github.com/kksty/saker/internal/host"
+	"github.com/c1ayooo/4zrcin/internal/aopexec"
+	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/host"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -21,9 +21,9 @@ import (
 
 // A real Hub and two real scan processes, with a local synthetic model only.
 func TestNativeMultiScanDispatchCancelAndResume(t *testing.T) {
-	hubBin, scanBin := os.Getenv("SAKER_HARNESS_BIN"), os.Getenv("SAKER_SCAN_BIN")
+	hubBin, scanBin := os.Getenv("ZRCIN_HARNESS_BIN"), os.Getenv("ZRCIN_SCAN_BIN")
 	if hubBin == "" || scanBin == "" {
-		t.Skip("set SAKER_HARNESS_BIN and SAKER_SCAN_BIN for native multi-node integration")
+		t.Skip("set ZRCIN_HARNESS_BIN and ZRCIN_SCAN_BIN for native multi-node integration")
 	}
 	blocked := make(chan struct{})
 	var blockedOnce sync.Once

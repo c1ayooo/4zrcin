@@ -26,8 +26,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kksty/saker/internal/collab"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/collab"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // BrowserLease is a cooperative ownership record for one registered browser

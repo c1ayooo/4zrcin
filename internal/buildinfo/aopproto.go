@@ -2,7 +2,7 @@ package buildinfo
 
 // Vendored AOP generated-code drift guard.
 //
-// saker does not own the AOP wire protocol: the generated files under
+// zrcin does not own the AOP wire protocol: the generated files under
 // internal/aop/{pb,pty,traffic,tool,types,operation,guardrail} are copies of
 // the cyber-harness generated files, with only the import paths (and the rare
 // package clause) rewritten for the internal/aop layout. A silent difference
@@ -18,9 +18,9 @@ package buildinfo
 //     protoc toolchain;
 //   - the package clause is renamed for a vendored layout that lives in a
 //     differently named package;
-//   - imports point at github.com/kksty/saker/internal/aop/... instead of
+//   - imports point at github.com/c1ayooo/4zrcin/internal/aop/... instead of
 //     github.com/chainreactors/cyber/aop/...;
-//   - saker occasionally adds a local comment explaining why a file is
+//   - zrcin occasionally adds a local comment explaining why a file is
 //     vendored.
 //
 // Comments (including those generator header version lines) and blank lines are
@@ -63,13 +63,13 @@ const (
 	harnessAOPProto      = "github.com/chainreactors/cyber/aop"
 	harnessAOPOperation  = harnessAOPProto + "/operation"
 	harnessCoreTypes     = "github.com/chainreactors/cyber/core/types"
-	vendoredAOPProto     = "github.com/kksty/saker/internal/aop/pb"
-	vendoredAOPOperation = "github.com/kksty/saker/internal/aop/operation"
-	vendoredCoreTypes    = "github.com/kksty/saker/internal/aop/types"
+	vendoredAOPProto     = "github.com/c1ayooo/4zrcin/internal/aop/pb"
+	vendoredAOPOperation = "github.com/c1ayooo/4zrcin/internal/aop/operation"
+	vendoredCoreTypes    = "github.com/c1ayooo/4zrcin/internal/aop/types"
 )
 
 // aopProtoImportRewrites is shared by every vendored file: the generated code
-// imports the sibling protocol packages, and saker's copies must resolve them
+// imports the sibling protocol packages, and zrcin's copies must resolve them
 // inside internal/aop instead of the harness module.
 var aopProtoImportRewrites = []AOPProtoRewrite{
 	{Harness: harnessAOPOperation, Vendored: vendoredAOPOperation},
@@ -77,7 +77,7 @@ var aopProtoImportRewrites = []AOPProtoRewrite{
 }
 
 // aopTypesImportRewrites is for the type packages: they import the AOP stream
-// types (aop/...) and the shared harness types (core/types), and saker's copies
+// types (aop/...) and the shared harness types (core/types), and zrcin's copies
 // resolve both inside internal/aop.
 var aopTypesImportRewrites = []AOPProtoRewrite{
 	{Harness: harnessAOPOperation, Vendored: vendoredAOPOperation},
@@ -93,7 +93,7 @@ type AOPProtoFile struct {
 	Name string
 	// HarnessPath is the generated file in the cyber-harness checkout.
 	HarnessPath string
-	// VendoredPath is the copy in the saker checkout.
+	// VendoredPath is the copy in the zrcin checkout.
 	VendoredPath string
 	// VendoredPackage renames the generated package clause when vendoring moved
 	// a file into a differently named package. No current AOP row needs it (the
@@ -120,7 +120,7 @@ var AOPProtoFiles = []AOPProtoFile{
 	// The type packages upstream generate into core/types; they are vendored
 	// together in internal/aop/types so the generated files keep their
 	// same-package references (agent.pb.go names CommandSpec unqualified) and
-	// saker decodes the harness's typed extensions from the generated code
+	// zrcin decodes the harness's typed extensions from the generated code
 	// instead of a hand-written copy of the field numbers.
 	{Name: "types/command", HarnessPath: "core/types/command.pb.go", VendoredPath: "internal/aop/types/command.pb.go", Rewrites: aopTypesImportRewrites},
 	{Name: "types/agent", HarnessPath: "core/types/agent.pb.go", VendoredPath: "internal/aop/types/agent.pb.go", Rewrites: aopTypesImportRewrites},
@@ -147,7 +147,7 @@ func aopProtoSpec() vendoredCheckSpec {
 		TableTitle:      "vendored AOP 生成文件",
 		MismatchTitle:   "AOP 生成代码",
 		Noun:            "生成文件",
-		FingerprintSeed: "saker-aop-proto-v1\n",
+		FingerprintSeed: "zrcin-aop-proto-v1\n",
 		FixHint: "修复：从 harness 源重新同步 vendored 生成文件（只复制上游生成文件，不改语义）：\n" +
 			"  Windows:     pwsh -File scripts/sync-aop-protos.ps1\n" +
 			"  Linux/macOS: ./scripts/sync-aop-protos.sh\n" +
@@ -163,7 +163,7 @@ func AOPProtoFileSHA256(content []byte, file AOPProtoFile) string {
 	return vendoredFileSHA256(content, vendoredRules{VendoredPackage: file.VendoredPackage, Rewrites: file.Rewrites})
 }
 
-// AOPProtoVendoredContent turns one harness generated file into the copy saker
+// AOPProtoVendoredContent turns one harness generated file into the copy zrcin
 // keeps: line endings are normalized, the documented import rewrites are
 // applied, and the package clause is renamed when the vendored file lives in a
 // differently named package. Nothing else is edited, so the output stays a
@@ -199,7 +199,7 @@ func AOPProtoSummary(info *AOPProtoInfo) string {
 }
 
 // SyncAOPProto copies the generated AOP files from the harness checkout into
-// saker, applying only the documented import/package rewrites. It is the
+// zrcin, applying only the documented import/package rewrites. It is the
 // upgrade path behind scripts/sync-aop-protos.*: generated code is never edited
 // by hand, it is replaced by the upstream copy. dryRun reports what would be
 // written without touching the tree.

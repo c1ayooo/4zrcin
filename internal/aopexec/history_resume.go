@@ -3,7 +3,7 @@ package aopexec
 // History rebuild for a continued turn.
 //
 // A host restart can leave a session shell that accepts turns but has lost its
-// in-memory transcript. Saker pages the Hub timeline, writes it as a history
+// in-memory transcript. 4zrcin pages the Hub timeline, writes it as a history
 // JSONL inside the case workspace, and asks the host's workspace-scoped /resume
 // to load it. /resume rotates onto a snapshot continuation, and the host reports
 // the rotated id as CommandResult.session_id (agent/session/session.go fills the
@@ -27,12 +27,12 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kksty/saker/internal/aop"
-	"github.com/kksty/saker/internal/aop/types"
-	"github.com/kksty/saker/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/aop"
+	"github.com/c1ayooo/4zrcin/internal/aop/types"
+	"github.com/c1ayooo/4zrcin/internal/executor"
 )
 
-const historyFileRel = ".saker/history.aop.jsonl"
+const historyFileRel = ".zrcin/history.aop.jsonl"
 
 // rebuildFromHistory rebuilds a session's transcript and returns the rotated
 // continuation. It first tries the existing session (a live host); a host that
@@ -81,7 +81,7 @@ func (e *Executor) rebuildFromHistory(ctx context.Context, conn *aop.Conn, req e
 	if err != nil {
 		return "", err
 	}
-	fresh, err := conn.OpenSession(ctx, nodeID, "saker: history", absWork)
+	fresh, err := conn.OpenSession(ctx, nodeID, "zrcin: history", absWork)
 	if err != nil {
 		return "", err
 	}
@@ -92,7 +92,7 @@ func (e *Executor) rebuildFromHistory(ctx context.Context, conn *aop.Conn, req e
 	if err != nil {
 		cctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		_ = conn.CloseSession(cctx, fresh.GetId(), "saker: 历史恢复失败")
+		_ = conn.CloseSession(cctx, fresh.GetId(), "zrcin: 历史恢复失败")
 		return "", err
 	}
 	return rotated, nil

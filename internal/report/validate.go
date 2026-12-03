@@ -7,8 +7,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // Validate checks a finished report against the evidence invariants that make it
@@ -154,17 +154,17 @@ func readFindings(dir string) ([]Finding, error) {
 
 // BuildPrompt is the whole brief of a report run. It carries the material, the
 // two artifacts and the hard invariants — the ones the code also checks. The
-// body's outline and wording live in the saker-report skill, which travels into
+// body's outline and wording live in the zrcin-report skill, which travels into
 // the same turn prompt; restating them here is how the two drift apart.
 func BuildPrompt(findings int, scope string) string {
 	var b strings.Builder
 	// The style half — two artifacts, per-finding sections, the findings.json
-	// fields, what not to write — lives in the saker-report skill body, which the
+	// fields, what not to write — lives in the zrcin-report skill body, which the
 	// generator prepends to this text. Restating it here made a second copy that
 	// drifted from the validated skill; this prompt is only the control-plane
 	// half: where the material is, how many findings may be written, and the
 	// authorization scope.
-	b.WriteString("你是报告撰写者。材料在当前目录；体例、产物与 findings.json 字段按上面的 saker-report 技能执行（只写 " + IndexFile + " 与 " + Findings + "，不建其他文件或目录）。\n\n")
+	b.WriteString("你是报告撰写者。材料在当前目录；体例、产物与 findings.json 字段按上面的 zrcin-report 技能执行（只写 " + IndexFile + " 与 " + Findings + "，不建其他文件或目录）。\n\n")
 	b.WriteString("## 材料（都在当前目录）\n")
 	b.WriteString("- " + Snapshot + "：本次要写的事实、目标、范围（唯一的结论来源）；每条事实带它当前断言的核验记录\n")
 	b.WriteString("- report.json：本报告的编号与生成时间\n")

@@ -9,7 +9,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
-	"github.com/kksty/saker/internal/ws"
+	"github.com/c1ayooo/4zrcin/internal/ws"
 )
 
 func TestRuntimeConfigUsesOnlySingleConnectionAndPreservesLegacySource(t *testing.T) {
@@ -307,7 +307,7 @@ jev:
 	}
 
 	// The LLM section stays a single explicit connection: the legacy provider
-	// catalogue and its saker metadata never reach the harness.
+	// catalogue and its zrcin metadata never reach the harness.
 	llm := runtimeSection(t, doc, "llm")
 	for _, forbidden := range []string{"providers", "active_profile", "api_keys", "tier", "fallback"} {
 		if _, ok := llm[forbidden]; ok {

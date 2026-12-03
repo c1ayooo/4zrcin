@@ -20,9 +20,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/kksty/saker/internal/ledger"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/ledger"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // MaxRecords caps one import; a full /16 sweep is not one ledger entry.
@@ -208,14 +208,14 @@ func (im *Importer) Import(path string) (Result, error) {
 				continue
 			}
 			if _, err := im.Store.AddFact(model.Fact{
-				IntentID:    att.IntentID,
-				Kind:        "service",
-				Title:       key,
-				Summary:     summarise(r),
-				Doc:         docFor(r),
+				IntentID:           att.IntentID,
+				Kind:               "service",
+				Title:              key,
+				Summary:            summarise(r),
+				Doc:                docFor(r),
 				DeclaredConfidence: "observed",
-				Origin:      model.OriginDerived,
-				EvidenceIDs: []string{att.EvidenceID},
+				Origin:             model.OriginDerived,
+				EvidenceIDs:        []string{att.EvidenceID},
 			}); err != nil {
 				return res, err
 			}
@@ -227,14 +227,14 @@ func (im *Importer) Import(path string) (Result, error) {
 			continue
 		}
 		if _, err := im.Store.AddFact(model.Fact{
-			IntentID:    att.IntentID,
-			Kind:        "host",
-			Title:       ip,
-			Summary:     fmt.Sprintf("%d 个端口开放", len(ports)),
-			Doc:         docForHost(ip, ports),
+			IntentID:           att.IntentID,
+			Kind:               "host",
+			Title:              ip,
+			Summary:            fmt.Sprintf("%d 个端口开放", len(ports)),
+			Doc:                docForHost(ip, ports),
 			DeclaredConfidence: "observed",
-			Origin:      model.OriginDerived,
-			EvidenceIDs: []string{att.EvidenceID},
+			Origin:             model.OriginDerived,
+			EvidenceIDs:        []string{att.EvidenceID},
 		}); err != nil {
 			return res, err
 		}
@@ -243,14 +243,14 @@ func (im *Importer) Import(path string) (Result, error) {
 	}
 
 	if _, err := im.Store.AddFact(model.Fact{
-		IntentID:    att.IntentID,
-		Kind:        "note",
-		Title:       "资产导入",
-		Summary:     fmt.Sprintf("%d 条结果 / %d 个主机", res.Records, res.Hosts),
-		Doc:         docForImport(order, byHost),
+		IntentID:           att.IntentID,
+		Kind:               "note",
+		Title:              "资产导入",
+		Summary:            fmt.Sprintf("%d 条结果 / %d 个主机", res.Records, res.Hosts),
+		Doc:                docForImport(order, byHost),
 		DeclaredConfidence: "observed",
-		Origin:      model.OriginDerived,
-		EvidenceIDs: []string{att.EvidenceID},
+		Origin:             model.OriginDerived,
+		EvidenceIDs:        []string{att.EvidenceID},
 	}); err != nil {
 		return res, err
 	}

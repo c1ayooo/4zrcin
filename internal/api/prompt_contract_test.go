@@ -16,9 +16,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/kksty/saker/internal/executor"
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // readSkillAsset reads one shipped skill body. The skills are file content under
@@ -187,7 +187,7 @@ func TestContinuationPromptsDoNotPromiseUnwrittenIndexes(t *testing.T) {
 		"fresh wake":   s.wakePrompt(in, false),
 	}
 	for name, prompt := range prompts {
-		for _, banned := range []string{"本轮已刷新", "已刷新", "本轮已写", ".saker/graph.json", runInputFile} {
+		for _, banned := range []string{"本轮已刷新", "已刷新", "本轮已写", ".zrcin/graph.json", runInputFile} {
 			if strings.Contains(prompt, banned) {
 				t.Errorf("%s prompt claims an index write that may not have happened (%q):\n%s", name, banned, prompt)
 			}
@@ -283,7 +283,7 @@ func TestHandoffBriefDoesNotClaimCompleteContext(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := st.UpdateRun(src.ID, func(r *model.Run) { r.BriefPath = ".saker/briefs/" + src.ID + ".md" }); err != nil {
+	if _, err := st.UpdateRun(src.ID, func(r *model.Run) { r.BriefPath = ".zrcin/briefs/" + src.ID + ".md" }); err != nil {
 		t.Fatal(err)
 	}
 	in, err = st.UpdateIntent(in.ID, func(i *model.Intent) {
@@ -409,7 +409,7 @@ func TestBattlefieldReadDetailsLiveInTheSkill(t *testing.T) {
 	}
 
 	skill := readSkillAsset(t, "collaborate")
-	for _, want := range []string{`"$SAKER_BIN" board`, "truncated/dropped/has_more/next_cursor", "不要再拿 python 解析"} {
+	for _, want := range []string{`"$ZRCIN_BIN" board`, "truncated/dropped/has_more/next_cursor", "不要再拿 python 解析"} {
 		if !strings.Contains(skill, want) {
 			t.Errorf("collaborate skill lost the moved read detail %q", want)
 		}

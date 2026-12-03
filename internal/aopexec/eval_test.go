@@ -1,7 +1,7 @@
 package aopexec
 
 // Evaluation detail: the harness attaches cyber.agent.EvalDetail to status
-// events (eval_start / eval_end / eval_error). Saker decodes the vendored
+// events (eval_start / eval_end / eval_error). 4zrcin decodes the vendored
 // generated message, so the fixtures below build the real generated type and
 // let proto3 marshal it; the only hand-written wire assertion left is the
 // "a false bool is omitted" fact, which is exactly what the decoder must not
@@ -16,9 +16,9 @@ import (
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/anypb"
 
-	pb "github.com/kksty/saker/internal/aop/pb"
-	types "github.com/kksty/saker/internal/aop/types"
-	"github.com/kksty/saker/internal/executor"
+	pb "github.com/c1ayooo/4zrcin/internal/aop/pb"
+	types "github.com/c1ayooo/4zrcin/internal/aop/types"
+	"github.com/c1ayooo/4zrcin/internal/executor"
 )
 
 // evalEvent builds the status event an evaluator emits: the state names the

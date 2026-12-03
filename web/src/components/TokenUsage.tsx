@@ -47,7 +47,7 @@ function Figure({ label, value }: { label: string; value: string }) {
   return (
     <>
       <span className="text-ink-3">{label}</span>
-      <span className="saker-nums text-right font-medium text-ink-2">{value}</span>
+      <span className="zrcin-nums text-right font-medium text-ink-2">{value}</span>
     </>
   )
 }
@@ -72,12 +72,12 @@ export function ProjectTokens({ usage }: { usage?: ProjectTokenUsage }) {
         </span>
       ) : (
         <span>
-          tokens <span className="saker-nums text-[11px] font-semibold text-ink">{num(usage.total_tokens)}</span>
+          tokens <span className="zrcin-nums text-[11px] font-semibold text-ink">{num(usage.total_tokens)}</span>
         </span>
       )}
       {usage?.subagent_tokens !== undefined && (
         <span className="rounded bg-surface-1 px-1.5 text-ink-2">
-          Subagent <span className="saker-nums font-semibold">{num(usage.subagent_tokens)}</span>
+          Subagent <span className="zrcin-nums font-semibold">{num(usage.subagent_tokens)}</span>
         </span>
       )}
       <ChevronDown className="h-3.5 w-3.5 text-ink-3 transition-transform motion-reduce:transition-none group-hover:rotate-180 group-focus-within:rotate-180" />

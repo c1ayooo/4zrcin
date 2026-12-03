@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/kksty/saker/internal/model"
-	"github.com/kksty/saker/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // Recover settles the ledger: a run recorded as running belongs to a process
@@ -36,7 +36,7 @@ func TestRecoverSettlesRunningRunsAndLeavesSessionMarkers(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	caseDir := filepath.Join(dir, "cases", in.ID, ".saker")
+	caseDir := filepath.Join(dir, "cases", in.ID, ".zrcin")
 	if err := os.MkdirAll(caseDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
