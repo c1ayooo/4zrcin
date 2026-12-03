@@ -1,0 +1,144 @@
+package api
+
+import (
+	"fmt"
+	"net/http"
+
+	"github.com/kksty/saker/internal/evidence"
+	"github.com/kksty/saker/internal/model"
+	"github.com/kksty/saker/internal/store"
+)
+
+// premiseReadiness is one mounted fact as it stands now: its ledger state,
+// assertion version, observation time, latest passing review record, and the
+// integrity of its registered originals. It is a view, not a verdict.
+type premiseReadiness struct {
+	ID           string `json:"id"`
+	Title        string `json:"title,omitempty"`
+	ClaimVersion uint64 `json:"claim_version,omitempty"`
+	// Status is the three-state ledger view: recorded (present, not withdrawn),
+	// withdrawn, or missing. There is no verification state.
+	Status string `json:"status"`
+	// ObservedAt is when the writer says the assertion was observed, rendered
+	// in the stored zone ("2006-01-02 15:04"). The version freeze only notices
+	// ledger edits, never the environment an old assertion recorded, so the
+	// reader gets the age as a fact and judges freshness against the current
+	// time. Empty when the fact states no observation time.
+	ObservedAt string `json:"observed_at,omitempty"`
+	// Integrity is the byte check of the fact's registered originals.
+	Integrity string `json:"integrity"`
+	// Reason explains a missing row or a non-intact original.
+	Reason string `json:"reason,omitempty"`
+	// Notice is the reminder that the producing direction has not settled.
+	Notice      string `json:"notice,omitempty"`
+	ReviewID    string `json:"review_id,omitempty"`
+	VerifierRun string `json:"verifier_run,omitempty"`
+}
+
+type intentReadiness struct {
+	IntentID string             `json:"intent_id"`
+	Premises []premiseReadiness `json:"premises"`
+}
+
+type readinessInputs struct {
+	facts   map[string]model.Fact
+	proofs  map[string]model.Evidence
+	reviews []model.Review
+}
+
+func newReadinessInputs(db store.DB) readinessInputs {
+	inputs := readinessInputs{
+		facts:   make(map[string]model.Fact, len(db.Facts)),
+		proofs:  make(map[string]model.Evidence, len(db.Evidence)),
+		reviews: db.Reviews,
+	}
+	for _, f := range db.Facts {
+		inputs.facts[f.ID] = f
+	}
+	for _, e := range db.Evidence {
+		inputs.proofs[e.ID] = e
+	}
+	return inputs
+}
+
+// Readiness lists each mounted fact as it stands now. It judges nothing: a
+// withdrawn or missing row is reported as the ledger holds it, and the
+// goal-completion evidence rules live with the goal handlers.
+//
+// checkBytes re-hashes every registered original. The board cannot afford to
+// look up every file, while the session's premise projection must answer with
+// the same predicate the freeze records.
+func (s *Server) readiness(db store.DB, in model.Intent, checkBytes bool) intentReadiness {
+	return s.readinessFromInputs(newReadinessInputs(db), in, checkBytes)
+}
+
+func (s *Server) readinessFromInputs(inputs readinessInputs, in model.Intent, checkBytes bool) intentReadiness {
+	out := intentReadiness{IntentID: in.ID, Premises: []premiseReadiness{}}
+	for _, id := range in.FromFactIDs {
+		f, ok := inputs.facts[id]
+		if !ok {
+			out.Premises = append(out.Premises, premiseReadiness{ID: id, Status: premiseMissing, Integrity: "unknown", Reason: "挂载记录不存在"})
+			continue
+		}
+		status := premiseRecorded
+		if f.Withdrawn() {
+			status = premiseWithdrawn
+		}
+		row := premiseReadiness{ID: id, Title: f.Title, Status: status, ClaimVersion: f.ClaimVersion, Integrity: "none"}
+		if f.ObservedAt != nil {
+			row.ObservedAt = f.ObservedAt.Format(observedAtLayout)
+		}
+		if s.Store != nil {
+			if owner := s.Store.PremiseOwnerStillLive(f, in.ID); owner != "" {
+				row.Notice = store.UnsettledPremiseSourceReason(owner, f.ClaimVersion)
+			}
+		}
+		if proof, proven := model.CurrentProof(f, inputs.reviews); proven {
+			row.ReviewID, row.VerifierRun = proof.ID, proof.VerifierRun
+		}
+		if len(f.EvidenceIDs) > 0 {
+			row.Integrity = "not_checked"
+			if checkBytes {
+				row.Integrity = "intact"
+			}
+			for _, eid := range f.EvidenceIDs {
+				e, exists := inputs.proofs[eid]
+				if !exists || !store.EvidenceVerifiable(e) {
+					row.Reason = fmt.Sprintf("原件 %s 不在账本里或没有保全摘要", eid)
+					row.Integrity = "missing"
+					break
+				}
+				if !checkBytes {
+					continue
+				}
+				if err := evidence.Verify(s.CaseRoot, e); err != nil {
+					row.Reason = fmt.Sprintf("证据 %s：%v", eid, err)
+					row.Integrity = "invalid"
+					break
+				}
+			}
+		}
+		out.Premises = append(out.Premises, row)
+	}
+	return out
+}
+
+func (s *Server) getIntentReadiness(w http.ResponseWriter, r *http.Request) {
+	db := s.Store.Snapshot()
+	for _, in := range db.Intents {
+		if in.ID == r.PathValue("id") {
+			out := s.readiness(db, in, r.URL.Query().Get("verify_bytes") == "1")
+			if harnessSession(r) {
+				for i := range out.Premises {
+					switch out.Premises[i].Status {
+					case premiseWithdrawn, premiseMissing:
+						out.Premises[i].Title = ""
+					}
+				}
+			}
+			writeJSON(w, 200, out)
+			return
+		}
+	}
+	writeErr(w, 404, "意图不存在")
+}

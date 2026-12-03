@@ -1,0 +1,265 @@
+package api
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/kksty/saker/internal/collab"
+	"github.com/kksty/saker/internal/decider"
+	"github.com/kksty/saker/internal/model"
+)
+
+// observedRound is what the stub commander saw: the round's prompt and the wake
+// that started it.
+type observedRound struct {
+	prompt string
+	wake   string
+}
+
+// wakeObserver runs a real decider loop with a stub commander and no heartbeat,
+// so a round happens only when a handler schedules one. settled records the
+// AutoPause hand-off (Settled) the loop makes without a model round.
+type wakeObserver struct {
+	rounds  chan observedRound
+	settled chan struct{}
+}
+
+func startWakeObserver(t *testing.T, s *Server) *wakeObserver {
+	t.Helper()
+	obs := &wakeObserver{rounds: make(chan observedRound, 8), settled: make(chan struct{}, 8)}
+	var r *decider.Runner
+	r = decider.NewRunner(s.Store, nil, "")
+	r.ModelName = "fixture"
+	r.Debounce = 5 * time.Millisecond
+	r.Heartbeat = time.Hour
+	r.Commander = func(_ context.Context, prompt string, _ bool) (decider.RoundResult, error) {
+		// Activity carries the wake when the round starts, before the model is
+		// called; the decision log's copy is only written when the round ends.
+		obs.rounds <- observedRound{prompt: prompt, wake: r.Status().Activity.Wake}
+		return decider.RoundResult{}, nil
+	}
+	r.Settled = func() { obs.settled <- struct{}{} }
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	r.Start(ctx)
+	s.Decider = r
+	return obs
+}
+
+// round waits for the one round a write scheduled and checks the journal
+// reason it carried and the wake that started it.
+func (o *wakeObserver) round(t *testing.T, code, wake string) string {
+	t.Helper()
+	select {
+	case got := <-o.rounds:
+		if !strings.Contains(got.prompt, `"code":"`+code+`"`) {
+			t.Fatalf("round prompt carries no %s reason: %.300s", code, got.prompt)
+		}
+		if got.wake != wake {
+			t.Fatalf("round wake = %q, want %q", got.wake, wake)
+		}
+		return got.prompt
+	case <-o.settled:
+		t.Fatalf("the project settled instead of running the %s round", code)
+	case <-time.After(5 * time.Second):
+		t.Fatalf("no round carried %s", code)
+	}
+	return ""
+}
+
+// quiet asserts that nothing was scheduled: no round and no settle.
+func (o *wakeObserver) quiet(t *testing.T) {
+	t.Helper()
+	select {
+	case got := <-o.rounds:
+		t.Fatalf("a write bought a round it should not have: %.300s", got.prompt)
+	case <-o.settled:
+		t.Fatal("the project settled on a write that changed nothing")
+	case <-time.After(150 * time.Millisecond):
+	}
+}
+
+// settle waits for the AutoPause hand-off and asserts it cost no model round.
+func (o *wakeObserver) settle(t *testing.T) {
+	t.Helper()
+	select {
+	case got := <-o.rounds:
+		t.Fatalf("a finished engagement bought a model round: %.300s", got.prompt)
+	case <-o.settled:
+	case <-time.After(5 * time.Second):
+		t.Fatal("closing the last open goal did not settle the project")
+	}
+}
+
+// The console's goal editor and documents page rewrite the operator's endpoint
+// and constraints. None of those handlers scheduled a round, so an idle
+// commander saw a goal edit only when the next five-minute heartbeat found it,
+// and a start/constraint edit never (attention routed it as a local event).
+// Every operator write that changes something now schedules one non-forced
+// wake; the journal reason is what admits the round.
+func TestOperatorGoalAndDocumentEditsScheduleTheCommander(t *testing.T) {
+	s, _ := newBindingServer(t)
+	obs := startWakeObserver(t, s)
+
+	rec := call(t, s, http.MethodPost, "/api/goals", map[string]any{
+		"statement": "拿到初始立足点", "start": "已知 10.0.0.0/24",
+	})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("create goal = %d %s", rec.Code, rec.Body.String())
+	}
+	var g model.Goal
+	if err := json.Unmarshal(rec.Body.Bytes(), &g); err != nil {
+		t.Fatal(err)
+	}
+	if p := obs.round(t, "goal_changed", "goal"); !strings.Contains(p, "拿到初始立足点") {
+		t.Fatal("the round did not carry the new goal")
+	}
+
+	update := func(statement string, wantQuiet bool) {
+		t.Helper()
+		rec := call(t, s, http.MethodPost, "/api/goals/"+g.ID+"/update", map[string]any{
+			"statement": statement, "start": "已知 10.0.0.0/24", "revision": s.Store.GoalRevision(g.ID),
+		})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("update goal = %d %s", rec.Code, rec.Body.String())
+		}
+		if wantQuiet {
+			obs.quiet(t)
+			return
+		}
+		if p := obs.round(t, "goal_changed", "goal"); !strings.Contains(p, statement) {
+			t.Fatalf("the round did not carry the edited goal %q", statement)
+		}
+	}
+	update("改短的终点", false)
+	// A save that did not move the revision changed nothing and buys nothing.
+	update("改短的终点", true)
+
+	save := func(path, text string, revision uint64, wantQuiet bool) {
+		t.Helper()
+		rec := call(t, s, http.MethodPut, path, map[string]any{"text": text, "revision": revision})
+		if rec.Code != http.StatusOK {
+			t.Fatalf("save %s = %d %s", path, rec.Code, rec.Body.String())
+		}
+		if wantQuiet {
+			obs.quiet(t)
+		}
+	}
+	save("/api/documents/scope", "起点：已拿到 10.0.0.5 的 shell", 0, false)
+	obs.round(t, "document_changed", "document")
+	save("/api/documents/scope", "起点：已拿到 10.0.0.5 的 shell", 1, true)
+	save("/api/documents/constraints", "内置约束：只读验证，不写数据", 0, false)
+	obs.round(t, "document_changed", "document")
+}
+
+// The end of an engagement must not cost a model round. The wake is not
+// forced, so the round's gate finds nothing to attend to: hand-stamping the last
+// open goal hands the project straight to AutoPause, and withdrawing (closing)
+// it leaves a quiet project. Closing is a withdrawal, not a completion, so it
+// does not settle the project — only a stamp does. Reopening the stamp is a real
+// goal change and does buy the round.
+func TestClosingOrStampingTheLastGoalCostsNoModelRound(t *testing.T) {
+	s, _ := newBindingServer(t)
+	obs := startWakeObserver(t, s)
+
+	create := func(statement string) model.Goal {
+		t.Helper()
+		rec := call(t, s, http.MethodPost, "/api/goals", map[string]any{"statement": statement})
+		if rec.Code != http.StatusCreated {
+			t.Fatalf("create goal = %d %s", rec.Code, rec.Body.String())
+		}
+		var g model.Goal
+		if err := json.Unmarshal(rec.Body.Bytes(), &g); err != nil {
+			t.Fatal(err)
+		}
+		obs.round(t, "goal_changed", "goal")
+		return g
+	}
+
+	// A withdrawal: no round, and the project is not reported as finished.
+	first := create("第一个终点")
+	rec := call(t, s, http.MethodPost, "/api/goals/"+first.ID+"/close", map[string]any{"reason": "操作员撤回"})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("close goal = %d %s", rec.Code, rec.Body.String())
+	}
+	obs.quiet(t)
+
+	// A manual stamp is the other way an engagement ends, and it settles.
+	e, err := s.Store.AddEvidence(model.Evidence{URI: "in_new/proof.txt"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := create("第二个终点")
+	rec = call(t, s, http.MethodPost, "/api/goals/"+second.ID+"/met", map[string]any{
+		"evidence_id": e.ID, "note": "证据文件已归档",
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("stamp goal = %d %s", rec.Code, rec.Body.String())
+	}
+	obs.settle(t)
+
+	// Withdrawing the stamp reopens the goal: the commander is told.
+	rec = call(t, s, http.MethodPost, "/api/goals/"+second.ID+"/reopen", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("reopen goal = %d %s", rec.Code, rec.Body.String())
+	}
+	obs.round(t, "goal_changed", "goal")
+}
+
+// A goal change the live commander round makes on an operator's instruction is
+// that round's own action. Scheduling the operator's follow-up wake for it
+// bought a second round for work the round had just done itself; the journal
+// entry still reaches the next ordinary round.
+func TestCommanderSessionGoalWriteDoesNotScheduleTheOperatorWake(t *testing.T) {
+	s, _ := newBindingServer(t)
+	run, err := s.Store.AddRun(model.Run{Purpose: "commander"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.NativeMessageLookup = func(id string) (NativeMessage, bool) {
+		if id != "evt-op-goal" {
+			return NativeMessage{}, false
+		}
+		return NativeMessage{IOAMessageID: "ioa-op-goal", EventID: "evt-op-goal",
+			From: collab.OperatorID, To: collab.CommanderID, Text: "把终点改短"}, true
+	}
+	g, err := s.Store.AddGoal(model.Goal{Statement: "旧终点", UpdatedBy: collab.OperatorID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	obs := startWakeObserver(t, s)
+
+	body, _ := json.Marshal(map[string]any{
+		"statement": "新终点", "operator_message_id": "evt-op-goal", "revision": s.Store.GoalRevision(g.ID),
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/goals/"+g.ID+"/update", bytes.NewReader(body))
+	req.Header.Set("Content-Type", "application/json")
+	req = req.WithContext(WithIdentity(req.Context(), collab.Identity{ParticipantID: collab.CommanderID, RunID: run.ID}))
+	mux := http.NewServeMux()
+	s.Register(mux)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("commander goal edit = %d %s", rec.Code, rec.Body.String())
+	}
+	if got := s.goalByID(g.ID).Statement; got != "新终点" {
+		t.Fatalf("goal statement = %q", got)
+	}
+	obs.quiet(t)
+
+	found := false
+	for _, reason := range s.Store.CommanderAttention().Reasons {
+		if reason.Code == "goal_changed" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("the commander's goal edit left no journal demand for the next ordinary round")
+	}
+}

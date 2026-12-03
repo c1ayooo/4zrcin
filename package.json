@@ -1,0 +1,18 @@
+{
+  "name": "saker",
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "description": "Saker 控制台前端（web/packages/ui 组件库）。Go 侧只用构建产物，见 web/。",
+  "scripts": {
+    "dev": "pnpm --filter @saker/web dev",
+    "build": "pnpm --filter @saker/web build",
+    "typecheck": "pnpm --filter @saker/web typecheck",
+    "test": "pnpm --filter @saker/web test"
+  },
+  "dependencies": {
+    "express": "^4.22.3",
+    "vm2": "^3.9.19"
+  }
+}

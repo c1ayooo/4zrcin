@@ -1,0 +1,88 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import React from 'react'
+import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import {
+  LATEST_THRESHOLD_PX,
+  countNewRows,
+  scrollViewportToLatest,
+  useLatestScroll,
+  viewportAtLatest,
+} from '../src/lib/latest-scroll.ts'
+
+test('new messages are counted even when a bounded stream drops its oldest row', () => {
+  const previous = new Set(['one', 'two', 'three'])
+  assert.equal(countNewRows(previous, ['two', 'three', 'four']), 1)
+  assert.equal(countNewRows(previous, ['one', 'two', 'three']), 0)
+})
+
+class FakeViewport {
+  scrollHeight = 1000
+  clientHeight = 400
+  scrollTop = 0
+  calls: ScrollToOptions[] = []
+  scrollTo(options: ScrollToOptions) {
+    this.calls.push(options)
+    this.scrollTop = Number(options.top ?? 0)
+  }
+}
+
+test('the latest position is the bottom edge within a small threshold', () => {
+  const viewport = new FakeViewport()
+  assert.equal(viewportAtLatest(viewport), false)
+  viewport.scrollTop = 600
+  assert.equal(viewportAtLatest(viewport), true)
+  viewport.scrollTop = 600 - LATEST_THRESHOLD_PX
+  assert.equal(viewportAtLatest(viewport), true, 'a few pixels off is still reading the newest row')
+  viewport.scrollTop = 600 - LATEST_THRESHOLD_PX - 1
+  assert.equal(viewportAtLatest(viewport), false)
+  assert.equal(viewportAtLatest(null), true, 'an unmounted pane is not "away" from the latest row')
+})
+
+test('jumping scrolls the viewport itself and can request a smooth animation', () => {
+  const viewport = new FakeViewport()
+  scrollViewportToLatest(viewport)
+  assert.deepEqual(viewport.calls, [{ top: 1000, behavior: 'auto' }])
+  assert.equal(viewport.scrollTop, 1000)
+  scrollViewportToLatest(viewport, 'smooth')
+  assert.deepEqual(viewport.calls.at(-1), { top: 1000, behavior: 'smooth' })
+})
+
+test('the viewport helper tolerates an element without scrollTo (SSR test doubles)', () => {
+  const viewport = { scrollHeight: 90, clientHeight: 20, scrollTop: 0 } as unknown as HTMLElement
+  scrollViewportToLatest(viewport)
+  assert.equal(viewport.scrollTop, 90)
+})
+
+test('scrolling away immediately after jumping still counts the next stream row', async () => {
+  // The jump is synchronous. A leftover smooth-scroll grace period used to
+  // swallow the operator's next scroll and snap the pane back on append.
+  const element = new EventTarget()
+  const viewport = Object.assign(element, {
+    scrollHeight: 1000, clientHeight: 400, scrollTop: 0,
+    scrollTo({ top }: ScrollToOptions) { this.scrollTop = Math.min(Number(top), 600) },
+  })
+  let latest: ReturnType<typeof useLatestScroll<HTMLDivElement>>
+  function Timeline({ keys }: { keys: string[] }) {
+    latest = useLatestScroll<HTMLDivElement>(keys.length, 'conversation', undefined, undefined, keys)
+    return React.createElement('div', { ref: latest.ref })
+  }
+  let renderer!: ReactTestRenderer
+  await act(async () => {
+    renderer = create(React.createElement(Timeline, { keys: ['old', 'current'] }), { createNodeMock: () => viewport })
+  })
+  try {
+    act(() => latest.jump())
+    assert.equal(viewport.scrollTop, 600)
+    act(() => {
+      viewport.scrollTop = 200
+      viewport.dispatchEvent(new Event('scroll'))
+    })
+    assert.equal(latest!.pinned, false)
+    act(() => renderer.update(React.createElement(Timeline, { keys: ['current', 'new'] })))
+    assert.equal(viewport.scrollTop, 200)
+    assert.equal(latest!.unread, 1)
+  } finally {
+    act(() => renderer.unmount())
+  }
+})
