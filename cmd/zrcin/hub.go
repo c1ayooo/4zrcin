@@ -52,11 +52,12 @@ type hubConfig struct {
 	// APIBase is this console's own URL. The commander session calls the
 	// control-plane API with it (D78).
 	APIBase string
-	// ConsoleToken is the operator's login token. The local host does not get
-	// it: zrcin derives the scoped agent token from it and puts that in the
-	// host environment instead, so no harness session (commander or executor)
-	// can reach the operator-only routes (D109).
-	ConsoleToken string
+	// InstanceSecret is the instance's JWT signing key. The local host does
+	// not get the operator's session credential: zrcin derives the scoped
+	// agent token from the secret and puts that in the host environment
+	// instead, so no harness session (commander or executor) can reach the
+	// operator-only routes (D109).
+	InstanceSecret string
 	// Collab issues the per-run participant tokens. It is process-local: a
 	// token belongs to a live run, and a restart ends that run.
 	Collab *collab.Registry
@@ -369,11 +370,11 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 	// ledger must not keep a copy of it.
 	srv.Secrets = func() []string {
 		var out []string
-		if token := strings.TrimSpace(h.cfg.ConsoleToken); token != "" {
-			// The console token is the instance credential; it stays out of run
-			// journals. Harness sessions no longer inherit a derived token (each
-			// gets its own per-run credential in its case), so there is no second
-			// static secret to redact here.
+		if token := strings.TrimSpace(h.cfg.InstanceSecret); token != "" {
+			// The instance secret is the signing credential; it stays out of
+			// run journals. Harness sessions no longer inherit a derived token
+			// (each gets its own per-run credential in its case), so there is
+			// no second static secret to redact here.
 			out = append(out, token)
 		}
 		if h.settings != nil {

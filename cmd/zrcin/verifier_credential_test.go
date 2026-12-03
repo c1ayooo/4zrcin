@@ -111,7 +111,7 @@ func TestVerifierReadOnlyCredentialReachesOnlyTheReadSurface(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	handler := newConsoleAuth("console-token", registry).wrap(h)
+	handler := testAuth(t, nil, registry).wrap(h)
 
 	do := func(method, token, path string) (int, string) {
 		t.Helper()
