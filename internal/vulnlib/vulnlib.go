@@ -184,6 +184,15 @@ func QuarantineCorruptIndex(dir string) (string, error) {
 	return "", fmt.Errorf("%s.corrupt-* 已有 100 个同名备份，未覆盖任何一个", path)
 }
 
+// Has 报告该来源是否已入库，供通知等副作用判断「首次申报」：同一事实的
+// 复核更新（unverified → verified）会再次 Upsert，但只有第一次才值得推送。
+func (l *Library) Has(projectID, sourceID string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	_, ok := l.byKey[keyOf(projectID, sourceID)]
+	return ok
+}
+
 // Upsert records one declaration. The same fact updated twice (a corrected
 // assertion, or a withdrawal) keeps its id and creation time, so a re-scan does
 // not create a second row for the same finding.

@@ -4,6 +4,7 @@ import {
   BookOpen,
   FolderKanban,
   Radar,
+  Bell,
   Settings as SettingsIcon,
   ShieldAlert,
   SquareTerminal,
@@ -30,6 +31,7 @@ const GLOBAL_NAV = [
   { id: 'kb', label: '世界知识', icon: BookOpen },
   { id: 'vulns', label: '漏洞库', icon: ShieldAlert },
   { id: 'pocs', label: 'POC 库', icon: SquareTerminal },
+  { id: 'notifications', label: '通知中心', icon: Bell },
   { id: 'settings', label: '设置', icon: SettingsIcon },
 ] as const
 
@@ -44,6 +46,7 @@ const PAGE_LOADERS = {
   kb: () => import('@/views/Knowledge').then((m) => ({ default: m.Knowledge })),
   vulns: () => import('@/views/Vulns').then((m) => ({ default: m.Vulns })),
   pocs: () => import('@/views/POCs').then((m) => ({ default: m.POCs })),
+  notifications: () => import('@/views/Notifications').then((m) => ({ default: m.Notifications })),
   settings: () => import('@/views/Settings').then((m) => ({ default: m.SettingsPage })),
 } satisfies Record<GlobalView, () => Promise<{ default: ComponentType<any> }>>
 
@@ -60,6 +63,7 @@ const POCs = lazy(PAGE_LOADERS.pocs)
 const Projects = lazy(PAGE_LOADERS.projects)
 const SettingsPage = lazy(PAGE_LOADERS.settings)
 const Vulns = lazy(PAGE_LOADERS.vulns)
+const Notifications = lazy(PAGE_LOADERS.notifications)
 
 export function GlobalShell() {
   const location = useConsoleLocation()
@@ -173,6 +177,8 @@ export function GlobalShell() {
               <Vulns projects={list} />
             ) : view === 'pocs' ? (
               <POCs />
+            ) : view === 'notifications' ? (
+              <Notifications />
             ) : (
               <SettingsPage />
             )}
