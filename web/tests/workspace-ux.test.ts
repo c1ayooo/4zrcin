@@ -261,29 +261,35 @@ test('expired login during evidence preview keeps the selected view and record',
   assert.equal(redirect.searchParams.get('next'), next)
 })
 
-test('single model gateway saves one key and connectivity runs only on explicit click', async () => {
- let saved:any={base_url:'http://gateway.test/v1',model:'route',provider:'openai',api_key_set:true,configured:true}
- let checks=0, writes:any[]=[]
+test('a model record save probes the candidate first and saves through the route API', async () => {
+ let checks=0, routes:any[]=[]
+ const probes:any[]=[]
+ const saved:any={base_url:'http://gateway.test/v1',model:'route',provider:'openai',api_key_set:true,configured:true}
  api.settings=async()=>saved
+ api.llmRoute=async()=>({connections:[],keys:[],run:{},managed:false,current:{configured:false}})
  api.projectIndex=async()=>({projects:[]})
  api.runtimeSettings=async()=>({auxiliary_concurrency:1,max_auxiliary_concurrency:8})
- api.saveSettings=async(body:any)=>{writes.push(body);saved={...saved,...body,api_key:undefined};return saved}
- api.checkModel=async()=>{checks++;return {available:true,returned_model:'actual-model'}}
+ api.checkModel=async(body:any)=>{checks++;probes.push(body);return {available:checks>1}}
+ api.saveLlmRoute=async(body:any)=>{routes.push(body);return {saved:true,managed:true}}
  await act(async()=>{renderer=create(React.createElement(ConfirmProvider,null,React.createElement(SettingsPage)))})
- assert.equal(checks,0)
- assert.equal(renderer!.root.findAllByProps({'aria-label':'暂停使用 one'}).length,0)
+ assert.equal(checks,0,'mounting the page never probes on its own')
  await act(async()=>{renderer!.root.findByProps({'aria-label':'模型名称'}).props.onChange({target:{value:'new-route'}})})
  const button=(label:string)=>renderer!.root.findAllByType('button').find(node=>node.children.includes(label))!
- assert.equal(button('检测连接').props.disabled,true)
- await act(async()=>{await button('保存并应用').props.onClick()})
- assert.equal(writes.length,1)
- assert.equal(writes[0].model,'new-route')
- assert.equal(writes[0].api_key,'')
- assert.deepEqual(Object.keys(writes[0]).sort(),['api_key','base_url','context_window','max_tokens','model','provider'])
- assert.equal(button('检测连接').props.disabled,false)
- await act(async()=>{await button('检测连接').props.onClick()})
+ // 第一次探测失败：错误上屏，路由 API 一次都不碰。
+ await act(async()=>{await button('校验并保存').props.onClick()})
  assert.equal(checks,1)
- assert.ok(JSON.stringify(renderer!.toJSON()).includes('actual-model'))
+ assert.equal(routes.length,0,'a failed probe must not save')
+ // 第二次探测通过：写体落进路由文档，第一条记录继承生效 Key（不带 api_key）。
+ await act(async()=>{await button('校验并保存').props.onClick()})
+ assert.equal(checks,2)
+ assert.equal(routes.length,1)
+ assert.equal(routes[0].connections[0].model,'new-route')
+ assert.equal(routes[0].connections[0].base_url,'http://gateway.test/v1')
+ assert.equal('api_key' in routes[0].keys[0],false)
+ // 探测体带走草稿模型与地址（api_key 留空 = 服务端用生效 Key 兜底）。
+ assert.equal(probes[1].model,'new-route')
+ assert.equal(probes[1].base_url,'http://gateway.test/v1')
+ assert.equal('api_key' in probes[1],false)
 })
 
 test('a failed precheck read stops generation and says 预检不可用 instead of generating', async () => {

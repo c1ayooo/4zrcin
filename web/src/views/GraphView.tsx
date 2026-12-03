@@ -54,6 +54,7 @@ import {
 import { BoardCounters } from '@/components/BoardCounters'
 import { ConsoleRail } from '@/components/ConsoleRail'
 import { FreshnessPill } from '@/components/FreshnessPill'
+import { LlmRouteSwitcher } from '@/components/LlmRouteSwitcher'
 import { AppendGoalDialog } from '@/components/AppendGoalDialog'
 import { CreateIntentDialog } from '@/components/CreateIntentDialog'
 import { SealGoalDialog, type SealGoalRef } from '@/components/SealGoalDialog'
@@ -831,6 +832,10 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
           </span>
         </Button>
       )}
+      {/* The LLM account chain rides here too: the operator switches accounts
+          without leaving the engagement. It renders nothing until the route
+          has ≥2 usable keys, so single-key pages stay as they were. */}
+      <LlmRouteSwitcher />
       {/* Occasional controls sit behind one grouped entry: close out, append a
           goal after a closed engagement, run one round. None is a daily click,
           and each keeps its state and validation on its own button. */}

@@ -4,6 +4,7 @@ import { Badge, Button, Callout, EmptyState, Input, Select, SelectContent, Selec
 import { Page, Panel } from '@/components/Page'
 import { GuardrailPolicyCard } from '@/components/GuardrailPolicyCard'
 import { ProjectSettingsCard } from '@/components/ProjectSettingsCard'
+import { RouteChainCard } from '@/components/RouteChainCard'
 import { ApiError, api } from '@/lib/api'
 import { useLoad, usePoll, type AsyncState } from '@/lib/hooks'
 import {
@@ -37,26 +38,6 @@ const SETTINGS_TABS = [
  * alias only names a default base_url, so the interface address above still
  * wins when it is filled in.
  */
-const MODEL_VENDOR_PRESETS = [
-  { value: 'deepseek', label: 'DeepSeek' },
-  { value: 'moonshot', label: 'Moonshot / Kimi' },
-  { value: 'glm', label: '智谱 GLM' },
-  { value: 'qwen', label: '通义千问' },
-  { value: 'openrouter', label: 'OpenRouter' },
-  { value: 'groq', label: 'Groq' },
-  { value: 'xai', label: 'xAI Grok' },
-  { value: 'mistral', label: 'Mistral' },
-  { value: 'together', label: 'Together' },
-  { value: 'siliconflow', label: '硅基流动' },
-  { value: 'ollama', label: '本地 Ollama' },
-] as const
-
-const MODEL_PROTOCOLS = ['openai', 'anthropic']
-const MODEL_PROVIDER_VALUES = new Set<string>([...MODEL_PROTOCOLS, ...MODEL_VENDOR_PRESETS.map((preset) => preset.value)])
-// A saved empty provider means "let the harness infer the protocol from the
-// base URL" (agent/provider: InferFromBaseURL). Radix cannot hold an empty item
-// value, so the select carries this sentinel and maps it back to "".
-const MODEL_PROVIDER_AUTO = '__auto__'
 
 type SettingsTab = (typeof SETTINGS_TABS)[number]['id']
 
@@ -64,6 +45,9 @@ export function SettingsPage() {
  const settings = useLoad(api.settings, [])
  const index = useLoad(api.projectIndex, [])
  const runtime = useLoad(api.runtimeSettings, [])
+ // 路由的 run 是运行态（当前号、冷却、休眠、待应用）：设置卡与页头面板一样
+ // 轮询，重新采用/在线切换的确认不需要手动刷新页面。
+ const route = usePoll(api.llmRoute, 15000)
  const [tab, setTab] = useState<SettingsTab>('model')
  const [dirtyProjects, setDirtyProjects] = useState<Set<string>>(new Set())
  const onDirty = useCallback((id: string, dirty: boolean) => {
@@ -91,9 +75,9 @@ export function SettingsPage() {
    <div role="tabpanel" id="settings-panel-model" aria-labelledby="settings-tab-model" hidden={tab !== 'model'} className="space-y-7">
     <section aria-label="模型与扩展" className="space-y-3">
      <h2 className="text-h4 font-semibold text-ink">模型与扩展</h2>
-     {/* Full-width connection card: pairing it beside the taller extension and
-         gateway cards left a dead column under the model form. */}
-     <ModelConnection settings={settings} />
+     {/* 模型半区由账号链卡承载：无链时它是预填当前连接的起始表单，有链时
+         托管连接与账号（服务端拒绝模型字段直改）。页头面板负责运行中切换。 */}
+     <RouteChainCard route={route} settings={settings} />
      <div className="grid items-start gap-4 @min-[70rem]:grid-cols-2">
       <ExtensionsPanel settings={settings} />
       {settings.data?.gateway && <GatewayPanel settings={settings} />}
@@ -411,214 +395,6 @@ function SettingsField({ id, label, hint, hintID, error, errorID, children }: {
    </span>
   ) : hint ? <span id={hintID} className="block text-[11px] leading-4 text-ink-3">{hint}</span> : null}
  </div>
-}
-
-type ConnectionDraft = {base_url:string; api_key:string; model:string; provider:string; context_window:string; max_tokens:string}
-function connectionDraft(value: SettingsView): ConnectionDraft {
- return {base_url:value.base_url||'', api_key:'', model:value.model||'', provider:value.provider||'openai', context_window:value.context_window ? String(value.context_window) : '', max_tokens:value.max_tokens ? String(value.max_tokens) : ''}
-}
-function ModelConnection({settings}:{settings:AsyncState<SettingsView>}) {
- const baseline = useRef<ConnectionDraft>()
- const [draft,setDraft] = useState<ConnectionDraft>({base_url:'',api_key:'',model:'',provider:'openai',context_window:'',max_tokens:''})
- const [busy,setBusy] = useState<'save' | 'check' | null>(null)
- const lock=useRef(false)
- const [error,setError] = useState('')
- // The last explicit connectivity probe: rendered with its source so "host
- // measured" and "controller self-probe" are not confused.
- const [probe,setProbe] = useState<SettingsCheck>()
- // The save outcome ("online" | "restart" | "saved"), which is not the same as
- // "persisted": MCP/search changes need the scan restart to take effect.
- const [apply,setApply] = useState<{tone:'success'|'warning'|'info';text:string}|null>(null)
- const [fieldErrors,setFieldErrors] = useState<Partial<Record<ConnectionNumberField,string>>>({})
- const [revealKey,setRevealKey] = useState(false)
- const uid = useId()
- const id = (name: string) => `${uid}-${name}`
- const contextRef = useRef<HTMLInputElement>(null)
- const maxTokensRef = useRef<HTMLInputElement>(null)
- useEffect(()=>{
-  if (!settings.data) return
-  const next=connectionDraft(settings.data), old=baseline.current
-  baseline.current=next
-  setDraft(current=>{const merged={...current}; for(const key of Object.keys(next) as (keyof ConnectionDraft)[]) if(!old || current[key]===old[key]) merged[key]=next[key]; return merged})
- },[settings.data])
- const dirty=baseline.current && Object.keys(draft).some(key=>draft[key as keyof ConnectionDraft]!==baseline.current![key as keyof ConnectionDraft])
- useEffect(()=>{if(!dirty)return; const prevent=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''}; window.addEventListener('beforeunload',prevent); return()=>window.removeEventListener('beforeunload',prevent)},[dirty])
- const change=(key:keyof ConnectionDraft,value:string)=>{
-  setDraft(current=>({...current,[key]:value}))
-  // The catalogue belongs to the gateway. Keep it while choosing a model;
-  // clearing it for other edits avoids showing results from a changed connection.
-  if (key !== 'model') setProbe(undefined)
-  if(key==='context_window'||key==='max_tokens') setFieldErrors(current=>{
-   if(!(key in current)) return current
-   const next={...current}; delete next[key]; return next
-  })
- }
- function acceptSaved(next: SettingsView) {
-  const saved = connectionDraft(next)
-  baseline.current = saved
-  setDraft(saved)
-  settings.setData(next)
- }
- async function save(){
-  if(lock.current || !dirty)return
-  // Validate before the request: the API's rule is the same, but the operator
-  // needs to be told which field is wrong, and that field takes the focus.
-  const problems=connectionProblems(draft)
-  if(problems.length){
-   const next: Partial<Record<ConnectionNumberField,string>>={}
-   for(const problem of problems) next[problem.field]=problem.message
-   setFieldErrors(next); setError('请修正标出的字段后再保存。')
-   ;(problems[0].field==='context_window'?contextRef:maxTokensRef).current?.focus()
-   return
-  }
-  lock.current=true;setBusy('save');setError('');setApply(null);setProbe(undefined);setFieldErrors({})
-  try{
-   const body={...draft,context_window:Number(draft.context_window||0),max_tokens:Number(draft.max_tokens||0)}
-   if(!Number.isSafeInteger(body.context_window)||!Number.isSafeInteger(body.max_tokens)||body.context_window<0||body.max_tokens<0)throw Error('上下文窗口与输出上限必须是非负整数')
-   const next=await api.saveSettings(body)
-   acceptSaved(next)
-   setApply(settingsApplyNotice(next))
-  } catch (e) {
-   const message = e instanceof Error ? e.message : String(e)
-   if (e instanceof ApiError && e.code === 'settings_saved_apply_failed' &&
-       e.body && typeof e.body === 'object' && 'settings' in e.body) {
-    acceptSaved(e.body.settings as SettingsView)
-    setApply({ tone: 'warning', text: message })
-   } else if (e instanceof ApiError && e.status < 500) {
-    setError(message)
-   } else {
-    // Older servers and interrupted responses may have written to disk before
-    // the error reached the browser. Read back the saved value without retrying.
-    try {
-     settings.setData(await api.settings())
-     setError(`应用状态未确认，下方显示服务器当前保存的模型。 ${message}`)
-    } catch {
-     setError(`未能确认保存结果。 ${message}`)
-    }
-   }
-  } finally {
-   lock.current = false
-   setBusy(null)
-  }
- }
- async function check(){
-  if(lock.current)return
-  lock.current=true;setBusy('check');setError('');setProbe(undefined)
-  // A failed probe is an answer (the server reports it as 200 with available
-  // false), so it is rendered as a result rather than thrown as a transport
-  // error; only a real HTTP failure reaches the catch.
-  try{setProbe(await api.checkModel())}catch(e){setError(e instanceof Error?e.message:String(e))}finally{lock.current=false;setBusy(null)}
- }
- const describedBy = (name: 'base_url'|'model'|'api_key'|'provider') => (name==='api_key' ? id('api-key-hint') : id(`${name}-hint`))
- const numberDescribedBy = (field: ConnectionNumberField) =>
-  [id(`${field}-hint`), fieldErrors[field] ? id(`${field}-error`) : ''].filter(Boolean).join(' ')
- const catalogue = [...new Set(probe?.models)]
- const probeSummary = probe && checkProbeSummary(probe)
- return <Panel title="模型网关" extra={
-  settings.data && <Badge variant={settings.data.configured ? 'success' : 'muted'} size="sm">{settings.data.configured ? '已配置' : '未配置'}</Badge>
- } bodyClassName="@container space-y-4">
-  <p className="text-body text-ink-2">指挥官、执行者和复核共用此连接。模型路由、回退与密钥轮换由网关管理。</p>
-  {settings.error && <Callout tone="destructive">{settings.error}</Callout>}
-  {/* The form exists for Enter-to-save and for the field grouping; noValidate
-      keeps the custom error text (with field ids and focus routing) in charge. */}
-  <form noValidate onSubmit={(event) => { event.preventDefault(); void save() }} className="space-y-4">
-   <fieldset disabled={!!busy || settings.loading} className="grid gap-4 @md:grid-cols-2">
-    <SettingsField id={id('base_url')} label="接口地址" hintID={id('base_url-hint')} hint="填写网关 API 的根地址。">
-     <Input id={id('base_url')} aria-label="接口地址" aria-describedby={describedBy('base_url')} type="text" inputMode="url" autoComplete="url" spellCheck={false} autoCapitalize="none" enterKeyHint="next" value={draft.base_url} onChange={e=>change('base_url',e.target.value)} placeholder="http://127.0.0.1:4000/v1" />
-    </SettingsField>
-    <SettingsField id={id('model')} label="模型名称" hintID={id('model-hint')} hint="填写网关提供的模型名称。">
-     <Input id={id('model')} aria-label="模型名称" aria-describedby={describedBy('model')} type="text" inputMode="text" autoComplete="off" spellCheck={false} autoCapitalize="none" enterKeyHint="next" value={draft.model} onChange={e=>change('model',e.target.value)} placeholder="网关暴露的模型名称" />
-    </SettingsField>
-    <SettingsField id={id('api_key')} label="API Key" hintID={id('api-key-hint')} hint={settings.data?.api_key_set ? '留空保留已保存的密钥。' : '填写网关提供的 API Key。'}>
-     <div className="flex items-center gap-1.5">
-      <Input id={id('api_key')} aria-label="API Key" aria-describedby={describedBy('api_key')} type={revealKey?'text':'password'} autoComplete="new-password" spellCheck={false} autoCapitalize="none" enterKeyHint="next" value={draft.api_key} onChange={e=>change('api_key',e.target.value)} />
-      <Button type="button" size="icon" variant="outline" className="shrink-0" aria-pressed={revealKey} aria-label={revealKey?'隐藏 API Key':'显示 API Key'} title={revealKey?'隐藏 API Key':'显示 API Key'} onClick={()=>setRevealKey(current=>!current)}>
-       {revealKey?<EyeOff className="h-4 w-4" aria-hidden="true" />:<Eye className="h-4 w-4" aria-hidden="true" />}
-      </Button>
-     </div>
-    </SettingsField>
-    <SettingsField id={id('provider')} label="模型接口协议" hintID={id('provider-hint')} hint="选「自动」时按接口地址推断（Anthropic 官方或其兼容端点识别为 anthropic，其余按 OpenAI）；厂商预设是 OpenAI 兼容别名，只决定默认地址，实际地址以上面的接口地址为准。">
-     <Select value={draft.provider || MODEL_PROVIDER_AUTO} onValueChange={(value) => change('provider', value === MODEL_PROVIDER_AUTO ? '' : value)}>
-      <SelectTrigger id={id('provider')} aria-label="模型接口协议" aria-describedby={describedBy('provider')} className="w-full">
-       <SelectValue placeholder="选择接口协议" />
-      </SelectTrigger>
-      <SelectContent>
-       <SelectItem value={MODEL_PROVIDER_AUTO}>自动（按接口地址推断）</SelectItem>
-       <SelectItem value="openai">openai（Chat Completions）</SelectItem>
-       <SelectItem value="anthropic">anthropic（Messages）</SelectItem>
-       {/* Radix's SelectLabel throws outside SelectGroup, and a closed
-           SelectContent still renders its children into a hidden fragment. */}
-       <SelectGroup>
-        <SelectLabel>厂商预设（OpenAI 兼容）</SelectLabel>
-        {MODEL_VENDOR_PRESETS.map((preset) => (
-         <SelectItem key={preset.value} value={preset.value}>{preset.value} · {preset.label}</SelectItem>
-        ))}
-       </SelectGroup>
-       {draft.provider && !MODEL_PROVIDER_VALUES.has(draft.provider) && (
-        <SelectItem value={draft.provider}>{draft.provider}（已保存）</SelectItem>
-       )}
-      </SelectContent>
-     </Select>
-    </SettingsField>
-    <SettingsField id={id('context_window')} label="上下文窗口（可选）" hintID={id('context_window-hint')} hint="留空交给网关；填写时必须是非负整数。" errorID={id('context_window-error')} error={fieldErrors.context_window}>
-     <Input id={id('context_window')} ref={contextRef} aria-label="上下文窗口" aria-describedby={numberDescribedBy('context_window')} aria-invalid={fieldErrors.context_window?true:undefined} data-user-invalid={(fieldErrors.context_window?true:undefined) ? 'true' : undefined} type="number" min={0} step={1} inputMode="numeric" enterKeyHint="next" value={draft.context_window} onChange={e=>change('context_window',e.target.value)} />
-    </SettingsField>
-    <SettingsField id={id('max_tokens')} label="输出上限（可选）" hintID={id('max_tokens-hint')} hint="留空交给网关；填写时必须是非负整数。" errorID={id('max_tokens-error')} error={fieldErrors.max_tokens}>
-     <Input id={id('max_tokens')} ref={maxTokensRef} aria-label="输出上限" aria-describedby={numberDescribedBy('max_tokens')} aria-invalid={fieldErrors.max_tokens?true:undefined} data-user-invalid={(fieldErrors.max_tokens?true:undefined) ? 'true' : undefined} type="number" min={0} step={1} inputMode="numeric" enterKeyHint="done" value={draft.max_tokens} onChange={e=>change('max_tokens',e.target.value)} />
-    </SettingsField>
-   </fieldset>
-   <button type="submit" tabIndex={-1} aria-hidden="true" className="hidden" />
-  </form>
-  <div aria-live="polite" className="space-y-2">
-   {error && <Callout tone="destructive">{error}</Callout>}
-   {apply && <Callout tone={apply.tone}>{apply.text}</Callout>}
-   {probeSummary && <Callout tone={probeSummary.tone}><span className="zrcin-break">{probeSummary.text}</span></Callout>}
-  </div>
-  {catalogue.length > 0 && (
-   <section aria-labelledby={id('catalogue')} className="space-y-2 rounded-lg border border-hairline bg-surface-2/40 p-3">
-    <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-     <p id={id('catalogue')} className="text-ui font-medium text-ink">可用模型（{catalogue.length}）</p>
-     <p className="text-caption text-ink-3">点选即可填入模型名称。保存后可检测新模型。</p>
-    </div>
-    <ul role="list" className="zrcin-scroll max-h-48 space-y-1.5 overflow-y-auto p-1">
-     {catalogue.map(model => (
-      <li key={model}>
-       <Button
-        type="button"
-        variant={draft.model === model ? 'soft' : 'outline'}
-        aria-pressed={draft.model === model}
-        className="h-auto min-h-8 w-full justify-start whitespace-normal px-2.5 py-1.5 text-left font-mono text-caption"
-        onClick={() => change('model', model)}
-       >
-        {draft.model === model && <Check aria-hidden="true" className="size-3.5 shrink-0" />}
-        <span className="zrcin-break">{model}</span>
-       </Button>
-      </li>
-     ))}
-    </ul>
-   </section>
-  )}
-  {settings.data && (
-   <p className="text-caption text-ink-3">已保存的模型 <strong className="zrcin-break font-mono font-medium text-ink-2">{settings.data.model || '未配置'}</strong></p>
-  )}
-  <div className="zrcin-settings-actions flex flex-wrap items-center gap-2">
-   <Button onClick={() => void save()} disabled={!!busy || !dirty} aria-busy={busy === 'save'}>
-    {busy === 'save' && <Spinner size="sm" />}
-    保存并应用
-   </Button>
-   <Button
-    variant="outline"
-    onClick={() => void check()}
-    disabled={!!busy || !!dirty || !settings.data?.configured}
-    title={dirty ? '保存修改后可以检测连接' : undefined}
-    aria-busy={busy === 'check'}
-   >
-    {busy === 'check' && <Spinner size="sm" />}
-    {busy === 'check' ? '检测中…' : '检测连接'}
-   </Button>
-   {dirty && <span className="text-caption text-ink-3">有未保存的修改</span>}
-  </div>
- </Panel>
 }
 
 /**

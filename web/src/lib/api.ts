@@ -8,6 +8,10 @@ import { markWelcomeReturn } from './welcome.ts'
 import type { FocusPage, FocusRequest } from './focus.ts'
 
 import type {
+  LlmRouteSaveResult,
+  LlmRouteRunState,
+  LlmRouteView,
+  LlmRouteWrite,
   ExternalAction,
   AccessEntry, BrowserLease, OperatorRequest, AuthorizationRequest, OperatorInbox, NativeArtifact,
   AppendGoalRequest, AppendGoalResult,
@@ -368,11 +372,31 @@ export const api = {
   // success, so the login survives both changes.
   updateAccount: (body: { currentPassword: string; username?: string; newPassword?: string }) =>
     post<AccountUpdateResult>('/api/auth/account', body),
-  // One explicit connectivity check against the saved unified gateway. The key
-  // stays on the server; probed/ms/models/source are server metadata: source
-  // "host" means the live harness measured it, "self" the controller's probe.
-  checkModel: (options?: RequestOptions) =>
-    post<SettingsCheck>('/api/settings/check', undefined, options),
+  // One explicit connectivity check. Without a body it probes the saved
+  // effective gateway; with a candidate document (the check-then-save flow)
+  // it probes the draft instead — blanks resolve server-side from the stored
+  // record named by connection_id, its usable key included. The key stays on
+  // the server; probed/ms/models/source are server metadata: source "host"
+  // means the live harness measured it, "self" the controller's probe.
+  checkModel: (
+    candidate?: { base_url?: string; api_key?: string; model?: string; provider?: string; connection_id?: string },
+    options?: RequestOptions,
+  ) => post<SettingsCheck>('/api/settings/check', candidate, options),
+  // LLM 账号链（多账号路由）：读面只有 hint；写体 secret 只写，已知号留空 =
+  // 保留已存值。PUT 的响应说 saved/queued，从不说节点已接受（确认在管理器里）。
+  // 空链时服务端把两个 nil slice 编码成 null；在传输边界对齐到 TS 契约，
+  // 设置卡与页头开关拿到的永远是数组（否则 keys.length 在空实例上抛错）。
+  llmRoute: async () => {
+    const view = await get<LlmRouteView>('/api/llm-route')
+    return { ...view, connections: view.connections ?? [], keys: view.keys ?? [] }
+  },
+  saveLlmRoute: (body: LlmRouteWrite) => put<LlmRouteSaveResult>('/api/llm-route', body),
+  resetLlmRoute: (body: { key_id?: string; connection_id?: string } = {}) =>
+    post<{ reset: boolean }>('/api/llm-route/reset', body),
+  /** 休眠路由的显式接管（POST /api/llm-route/readopt）：清掉休眠，下一次巡检
+   *  把链上选中的号推给宿主。应答只表示请求已入队，节点接受与否看随后 GET 的
+   *  run（applied_key / pending_key / last_error）。 */
+  readoptLlmRoute: () => post<{ readopt: boolean; run?: LlmRouteRunState }>('/api/llm-route/readopt'),
   // The endpoint's own catalogue, read by the controller (the API key never
   // leaves the server). An empty list is not an answer: the call fails instead.
   models: () => get<ModelsCatalog>('/api/models'),

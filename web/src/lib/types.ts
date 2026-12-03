@@ -2056,6 +2056,8 @@ export interface SettingsView {
   guardrail?: SettingsGuardrailSummary
   guardrail_editable?: boolean
   gateway?: SettingsGatewayView
+  /** 多账号路由托管中：模型半区只读，连接与账号改走 PUT /api/llm-route。 */
+  route_managed?: boolean
 }
 
 /**
@@ -2440,4 +2442,77 @@ export interface DocumentHistoryResponse {
 export interface DocumentSaveResponse {
   revision: number
   updated_at: string
+}
+
+export interface LlmRouteKey {
+  id: string
+  connection_id: string
+  label: string
+  hint: string
+  disabled?: boolean
+}
+
+export interface LlmRouteConnection {
+  id: string
+  label: string
+  base_url: string
+  provider?: string
+  model: string
+  context_window?: number
+  max_tokens?: number
+  disabled?: boolean
+}
+
+export interface LlmRouteRunState {
+  applied_key?: string
+  dormant?: string
+  pending_key?: string
+  last_error?: string
+  last_switch?: string
+  precondition?: string
+  node_errors?: Record<string, string>
+  tracker?: Record<string, { trips: number; cooldown_until?: string; last_error?: string }>
+}
+
+export interface LlmRouteCurrent {
+  key_id?: string
+  label?: string
+  base_url?: string
+  model?: string
+  provider?: string
+  /** 当前生效 Key 的后四位（"····" + 4 位）；空 = 没配 Key */
+  key_hint?: string
+  configured: boolean
+}
+
+export interface LlmRouteView {
+  connections: LlmRouteConnection[]
+  keys: LlmRouteKey[]
+  pinned?: string
+  /** 严格钉住：失败只冷却该号、不顺延（凭据类照旧暂停项目） */
+  strict_pin?: boolean
+  run: LlmRouteRunState
+  managed: boolean
+  current: LlmRouteCurrent
+}
+
+/** 写体：secret 只写。已知号留空 = 保留已存值；新号必须带。 */
+export interface LlmRouteWrite {
+  connections: LlmRouteConnection[]
+  keys: Array<{
+    id: string
+    connection_id: string
+    label: string
+    api_key?: string
+    disabled?: boolean
+  }>
+  pinned?: string
+  strict_pin?: boolean
+}
+
+export interface LlmRouteSaveResult {
+  saved: boolean
+  managed: boolean
+  run?: LlmRouteRunState
+  current?: LlmRouteCurrent
 }
