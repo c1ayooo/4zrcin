@@ -149,7 +149,7 @@ func normalizeGoldenPrompt(p string) string {
 func dispatchPromptScenario(t *testing.T) string {
 	t.Helper()
 	db := goldenDB()
-	return normalizeGoldenPrompt(BuildPrompt(db, db.Intents[0], "10.0.0.0/24", "", "", 0, false))
+	return normalizeGoldenPrompt(BuildPrompt(db, db.Intents[0], "10.0.0.0/24", "", 0, false))
 }
 
 // commanderPromptScenario is one deterministic commander wake: empty board, fixed

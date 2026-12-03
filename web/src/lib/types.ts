@@ -1659,18 +1659,234 @@ export interface AttentionReason {
   detail: string
 }
 
-export interface Poc {
+export type RuleOrigin = 'builtin' | 'instance' | 'generated'
+
+/** One kind of the rule library: a top-level directory, its
+ *  extension, source shape, layout and identity. The registry lives in the
+ *  shell; the console never keeps a second list. */
+export interface RuleKind {
   id: string
-  name?: string
+  label: string
+  extensions: string[]
+  format: string
+  layout: string
+  identity: 'name' | 'id' | 'key' | 'file' | 'none'
+  builtin_content: boolean
+  /** The kind sorts its files into one category level (fingerprints' tag). */
+  category: boolean
+  /** The subdirectories a routed kind writes into (proton's keys, spray,
+   *  spray-proton). The operator picks one; the shell never keeps a second
+   *  list. */
+  routes?: string[]
+  /** The kind is used per invocation and never enters the library; every
+   *  write route refuses it and the pickers disable it. */
+  per_call?: boolean
+  /** The per-invocation spelling shown in the refusal and next to the kind. */
+  per_call_hint?: string
+  example?: string
+}
+
+/** The executioner's provenance block for a generated rule. */
+export interface RuleGeneratedBy {
+  project?: string
+  intent?: string
+  run?: string
+  node?: string
+  at?: string
+}
+
+/** One rule of the library: a rule file or one entry inside it, built in, the
+ *  operator's, or the executioner's. */
+export interface Rule {
+  /** The kind's directory name (fingers, pocs, dicts, …). */
+  kind: string
+  name: string
+  id?: string
+  /** The instance file, relative to the library directory. */
+  path?: string
+  origin: RuleOrigin
+  /** The node's word about who wrote the file: operator or generated. */
+  source?: 'operator' | 'generated'
+  generated_by?: RuleGeneratedBy
+  /** The file used to live under <kind>/gen/ and was promoted. */
+  promoted?: boolean
+  /** An instance rule taking the place of a built-in one with the same identity. */
+  covers_builtin?: boolean
+  /** The fingerprints a POC names in its finger field; the scan pipeline selects a POC by them. */
+  fingers?: string[]
+  tags?: string[]
+  /** The POC's info.classification.cve-id values, normalized by the server.
+   *  Fingerprints have none. */
+  cves?: string[]
   severity?: string
-  tags?: string
-  author?: string
-  file: string
-  size: number
-  // metadata_only marks a template whose header could not be parsed: it is
-  // still a real file in the library, it just carries no structured fields.
-  metadata_only?: boolean
-  metadata_error?: string
+  protocol?: string
+  /** The entry count: dictionary/rule lines, mapping keys, or the count a built-in manifest reported. */
+  lines?: number
+  /** The raw kind value from the node's state file (older bricks write poc/finger). */
+  node_kind?: string
+  /** What the node said about an instance file; empty until it reports. */
+  state?: string
+  reason?: string
+  revision?: string
+  size?: number
+}
+
+/** One page of the library plus its context: which kinds' built-ins came from
+ *  the embedded fallback, and the per-kind built-in counts the node reported.
+ *  A kind absent from `builtin` has no manifest and is shown as not reported. */
+export interface RulesListing {
+  dir: string
+  rules: Rule[] | null
+  matched?: number
+  fallback_kinds?: string[]
+  builtin?: Record<string, number>
+}
+
+/** The kinds registry (GET /api/rules/kinds). */
+export interface RuleKinds {
+  kinds: RuleKind[]
+}
+
+/** A rule's text, as the content endpoint returns it. */
+export interface RuleContent {
+  kind: string
+  origin: string
+  path: string
+  name: string
+  content: string
+}
+
+/** The answer to an explicit promote action. */
+export interface RulePromotion {
+  from: string
+  to: string
+  generated_by?: RuleGeneratedBy
+}
+
+/** One uploaded file's verdict (POST /api/rules/upload). The server explains
+ *  every entry it did not import instead of silently dropping it; a conflict
+ *  names what it duplicates and waits for the operator's overwrite. */
+export interface RuleUploadFile {
+  source: string
+  target?: string
+  action: 'imported' | 'skipped' | 'conflict' | 'failed'
+  reason?: string
+  covers_builtin?: boolean
+  duplicate_of?: string
+}
+
+/** What one rules upload did, per file and in total. */
+export interface RuleUploadReport {
+  imported: number
+  skipped: number
+  conflicts: number
+  paths?: string[]
+  errors?: string[]
+  files: RuleUploadFile[]
+}
+
+export interface RulesNodeState {
+  brick?: number
+  updated_at?: string
+  available?: boolean
+  reason?: string
+  pending?: boolean
+  error?: string
+  builtin?: Record<string, number>
+  fallback_kinds?: string[]
+  /** Per-engine handoff failures the node could not complete (gogo fingers,
+   *  gogo POCs, zombie). An engine with no failure is absent. */
+  handoffs?: Record<string, { error?: string; at?: string }>
+  files?: {
+    path: string
+    kind: string
+    state: string
+    reason?: string
+    source?: 'operator' | 'generated'
+    generated_by?: RuleGeneratedBy
+    lines?: number
+  }[]
+}
+
+/** One node's rule-library sync result (the shell's per-node record). The
+ *  digest is the control-plane snapshot the record describes; conflicts name
+ *  the pending paths the node returned but the control plane refused. */
+export interface RulesNodeSyncRow {
+  node: string
+  state: 'synced' | 'pending' | 'failed' | 'unsupported' | 'unanswered' | 'skipped' | 'unreported' | string
+  digest?: string
+  applied?: string
+  error?: string
+  conflicts?: string[]
+  at?: string
+}
+
+export interface RulesStatus {
+  reported: boolean
+  state?: RulesNodeState
+  /** Per-node delivery results; a node with no record is reported as
+   *  unreported, never as synced. */
+  nodes?: RulesNodeSyncRow[]
+}
+
+/** The GitHub rule source's saved settings. The token is never echoed; token_set
+ *  says whether one is stored. */
+export interface RuleSourceSettings {
+  repo: string
+  ref: string
+  token_set: boolean
+  proxy?: string
+  interval_hours: number
+}
+
+/** One sync's outcome. A failure names its category in error (token, rate
+ *  limit, network, validation); a skip names the file and why it was left. */
+export interface RuleSourceResult {
+  at: string
+  commit?: string
+  target?: string
+  status: 'synced' | 'unchanged' | 'failed' | 'canceled'
+  added: number
+  updated: number
+  deleted: number
+  skipped: number
+  skipped_files?: { path: string; reason: string }[]
+  error?: string
+  audit_error?: string
+  note?: string
+}
+
+/** The ownership manifest and the last pass's outcome. */
+export interface RuleSourceState {
+  repo?: string
+  ref?: string
+  commit?: string
+  previous_commit?: string
+  synced_at?: string
+  last_check_at?: string
+  files?: { path: string; kind: string; sha256: string }[]
+  last_result?: RuleSourceResult
+}
+
+export interface RuleSourceStatus {
+  running: boolean
+  phase?: string
+  started_at?: string
+  state: RuleSourceState
+  state_error?: string
+}
+
+export interface RuleSourceResponse {
+  settings: RuleSourceSettings
+  status: RuleSourceStatus
+}
+
+export interface RuleSourceSyncResponse {
+  started: boolean
+  canceled?: boolean
+  /** The commit a rollback started from. */
+  rollback?: string
+  status?: RuleSourceStatus
 }
 
 /** The latest verifier verdict on a mirrored vuln row. The library keeps only

@@ -48,8 +48,8 @@ const (
 // intent, bounded input pointers, the summary layer of the facts it derives from,
 // and the handoff contract. Full fact text is read by id, never pasted into the
 // prompt (docs/17 §3.1).
-func BuildPrompt(db store.DB, in model.Intent, scope, pocDir, kbDir string, budget time.Duration, graph bool) string {
-	return buildPrompt(db, in, scope, pocDir, kbDir, budget, graph, false, "", "", true)
+func BuildPrompt(db store.DB, in model.Intent, scope, kbDir string, budget time.Duration, graph bool) string {
+	return buildPrompt(db, in, scope, kbDir, budget, graph, false, "", "", true)
 }
 
 // BuildPromptWithWorkerNote is BuildPrompt for a fresh dispatch that recovered
@@ -57,19 +57,19 @@ func BuildPrompt(db store.DB, in model.Intent, scope, pocDir, kbDir string, budg
 // starts a new session with no conversation memory, so the note is injected
 // whole (the caller has already redacted secrets, but does not clip it); a first
 // dispatch has no note and the section is absent.
-func BuildPromptWithWorkerNote(db store.DB, in model.Intent, scope, pocDir, kbDir string, budget time.Duration, graph bool, workerNote string) string {
-	return buildPrompt(db, in, scope, pocDir, kbDir, budget, graph, false, workerNote, "", true)
+func BuildPromptWithWorkerNote(db store.DB, in model.Intent, scope, kbDir string, budget time.Duration, graph bool, workerNote string) string {
+	return buildPrompt(db, in, scope, kbDir, budget, graph, false, workerNote, "", true)
 }
 
 // BuildPromptWithFocus is a fresh-dispatch prompt that also names the written
 // focus index. graph and focus are the write results of this dispatch: a
 // pointer is only promised when the file it names exists.
-func BuildPromptWithFocus(db store.DB, in model.Intent, scope, pocDir, kbDir string, budget time.Duration, graph, focus bool, workerNote string) string {
-	return buildPrompt(db, in, scope, pocDir, kbDir, budget, graph, focus, workerNote, "", true)
+func BuildPromptWithFocus(db store.DB, in model.Intent, scope, kbDir string, budget time.Duration, graph, focus bool, workerNote string) string {
+	return buildPrompt(db, in, scope, kbDir, budget, graph, focus, workerNote, "", true)
 }
 
-func buildDispatchPrompt(db store.DB, in model.Intent, scope, pocDir, kbDir string, budget time.Duration, graph, focus bool, workerNote, probes string) string {
-	return buildPrompt(db, in, scope, pocDir, kbDir, budget, graph, focus, workerNote, probes, true)
+func buildDispatchPrompt(db store.DB, in model.Intent, scope, kbDir string, budget time.Duration, graph, focus bool, workerNote, probes string) string {
+	return buildPrompt(db, in, scope, kbDir, budget, graph, focus, workerNote, probes, true)
 }
 
 // buildPromptWithoutOptionalSummaries is the one automatic recovery after the
@@ -80,11 +80,11 @@ func buildDispatchPrompt(db store.DB, in model.Intent, scope, pocDir, kbDir stri
 // dropped: identity, timeout, the constraint document,
 // intent, acceptance criteria, the full premise catalogue pointer, the
 // discipline/ evidence contract and the handoff contract are all still rendered.
-func buildPromptWithoutOptionalSummaries(db store.DB, in model.Intent, scope, pocDir, kbDir string, budget time.Duration, graph, focus bool, probes string) string {
-	return buildPrompt(db, in, scope, pocDir, kbDir, budget, graph, focus, "", probes, false)
+func buildPromptWithoutOptionalSummaries(db store.DB, in model.Intent, scope, kbDir string, budget time.Duration, graph, focus bool, probes string) string {
+	return buildPrompt(db, in, scope, kbDir, budget, graph, focus, "", probes, false)
 }
 
-func buildPrompt(db store.DB, in model.Intent, scope, pocDir, kbDir string, budget time.Duration, graph, focus bool, workerNote, probes string, optional bool) string {
+func buildPrompt(db store.DB, in model.Intent, scope, kbDir string, budget time.Duration, graph, focus bool, workerNote, probes string, optional bool) string {
 	var b strings.Builder
 	// First paragraph, before the role line and any section heading: the
 	// operator's latest instruction outranks everything else in this brief.
@@ -131,17 +131,6 @@ func buildPrompt(db store.DB, in model.Intent, scope, pocDir, kbDir string, budg
 	// is an excerpt of commands, not a ledger fact: it says "you may have been
 	// here", and the executor still decides whether to probe again.
 	b.WriteString(probes)
-
-	if pocDir != "" {
-		b.WriteString("\n## POC 库\n")
-		b.WriteString("本轮 POC 库目录：" + pocDir + "\n")
-		// Which library belongs to this round is the control plane's assignment
-		// (operator asset allocation); how to point the scanner at it is the
-		// tool's own description. Restating the flag and its default here
-		// duplicated the harness quick reference and could drift from it, so
-		// only the assignment stays.
-		b.WriteString("本轮的模板集就是它：本轮 POC 资产以这个目录为准。\n")
-	}
 
 	if kbDir != "" {
 		b.WriteString("\n## 离线知识库\n")

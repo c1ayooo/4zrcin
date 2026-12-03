@@ -40,7 +40,7 @@ func TestBriefFieldsCannotForgeSections(t *testing.T) {
 		},
 		Runs: []model.Run{{ID: "r_x", IntentID: "in_x"}},
 	}
-	p := BuildPrompt(db, db.Intents[0], "不删改真实数据。", "", "", 10*time.Minute, false)
+	p := BuildPrompt(db, db.Intents[0], "不删改真实数据。", "", 10*time.Minute, false)
 
 	// Exactly one copy of each platform heading may exist outside a fence: the
 	// one the platform wrote. A forged copy is at most content inside a fence.

@@ -28,7 +28,7 @@ func TestBuildPromptLocatesPreviousIncompleteIngest(t *testing.T) {
 			},
 		}},
 	}
-	p := BuildPrompt(db, db.Intents[0], "", "", "", 0, false)
+	p := BuildPrompt(db, db.Intents[0], "", "", 0, false)
 	if !strings.Contains(p, "## 上一轮未完成入账") {
 		t.Fatalf("missing ingest section:\n%s", p)
 	}
@@ -41,11 +41,11 @@ func TestBuildPromptLocatesPreviousIncompleteIngest(t *testing.T) {
 	// A settled run stays quiet, and a first dispatch cannot inherit another
 	// direction's pending batch.
 	db.Runs[0].Ingest = &model.IngestOutcome{Status: model.IngestSettled, Committed: true}
-	if p := BuildPrompt(db, db.Intents[0], "", "", "", 0, false); strings.Contains(p, "## 上一轮未完成入账") {
+	if p := BuildPrompt(db, db.Intents[0], "", "", 0, false); strings.Contains(p, "## 上一轮未完成入账") {
 		t.Fatalf("settled run produced an ingest section:\n%s", p)
 	}
 	first := model.Intent{ID: "in_new", Title: "首次"}
-	if p := BuildPrompt(db, first, "", "", "", 0, false); strings.Contains(p, "## 上一轮未完成入账") {
+	if p := BuildPrompt(db, first, "", "", 0, false); strings.Contains(p, "## 上一轮未完成入账") {
 		t.Fatalf("first dispatch inherited another run:\n%s", p)
 	}
 }

@@ -39,7 +39,6 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/lifecycle"
 	"github.com/c1ayooo/4zrcin/internal/metrics"
 	"github.com/c1ayooo/4zrcin/internal/model"
-	"github.com/c1ayooo/4zrcin/internal/pocs"
 	"github.com/c1ayooo/4zrcin/internal/project"
 	"github.com/c1ayooo/4zrcin/internal/report"
 	"github.com/c1ayooo/4zrcin/internal/retrieval"
@@ -225,8 +224,6 @@ type Server struct {
 	Verifier *verifier.Verifier
 	// Reports writes the deliverable directory; nil disables it.
 	Reports *report.Generator
-	// POCs is the shared template file inventory and console catalog.
-	POCs *pocs.Store
 	// KBDir is the offline knowledge-base directory (entries/*.json). It is
 	// pointed at in the executor brief; the decider gets a read tool over the
 	// same entries.
@@ -808,8 +805,6 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/reports/{id}/file", s.serveReportFile)
 	mux.HandleFunc("POST /api/traffic/import", s.importTraffic)
 	mux.HandleFunc("POST /api/assets/import", s.importAssets)
-	mux.HandleFunc("GET /api/pocs", s.listPOCs)
-	mux.HandleFunc("POST /api/pocs/import", s.importPOCs)
 	mux.HandleFunc("GET /api/assets", s.listAssets)
 	mux.HandleFunc("POST /api/bundles/export", s.exportBundle)
 	mux.HandleFunc("POST /api/bundles/import", s.importBundle)
@@ -2361,14 +2356,14 @@ func (s *Server) dispatch(base context.Context, in model.Intent, runID, nodeID s
 	probes := s.probeSection(in, db)
 	switch {
 	case slimPrompt:
-		prompt = buildPromptWithoutOptionalSummaries(db, in, brief, s.pocDir(), s.KBDir, s.Timeout, graphOK, focusOK, probes)
+		prompt = buildPromptWithoutOptionalSummaries(db, in, brief, s.KBDir, s.Timeout, graphOK, focusOK, probes)
 		if in.Handoff != nil {
 			prompt += handoffSection(db, in, *in.Handoff, handoffAuth) + "\n\n" + handoffIndexNote
 		}
 		s.noteContextSlimRetry(runID,
 			"harness 报告上下文超限：本次改用精简任务书（可选摘要省略，硬约束与「事实写入」规则保留；按本轮输入清单与 fact ID 读取）")
 	case !keepPrompt:
-		prompt = buildDispatchPrompt(db, in, brief, s.pocDir(), s.KBDir, s.Timeout, graphOK, focusOK,
+		prompt = buildDispatchPrompt(db, in, brief, s.KBDir, s.Timeout, graphOK, focusOK,
 			s.readWorkerNote(workDir), probes)
 		if in.Handoff != nil {
 			prompt += handoffSection(db, in, *in.Handoff, handoffAuth) + "\n\n" + handoffIndexNote
@@ -2381,7 +2376,7 @@ func (s *Server) dispatch(base context.Context, in model.Intent, runID, nodeID s
 		// working on the task as it was then — the one failure mode nobody can see
 		// from outside. The current brief is rebuilt and re-sent, declared
 		// authoritative over history; the continuation text follows it.
-		current := buildDispatchPrompt(db, in, brief, s.pocDir(), s.KBDir, s.Timeout, graphOK, focusOK,
+		current := buildDispatchPrompt(db, in, brief, s.KBDir, s.Timeout, graphOK, focusOK,
 			s.readWorkerNote(workDir), probes)
 		if in.Handoff != nil {
 			current += handoffSection(db, in, *in.Handoff, handoffAuth) + "\n\n" + handoffIndexNote
@@ -3784,27 +3779,6 @@ func splitService(title string) (string, string, bool) {
 		return title[:i], title[i+1:], true
 	}
 	return "", "", false
-}
-
-// ---- pocs ----
-
-func (s *Server) listPOCs(w http.ResponseWriter, r *http.Request) {
-	s.POCs.ServeCatalog(w, r)
-}
-
-func (s *Server) importPOCs(w http.ResponseWriter, r *http.Request) {
-	s.POCs.ServeImport(w, r, s.CaseRoot)
-}
-
-// pocDir returns the library path for the dispatch brief, or "" when empty.
-func (s *Server) pocDir() string {
-	if s.POCs == nil || s.POCs.Dir == "" {
-		return ""
-	}
-	if len(s.POCs.List()) == 0 {
-		return ""
-	}
-	return s.POCs.Dir
 }
 
 // ---- bundles ----

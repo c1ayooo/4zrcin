@@ -57,7 +57,16 @@ import type {
   PeerPolicyResponse,
   Playbook,
   PlaybooksResponse,
-  Poc,
+  Rule,
+  RuleContent,
+  RuleKind,
+  RuleKinds,
+  RulePromotion,
+  RuleSourceResponse,
+  RuleSourceSyncResponse,
+  RuleUploadReport,
+  RulesListing,
+  RulesStatus,
   ProjectExportResult,
   ProjectImportResult,
   ProjectInfo,
@@ -898,30 +907,73 @@ export const api = {
     return Array.isArray(body) ? (body as ReportFinding[]) : []
   },
 
-  // The template library is read server-side filtered/paged: total is the whole
-  // library, matched is how many rows satisfy q/severity (before offset/limit),
-  // and severities counts the whole library by tier. Omit every param to get the
-  // whole list, which is what older callers expect.
-  pocs: (params: { q?: string; severity?: string; offset?: number; limit?: number } = {}) => {
-    const suffix = queryString({
-      q: params.q,
-      severity: params.severity,
-      // 0 is the default page: keep it off the wire exactly as before.
-      offset: params.offset || undefined,
-      limit: params.limit || undefined,
+  // The rule library (docs/rules.md): twelve kinds, filtered and paged by the
+  // server. matched counts the rows q keeps, before offset and limit. The list
+  // also carries fallback_kinds and the per-kind built-in counts, so a kind
+  // with no manifest is shown as not reported rather than zero.
+  rules: (params: { kind?: string; source?: string; q?: string; offset?: number; limit?: number } = {}) =>
+    get<RulesListing>(
+      `/api/rules${queryString({
+        kind: params.kind,
+        source: params.source,
+        q: params.q,
+        offset: params.offset || undefined,
+        limit: params.limit || undefined,
+      })}`,
+    ),
+  // The kinds registry: the console's only list of kinds.
+  ruleKinds: () => get<RuleKinds>('/api/rules/kinds'),
+  // An instance rule by path, a built-in by kind and name.
+  ruleContent: (ref: { kind?: string; source?: string; path?: string; name?: string }) =>
+    get<RuleContent>(`/api/rules/content${queryString(ref)}`),
+  // A pasted rule has no path: its kind and name (or content) name the file. A
+  // rewrite carries the revision the console read.
+  saveRule: (
+    body: { path?: string; kind?: string; name?: string; category?: string; content: string; revision?: string },
+    rewrite = false,
+  ) =>
+    rewrite
+      ? put<{ rules: Rule[] }>('/api/rules/file', body)
+      : post<{ rules: Rule[] }>('/api/rules/file', body),
+  deleteRule: (path: string, revision: string) =>
+    request<{ deleted: boolean }>('/api/rules/file', {
+      method: 'DELETE',
+      body: JSON.stringify({ path, revision }),
+    }, true),
+  // An explicit operator action: move an executioner's entry out of
+  // <kind>/gen/. The revision guards against a stale list; a target with
+  // different bytes comes back as a conflict.
+  promoteRule: (path: string, revision: string) =>
+    post<RulePromotion>('/api/rules/promote', { path, revision }),
+  importRules: (path: string, kind?: string) => post<ImportResult>('/api/rules/import', { path, kind }),
+  // The body is the raw file; name, kind, category and overwrite travel in the
+  // query. A conflict comes back as a per-file verdict the operator resolves,
+  // never a silent overwrite.
+  uploadRules: (file: File, opts?: { kind?: string; category?: string; overwrite?: boolean }) => {
+    const query = queryString({
+      name: file.name,
+      kind: opts?.kind,
+      category: opts?.category,
+      overwrite: opts?.overwrite ? 'true' : undefined,
     })
-    return get<{ dir: string; pocs: Poc[]; total: number; matched: number; severities: Record<string, number> }>(
-      `/api/pocs${suffix}`,
-    )
+    return upload<RuleUploadReport>(`/api/rules/upload${query}`, file)
   },
-  importPocs: (path: string) => post<ImportResult>('/api/pocs/import', { path }),
-  // Upload is the same endpoint as path import: the files travel as multipart
-  // form data instead of naming a server-side directory.
-  uploadPocs: (files: File[]) => {
-    const body = new FormData()
-    for (const file of files) body.append('files', file)
-    return request<ImportResult>('/api/pocs/import', { method: 'POST', body }, false)
-  },
+  rulesStatus: () => get<RulesStatus>('/api/rules/status'),
+  // The GitHub rule source: its settings and the one pass the console triggers.
+  // The pass checks the head first and applies a change; the server answers 409
+  // with its live status when a pass is already running.
+  ruleSource: () => get<RuleSourceResponse>('/api/rules/source'),
+  saveRuleSource: (body: {
+    repo: string
+    ref: string
+    token?: string
+    clear_token?: boolean
+    proxy?: string
+    interval_hours: number
+  }) => put<RuleSourceResponse>('/api/rules/source', body),
+  syncRuleSource: () => post<RuleSourceSyncResponse>('/api/rules/source/sync', {}),
+  cancelRuleSource: () => post<RuleSourceSyncResponse>('/api/rules/source/cancel', {}),
+  rollbackRuleSource: () => post<RuleSourceSyncResponse>('/api/rules/source/rollback', {}),
   importTraffic: (path: string) => post<ImportResult>(`${pbase()}/api/traffic/import`, { path }),
   httpFlows: (q = '', offset = 0, options?: RequestOptions) =>
     get<{flows: HTTPFlowRecord[]; total: number}>(

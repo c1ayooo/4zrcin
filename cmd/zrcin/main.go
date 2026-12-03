@@ -7,7 +7,7 @@
 //
 // One instance serves several engagements. Each project lives below
 // <data>/projects/<id> and owns its ledger, decider memory and workspaces; the
-// tooling below <data> (arsenal, pocs, skills) is shared.
+// tooling below <data> (arsenal, rules, skills) is shared.
 //
 // The decider is enabled when a model is configured, either by flags or by the
 // same CYBER_* variables cyber-harness uses:
@@ -44,8 +44,8 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/modelclient"
 	"github.com/c1ayooo/4zrcin/internal/node"
 	"github.com/c1ayooo/4zrcin/internal/notify"
-	"github.com/c1ayooo/4zrcin/internal/pocs"
 	"github.com/c1ayooo/4zrcin/internal/project"
+	"github.com/c1ayooo/4zrcin/internal/rules"
 	"github.com/c1ayooo/4zrcin/internal/settings"
 	"github.com/c1ayooo/4zrcin/internal/skills"
 )
@@ -206,9 +206,17 @@ func main() {
 		}
 	}
 
-	// The POC library and the tool directory are shared: a template and an
-	// installed binary are tools, not findings.
-	lib := pocs.New(filepath.Join(data, "pocs"))
+	// The rule library holds the instance's fingerprints and POCs, and the
+	// local node watches it (docs/rules.md). Like the tool directory it is shared:
+	// a rule is tooling, not a finding. The POC library it replaces is copied
+	// in once, and left where it was.
+	rulesDir := filepath.Join(data, "rules")
+	if copied, err := rules.AdoptLegacyPOCs(filepath.Join(data, "pocs"), rulesDir); err != nil {
+		log.Printf("rules: 旧 POC 库没有复制进来：%v", err)
+	} else if copied > 0 {
+		log.Printf("rules: 从旧 POC 库复制了 %d 个模板", copied)
+	}
+	lib := rules.New(rulesDir)
 
 	// The vulnerability library is the one thing that outlives an engagement:
 	// every vuln fact is mirrored here and deleting a project leaves it intact.
@@ -311,11 +319,12 @@ func main() {
 		log.Printf("host: 陈旧宿主：候选 %d，回收 %d，失败 %d", orphans.Candidates, orphans.Reaped, orphans.Failed)
 	}
 	localHost, err = host.Start(ctx, host.Config{
-		Bin:     bin,
-		NodeBin: nodeBin,
-		Dir:     data,
-		Addr:    *hostAddr,
-		Token:   hubAccessToken(secret, data),
+		Bin:      bin,
+		NodeBin:  nodeBin,
+		Dir:      data,
+		Addr:     *hostAddr,
+		Token:    hubAccessToken(secret, data),
+		RulesDir: lib.Dir,
 		// The host's sessions (commander and executors) inherit this
 		// environment; it carries the session shell init path and the model env,
 		// never a token (D109). An inherited ZRCIN_CONSOLE_TOKEN is dropped below

@@ -28,7 +28,7 @@ func TestFactRowsCarryObservationTime(t *testing.T) {
 	in.FromFactIDs = []string{dated.ID}
 	in.ContextFactIDs = []string{dated.ID}
 
-	p := BuildPrompt(db, in, "", "", "", 0, false)
+	p := BuildPrompt(db, in, "", "", 0, false)
 	if !strings.Contains(p, " · 观察于 2026-11-30 12:58") {
 		t.Fatalf("fact row missing the observation time:\n%s", p)
 	}
@@ -44,7 +44,7 @@ func TestFactRowsCarryObservationTime(t *testing.T) {
 	undated.ObservedAt = nil
 	db.Facts = []model.Fact{undated}
 	in.FromFactIDs = []string{undated.ID}
-	p = BuildPrompt(db, in, "", "", "", 0, false)
+	p = BuildPrompt(db, in, "", "", 0, false)
 	if strings.Contains(p, "观察于") {
 		t.Fatalf("undated fact rendered an observation time:\n%s", p)
 	}

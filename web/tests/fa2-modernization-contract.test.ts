@@ -24,7 +24,7 @@ const DEFERRED_LISTS = [
   ['views', 'Decisions.tsx'],
   ['views', 'Nodes.tsx'],
   ['views', 'Assets.tsx'],
-  ['views', 'POCs.tsx'],
+  ['views', 'Rules.tsx'],
   ['views', 'Knowledge.tsx'],
   ['views', 'Playbooks.tsx'],
   ['views', 'ExternalActions.tsx'],
@@ -119,7 +119,7 @@ test('filter fields opt into the right keyboard/autofill semantics', async () =>
     ['views', 'Traffic.tsx'],
     ['views', 'Runs.tsx'],
     ['views', 'Vulns.tsx'],
-    ['views', 'POCs.tsx'],
+    ['views', 'Rules.tsx'],
     ['views', 'Toolbox.tsx'],
     ['views', 'ExternalActions.tsx'],
   ]
@@ -142,7 +142,7 @@ test('data-dense lists use list semantics and live status regions', async () => 
     ['views', 'Decisions.tsx'],
     ['views', 'Projects.tsx'],
     ['views', 'Nodes.tsx'],
-    ['views', 'POCs.tsx'],
+    ['views', 'Rules.tsx'],
     ['views', 'Playbooks.tsx'],
     ['components', 'FocusPanel.tsx'],
   ]

@@ -30,7 +30,7 @@ const GLOBAL_NAV = [
   { id: 'projects', label: '项目', icon: FolderKanban },
   { id: 'kb', label: '世界知识', icon: BookOpen },
   { id: 'vulns', label: '漏洞库', icon: ShieldAlert },
-  { id: 'pocs', label: 'POC 库', icon: SquareTerminal },
+  { id: 'rules', label: '规则库', icon: SquareTerminal },
   { id: 'notifications', label: '通知中心', icon: Bell },
   { id: 'settings', label: '设置', icon: SettingsIcon },
 ] as const
@@ -45,7 +45,7 @@ const PAGE_LOADERS = {
   projects: () => import('@/views/Projects').then((m) => ({ default: m.Projects })),
   kb: () => import('@/views/Knowledge').then((m) => ({ default: m.Knowledge })),
   vulns: () => import('@/views/Vulns').then((m) => ({ default: m.Vulns })),
-  pocs: () => import('@/views/POCs').then((m) => ({ default: m.POCs })),
+  rules: () => import('@/views/Rules').then((m) => ({ default: m.Rules })),
   notifications: () => import('@/views/Notifications').then((m) => ({ default: m.Notifications })),
   settings: () => import('@/views/Settings').then((m) => ({ default: m.SettingsPage })),
 } satisfies Record<GlobalView, () => Promise<{ default: ComponentType<any> }>>
@@ -59,7 +59,7 @@ for (const id of Object.keys(PAGE_LOADERS) as GlobalView[]) {
 
 const Fleet = lazy(PAGE_LOADERS.fleet)
 const Knowledge = lazy(PAGE_LOADERS.kb)
-const POCs = lazy(PAGE_LOADERS.pocs)
+const Rules = lazy(PAGE_LOADERS.rules)
 const Projects = lazy(PAGE_LOADERS.projects)
 const SettingsPage = lazy(PAGE_LOADERS.settings)
 const Vulns = lazy(PAGE_LOADERS.vulns)
@@ -175,8 +175,8 @@ export function GlobalShell() {
               <Knowledge />
             ) : view === 'vulns' ? (
               <Vulns projects={list} />
-            ) : view === 'pocs' ? (
-              <POCs />
+            ) : view === 'rules' ? (
+              <Rules />
             ) : view === 'notifications' ? (
               <Notifications />
             ) : (

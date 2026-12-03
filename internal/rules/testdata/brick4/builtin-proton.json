@@ -1,0 +1,1199 @@
+{
+  "items": [
+    {
+      "name": "adafruit-key",
+      "id": "adafruit-key",
+      "lines": 1
+    },
+    {
+      "name": "adobe-client",
+      "id": "adobe-client",
+      "lines": 1
+    },
+    {
+      "name": "adobe-secret",
+      "id": "adobe-secret",
+      "lines": 1
+    },
+    {
+      "name": "age-identity-secret-key",
+      "id": "age-identity-secret-key",
+      "lines": 1
+    },
+    {
+      "name": "age-recipient-public-key",
+      "id": "age-recipient-public-key",
+      "lines": 1
+    },
+    {
+      "name": "airtable-key",
+      "id": "airtable-key",
+      "lines": 1
+    },
+    {
+      "name": "algolia-key",
+      "id": "algolia-key",
+      "lines": 1
+    },
+    {
+      "name": "alibaba-key-id",
+      "id": "alibaba-key-id",
+      "lines": 1
+    },
+    {
+      "name": "alibaba-secret-id",
+      "id": "alibaba-secret-id",
+      "lines": 1
+    },
+    {
+      "name": "amazon-account-id",
+      "id": "amazon-account-id",
+      "lines": 1
+    },
+    {
+      "name": "amazon-mws-auth-token-value",
+      "id": "amazon-mws-auth-token-value",
+      "lines": 1
+    },
+    {
+      "name": "amazon-session-token",
+      "id": "amazon-session-token",
+      "lines": 1
+    },
+    {
+      "name": "amazon-sns-token",
+      "id": "amazon-sns-token",
+      "lines": 1
+    },
+    {
+      "name": "aws-access-key",
+      "id": "aws-access-key",
+      "lines": 1
+    },
+    {
+      "name": "aws-cognito-pool",
+      "id": "aws-cognito-pool",
+      "lines": 1
+    },
+    {
+      "name": "asana-clientid",
+      "id": "asana-clientid",
+      "lines": 1
+    },
+    {
+      "name": "asana-clientsecret",
+      "id": "asana-clientsecret",
+      "lines": 1
+    },
+    {
+      "name": "atlassian-api-token",
+      "id": "atlassian-api-token",
+      "lines": 1
+    },
+    {
+      "name": "azure-connection-string",
+      "id": "azure-connection-string",
+      "lines": 1
+    },
+    {
+      "name": "beamer-api-token",
+      "id": "beamer-api-token",
+      "lines": 1
+    },
+    {
+      "name": "bitbucket-client-id",
+      "id": "bitbucket-client-id",
+      "lines": 1
+    },
+    {
+      "name": "bitbucket-client-secret",
+      "id": "bitbucket-client-secret",
+      "lines": 1
+    },
+    {
+      "name": "bittrex-access-key",
+      "id": "bittrex-access-key",
+      "lines": 1
+    },
+    {
+      "name": "bittrex-secret-key",
+      "id": "bittrex-secret-key",
+      "lines": 1
+    },
+    {
+      "name": "branch-key",
+      "id": "branch-key",
+      "lines": 1
+    },
+    {
+      "name": "cli-password-exposure",
+      "id": "cli-password-exposure",
+      "lines": 1
+    },
+    {
+      "name": "clojars-api-token",
+      "id": "clojars-api-token",
+      "lines": 1
+    },
+    {
+      "name": "cloudinary-basic-auth",
+      "id": "cloudinary-basic-auth",
+      "lines": 1
+    },
+    {
+      "name": "code-climate-token",
+      "id": "code-climate-token",
+      "lines": 1
+    },
+    {
+      "name": "codecov-access-token",
+      "id": "codecov-access-token",
+      "lines": 1
+    },
+    {
+      "name": "coinbase-access-token",
+      "id": "coinbase-access-token",
+      "lines": 1
+    },
+    {
+      "name": "confluent-access-token",
+      "id": "confluent-access-token",
+      "lines": 1
+    },
+    {
+      "name": "confluent-secret-token",
+      "id": "confluent-secret-token",
+      "lines": 1
+    },
+    {
+      "name": "connection-string-exposure",
+      "id": "connection-string-exposure",
+      "lines": 1
+    },
+    {
+      "name": "contentful-api-token",
+      "id": "contentful-api-token",
+      "lines": 1
+    },
+    {
+      "name": "cratesio-api-key",
+      "id": "cratesio-api-key",
+      "lines": 1
+    },
+    {
+      "name": "credentials-disclosure-file",
+      "id": "credentials-disclosure-file",
+      "lines": 1
+    },
+    {
+      "name": "basic-auth-creds",
+      "id": "basic-auth-creds",
+      "lines": 1
+    },
+    {
+      "name": "curl-auth-header",
+      "id": "curl-auth-header",
+      "lines": 1
+    },
+    {
+      "name": "databricks-api-token",
+      "id": "databricks-api-token",
+      "lines": 1
+    },
+    {
+      "name": "datadog-access-token",
+      "id": "datadog-access-token",
+      "lines": 1
+    },
+    {
+      "name": "dependency-track",
+      "id": "dependency-track",
+      "lines": 1
+    },
+    {
+      "name": "digitalocean-personal-token",
+      "id": "digitalocean-personal-token",
+      "lines": 1
+    },
+    {
+      "name": "digitalocean-personal-access",
+      "id": "digitalocean-personal-access",
+      "lines": 1
+    },
+    {
+      "name": "digitalocean-refresh-token",
+      "id": "digitalocean-refresh-token",
+      "lines": 1
+    },
+    {
+      "name": "discord-api-token",
+      "id": "discord-api-token",
+      "lines": 1
+    },
+    {
+      "name": "discord-client-secret",
+      "id": "discord-client-secret",
+      "lines": 1
+    },
+    {
+      "name": "discord-client-id",
+      "id": "discord-client-id",
+      "lines": 1
+    },
+    {
+      "name": "dockerhub-pat",
+      "id": "dockerhub-pat",
+      "lines": 1
+    },
+    {
+      "name": "doppler-api-token",
+      "id": "doppler-api-token",
+      "lines": 1
+    },
+    {
+      "name": "doppler-audit",
+      "id": "doppler-audit",
+      "lines": 1
+    },
+    {
+      "name": "doppler-cli",
+      "id": "doppler-cli",
+      "lines": 1
+    },
+    {
+      "name": "doppler-scim",
+      "id": "doppler-scim",
+      "lines": 1
+    },
+    {
+      "name": "doppler-service-account",
+      "id": "doppler-service-account",
+      "lines": 1
+    },
+    {
+      "name": "doppler-service",
+      "id": "doppler-service",
+      "lines": 1
+    },
+    {
+      "name": "droneci-access-token",
+      "id": "droneci-access-token",
+      "lines": 1
+    },
+    {
+      "name": "dropbox-access",
+      "id": "dropbox-access",
+      "lines": 1
+    },
+    {
+      "name": "dropbox-api-token",
+      "id": "dropbox-api-token",
+      "lines": 1
+    },
+    {
+      "name": "dropbox-longlived-token",
+      "id": "dropbox-longlived-token",
+      "lines": 1
+    },
+    {
+      "name": "dropbox-shortlived-token",
+      "id": "dropbox-shortlived-token",
+      "lines": 1
+    },
+    {
+      "name": "duffel-api-token",
+      "id": "duffel-api-token",
+      "lines": 1
+    },
+    {
+      "name": "dynatrace-token",
+      "id": "dynatrace-token",
+      "lines": 1
+    },
+    {
+      "name": "easypost-api-token",
+      "id": "easypost-api-token",
+      "lines": 1
+    },
+    {
+      "name": "easypost-test-token",
+      "id": "easypost-test-token",
+      "lines": 1
+    },
+    {
+      "name": "etsy-access-token",
+      "id": "etsy-access-token",
+      "lines": 1
+    },
+    {
+      "name": "facebook-api-token",
+      "id": "facebook-api-token",
+      "lines": 1
+    },
+    {
+      "name": "facebook-client-id",
+      "id": "facebook-client-id",
+      "lines": 1
+    },
+    {
+      "name": "facebook-secret-key",
+      "id": "facebook-secret-key",
+      "lines": 1
+    },
+    {
+      "name": "fb-access-token",
+      "id": "fb-access-token",
+      "lines": 1
+    },
+    {
+      "name": "fastly-api-token",
+      "id": "fastly-api-token",
+      "lines": 1
+    },
+    {
+      "name": "fcm-api-key",
+      "id": "fcm-api-key",
+      "lines": 1
+    },
+    {
+      "name": "figma-access-token",
+      "id": "figma-access-token",
+      "lines": 1
+    },
+    {
+      "name": "finicity-api-token",
+      "id": "finicity-api-token",
+      "lines": 1
+    },
+    {
+      "name": "finicity-client-secret",
+      "id": "finicity-client-secret",
+      "lines": 1
+    },
+    {
+      "name": "finnhub-access-token",
+      "id": "finnhub-access-token",
+      "lines": 1
+    },
+    {
+      "name": "firebase-database",
+      "id": "firebase-database",
+      "lines": 1
+    },
+    {
+      "name": "flickr-access-token",
+      "id": "flickr-access-token",
+      "lines": 1
+    },
+    {
+      "name": "flutterwave-encryption-key",
+      "id": "flutterwave-encryption-key",
+      "lines": 1
+    },
+    {
+      "name": "flutterwave-public-key",
+      "id": "flutterwave-public-key",
+      "lines": 1
+    },
+    {
+      "name": "flutterwave-secret-key",
+      "id": "flutterwave-secret-key",
+      "lines": 1
+    },
+    {
+      "name": "frameio-api-token",
+      "id": "frameio-api-token",
+      "lines": 1
+    },
+    {
+      "name": "freshbooks-access-token",
+      "id": "freshbooks-access-token",
+      "lines": 1
+    },
+    {
+      "name": "gcp-service-account",
+      "id": "gcp-service-account",
+      "lines": 1
+    },
+    {
+      "name": "github-app-token",
+      "id": "github-app-token",
+      "lines": 1
+    },
+    {
+      "name": "github-oauth-token",
+      "id": "github-oauth-token",
+      "lines": 1
+    },
+    {
+      "name": "github-outdated-key",
+      "id": "github-outdated-key",
+      "lines": 1
+    },
+    {
+      "name": "github-personal-token",
+      "id": "github-personal-token",
+      "lines": 1
+    },
+    {
+      "name": "github-refresh-token",
+      "id": "github-refresh-token",
+      "lines": 1
+    },
+    {
+      "name": "gitlab-personal-accesstoken",
+      "id": "gitlab-personal-accesstoken",
+      "lines": 1
+    },
+    {
+      "name": "gitlab-pipeline-triggertoken",
+      "id": "gitlab-pipeline-triggertoken",
+      "lines": 1
+    },
+    {
+      "name": "gitlab-runner-regtoken",
+      "id": "gitlab-runner-regtoken",
+      "lines": 1
+    },
+    {
+      "name": "gitter-access-token",
+      "id": "gitter-access-token",
+      "lines": 1
+    },
+    {
+      "name": "gocardless-api-token",
+      "id": "gocardless-api-token",
+      "lines": 1
+    },
+    {
+      "name": "google-api-key-file",
+      "id": "google-api-key-file",
+      "lines": 1
+    },
+    {
+      "name": "google-clientid",
+      "id": "google-clientid",
+      "lines": 1
+    },
+    {
+      "name": "google-oauth-clientsecret",
+      "id": "google-oauth-clientsecret",
+      "lines": 1
+    },
+    {
+      "name": "grafana-api-key",
+      "id": "grafana-api-key",
+      "lines": 1
+    },
+    {
+      "name": "grafana-cloud-api-token",
+      "id": "grafana-cloud-api-token",
+      "lines": 1
+    },
+    {
+      "name": "grafana-service-account-token",
+      "id": "grafana-service-account-token",
+      "lines": 1
+    },
+    {
+      "name": "hashicorp-api-token",
+      "id": "hashicorp-api-token",
+      "lines": 1
+    },
+    {
+      "name": "heroku-key",
+      "id": "heroku-key",
+      "lines": 1
+    },
+    {
+      "name": "huggingface-user-access",
+      "id": "huggingface-user-access",
+      "lines": 1
+    },
+    {
+      "name": "jenkins-token",
+      "id": "jenkins-token",
+      "lines": 1
+    },
+    {
+      "name": "kubeconfig",
+      "id": "kubeconfig",
+      "lines": 1
+    },
+    {
+      "name": "kubernetes-dockercfg-secret",
+      "id": "kubernetes-dockercfg-secret",
+      "lines": 1
+    },
+    {
+      "name": "kubernetes-dockerconfigjson-secret",
+      "id": "kubernetes-dockerconfigjson-secret",
+      "lines": 1
+    },
+    {
+      "name": "linkedin-client",
+      "id": "linkedin-client",
+      "lines": 1
+    },
+    {
+      "name": "linkedin-secret",
+      "id": "linkedin-secret",
+      "lines": 1
+    },
+    {
+      "name": "mailchimp-api-key",
+      "id": "mailchimp-api-key",
+      "lines": 1
+    },
+    {
+      "name": "mailgun-api-key",
+      "id": "mailgun-api-key",
+      "lines": 1
+    },
+    {
+      "name": "mapbox-token",
+      "id": "mapbox-token",
+      "lines": 1
+    },
+    {
+      "name": "newrelic-api-service",
+      "id": "newrelic-api-service",
+      "lines": 1
+    },
+    {
+      "name": "newrelic-license-non",
+      "id": "newrelic-license-non",
+      "lines": 1
+    },
+    {
+      "name": "newrelic-license",
+      "id": "newrelic-license",
+      "lines": 1
+    },
+    {
+      "name": "newrelic-pixie-apikey",
+      "id": "newrelic-pixie-apikey",
+      "lines": 1
+    },
+    {
+      "name": "newrelic-pixie-deploykey",
+      "id": "newrelic-pixie-deploykey",
+      "lines": 1
+    },
+    {
+      "name": "npm-accesstoken",
+      "id": "npm-accesstoken",
+      "lines": 1
+    },
+    {
+      "name": "nuget-key",
+      "id": "nuget-key",
+      "lines": 1
+    },
+    {
+      "name": "odbc-connection",
+      "id": "odbc-connection",
+      "lines": 1
+    },
+    {
+      "name": "okta-api",
+      "id": "okta-api",
+      "lines": 1
+    },
+    {
+      "name": "openai-key",
+      "id": "openai-key",
+      "lines": 1
+    },
+    {
+      "name": "openrouter-key",
+      "id": "openrouter-key",
+      "lines": 1
+    },
+    {
+      "name": "particle-access",
+      "id": "particle-access",
+      "lines": 1
+    },
+    {
+      "name": "paypal-braintree-token",
+      "id": "paypal-braintree-token",
+      "lines": 1
+    },
+    {
+      "name": "pendo-api-key-exposure",
+      "id": "pendo-api-key-exposure",
+      "lines": 1
+    },
+    {
+      "name": "pictatic-api-key",
+      "id": "pictatic-api-key",
+      "lines": 1
+    },
+    {
+      "name": "postman-api-key",
+      "id": "postman-api-key",
+      "lines": 1
+    },
+    {
+      "name": "private-key",
+      "id": "private-key",
+      "lines": 1
+    },
+    {
+      "name": "pypi-token",
+      "id": "pypi-token",
+      "lines": 1
+    },
+    {
+      "name": "razorpay-client-id",
+      "id": "razorpay-client-id",
+      "lines": 1
+    },
+    {
+      "name": "reactapp-password",
+      "id": "reactapp-password",
+      "lines": 1
+    },
+    {
+      "name": "reactapp-username",
+      "id": "reactapp-username",
+      "lines": 1
+    },
+    {
+      "name": "rubygems-key",
+      "id": "rubygems-key",
+      "lines": 1
+    },
+    {
+      "name": "salesforce-access",
+      "id": "salesforce-access",
+      "lines": 1
+    },
+    {
+      "name": "sauce-access-token",
+      "id": "sauce-access-token",
+      "lines": 1
+    },
+    {
+      "name": "segment-public-api",
+      "id": "segment-public-api",
+      "lines": 1
+    },
+    {
+      "name": "sendgrid-api-key-file",
+      "id": "sendgrid-api-key-file",
+      "lines": 1
+    },
+    {
+      "name": "shopify-custom-token",
+      "id": "shopify-custom-token",
+      "lines": 1
+    },
+    {
+      "name": "shopify-private-token",
+      "id": "shopify-private-token",
+      "lines": 1
+    },
+    {
+      "name": "shopify-public-access",
+      "id": "shopify-public-access",
+      "lines": 1
+    },
+    {
+      "name": "shopify-shared-secret-key",
+      "id": "shopify-shared-secret-key",
+      "lines": 1
+    },
+    {
+      "name": "shopify-access-token",
+      "id": "shopify-access-token",
+      "lines": 1
+    },
+    {
+      "name": "slack-api",
+      "id": "slack-api",
+      "lines": 1
+    },
+    {
+      "name": "slack-webhook",
+      "id": "slack-webhook",
+      "lines": 1
+    },
+    {
+      "name": "square-access-token",
+      "id": "square-access-token",
+      "lines": 1
+    },
+    {
+      "name": "square-oauth-secret",
+      "id": "square-oauth-secret",
+      "lines": 1
+    },
+    {
+      "name": "stackhawk-api-key",
+      "id": "stackhawk-api-key",
+      "lines": 1
+    },
+    {
+      "name": "stripe-api-key",
+      "id": "stripe-api-key",
+      "lines": 1
+    },
+    {
+      "name": "telegram-token",
+      "id": "telegram-token",
+      "lines": 1
+    },
+    {
+      "name": "thingsboard-access",
+      "id": "thingsboard-access",
+      "lines": 1
+    },
+    {
+      "name": "truenas-api",
+      "id": "truenas-api",
+      "lines": 1
+    },
+    {
+      "name": "twilio-api",
+      "id": "twilio-api",
+      "lines": 1
+    },
+    {
+      "name": "twitter-client",
+      "id": "twitter-client",
+      "lines": 1
+    },
+    {
+      "name": "twitter-secret",
+      "id": "twitter-secret",
+      "lines": 1
+    },
+    {
+      "name": "wireguard-preshared",
+      "id": "wireguard-preshared",
+      "lines": 1
+    },
+    {
+      "name": "wireguard-private",
+      "id": "wireguard-private",
+      "lines": 1
+    },
+    {
+      "name": "zapier-webhook",
+      "id": "zapier-webhook",
+      "lines": 1
+    },
+    {
+      "name": "zendesk-secret-key",
+      "id": "zendesk-secret-key",
+      "lines": 1
+    },
+    {
+      "name": "spray-aliyun-key",
+      "id": "spray-aliyun-key",
+      "lines": 1
+    },
+    {
+      "name": "spray-aws-access-key",
+      "id": "spray-aws-access-key",
+      "lines": 1
+    },
+    {
+      "name": "spray-firebase-url",
+      "id": "spray-firebase-url",
+      "lines": 1
+    },
+    {
+      "name": "spray-oss-key",
+      "id": "spray-oss-key",
+      "lines": 1
+    },
+    {
+      "name": "spray-s3-bucket",
+      "id": "spray-s3-bucket",
+      "lines": 1
+    },
+    {
+      "name": "spray-tencent-cloud-key",
+      "id": "spray-tencent-cloud-key",
+      "lines": 1
+    },
+    {
+      "name": "spray-wecom-key",
+      "id": "spray-wecom-key",
+      "lines": 1
+    },
+    {
+      "name": "spray-js-file",
+      "id": "spray-js-file",
+      "lines": 1
+    },
+    {
+      "name": "spray-url-endpoint",
+      "id": "spray-url-endpoint",
+      "lines": 1
+    },
+    {
+      "name": "spray-database-connection",
+      "id": "spray-database-connection",
+      "lines": 1
+    },
+    {
+      "name": "spray-github-token",
+      "id": "spray-github-token",
+      "lines": 1
+    },
+    {
+      "name": "spray-vault-token",
+      "id": "spray-vault-token",
+      "lines": 1
+    },
+    {
+      "name": "spray-jdbc-connection",
+      "id": "spray-jdbc-connection",
+      "lines": 1
+    },
+    {
+      "name": "spray-jwt-token",
+      "id": "spray-jwt-token",
+      "lines": 1
+    },
+    {
+      "name": "spray-password-leak",
+      "id": "spray-password-leak",
+      "lines": 1
+    },
+    {
+      "name": "spray-private-key-generic",
+      "id": "spray-private-key-generic",
+      "lines": 1
+    },
+    {
+      "name": "spray-rsa-private-key",
+      "id": "spray-rsa-private-key",
+      "lines": 1
+    },
+    {
+      "name": "spray-username-leak",
+      "id": "spray-username-leak",
+      "lines": 1
+    },
+    {
+      "name": "spray-debug-endpoint",
+      "id": "spray-debug-endpoint",
+      "lines": 1
+    },
+    {
+      "name": "spray-email-address",
+      "id": "spray-email-address",
+      "lines": 1
+    },
+    {
+      "name": "spray-id-card",
+      "id": "spray-id-card",
+      "lines": 1
+    },
+    {
+      "name": "spray-internal-ip",
+      "id": "spray-internal-ip",
+      "lines": 1
+    },
+    {
+      "name": "spray-ipv4-address",
+      "id": "spray-ipv4-address",
+      "lines": 1
+    },
+    {
+      "name": "spray-phone-number",
+      "id": "spray-phone-number",
+      "lines": 1
+    },
+    {
+      "name": "spray-source-map",
+      "id": "spray-source-map",
+      "lines": 1
+    },
+    {
+      "name": "spray-swagger-endpoint",
+      "id": "spray-swagger-endpoint",
+      "lines": 1
+    },
+    {
+      "name": "spray-windows-filepath",
+      "id": "spray-windows-filepath",
+      "lines": 1
+    },
+    {
+      "name": "spray-bearer-token",
+      "id": "spray-bearer-token",
+      "lines": 1
+    },
+    {
+      "name": "spray-dingtalk-token",
+      "id": "spray-dingtalk-token",
+      "lines": 1
+    },
+    {
+      "name": "spray-feishu-token",
+      "id": "spray-feishu-token",
+      "lines": 1
+    },
+    {
+      "name": "spray-generic-api-key",
+      "id": "spray-generic-api-key",
+      "lines": 1
+    },
+    {
+      "name": "spray-github-pat",
+      "id": "spray-github-pat",
+      "lines": 1
+    },
+    {
+      "name": "spray-google-api-key",
+      "id": "spray-google-api-key",
+      "lines": 1
+    },
+    {
+      "name": "spray-npm-token",
+      "id": "spray-npm-token",
+      "lines": 1
+    },
+    {
+      "name": "spray-slack-webhook",
+      "id": "spray-slack-webhook",
+      "lines": 1
+    },
+    {
+      "name": "spray-stripe-key",
+      "id": "spray-stripe-key",
+      "lines": 1
+    },
+    {
+      "name": "spray-aliyun-key",
+      "id": "spray-aliyun-key",
+      "lines": 1
+    },
+    {
+      "name": "spray-aws-access-key",
+      "id": "spray-aws-access-key",
+      "lines": 1
+    },
+    {
+      "name": "spray-firebase-url",
+      "id": "spray-firebase-url",
+      "lines": 1
+    },
+    {
+      "name": "spray-oss-key",
+      "id": "spray-oss-key",
+      "lines": 1
+    },
+    {
+      "name": "spray-s3-bucket",
+      "id": "spray-s3-bucket",
+      "lines": 1
+    },
+    {
+      "name": "spray-tencent-cloud-key",
+      "id": "spray-tencent-cloud-key",
+      "lines": 1
+    },
+    {
+      "name": "spray-wecom-key",
+      "id": "spray-wecom-key",
+      "lines": 1
+    },
+    {
+      "name": "spray-js-file",
+      "id": "spray-js-file",
+      "lines": 1
+    },
+    {
+      "name": "spray-linkfinder",
+      "id": "spray-linkfinder",
+      "lines": 1
+    },
+    {
+      "name": "spray-url-endpoint",
+      "id": "spray-url-endpoint",
+      "lines": 1
+    },
+    {
+      "name": "spray-url-schemes",
+      "id": "spray-url-schemes",
+      "lines": 1
+    },
+    {
+      "name": "spray-auth-header",
+      "id": "spray-auth-header",
+      "lines": 1
+    },
+    {
+      "name": "spray-database-connection",
+      "id": "spray-database-connection",
+      "lines": 1
+    },
+    {
+      "name": "spray-github-token",
+      "id": "spray-github-token",
+      "lines": 1
+    },
+    {
+      "name": "spray-vault-token",
+      "id": "spray-vault-token",
+      "lines": 1
+    },
+    {
+      "name": "spray-jdbc-connection",
+      "id": "spray-jdbc-connection",
+      "lines": 1
+    },
+    {
+      "name": "spray-jwt-token",
+      "id": "spray-jwt-token",
+      "lines": 1
+    },
+    {
+      "name": "spray-password-leak",
+      "id": "spray-password-leak",
+      "lines": 1
+    },
+    {
+      "name": "spray-private-key-generic",
+      "id": "spray-private-key-generic",
+      "lines": 1
+    },
+    {
+      "name": "spray-rsa-private-key",
+      "id": "spray-rsa-private-key",
+      "lines": 1
+    },
+    {
+      "name": "spray-username-leak",
+      "id": "spray-username-leak",
+      "lines": 1
+    },
+    {
+      "name": "spray-debug-endpoint",
+      "id": "spray-debug-endpoint",
+      "lines": 1
+    },
+    {
+      "name": "spray-email-address",
+      "id": "spray-email-address",
+      "lines": 1
+    },
+    {
+      "name": "spray-id-card",
+      "id": "spray-id-card",
+      "lines": 1
+    },
+    {
+      "name": "spray-internal-ip",
+      "id": "spray-internal-ip",
+      "lines": 1
+    },
+    {
+      "name": "spray-ipv4-address",
+      "id": "spray-ipv4-address",
+      "lines": 1
+    },
+    {
+      "name": "spray-lfi-indicator",
+      "id": "spray-lfi-indicator",
+      "lines": 1
+    },
+    {
+      "name": "spray-location-redirect",
+      "id": "spray-location-redirect",
+      "lines": 1
+    },
+    {
+      "name": "spray-mac-address",
+      "id": "spray-mac-address",
+      "lines": 1
+    },
+    {
+      "name": "spray-phone-number",
+      "id": "spray-phone-number",
+      "lines": 1
+    },
+    {
+      "name": "spray-sensitive-field",
+      "id": "spray-sensitive-field",
+      "lines": 1
+    },
+    {
+      "name": "spray-source-map",
+      "id": "spray-source-map",
+      "lines": 1
+    },
+    {
+      "name": "spray-swagger-endpoint",
+      "id": "spray-swagger-endpoint",
+      "lines": 1
+    },
+    {
+      "name": "spray-upload-form",
+      "id": "spray-upload-form",
+      "lines": 1
+    },
+    {
+      "name": "spray-url-as-value",
+      "id": "spray-url-as-value",
+      "lines": 1
+    },
+    {
+      "name": "spray-windows-filepath",
+      "id": "spray-windows-filepath",
+      "lines": 1
+    },
+    {
+      "name": "spray-bearer-token",
+      "id": "spray-bearer-token",
+      "lines": 1
+    },
+    {
+      "name": "spray-dingtalk-token",
+      "id": "spray-dingtalk-token",
+      "lines": 1
+    },
+    {
+      "name": "spray-feishu-token",
+      "id": "spray-feishu-token",
+      "lines": 1
+    },
+    {
+      "name": "spray-generic-api-key",
+      "id": "spray-generic-api-key",
+      "lines": 1
+    },
+    {
+      "name": "spray-github-pat",
+      "id": "spray-github-pat",
+      "lines": 1
+    },
+    {
+      "name": "spray-google-api-key",
+      "id": "spray-google-api-key",
+      "lines": 1
+    },
+    {
+      "name": "spray-npm-token",
+      "id": "spray-npm-token",
+      "lines": 1
+    },
+    {
+      "name": "spray-slack-webhook",
+      "id": "spray-slack-webhook",
+      "lines": 1
+    },
+    {
+      "name": "spray-stripe-key",
+      "id": "spray-stripe-key",
+      "lines": 1
+    }
+  ]
+}

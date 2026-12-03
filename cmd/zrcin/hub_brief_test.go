@@ -50,7 +50,7 @@ func TestExecutorBriefCarriesConstraintsOnlyAndCommanderSeesAll(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	brief := api.BuildPrompt(p.Store.Snapshot(), in, srv.Constraints(), "", "", 0, false)
+	brief := api.BuildPrompt(p.Store.Snapshot(), in, srv.Constraints(), "", 0, false)
 	if got := strings.Count(brief, constraints); got != 1 {
 		t.Fatalf("executor brief rendered the constraint document %d times, want 1:\n%s", got, brief)
 	}

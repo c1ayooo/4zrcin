@@ -65,6 +65,10 @@ type File struct {
 	// mirrors through the existing Save path. nil = no route; every behaviour
 	// is exactly as before.
 	Route *Route `json:"route,omitempty"`
+	// RuleSource is the GitHub rule source the console syncs the rule library
+	// from (docs/rules.md). It is the console's own section: the harness never
+	// sees it. nil = the defaults in rules_source.go.
+	RuleSource *RuleSource `json:"rule_source,omitempty"`
 }
 
 // Store owns the harness model configuration and the instance settings.json

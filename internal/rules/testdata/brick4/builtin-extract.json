@@ -1,0 +1,94 @@
+{
+  "items": [
+    {
+      "name": "js",
+      "id": "js",
+      "lines": 0
+    },
+    {
+      "name": "url",
+      "id": "url",
+      "lines": 0
+    },
+    {
+      "name": "jwt",
+      "id": "jwt",
+      "lines": 0
+    },
+    {
+      "name": "mail",
+      "id": "mail",
+      "lines": 0
+    },
+    {
+      "name": "idcard",
+      "id": "idcard",
+      "lines": 0
+    },
+    {
+      "name": "phone",
+      "id": "phone",
+      "lines": 0
+    },
+    {
+      "name": "ip",
+      "id": "ip",
+      "lines": 0
+    },
+    {
+      "name": "inter-ip",
+      "id": "inter-ip",
+      "lines": 0
+    },
+    {
+      "name": "oss",
+      "id": "oss",
+      "lines": 0
+    },
+    {
+      "name": "s3",
+      "id": "s3",
+      "lines": 0
+    },
+    {
+      "name": "aws-ak",
+      "id": "aws-ak",
+      "lines": 0
+    },
+    {
+      "name": "rsa-key",
+      "id": "rsa-key",
+      "lines": 0
+    },
+    {
+      "name": "windows-file",
+      "id": "windows-file",
+      "lines": 0
+    },
+    {
+      "name": "password",
+      "id": "password",
+      "lines": 0
+    },
+    {
+      "name": "username",
+      "id": "username",
+      "lines": 0
+    },
+    {
+      "name": "wecom-key",
+      "id": "wecom-key",
+      "lines": 0
+    },
+    {
+      "name": "jdbc",
+      "id": "jdbc",
+      "lines": 0
+    },
+    {
+      "name": "github-token",
+      "id": "github-token",
+      "lines": 0
+    }
+  ]
+}

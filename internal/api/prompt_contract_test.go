@@ -122,7 +122,7 @@ func TestHandoffContractIsTheSingleDeclarationSchema(t *testing.T) {
 
 func TestWorkerNoteBodyIsExcludedFromPrompt(t *testing.T) {
 	note := "独立的历史笔记内容"
-	p := BuildPromptWithWorkerNote(testDB(), testDB().Intents[0], "", "", "", 0, false, note)
+	p := BuildPromptWithWorkerNote(testDB(), testDB().Intents[0], "", "", 0, false, note)
 
 	for _, want := range []string{
 		"正文由操作员审阅",
@@ -165,11 +165,11 @@ func TestEvaluatedBriefSaysTheStopMessageIsNotTheEnd(t *testing.T) {
 	// for an eval intent carries the line, one built without eval does not.
 	evalled := testDB().Intents[0]
 	evalled.Eval = "拿到 /admin 的 200 响应原文"
-	full := BuildPrompt(testDB(), evalled, "", "", "", 0, false)
+	full := BuildPrompt(testDB(), evalled, "", "", 0, false)
 	if !strings.Contains(full, line) {
 		t.Fatal("dispatch brief for an eval intent does not warn that settling waits for the evaluator")
 	}
-	plain := BuildPrompt(testDB(), testDB().Intents[0], "", "", "", 0, false)
+	plain := BuildPrompt(testDB(), testDB().Intents[0], "", "", 0, false)
 	if strings.Contains(plain, line) {
 		t.Fatal("dispatch brief without eval claims an evaluator round")
 	}
@@ -332,8 +332,8 @@ func TestSlimBriefKeepsHardConstraints(t *testing.T) {
 	in := db.Intents[0]
 	in.Eval = "验收标准标记"
 	in.FromFactIDs = []string{"f_1"}
-	full := BuildPromptWithFocus(db, in, "10.0.0.0/24", "", "", 0, true, true, "笔记标记")
-	slim := buildPromptWithoutOptionalSummaries(db, in, "10.0.0.0/24", "", "", 0, true, true, "")
+	full := BuildPromptWithFocus(db, in, "10.0.0.0/24", "", 0, true, true, "笔记标记")
+	slim := buildPromptWithoutOptionalSummaries(db, in, "10.0.0.0/24", "", 0, true, true, "")
 
 	// Hard material survives the degradation, whole.
 	for _, want := range []string{
@@ -377,7 +377,7 @@ func TestTruncatedBriefListsPointAtTheirSource(t *testing.T) {
 			ID: "in_p" + string(rune('a'+i)), Title: "停放意图", Status: model.StatusParked, ParkReason: "原因",
 		})
 	}
-	p := BuildPrompt(db, db.Intents[0], "", "", "", 0, false)
+	p := BuildPrompt(db, db.Intents[0], "", "", 0, false)
 	if !strings.Contains(p, "清单已截断") || !strings.Contains(p, "GET /api/intents") {
 		t.Fatalf("truncated list has no stable pointer:\n%s", p)
 	}
@@ -396,7 +396,7 @@ func TestTruncatedBriefListsPointAtTheirSource(t *testing.T) {
 // (AGENTS.md: the executor prompt carries intent, authorization, acceptance and
 // the handoff contract — not tool usage).
 func TestBattlefieldReadDetailsLiveInTheSkill(t *testing.T) {
-	p := BuildPrompt(testDB(), testDB().Intents[0], "", "", "", 0, false)
+	p := BuildPrompt(testDB(), testDB().Intents[0], "", "", 0, false)
 	for _, want := range []string{"战场态势（只读）", "命令细节见 `collaborate` skill"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("dispatch prompt lost the battlefield entry point %q:\n%s", want, p)

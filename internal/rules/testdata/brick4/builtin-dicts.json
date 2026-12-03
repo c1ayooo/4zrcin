@@ -1,0 +1,74 @@
+{
+  "items": [
+    {
+      "name": "admin",
+      "id": "admin",
+      "lines": 1002
+    },
+    {
+      "name": "cgi",
+      "id": "cgi",
+      "lines": 639
+    },
+    {
+      "name": "common",
+      "id": "common",
+      "lines": 115
+    },
+    {
+      "name": "default",
+      "id": "default",
+      "lines": 9646
+    },
+    {
+      "name": "dir",
+      "id": "dir",
+      "lines": 5152
+    },
+    {
+      "name": "editor",
+      "id": "editor",
+      "lines": 95
+    },
+    {
+      "name": "iis",
+      "id": "iis",
+      "lines": 79
+    },
+    {
+      "name": "java",
+      "id": "java",
+      "lines": 1665
+    },
+    {
+      "name": "js",
+      "id": "js",
+      "lines": 153
+    },
+    {
+      "name": "k8s",
+      "id": "k8s",
+      "lines": 57
+    },
+    {
+      "name": "log",
+      "id": "log",
+      "lines": 208
+    },
+    {
+      "name": "springboot",
+      "id": "springboot",
+      "lines": 306
+    },
+    {
+      "name": "swagger",
+      "id": "swagger",
+      "lines": 54
+    },
+    {
+      "name": "weblogic",
+      "id": "weblogic",
+      "lines": 312
+    }
+  ]
+}

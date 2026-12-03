@@ -38,9 +38,11 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/model"
 	"github.com/c1ayooo/4zrcin/internal/node"
 	"github.com/c1ayooo/4zrcin/internal/notify"
-	"github.com/c1ayooo/4zrcin/internal/pocs"
 	"github.com/c1ayooo/4zrcin/internal/project"
 	"github.com/c1ayooo/4zrcin/internal/report"
+	"github.com/c1ayooo/4zrcin/internal/rules"
+	"github.com/c1ayooo/4zrcin/internal/rulesource"
+	"github.com/c1ayooo/4zrcin/internal/rulesync"
 	"github.com/c1ayooo/4zrcin/internal/settings"
 	"github.com/c1ayooo/4zrcin/internal/store"
 	"github.com/c1ayooo/4zrcin/internal/verifier"
@@ -113,8 +115,16 @@ type hub struct {
 	mgr           *project.Manager
 	ctx           context.Context
 	settings      *settings.Store
-	pocs          *pocs.Store
-	vulns         *vulnlib.Library
+	rules         *rules.Store
+	// ruleSource is the remote rule source manager (rules_source_api.go); nil
+	// when the library or the instance settings are unavailable.
+	ruleSource *rulesource.Manager
+	// rulesSync mirrors the instance rule library into full-engine nodes and
+	// keeps one result per node. saker has no remote nodes and assembles no
+	// delivery; the field stays so the status projection and the tests keep
+	// the old shape.
+	rulesSync *rulesync.Delivery
+	vulns     *vulnlib.Library
 	// vulnQuarantine is the index this start moved aside because it could not be
 	// parsed (startup, not a live failure). It is served with the project index
 	// so the console can say it; nil means this start quarantined nothing.
@@ -163,7 +173,7 @@ type hub struct {
 }
 
 func newHub(ctx context.Context, cfg hubConfig, mgr *project.Manager,
-	st *settings.Store, lib *pocs.Store, vulns *vulnlib.Library) *hub {
+	st *settings.Store, lib *rules.Store, vulns *vulnlib.Library) *hub {
 	// The review/report gate is instance-wide and its capacity is a persisted
 	// runtime setting. It is created once here and only resized afterwards: the
 	// verifier and report generators capture the pointer, so replacing it on a
@@ -196,7 +206,7 @@ func newHub(ctx context.Context, cfg hubConfig, mgr *project.Manager,
 		mgr:           mgr,
 		ctx:           ctx,
 		settings:      st,
-		pocs:          lib,
+		rules:         lib,
 		vulns:         vulns,
 		static:        web.Static(),
 		probe:         newNodeProber(cfg.Nodes),
@@ -206,6 +216,20 @@ func newHub(ctx context.Context, cfg hubConfig, mgr *project.Manager,
 		modelLimits:   map[string]int{},
 		notifyStore:   notifyStore,
 		notifier:      notifier,
+	}
+	// The remote rule source (docs/rules.md): the shell's own package, mounted
+	// at /api/rules/source. It writes through the rule library's validated
+	// batch, so the node's existing hot reload is the only consumer. The audit
+	// line lands in the instance operator-actions.jsonl.
+	if lib != nil && st != nil {
+		m, err := rulesource.New(ctx, lib, filepath.Join(cfg.DataDir, "rules-source"),
+			func(action, note string) error { return settings.RecordOperatorAction(cfg.DataDir, action, note) })
+		if err != nil {
+			log.Printf("rules-source: %v", err)
+		} else {
+			h.ruleSource = m
+			go m.Run(ctx, h.ruleSourceConfig)
+		}
 	}
 	// The account-chain switch manager. Its precondition and dormancy live in
 	// llm_route.go; here it only gets the pieces the hub already owns: the
@@ -487,7 +511,6 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 	}
 	srv.Skills = h.cfg.Skills
 	srv.SkillsDir = h.cfg.SkillsDir
-	srv.POCs = h.pocs
 	if h.cfg.MaxEvidence > 0 {
 		srv.Ingest.MaxEvidence = h.cfg.MaxEvidence
 	}
@@ -983,15 +1006,35 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.serveFleet(w, r)
 	case r.URL.Path == "/api/ioa/events":
 		h.serveIOAEvents(w, r)
-	case r.URL.Path == "/api/pocs":
-		h.servePOCs(w, r)
-	case r.URL.Path == "/api/pocs/import":
-		h.importPOCs(w, r)
+	case r.URL.Path == "/api/rules":
+		h.serveRules(w, r)
+	case r.URL.Path == "/api/rules/kinds":
+		h.serveRuleKinds(w, r)
+	case r.URL.Path == "/api/rules/content":
+		h.serveRuleContent(w, r)
+	case r.URL.Path == "/api/rules/file":
+		h.serveRuleFile(w, r)
+	case r.URL.Path == "/api/rules/upload":
+		h.uploadRules(w, r)
+	case r.URL.Path == "/api/rules/import":
+		h.importRules(w, r)
+	case r.URL.Path == "/api/rules/promote":
+		h.serveRulePromote(w, r)
+	case r.URL.Path == "/api/rules/status":
+		h.serveRulesStatus(w, r)
+	case r.URL.Path == "/api/rules/source":
+		h.serveRuleSource(w, r)
+	case r.URL.Path == "/api/rules/source/sync" || r.URL.Path == "/api/rules/source/check":
+		h.syncRuleSource(w, r)
+	case r.URL.Path == "/api/rules/source/cancel":
+		h.cancelRuleSource(w, r)
+	case r.URL.Path == "/api/rules/source/rollback":
+		h.rollbackRuleSource(w, r)
 	case r.URL.Path == "/api/kb":
 		h.serveKB(w, r)
 	case strings.HasPrefix(r.URL.Path, "/api/kb/"):
 		h.serveKBManagement(w, r)
-	// The global shell: projects, the vulnerability library, POCs and settings.
+	// The global shell: projects, the vulnerability library, the rule library and settings.
 	// It is an instance view, so it lives outside /p/<id>/.
 	case r.URL.Path == "/g" || strings.HasPrefix(r.URL.Path, "/g/"):
 		web.Index()(w, r)
@@ -1505,24 +1548,6 @@ func (h *hub) wakeAll(reason string) {
 			k.dec.Wake(reason)
 		}
 	}
-}
-
-// servePOCs and importPOCs are instance-level: a template library is tooling,
-// not an engagement, so the global shell talks to /api/pocs directly.
-func (h *hub) servePOCs(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "只支持 GET"})
-		return
-	}
-	h.pocs.ServeCatalog(w, r)
-}
-
-func (h *hub) importPOCs(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "只支持 POST"})
-		return
-	}
-	h.pocs.ServeImport(w, r, h.cfg.DataDir)
 }
 
 // serveKB is the instance-level offline library: world knowledge shared by

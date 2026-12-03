@@ -333,6 +333,19 @@ type NodeInfo struct {
 	Bin string `json:"bin,omitempty"`
 }
 
+// RulesSyncView is one node's instance rule library sync result: the
+// control-plane digest, the outcome, the node's error text and when the
+// attempt settled.
+type RulesSyncView struct {
+	State  string `json:"state"`
+	Digest string `json:"digest,omitempty"`
+	Error  string `json:"error,omitempty"`
+	// Conflicts lists pending paths the node returned but the control plane
+	// refused to overwrite (the operator's or another node's version wins).
+	Conflicts []string `json:"conflicts,omitempty"`
+	At        string   `json:"at,omitempty"`
+}
+
 // NodeAware is implemented by executors that route by node id. The API uses it
 // to reject an intent that names a node nobody has, instead of silently running
 // it somewhere else.

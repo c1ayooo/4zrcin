@@ -102,6 +102,10 @@ type Config struct {
 	// supervisor for terminal/native tools; an unreachable agent stops after
 	// bounded retries. A settings save retries either state (D101).
 	AllowNotReady bool
+	// RulesDir is the instance's rule library (docs/rules.md). The local node's rule
+	// hot-reload brick reads it from CYBER_RULES_DIR and watches it. Empty adds
+	// nothing, so a host without a library leaves the node as it was.
+	RulesDir string
 	// Logf receives the host's output lines and lifecycle messages.
 	Logf func(format string, args ...any)
 }
@@ -733,7 +737,7 @@ func (h *Host) execLaunch() (*process, error) {
 		hubExtra = extra
 	}
 	h.mu.Unlock()
-	childEnv := h.childEnv(env)
+	childEnv := withRulesDir(h.childEnv(env), h.cfg.RulesDir)
 	start := func(bin, name string, args []string) (*exec.Cmd, error) {
 		cmd := exec.Command(bin, args...)
 		cmd.Dir, cmd.Env = h.cfg.Dir, childEnv
@@ -847,6 +851,19 @@ func (h *Host) childEnv(extra []string) []string {
 	// C:\Windows\System32\bash.exe, or the agent sees /mnt/c paths.
 	setEnv(&env, "PATH", dir+string(os.PathListSeparator)+path)
 	h.cfg.Logf("host: PATH 里没有 ls，已把 %s 加进宿主 PATH（agent 的 shell 需要 coreutils）", dir)
+	return env
+}
+
+// withRulesDir names the rule library for the local node (docs/rules.md). The
+// environment is the delivery a node can rely on: the product sections of its
+// file are replaced by what the Hub distributes, and a stale inherited value
+// must not win, so setEnv keeps exactly one definition.
+func withRulesDir(env []string, dir string) []string {
+	dir = strings.TrimSpace(dir)
+	if dir == "" {
+		return env
+	}
+	setEnv(&env, "CYBER_RULES_DIR", dir)
 	return env
 }
 
