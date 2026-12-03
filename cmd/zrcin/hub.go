@@ -34,6 +34,7 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/host"
 	"github.com/c1ayooo/4zrcin/internal/ioa"
 	"github.com/c1ayooo/4zrcin/internal/kb"
+	"github.com/c1ayooo/4zrcin/internal/llmroute"
 	"github.com/c1ayooo/4zrcin/internal/model"
 	"github.com/c1ayooo/4zrcin/internal/node"
 	"github.com/c1ayooo/4zrcin/internal/pocs"
@@ -126,6 +127,9 @@ type hub struct {
 	// probe-only document and caches the result; nil means every probe is an
 	// error the page reports, never a red light.
 	egress *egressProber
+	// route is the LLM account-chain switch manager (llm_route.go). nil in
+	// tests and fleet-only starts: every route touch must nil-check it.
+	route *routeManager
 
 	mu         sync.RWMutex
 	kits       map[string]*kit
@@ -163,7 +167,7 @@ func newHub(ctx context.Context, cfg hubConfig, mgr *project.Manager,
 	if st != nil {
 		auxCapacity = st.RuntimeSettings().AuxiliaryConcurrency
 	}
-	return &hub{
+	h := &hub{
 		auxiliaryGate: executor.NewGate(auxCapacity),
 		cfg:           cfg,
 		mgr:           mgr,
@@ -178,6 +182,24 @@ func newHub(ctx context.Context, cfg hubConfig, mgr *project.Manager,
 		ioaClients:    map[string]*ioa.Client{},
 		modelLimits:   map[string]int{},
 	}
+	// The account-chain switch manager. Its precondition and dormancy live in
+	// llm_route.go; here it only gets the pieces the hub already owns: the
+	// settings store, the model-label refresh, and the gateway-error
+	// classifier (one table, internal/api).
+	if st != nil {
+		classify := func(text string) llmroute.Failure {
+			return llmroute.FailureFromClass(api.ClassifyProviderErrorText(text).String())
+		}
+		pauseAll := func(class, reason string) {
+			h.mu.RLock()
+			for _, k := range h.kits {
+				k.srv.PauseForGatewayFailure(class, reason)
+			}
+			h.mu.RUnlock()
+		}
+		h.route = newRouteManager(ctx, st, cfg, nil, classify, h.applyModelState, pauseAll, nil)
+	}
+	return h
 }
 
 // egressDocument guards the nil store: a hub built without settings (tests,
@@ -361,6 +383,21 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 	srv.Collab = h.cfg.Collab
 	if h.settings != nil {
 		srv.ModelSettings = func() (string, string, int) { m := h.settings.Effective(); return m.Provider, m.Model, m.ContextWindow }
+	}
+	// The account-chain manager answers gateway failures before the historic
+	// pause path: a handled failure means the chain is switching accounts; an
+	// exhausted chain hands the pause back with a truthful reason. nil route
+	// (tests, no settings) keeps today's behaviour byte-identical.
+	if h.route != nil {
+		srv.RouteCurrentKey = h.route.CurrentKey
+		srv.RouteFailure = func(keyID, class, msg string) (bool, string) {
+			f := llmroute.FailureFromClass(class)
+			handled := h.route.HandleFailure(keyID, f, msg)
+			if !handled && (f == llmroute.FailureAuth || f == llmroute.FailureQuota) && h.route.exhaustedActive() {
+				return false, "账号链上全部可用账号均不可用"
+			}
+			return handled, ""
+		}
 	}
 	// The webshell ledger's sealer (docs/webshell.md): the key follows the
 	// instance secret, so a restart opens what the previous process sealed.
@@ -885,6 +922,8 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"version": buildVersion})
 	case r.URL.Path == "/api/settings":
 		h.serveSettings(w, r)
+	case r.URL.Path == "/api/llm-route" || strings.HasPrefix(r.URL.Path, "/api/llm-route/"):
+		h.serveRoute(w, r)
 	case r.URL.Path == "/api/settings/guardrail":
 		h.serveGuardrailSettings(w, r)
 	case r.URL.Path == "/api/settings/gateway":
@@ -962,9 +1001,29 @@ func (h *hub) serveSettings(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPut:
 		h.settingsApplyMu.Lock()
 		defer h.settingsApplyMu.Unlock()
+		body, err := io.ReadAll(io.LimitReader(r.Body, 4<<20))
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "请求体读取失败"})
+			return
+		}
 		var in settings.View
-		if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		if err := json.Unmarshal(body, &in); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "请求体不是 JSON"})
+			return
+		}
+		// With a multi-account route in charge the settings form is a read-only
+		// projection: a model-field save here cannot say which key it means.
+		// Product sections keep their own cards and stay writable.
+		carried, err := settings.ModelFieldsIn(body)
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+			return
+		}
+		if h.routeManaged() && carried.Any() {
+			writeJSON(w, http.StatusBadRequest, map[string]any{
+				"error": "模型连接由账号链托管：连接与账号改用 PUT /api/llm-route",
+				"code":  "route_managed",
+			})
 			return
 		}
 		// Merge over the effective config, not just the file: a key that came
@@ -1357,7 +1416,7 @@ func (h *hub) applyModelOnline(m settings.Model, hubArgs, args []string) (bool, 
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), host.HotApplyTimeout+5*time.Second)
 	defer cancel()
-	if err := host.PushRuntimeConfig(ctx, local.Endpoint(), local.Token(), m.ConnectConfig(), local.Agent(), m.Provider, m.Model, host.HotApplyTimeout); err != nil {
+	if err := host.PushRuntimeConfig(ctx, local.Endpoint(), local.Token(), m.ConnectConfig(), local.Agent(), m.Provider, m.Model, host.HotApplyTimeout, ""); err != nil {
 		return false, err.Error()
 	}
 	local.StageConfig(hostEnv(m.Env(), h.cfg.SessionEnv), hubArgs, args)

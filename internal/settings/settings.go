@@ -60,6 +60,11 @@ func (r Runtime) Validate() error {
 type File struct {
 	Model   Model   `json:"model"`
 	Runtime Runtime `json:"runtime,omitempty"`
+	// Route is the operator's multi-account chain. It never reaches the
+	// harness file directly: the current key is projected into Model and
+	// mirrors through the existing Save path. nil = no route; every behaviour
+	// is exactly as before.
+	Route *Route `json:"route,omitempty"`
 }
 
 // Store owns the harness model configuration and the instance settings.json
@@ -246,6 +251,93 @@ func (m Model) any() bool {
 		m.ContextWindow > 0 || m.MaxTokens > 0
 }
 
+// Route returns the stored multi-account chain, if any.
+func (s *Store) Route() (Route, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.f.Route == nil {
+		return Route{}, false
+	}
+	return *s.f.Route, true
+}
+
+// RouteManaged reports whether the console's model half is governed by a
+// multi-account route: two or more usable keys on the chain. With one usable
+// key the settings form keeps editing it directly, so the legacy behaviour
+// stays intact for single-account deployments.
+func (s *Store) RouteManaged() bool {
+	r, ok := s.Route()
+	if !ok {
+		return false
+	}
+	return len(r.UsableKeyIDs()) >= 2
+}
+
+// SetRoute validates and persists the account chain to settings.json (never
+// the harness file). Secrets merge by key id: an empty APIKey on a known key
+// keeps the stored secret, so the console never has to echo it. On the very
+// first save the chain's first key may omit its secret and inherits the
+// currently effective one — that is how the existing connection joins the
+// route. No adoption happens afterwards: a brand-new key must carry a secret.
+func (s *Store) SetRoute(in Route) error {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	s.mu.RLock()
+	stored := s.f.Route
+	s.mu.RUnlock()
+
+	if stored == nil && len(in.Keys) > 0 {
+		// Adoption: only on the first save, only for the first key of the
+		// chain. The source is the effective connection (harness file + env),
+		// not the legacy mirror: a deployment that only ever configured
+		// cyber.yaml has an empty File.Model here.
+		first := &in.Keys[0]
+		if strings.TrimSpace(first.APIKey) == "" {
+			first.APIKey = strings.TrimSpace(s.Effective().APIKey)
+		}
+	} else if stored != nil {
+		// Merge write-only secrets by key id.
+		for i := range in.Keys {
+			if strings.TrimSpace(in.Keys[i].APIKey) != "" {
+				continue
+			}
+			for j := range stored.Keys {
+				if stored.Keys[j].ID == in.Keys[i].ID {
+					in.Keys[i].APIKey = stored.Keys[j].APIKey
+					break
+				}
+			}
+		}
+	}
+
+	if err := in.Validate(); err != nil {
+		return err
+	}
+
+	s.mu.RLock()
+	f := s.f
+	s.mu.RUnlock()
+	f.Route = &in
+	b, err := json.MarshalIndent(f, "", "  ")
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(s.path), 0o700); err != nil {
+		return err
+	}
+	tmp := s.path + ".tmp"
+	if err := os.WriteFile(tmp, append(b, '\n'), 0o600); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, s.path); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.f = f
+	s.mu.Unlock()
+	return nil
+}
+
 // Save writes the harness profile atomically with owner-only permissions (it
 // holds an API key), then mirrors the legacy settings.json so an older binary on
 // the same data directory still starts configured.
@@ -261,6 +353,13 @@ func (s *Store) Save(f File) error {
 	if f.Runtime.AuxiliaryConcurrency == 0 {
 		s.mu.RLock()
 		f.Runtime = s.f.Runtime
+		s.mu.RUnlock()
+	}
+	// A model save mirrors the current key into the harness file, and it must
+	// not wipe the chain.
+	if f.Route == nil {
+		s.mu.RLock()
+		f.Route = s.f.Route
 		s.mu.RUnlock()
 	}
 	if s.harness != "" {
@@ -393,6 +492,11 @@ type View struct {
 	GuardrailEditable bool                `json:"guardrail_editable"`
 	Gateway           GatewayView         `json:"gateway"`
 
+	// RouteManaged says the model half is governed by a multi-account route:
+	// the settings form shows a read-only projection and PUTs carrying model
+	// fields are rejected (the route API owns them).
+	RouteManaged bool `json:"route_managed,omitempty"`
+
 	// TrafficBodyRetentionBytes is the explicit scan capture-directory retention
 	// override in bytes, or 0 when the operator has not set one. GET reports 0 for
 	// "default applies" (the console renders that as 默认, never as a 0 byte
@@ -449,6 +553,7 @@ func (s *Store) View() View {
 		v.SearchHasKey = product.SearchKeySet
 		v.SearchKeyCount = product.SearchKeyCount
 	}
+	v.RouteManaged = s.RouteManaged()
 	v.Guardrail = s.GuardrailPolicy()
 	v.GuardrailEditable = s.harness != "" && v.HarnessError == ""
 	v.Gateway = s.gatewayView()
@@ -485,4 +590,41 @@ func ApplyView(cur Model, in View) Model {
 		out.APIKey = cur.APIKey
 	}
 	return out
+}
+
+// ModelFields reports which model fields a raw PUT body carried. The route
+// guard needs it because a route-managed save must not touch the model half:
+// with a multi-account chain in charge, a model-field save here cannot say
+// which key it means.
+type ModelFields struct {
+	BaseURL, APIKey, Model, Provider, ContextWindow, MaxTokens bool
+}
+
+func (f ModelFields) Any() bool {
+	return f.BaseURL || f.APIKey || f.Model || f.Provider || f.ContextWindow || f.MaxTokens
+}
+
+// ModelFieldsIn reads the model-field keys out of a raw PUT body. A JSON null
+// for one of them is rejected: it reads like a save and would silently clear
+// a field the operator never saw.
+func ModelFieldsIn(body []byte) (ModelFields, error) {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(body, &raw); err != nil {
+		return ModelFields{}, err
+	}
+	out := ModelFields{}
+	for name, carried := range map[string]*bool{
+		"base_url": &out.BaseURL, "api_key": &out.APIKey, "model": &out.Model, "provider": &out.Provider,
+		"context_window": &out.ContextWindow, "max_tokens": &out.MaxTokens,
+	} {
+		value, ok := raw[name]
+		if !ok {
+			continue
+		}
+		if strings.TrimSpace(string(value)) == "null" {
+			return ModelFields{}, fmt.Errorf("模型字段不能为 null（%s）", name)
+		}
+		*carried = true
+	}
+	return out, nil
 }

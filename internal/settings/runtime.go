@@ -336,6 +336,15 @@ func writeRuntimeDocument(dir, prefix string, root *yaml.Node) (string, error) {
 
 func (s *Store) SecretValues() []string {
 	values := []string{s.Effective().APIKey}
+	// Route keys are live credentials even while cooling: every one of them
+	// must be redacted from journals, logs and probe errors.
+	if route, ok := s.Route(); ok {
+		for i := range route.Keys {
+			if secret := strings.TrimSpace(route.Keys[i].APIKey); secret != "" {
+				values = append(values, secret)
+			}
+		}
+	}
 	// Historic secrets still need redaction, even though they are never selected.
 	if root, doc, err := s.readDocument(); err == nil {
 		// The harness marks upstream keys and subscription/download URLs as

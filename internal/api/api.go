@@ -238,6 +238,19 @@ type Server struct {
 	// ModelSettings supplies the single model gateway identity for run records.
 	settingsMu    sync.RWMutex
 	ModelSettings func() (provider, model string, contextWindow int)
+	// RouteFailure offers a gateway failure to the LLM account-chain manager
+	// (cmd/zrcin/llm_route.go). handled=true: the shell neither pauses nor
+	// replays; the manager is switching accounts. handled=false with a reason:
+	// the chain is exhausted and the shell pauses with that reason. nil keeps
+	// the historic single-connection behaviour byte-identical.
+	RouteFailure func(keyID, class, msg string) (handled bool, pauseReason string)
+	// RouteCurrentKey reports the account the route manager believes the node
+	// is running, so a run can freeze which key it started on.
+	RouteCurrentKey func() string
+	// runKeys freezes, per run, the key the dispatch actually used; a failure
+	// is attributed to it, never to a switch still queued behind the push.
+	runKeysMu sync.Mutex
+	runKeys   map[string]string
 	// LocalNode is the node the control plane started. A named profile is
 	// served by a local host pool, so only this node can honour one.
 	LocalNode string
@@ -2207,6 +2220,10 @@ var writeBriefArchivePath = func(s *Server, runID, rel, digest string, size int)
 }
 
 func (s *Server) dispatch(base context.Context, in model.Intent, runID, nodeID string, resume bool, prompt string, keepPrompt bool) {
+	// Freeze the route key this run actually starts on: a queued switch may
+	// land later, but the failure belongs to the applied key, never to a
+	// target that has not been confirmed yet.
+	s.freezeRouteKey(runID)
 	if base.Err() != nil {
 		s.finish(runID, in.ID, model.RunCanceled, s.cancelReason(runID), executor.Result{}, 0)
 		return

@@ -341,6 +341,9 @@ func (s *Server) StartCommander(ctx context.Context, prompt string, resume bool)
 	if err != nil {
 		return executor.Result{}, nil, err
 	}
+	// Same freeze as dispatch: this round's failure belongs to the key that
+	// was applied when it started, not to one a queued switch may land later.
+	s.freezeRouteKey(run.ID)
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	settleRun := s.TrackPurposeRun
@@ -644,14 +647,12 @@ func (s *Server) StartCommander(ctx context.Context, prompt string, resume bool)
 	// the next prompt's native inbox, and a live delivery is never requeued.
 	if status == model.RunFailed {
 		// D67: an auth/quota failure is not a transient error. The commander
-		// must stop using the rejected credential until the operator fixes it.
-		// This is the one place the decider path learns that lesson:
-		// without it the heartbeat would keep calling the same dead key.
-		if class := s.providerFailureClass(run.ID, res); class.requiresOperator() {
-			s.addProviderWarning(run.ID, fmt.Sprintf(
-				"指挥官模型凭据不可用（%s）：项目已自动暂停，检查外部模型网关后手动继续", class))
-			s.pauseForProviderFailure(class, "指挥官轮次失败")
-		}
+		// must stop using the rejected credential until the operator fixes it —
+		// or the account chain switches away first (handleGatewayFailure).
+		// This is the one place the decider path learns that lesson: without
+		// it the heartbeat would keep calling the same dead key.
+		s.handleGatewayFailure(run.ID, res, "指挥官轮次失败",
+			"指挥官模型凭据不可用（%s）：项目已自动暂停，检查外部模型网关后手动继续")
 		return res, s.ActionsSince(mark, run.ID), fmt.Errorf("指挥官会话失败：%s", reason)
 	}
 	if canceledCause == model.CancelCauseModelStall {

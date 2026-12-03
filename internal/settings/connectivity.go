@@ -26,6 +26,16 @@ type ModelProbe struct {
 	Source string `json:"source,omitempty"`
 }
 
+// Candidate is an unsaved connection the operator wants probed before saving
+// (the console's check-then-save flow). Empty fields mean "not supplied";
+// the caller resolves blanks from the stored record when there is one.
+type Candidate struct {
+	BaseURL  string
+	APIKey   string
+	Model    string
+	Provider string
+}
+
 // CheckModel is the direct in-process probe: one lightweight inference with the
 // effective connection. It is the fallback when the local host is not online.
 func (s *Store) CheckModel(ctx context.Context) ModelProbe {
@@ -47,6 +57,41 @@ func (s *Store) CheckModel(ctx context.Context) ModelProbe {
 		out.ReturnedModel = result.ReturnedModel
 	}
 	return out
+}
+
+// CheckModelProbe is the direct in-process probe of an explicit connection —
+// the check-then-save flow probes the operator's draft before anything is
+// written. The probe's own key never reaches an error string the console
+// displays (redactKey below); s.redactSecrets alone only knows stored secrets.
+func (s *Store) CheckModelProbe(ctx context.Context, probe aop.LLMProbe) ModelProbe {
+	c, err := modelclient.NewWithProvider(probe.BaseURL, probe.APIKey, probe.Model, probe.Provider)
+	if err != nil {
+		return ModelProbe{Error: redactKey(err.Error(), probe.APIKey), Source: "self"}
+	}
+	c.MaxTokens = 256
+	ctx, cancel := context.WithTimeout(ctx, time.Minute)
+	defer cancel()
+	started := time.Now()
+	result, err := c.Check(ctx)
+	out := ModelProbe{Probed: true, MS: time.Since(started).Milliseconds(), Source: "self"}
+	if err != nil {
+		out.Error = redactKey(s.redactSecrets(err.Error()), probe.APIKey)
+	} else {
+		out.Available = true
+		out.ReturnedModel = result.ReturnedModel
+	}
+	return out
+}
+
+// redactKey keeps one explicit secret (a candidate key the operator just typed,
+// a route key pulled from the store for a probe) out of displayed text.
+func redactKey(text string, secrets ...string) string {
+	for _, secret := range secrets {
+		if secret != "" {
+			text = strings.ReplaceAll(text, secret, "***")
+		}
+	}
+	return text
 }
 
 // connectProbe is the candidate connection the host should test: the saved
@@ -112,6 +157,46 @@ func (s *Store) CheckModelOnline(ctx context.Context, baseURL, token string) (Mo
 // ModelsOnline reads the endpoint catalogue through the running host. It returns
 // ok=false when the host has no catalogue support, so the caller can keep its
 // direct probe instead of showing an empty list as a success.
+// CheckModelProbeOnline is CheckModelOnline for an explicit connection: the
+// check-then-save flow probes the operator's draft (with the candidate key, or
+// the stored key of an existing record) before anything is saved.
+func (s *Store) CheckModelProbeOnline(ctx context.Context, baseURL, token string, probe aop.LLMProbe) (ModelProbe, error) {
+	client := aop.New(baseURL, token)
+	started := time.Now()
+	result, err := client.ProbeLLM(ctx, probe)
+	if err != nil {
+		// The host answers a failed probe (a bad key, a missing model) with
+		// invalid_argument and its own message. That is an answer, not a
+		// transport failure: returning it keeps the caller from probing twice
+		// and masks nothing.
+		var connectErr *aop.ConnectError
+		if errors.As(err, &connectErr) && strings.EqualFold(connectErr.Code, "invalid_argument") {
+			return ModelProbe{
+				Probed: true, Available: false, Source: "host",
+				Error: redactKey(s.redactSecrets(connectErr.Message), probe.APIKey),
+				MS:    time.Since(started).Milliseconds(),
+			}, nil
+		}
+		return ModelProbe{}, err
+	}
+	out := ModelProbe{
+		Probed: true, Available: result.OK, Source: "host",
+		ReturnedModel: result.Model, MS: time.Since(started).Milliseconds(),
+	}
+	if result.LatencyMS > 0 {
+		out.MS = result.LatencyMS
+	}
+	if result.Error != "" {
+		out.Error = redactKey(s.redactSecrets(result.Error), probe.APIKey)
+	}
+	// A catalogue is metadata, not a second inference: a provider without one
+	// (Supported=false) or a failing call does not invalidate the probe.
+	if models, modelErr := client.ListModels(ctx, probe); modelErr == nil && models.Supported {
+		out.Models = models.Models
+	}
+	return out, nil
+}
+
 func (s *Store) ModelsOnline(ctx context.Context, baseURL, token string) (models []string, ok bool, err error) {
 	result, err := aop.New(baseURL, token).ListModels(ctx, s.connectProbe())
 	if err != nil {
