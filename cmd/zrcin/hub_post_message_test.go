@@ -77,7 +77,7 @@ func TestPostMessageResolvesLiveSessionOrSentinel(t *testing.T) {
 		t.Fatalf("commander address = %v", noticeTarget)
 	}
 	noticeContent, _ := notice["content"].(map[string]any)
-	if noticeContent["saker_from"] != collab.OperatorID || noticeContent["kind"] != "operator_request_resolved" {
+	if noticeContent["from"] != collab.OperatorID || noticeContent["kind"] != "operator_request_resolved" {
 		t.Fatalf("notice content = %v", noticeContent)
 	}
 	if noticeMeta["id"] != "evt-notice" {

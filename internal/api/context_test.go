@@ -29,12 +29,12 @@ func TestRunContextReadsCase(t *testing.T) {
 	}
 
 	dir := filepath.Join(root, in.ID)
-	sakerDir := filepath.Join(dir, ".zrcin")
-	if err := os.MkdirAll(sakerDir, 0o755); err != nil {
+	zrcinDir := filepath.Join(dir, ".zrcin")
+	if err := os.MkdirAll(zrcinDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
 	write := func(name, body string) {
-		if err := os.WriteFile(filepath.Join(sakerDir, name), []byte(body), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(zrcinDir, name), []byte(body), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}

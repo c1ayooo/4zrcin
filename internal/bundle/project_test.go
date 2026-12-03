@@ -83,7 +83,7 @@ func sha256Sum(b []byte) []byte {
 
 func TestProjectExportImportRoundTrip(t *testing.T) {
 	dir, st, _ := seedProject(t)
-	archive := filepath.Join(t.TempDir(), "p-test.sakerproj")
+	archive := filepath.Join(t.TempDir(), "p-test.twproj")
 	m, err := ExportProject(dir, st, archive, "test")
 	if err != nil {
 		t.Fatalf("ExportProject: %v", err)
@@ -172,7 +172,7 @@ func TestProjectExportImportRoundTrip(t *testing.T) {
 
 func TestProjectImportRefusesExistingProject(t *testing.T) {
 	dir, st, _ := seedProject(t)
-	archive := filepath.Join(t.TempDir(), "p-test.sakerproj")
+	archive := filepath.Join(t.TempDir(), "p-test.twproj")
 	if _, err := ExportProject(dir, st, archive, "test"); err != nil {
 		t.Fatal(err)
 	}
@@ -187,7 +187,7 @@ func TestProjectImportRefusesExistingProject(t *testing.T) {
 
 func TestProjectImportRejectsTamperedArchive(t *testing.T) {
 	dir, st, _ := seedProject(t)
-	archive := filepath.Join(t.TempDir(), "p-test.sakerproj")
+	archive := filepath.Join(t.TempDir(), "p-test.twproj")
 	if _, err := ExportProject(dir, st, archive, "test"); err != nil {
 		t.Fatal(err)
 	}
@@ -203,7 +203,7 @@ func TestProjectImportRejectsTamperedArchive(t *testing.T) {
 
 func TestProjectImportRejectsUnrecordedMissingEvidence(t *testing.T) {
 	dir, st, _ := seedProject(t)
-	archive := filepath.Join(t.TempDir(), "p-test.sakerproj")
+	archive := filepath.Join(t.TempDir(), "p-test.twproj")
 	if _, err := ExportProject(dir, st, archive, "test"); err != nil {
 		t.Fatal(err)
 	}
@@ -232,7 +232,7 @@ func TestProjectImportRejectsUnrecordedMissingEvidence(t *testing.T) {
 
 func TestProjectImportRejectsEvidenceDigestConflict(t *testing.T) {
 	dir, st, _ := seedProject(t)
-	archive := filepath.Join(t.TempDir(), "p-test.sakerproj")
+	archive := filepath.Join(t.TempDir(), "p-test.twproj")
 	if _, err := ExportProject(dir, st, archive, "test"); err != nil {
 		t.Fatal(err)
 	}
@@ -316,7 +316,7 @@ func TestCleanTransferRootKeepsCompletedArchives(t *testing.T) {
 	if err := os.MkdirAll(exports, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	archive := filepath.Join(exports, "upload-example-20261120-120000.sakerproj")
+	archive := filepath.Join(exports, "upload-example-20261120-120000.twproj")
 	if err := os.WriteFile(archive, []byte("export"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -326,7 +326,7 @@ func TestCleanTransferRootKeepsCompletedArchives(t *testing.T) {
 	if err := os.Mkdir(root, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	upload := filepath.Join(root, "upload-123.sakerproj")
+	upload := filepath.Join(root, "upload-123.twproj")
 	if err := os.WriteFile(upload, []byte("partial upload"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -416,7 +416,7 @@ func TestCleanTransferRootRemovesAbandonedUpload(t *testing.T) {
 	if err := os.Mkdir(root, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	current := filepath.Join(root, "upload-new.sakerproj")
+	current := filepath.Join(root, "upload-new.twproj")
 	if err := os.WriteFile(current, []byte("partial"), 0o600); err != nil {
 		t.Fatal(err)
 	}

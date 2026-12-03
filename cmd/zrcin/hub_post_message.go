@@ -40,7 +40,7 @@ func commanderSentinel(projectID string) string { return commanderSentinelPrefix
 func operatorSentinel(projectID string) string  { return operatorSentinelPrefix + projectID }
 
 // senderSource is the replyable envelope source for a 4zrcin-proxied record.
-// The display attribution stays in content (saker_from); the envelope source is
+// The display attribution stays in content (from); the envelope source is
 // the only side a harness reply can target, so it must be the sender
 // participant's sentinel, never the IOA node id. An unknown sender keeps an
 // empty source instead of guessing a participant.

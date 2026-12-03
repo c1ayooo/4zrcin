@@ -163,7 +163,7 @@ func TestCommanderRoundCarriesOperatorPriorityOnce(t *testing.T) {
 	if got := strings.Count(prompt, contract.OperatorPriority); got != 1 {
 		t.Fatalf("commander round renders the priority sentence %d times, want 1", got)
 	}
-	role := strings.Index(prompt, "你是Saker项目的指挥官")
+	role := strings.Index(prompt, "你是4zrcin项目的指挥官")
 	prio := strings.Index(prompt, contract.OperatorPriority)
 	docsAt := strings.Index(prompt, "## 约束")
 	if !(role >= 0 && role < prio && prio < docsAt) {

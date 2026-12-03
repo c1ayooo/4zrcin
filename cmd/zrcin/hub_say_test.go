@@ -2,7 +2,7 @@ package main
 
 // The live transport seams carry the sender attribution into the IOA record's
 // content and the replyable sender sentinel into its envelope. The content's
-// saker_from/kind tell the console projection who spoke; source.session_id is
+// from/kind tell the console projection who spoke; source.session_id is
 // what a harness reply can target, so a reply reaches the participant rather
 // than the IOA node. This test drives the same h.say the seams use against a
 // fake IOA server and pins both sides: attribution in content, addressing in
@@ -68,14 +68,14 @@ func TestHubSayCarriesSenderAttributionOutsideTheEnvelope(t *testing.T) {
 
 	plain := bodies[0]
 	content, _ := plain["content"].(map[string]any)
-	if content["text"] != "请问进展" || content["saker_from"] != "operator" || content["kind"] != "question" {
+	if content["text"] != "请问进展" || content["from"] != "operator" || content["kind"] != "question" {
 		t.Fatalf("attributed content = %v", content)
 	}
 	envelope, _ := plain["meta"].(map[string]any)
 	if envelope["version"] != float64(1) || envelope["event"] != "message" || envelope["id"] != "evt-1" {
 		t.Fatalf("v1 envelope = %v", envelope)
 	}
-	for _, key := range []string{"saker_from", "kind"} {
+	for _, key := range []string{"from", "kind"} {
 		if _, ok := envelope[key]; ok {
 			t.Fatalf("attribution leaked into the v1 envelope: %v", envelope)
 		}

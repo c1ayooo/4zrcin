@@ -190,7 +190,7 @@ func projectMessages(k *kit, records []ioa.Record) []projectedMessage {
 			pm.From, pm.FromTitle = from.ID, from.Title
 		} else if id := senderAttribution(rec.Content); id != "" {
 			// A 4zrcin-proxied message has no live source session: the sender id
-			// travels in content (saker_from). Only a known participant is
+			// travels in content (from). Only a known participant is
 			// labelled; an unfamiliar id stays unlabelled rather than guessed.
 			if from, ok := byID[id]; ok {
 				pm.From, pm.FromTitle = from.ID, from.Title
@@ -307,7 +307,7 @@ func projectParticipantIDs(bySession map[string]projectedParticipant) map[string
 // no other way to tell operator, commander and executor apart once the ledger
 // message write is retired).
 func senderAttribution(content map[string]any) string {
-	from, _ := content["saker_from"].(string)
+	from, _ := content["from"].(string)
 	return strings.TrimSpace(from)
 }
 

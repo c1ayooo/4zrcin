@@ -21,7 +21,7 @@ import (
 // not a reader: a case bundle lacks project.json and the SQLite ledger, so
 // treating one as the other would either fail halfway or create an empty
 // project.
-const ProjectFormat = "zrcin-project"
+const ProjectFormat = "4zrcin-project"
 
 // ProjectVersion is the project archive format version. Bump only when an old
 // reader would misread a new archive.
@@ -266,7 +266,7 @@ func CreateProjectUpload(dataDir string) (*os.File, error) {
 	if err := os.MkdirAll(root, 0o700); err != nil {
 		return nil, err
 	}
-	return os.CreateTemp(root, "upload-*.sakerproj")
+	return os.CreateTemp(root, "upload-*.twproj")
 }
 
 // CleanTransferRoot removes files left by an interrupted import. The caller
@@ -288,7 +288,7 @@ func CleanTransferRoot(dataDir string) error {
 			if err := os.RemoveAll(path); err != nil {
 				return err
 			}
-		case entry.Type().IsRegular() && strings.HasPrefix(name, "upload-") && (strings.HasSuffix(name, ".sakerproj")):
+		case entry.Type().IsRegular() && strings.HasPrefix(name, "upload-") && (strings.HasSuffix(name, ".twproj")):
 			if err := os.Remove(path); err != nil {
 				return err
 			}
@@ -637,7 +637,7 @@ func readProjectManifest(zr *zip.ReadCloser) (ProjectManifest, []byte, error) {
 		return m, nil, fmt.Errorf("项目包里没有 %s", ProjectManifestFile)
 	}
 	if m.Format != ProjectFormat {
-		return m, nil, fmt.Errorf("不是Saker项目包（format=%q）", m.Format)
+		return m, nil, fmt.Errorf("不是4zrcin项目包（format=%q）", m.Format)
 	}
 	if m.Version != ProjectVersion {
 		return m, nil, fmt.Errorf("项目包版本 %d 不受支持（当前 %d）", m.Version, ProjectVersion)

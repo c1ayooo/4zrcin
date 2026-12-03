@@ -120,7 +120,7 @@ type hub struct {
 	// when the library or the instance settings are unavailable.
 	ruleSource *rulesource.Manager
 	// rulesSync mirrors the instance rule library into full-engine nodes and
-	// keeps one result per node. saker has no remote nodes and assembles no
+	// keeps one result per node. the console has no remote nodes and assembles no
 	// delivery; the field stays so the status projection and the tests keep
 	// the old shape.
 	rulesSync *rulesync.Delivery
@@ -2017,7 +2017,7 @@ func (h *hub) exportProject(w http.ResponseWriter, r *http.Request, id string) {
 		return
 	}
 	base := fmt.Sprintf("%s-%s", id, time.Now().Format("20060102-150405"))
-	name := base + ".sakerproj"
+	name := base + ".twproj"
 	for i := 2; ; i++ {
 		_, statErr := os.Stat(filepath.Join(dir, name))
 		if os.IsNotExist(statErr) {
@@ -2031,7 +2031,7 @@ func (h *hub) exportProject(w http.ResponseWriter, r *http.Request, id string) {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": "导出文件名冲突过多"})
 			return
 		}
-		name = fmt.Sprintf("%s-%d.sakerproj", base, i)
+		name = fmt.Sprintf("%s-%d.twproj", base, i)
 	}
 	out := filepath.Join(dir, name)
 	m, err := bundle.ExportProject(p.Dir, p.Store, out, buildVersion)

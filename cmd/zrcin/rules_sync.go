@@ -6,7 +6,7 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/rulesync"
 )
 
-// The rules sync glue, slimmed to saker's shape. saker has no remote nodes, no
+// The rules sync glue, slimmed to the console's shape. the console has no remote nodes, no
 // tunnel deployment and no proxy-delivery caller, so there is nothing to dial:
 // the delivery is never assembled here and the rule library reaches the local
 // node through CYBER_RULES_DIR (internal/host) and the brick's own watch.

@@ -124,7 +124,7 @@ export function Projects({
   const [editing, setEditing] = useState<ProjectInfo | null>(null)
   const [creating, setCreating] = useState(false)
   const [deleting, setDeleting] = useState<ProjectInfo | null>(null)
-  // Whole-project transfer: export downloads one .sakerproj; import uploads one.
+  // Whole-project transfer: export downloads one .twproj; import uploads one.
   // Large files are streamed by the browser, never parsed in the page.
   const [exporting, setExporting] = useState('')
   const [importing, setImporting] = useState(false)
@@ -207,7 +207,7 @@ export function Projects({
   return (
     <Page
       title="项目"
-      subtitle="管理项目及其账本，支持 .sakerproj 文件导入与导出。"
+      subtitle="管理项目及其账本，支持 .twproj 文件导入与导出。"
       className="@container overscroll-contain"
       actions={
         <>
@@ -225,7 +225,7 @@ export function Projects({
           <input
             ref={fileInput}
             type="file"
-            accept=".sakerproj,application/zip"
+            accept=".twproj,application/zip"
             className="hidden"
             aria-hidden="true"
             onChange={(e) => void importFile(e.target.files?.[0])}
@@ -288,7 +288,7 @@ export function Projects({
             </Panel>
           ) : projects.length === 0 ? (
             <Panel>
-              <EmptyState icon={FolderKanban} title="还没有项目" description="可新建项目，也可以导入已有的 .sakerproj 文件。" />
+              <EmptyState icon={FolderKanban} title="还没有项目" description="可新建项目，也可以导入已有的 .twproj 文件。" />
             </Panel>
           ) : visibleProjects.length === 0 ? (
             <Panel>
@@ -346,7 +346,7 @@ export function Projects({
                           onClick={() => void exportProject(p)}
                           disabled={exporting === p.id}
                           aria-label={`导出项目「${p.name}」`}
-                          title={p.running > 0 ? '导出项目（先暂停并等待运行结束）' : '导出项目为 .sakerproj 包'}
+                          title={p.running > 0 ? '导出项目（先暂停并等待运行结束）' : '导出项目为 .twproj 包'}
                         >
                           {exporting === p.id ? <Spinner size="sm" className="h-3.5 w-3.5" /> : <Download className="h-3.5 w-3.5" />}
                         </Button>
@@ -397,7 +397,7 @@ export function Projects({
             导入、导出与删除说明
           </summary>
           <p className="text-caption leading-relaxed text-ink-2">
-            导出前请暂停项目并等运行结束。导出的 <span className="font-mono">.sakerproj</span> 包含项目清单、账本、状态笔记、运行日志、证据与登录材料。导入会创建一个暂停的项目，允许同名。确认删除后会停止运行并清理项目图谱、工作区和运行日志。已镜像的漏洞条目与全局工具会保留。
+            导出前请暂停项目并等运行结束。导出的 <span className="font-mono">.twproj</span> 包含项目清单、账本、状态笔记、运行日志、证据与登录材料。导入会创建一个暂停的项目，允许同名。确认删除后会停止运行并清理项目图谱、工作区和运行日志。已镜像的漏洞条目与全局工具会保留。
           </p>
         </details>
       </div>

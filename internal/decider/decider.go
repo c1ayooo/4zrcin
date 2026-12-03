@@ -402,7 +402,7 @@ func stateAPILine(rc RoundContext) string {
 // loads the commander skill, but a long session can be compacted, handed off or
 // resumed from a state where that turn is gone; the round prompt is the one
 // input that always arrives. It states the role, not a workflow.
-const commanderIdentityBase = "你是Saker项目的指挥官：读 board 与账本，决定派意图、续话、停放或请求停止项目；没有需要做的决定时，本轮可以不做动作；不执行具体意图。\n" +
+const commanderIdentityBase = "你是4zrcin项目的指挥官：读 board 与账本，决定派意图、续话、停放或请求停止项目；没有需要做的决定时，本轮可以不做动作；不执行具体意图。\n" +
 	"意图是交给执行者的下一步，一个意图对应一个可独立验收的结果，不是待办清单：意图可以合并、改写、停放或另立；continue 只续原意图，新范围另立意图。\n" +
 	"新意图用 `from_fact_ids` 挂载它建立在其上的事实：这一步用到哪些先前的观察和结论就挂哪些，续做同一目标时把前一轮的事实挂上来；意图之间的衔接靠挂载体现，任务书会自动带上所挂事实的摘要，description 只写这一步怎么用它们。只供阅读参考的放 `context_fact_ids`。已撤回的事实不能挂载，创建时返回 400；其余挂载的事实按账本现状如实显示，是否采信按正文、证据与核验记录自行判断，现状见 `GET /api/intents/{id}/readiness`。确实没有任何事实可引（首轮）时，在 description 明说「无前提，本轮首触探测」，并在 `interest_entity_refs` 写本轮目标实体（如 `host:10.0.0.5`）：无前提意图直接运行、挂到项目节点，不会挂起等操作员；board 的 recent_facts 展示事实的标题与摘要。不要编造 id。\n" +
 	"执行者也可以直接登记待派发意图：它出现在 board 的 pending 里，登记只是计划与痕迹，不会起 run；是否派发、并入已有意图、改写或停放由你判断。\n" +

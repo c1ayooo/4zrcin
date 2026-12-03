@@ -487,7 +487,7 @@ function NativeRecords({ people }: { people: Participant[] }) {
         <summary className="cursor-pointer select-none text-ink-2 hover:text-ink">这些记录怎么读？</summary>
         <ul className="mt-1 space-y-0.5 pl-0.5">
           <li><span className="text-ink-2">一条卡片 = IOA 里的一次投递原始记录</span>；「记录详情」里是 IOA 消息 id、发送节点和原始会话 id。</li>
-          <li><span className="text-ink-2">意图</span>：左边是来源、右边是接收方，标题已还原成会话/参与者名称。显示「控制台直投」表示控制台经 IOA 直接送进对方会话，IOA 记录里没有来源会话，发送方以内容里的 <code>saker_from</code> 为准。</li>
+          <li><span className="text-ink-2">意图</span>：左边是来源、右边是接收方，标题已还原成会话/参与者名称。显示「控制台直投」表示控制台经 IOA 直接送进对方会话，IOA 记录里没有来源会话，发送方以内容里的 <code>from</code> 为准。</li>
           <li><span className="text-ink-2">寻址头</span>：4zrcin 注入的 <code>[collab]</code>、<code>[消息]</code>、<code>[机械通知]</code> 都已拆成字段，正文从换行之后开始。</li>
           <li><span className="text-ink-2">会话短串</span>（如 <code>9da4e9bb76…</code>）：接收方 harness 会话 id 前 10 位，只用于和「运行」页核对。</li>
         </ul>

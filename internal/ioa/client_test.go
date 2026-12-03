@@ -191,7 +191,7 @@ func TestSendEventReplyCarriesTheReplyEdgeAndPlainSendDoesNot(t *testing.T) {
 }
 
 // A message 4zrcin proxies carries the sender identity in content as
-// non-protocol fields (saker_from is the participant id, kind the message
+// non-protocol fields (from is the participant id, kind the message
 // semantics) and, when the sender is a project participant, a replyable
 // sentinel in the v1 envelope's source. The harness validates a body only when
 // content_type names a protocol schema, so the attribution keys stay opaque to
@@ -237,13 +237,13 @@ func TestAttributedSendCarriesTheSenderOutsideTheEnvelope(t *testing.T) {
 	}
 
 	reply := bodies[0]
-	if reply.Content["text"] != "回复消息" || reply.Content["saker_from"] != "operator" || reply.Content["kind"] != "question" {
+	if reply.Content["text"] != "回复消息" || reply.Content["from"] != "operator" || reply.Content["kind"] != "question" {
 		t.Fatalf("attributed reply content = %v", reply.Content)
 	}
 	if reply.Refs == nil || len(reply.Refs.Messages) != 1 || reply.Refs.Messages[0] != "orig-1" {
 		t.Fatalf("attributed reply lost its refs edge: %+v", reply.Refs)
 	}
-	for _, key := range []string{"saker_from", "kind"} {
+	for _, key := range []string{"from", "kind"} {
 		if _, ok := reply.Meta[key]; ok {
 			t.Fatalf("attribution leaked into the v1 envelope: %v", reply.Meta)
 		}
@@ -253,7 +253,7 @@ func TestAttributedSendCarriesTheSenderOutsideTheEnvelope(t *testing.T) {
 	}
 
 	result := bodies[1]
-	if result.Content["saker_from"] != "pt_in_a" || result.Meta["event"] != "task.result" {
+	if result.Content["from"] != "pt_in_a" || result.Meta["event"] != "task.result" {
 		t.Fatalf("attributed result = content %v meta %v", result.Content, result.Meta)
 	}
 	if source, _ := result.Meta["source"].(map[string]any); source["session_id"] != "zrcin:intent:in_a" {
@@ -261,7 +261,7 @@ func TestAttributedSendCarriesTheSenderOutsideTheEnvelope(t *testing.T) {
 	}
 
 	plain := bodies[2]
-	if _, ok := plain.Content["saker_from"]; ok {
+	if _, ok := plain.Content["from"]; ok {
 		t.Fatalf("plain send gained attribution: %v", plain.Content)
 	}
 	if distinct, ok := plain.Content["kind"]; ok {
@@ -318,7 +318,7 @@ func TestSendToAddressesASentinelWithoutASession(t *testing.T) {
 	if source, _ := envelope["source"].(map[string]any); source["session_id"] != "zrcin:operator:p1" {
 		t.Fatalf("source = %v, want the operator sentinel", envelope["source"])
 	}
-	if got.Content["text"] != "离线消息" || got.Content["saker_from"] != "operator" || got.Content["kind"] != "say" {
+	if got.Content["text"] != "离线消息" || got.Content["from"] != "operator" || got.Content["kind"] != "say" {
 		t.Fatalf("content = %v", got.Content)
 	}
 	if got.Refs == nil || len(got.Refs.Messages) != 0 {

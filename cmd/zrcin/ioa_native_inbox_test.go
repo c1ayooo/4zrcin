@@ -200,7 +200,7 @@ func TestNativeInboxReadsASentinelAddressedProxiedNotice(t *testing.T) {
 			Target: ioa.Address{SessionID: commanderSentinel(p.ID)}},
 		Content: map[string]any{
 			"text":       "操作员已处理授权请求",
-			"saker_from": collab.OperatorID,
+			"from": collab.OperatorID,
 			"kind":       "operator_request_resolved",
 		},
 	}}
@@ -267,7 +267,7 @@ func TestLookupNativeMessageResolvesPromptIdentityAndTransportID(t *testing.T) {
 		Seq: 1, IOAMessageID: "ioa-native-1", CreatedAt: at,
 		Envelope: &ioa.Envelope{Version: 1, Event: ioa.EventMessage, ID: "evt-native",
 			Target: ioa.Address{SessionID: "zrcin:intent:" + in.ID, TaskID: in.ID}},
-		Content: map[string]any{"text": "原生提问", "saker_from": collab.OperatorID, "kind": "question"},
+		Content: map[string]any{"text": "原生提问", "from": collab.OperatorID, "kind": "question"},
 	}
 	dir := filepath.Join(root, "ioa")
 	if err := os.MkdirAll(dir, 0o755); err != nil {

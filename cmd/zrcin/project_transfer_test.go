@@ -89,7 +89,7 @@ func TestProjectExportAndImportHandlers(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &exported); err != nil {
 		t.Fatal(err)
 	}
-	if exported.Name == "" || !strings.HasSuffix(exported.Name, ".sakerproj") {
+	if exported.Name == "" || !strings.HasSuffix(exported.Name, ".twproj") {
 		t.Fatalf("export name = %q", exported.Name)
 	}
 	archive := filepath.Join(sourceData, "exports", exported.Name)

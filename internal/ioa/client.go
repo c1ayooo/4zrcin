@@ -195,7 +195,7 @@ type MessageAttribution struct {
 
 // withSource puts the replyable participant address into the envelope. The
 // source is protocol addressing, not attribution: it is the only side a
-// harness reply can use, while saker_from remains the display attribution for
+// harness reply can use, while from remains the display attribution for
 // older records and the console.
 func withSource(meta map[string]any, source string) map[string]any {
 	if source = strings.TrimSpace(source); source != "" {
@@ -205,7 +205,7 @@ func withSource(meta map[string]any, source string) map[string]any {
 }
 
 // SendEventReplyAttributed is SendEventReply with the sender attribution in
-// content (saker_from / kind). Empty fields leave the content as the plain
+// content (from / kind). Empty fields leave the content as the plain
 // {"text": ...} document of SendEventReply.
 func (c *Client) SendEventReplyAttributed(ctx context.Context, sessionID, text string, interrupt bool, eventID, replyTo string, attribution MessageAttribution) (string, error) {
 	meta := map[string]any{
@@ -324,7 +324,7 @@ func (c *Client) SendResultAttributed(ctx context.Context, sessionID, text, even
 func attributedContent(text string, attribution MessageAttribution) map[string]any {
 	content := map[string]any{"text": strings.TrimSpace(text)}
 	if from := strings.TrimSpace(attribution.From); from != "" {
-		content["saker_from"] = from
+		content["from"] = from
 	}
 	if kind := strings.TrimSpace(attribution.Kind); kind != "" {
 		content["kind"] = kind

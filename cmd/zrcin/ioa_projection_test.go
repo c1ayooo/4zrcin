@@ -167,7 +167,7 @@ func TestProjectedMessagesMapSessionsToParticipants(t *testing.T) {
 }
 
 // A 4zrcin-proxied message has no live source session of its own, so who spoke
-// rides in the record's non-protocol content (saker_from) and the target may be
+// rides in the record's non-protocol content (from) and the target may be
 // a stable sentinel or a task id instead of a session. The projection must
 // resolve both without guessing: a session address wins, the sentinel/task id
 // are fallbacks, and an unfamiliar sender stays unlabelled.
@@ -197,37 +197,37 @@ func TestProjectionAttributesProxiedSendersAndFallbackTargets(t *testing.T) {
 		{Seq: 1, IOAMessageID: "m1", CreatedAt: at,
 			Envelope: &ioa.Envelope{Version: 1, Event: ioa.EventMessage, ID: "e1",
 				Target: ioa.Address{SessionID: "zrcin:intent:" + a.ID, TaskID: a.ID}},
-			Content: map[string]any{"text": "操作员指令", "kind": "say", "saker_from": collab.OperatorID}},
+			Content: map[string]any{"text": "操作员指令", "kind": "say", "from": collab.OperatorID}},
 		// Commander message: zrcin:commander is the placeholder for its session.
 		{Seq: 2, IOAMessageID: "m2", CreatedAt: at,
 			Envelope: &ioa.Envelope{Version: 1, Event: ioa.EventMessage, ID: "e2",
 				Target: ioa.Address{SessionID: commanderSentinel(p.ID)}},
-			Content: map[string]any{"text": "指挥官提问", "kind": "question", "saker_from": collab.CommanderID}},
+			Content: map[string]any{"text": "指挥官提问", "kind": "question", "from": collab.CommanderID}},
 		// Task id only, and a sender 4zrcin does not know: the target resolves,
 		// the sender stays unlabelled instead of being guessed.
 		{Seq: 3, IOAMessageID: "m3", CreatedAt: at,
 			Envelope: &ioa.Envelope{Version: 1, Event: ioa.EventMessage, ID: "e3",
 				Target: ioa.Address{TaskID: a.ID}},
-			Content: map[string]any{"text": "匿名来源", "saker_from": "pt_unknown"}},
+			Content: map[string]any{"text": "匿名来源", "from": "pt_unknown"}},
 		// The operator has no model session; zrcin:operator still resolves to
 		// the operator participant for the console.
 		{Seq: 4, IOAMessageID: "m4", CreatedAt: at,
 			Envelope: &ioa.Envelope{Version: 1, Event: ioa.EventMessage, ID: "e4",
 				Target: ioa.Address{SessionID: operatorSentinel(p.ID)}},
-			Content: map[string]any{"text": "给操作员", "saker_from": collab.CommanderID}},
+			Content: map[string]any{"text": "给操作员", "from": collab.CommanderID}},
 		// A mechanical fact notice: the sender is the ledger, not a person, and
 		// the console still names it (kind=fact_notice).
 		{Seq: 5, IOAMessageID: "m5", CreatedAt: at,
 			Envelope: &ioa.Envelope{Version: 1, Event: ioa.EventMessage, ID: "e5",
 				Target: ioa.Address{SessionID: "zrcin:intent:" + a.ID, TaskID: a.ID}},
-			Content: map[string]any{"text": "f_a v2", "saker_from": model.NoticeSenderID, "kind": model.NoticeKindFact}},
+			Content: map[string]any{"text": "f_a v2", "from": model.NoticeSenderID, "kind": model.NoticeKindFact}},
 		// A 4zrcin-proxied record carries the sender participant's sentinel in
 		// the envelope source. It is the replyable address, so it wins over the
 		// content's display attribution when the two disagree.
 		{Seq: 6, IOAMessageID: "m6", CreatedAt: at,
 			Envelope: &ioa.Envelope{Version: 1, Event: ioa.EventMessage, ID: "e6",
 				Source: ioa.Address{SessionID: commanderSentinel(p.ID)}},
-			Content: map[string]any{"text": "指挥官发言", "saker_from": collab.OperatorID}},
+			Content: map[string]any{"text": "指挥官发言", "from": collab.OperatorID}},
 		// A reply addressed to the commander sentinel resolves to the commander.
 		{Seq: 7, IOAMessageID: "m7", CreatedAt: at,
 			Envelope: &ioa.Envelope{Version: 1, Event: ioa.EventMessage, ID: "e7",
@@ -285,7 +285,7 @@ func TestProjectionAttributesProxiedSendersAndFallbackTargets(t *testing.T) {
 
 	sourceWins := byID["m6"]
 	if sourceWins.From != collab.CommanderID || sourceWins.FromTitle != "指挥官" {
-		t.Fatalf("m6 envelope source did not win over saker_from: %+v", sourceWins)
+		t.Fatalf("m6 envelope source did not win over from: %+v", sourceWins)
 	}
 	reply := byID["m7"]
 	if reply.To != collab.CommanderID || reply.ToTitle != "指挥官" || reply.Status != "saved" {
@@ -394,11 +394,11 @@ func TestProjectionKeepsOfflineTaskResultsAndResolvesTheCommanderSentinel(t *tes
 		{Seq: 1, IOAMessageID: "m-result", CreatedAt: at.Format(time.RFC3339Nano),
 			Envelope: &ioa.Envelope{Version: 1, Event: ioa.EventTaskResult, ID: "e-result",
 				Source: ioa.Address{SessionID: "sess-a"}, Target: ioa.Address{SessionID: commanderSentinel(p.ID)}},
-			Content: map[string]any{"text": "结果：验证完成", "saker_from": collab.ParticipantID(in.ID), "kind": "result"}},
+			Content: map[string]any{"text": "结果：验证完成", "from": collab.ParticipantID(in.ID), "kind": "result"}},
 		{Seq: 2, IOAMessageID: "m-msg", CreatedAt: at.Add(time.Second).Format(time.RFC3339Nano),
 			Envelope: &ioa.Envelope{Version: 1, Event: ioa.EventMessage, ID: "e-msg",
 				Source: ioa.Address{SessionID: "sess-a"}, Target: ioa.Address{SessionID: commanderSentinel(p.ID)}},
-			Content: map[string]any{"text": "给指挥官", "saker_from": collab.ParticipantID(in.ID)}},
+			Content: map[string]any{"text": "给指挥官", "from": collab.ParticipantID(in.ID)}},
 	}
 	msgs := projectMessages(&kit{proj: p, srv: srv}, records)
 	byID := make(map[string]projectedMessage, len(msgs))
