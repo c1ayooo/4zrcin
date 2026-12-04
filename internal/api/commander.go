@@ -390,19 +390,7 @@ func (s *Server) StartCommander(ctx context.Context, prompt string, resume bool)
 		s.failCommanderRun(run.ID, "打开指挥官日志失败："+err.Error())
 		return executor.Result{}, nil, err
 	}
-	// A commander round can delegate through the harness's native subagent tool
-	// exactly like an executor round. Async children report after the round, so
-	// the settled-run projection consumer must start here too, and only after
-	// the journal is closed: it appends late child events as a second writer.
-	// Without this the late terminal/usage stayed unread while the run row
-	// claimed all child usage was already counted.
-	var observed executor.Result
-	defer func() {
-		s.closeJournal(run.ID)
-		if len(observed.Children) > 0 {
-			s.startObservation(run.ID, observed)
-		}
-	}()
+	defer s.closeJournal(run.ID)
 	s.noteRunStarted(run.ID, run.IntentID, "commander", workDir)
 
 	started := time.Now()
@@ -510,8 +498,6 @@ func (s *Server) StartCommander(ctx context.Context, prompt string, resume bool)
 	// empty replies exactly like a worker (final-e2e I1). Same detector, same
 	// model_stall cause; the round is canceled and held for the next decision.
 	stall := s.newRunStallDetector()
-	observeChild, clearLiveChildren := s.liveChildObserver(run.ID)
-	defer clearLiveChildren()
 	res, runErr := executor.Result{}, ctx.Err()
 	if runErr == nil {
 		s.appendEventLogged(run.ID, "input", map[string]any{"kind": "input", "at": time.Now(), "text": prompt, "prompt_section": "commander_round"})
@@ -522,15 +508,8 @@ func (s *Server) StartCommander(ctx context.Context, prompt string, resume bool)
 			Purpose: "commander",
 			Resume:  resume,
 		}, func(ev executor.Event) {
-			s.markNativeSubagentObservation(run.ID, &ev)
 			if err := s.appendRunEvent(run.ID, ev); err != nil {
 				log.Printf("commander run %s: 写事件失败：%v", run.ID, err)
-			}
-			s.noteSessionActivity(run.ID, ev)
-			if strings.TrimSpace(ev.ParentSessionID) != "" {
-				observeChild(ev)
-				s.Store.TouchRunEvent(run.ID, time.Now())
-				return
 			}
 			// The commander session is an agent session too: if the model delegates
 			// through the harness's own subagent tool, the child is outside the
@@ -558,7 +537,6 @@ func (s *Server) StartCommander(ctx context.Context, prompt string, resume bool)
 		})
 	}
 
-	observed = res
 	s.persistSessionPointer(run.ID, workDir)
 	res.LedgerRunID = run.ID
 	now := time.Now()
@@ -624,10 +602,6 @@ func (s *Server) StartCommander(ctx context.Context, prompt string, resume bool)
 		r.Compacted = res.Compacted
 		r.LastState = res.LastState
 		r.LogPath = logPath
-		if len(res.Children) > 0 {
-			child := toModelChildUsage(res.ChildUsage)
-			r.ChildUsage = &child
-		}
 		// Commander usage belongs in the same token observations as worker runs.
 		r.Usage = model.Usage{
 			InputTokens: res.InputTokens, OutputTokens: res.OutputTokens,

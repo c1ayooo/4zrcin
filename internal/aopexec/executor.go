@@ -17,7 +17,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"sort"
 	"strings"
 	"time"
 
@@ -224,17 +223,6 @@ func (e *Executor) Run(ctx context.Context, req executor.Request, emit func(exec
 		if rootAlias != "" && ev.SessionID == rootAlias {
 			ev.SessionID = sess.GetId()
 		}
-		// The harness names a runtime session `<base>-session-runtime:…` and
-		// reports `<base>` as the root SessionStarted's parent. That lineage is
-		// runtime bookkeeping, not the parent tool call that spawned a subagent.
-		// executor.Event means "this event belongs to a delegated child" when
-		// ParentSessionID is set (the control plane routes those events to the
-		// subagent projection), so the run's own session must not carry the link;
-		// registered children (a different session id) keep theirs.
-		if ev.SessionID == sess.GetId() {
-			ev.ParentSessionID = ""
-			ev.ParentToolCallID = ""
-		}
 		publish(ev)
 	}
 	// Media carried by a message or tool_result is written beside the case
@@ -242,28 +230,17 @@ func (e *Executor) Run(ctx context.Context, req executor.Request, emit func(exec
 	// instead of base64. A rejected medium is reported as its own event and
 	// never aborts the turn: the model's work continues and the evidence gap
 	// is explicit rather than silent.
-	preserveMedia := func(ev *pb.Event, child *childSession) {
+	preserveMedia := func(ev *pb.Event) {
 		turn := turnID
 		if id := ev.GetTurnId(); id != "" {
 			turn = id
 		}
 		media, err := mediaEvents(req.WorkDir, ev, turn)
 		for _, item := range media {
-			if child != nil {
-				item.ParentSessionID = sess.GetId()
-				item.ParentToolCallID = child.ParentToolCallID
-				item.RunMode, item.ContextMode = child.RunMode, child.ContextMode
-			}
 			emit(item)
 		}
 		if err != nil {
-			failure := executor.Event{Kind: executor.KindError, TurnID: turn, At: time.Now(), Text: truncate("媒体保全："+err.Error(), 400)}
-			if child != nil {
-				failure.ParentSessionID = sess.GetId()
-				failure.ParentToolCallID = child.ParentToolCallID
-				failure.RunMode, failure.ContextMode = child.RunMode, child.ContextMode
-			}
-			emit(failure)
+			emit(executor.Event{Kind: executor.KindError, TurnID: turn, At: time.Now(), Text: truncate("媒体保全："+err.Error(), 400)})
 		}
 	}
 	// A resume pointer is written for an intent run and for the commander
@@ -285,13 +262,6 @@ func (e *Executor) Run(ctx context.Context, req executor.Request, emit func(exec
 	}
 	var deltas strings.Builder
 	var lastMessage string
-	// children are the subagent sessions spawned by a tool call in this turn.
-	// turnCalls is the set of parent tool calls seen so far; a child start only
-	// binds to this run when its ParentToolCallID is one of them, so a late
-	// event from an earlier turn of a long session is never rebound here.
-	children := make(map[string]*childSession)
-	turnCalls := make(map[string]bool)
-
 	finishTurn := func(ev *pb.Event) {
 		// A final assistant message normally arrives as its own event; when the
 		// provider only streamed deltas, synthesise the one message the ledger
@@ -303,51 +273,15 @@ func (e *Executor) Run(ctx context.Context, req executor.Request, emit func(exec
 			emit(msg)
 		}
 		end := event(ev)
-		// The parent terminal carries the final observed child state, so the
-		// journal and run row say active/ended without re-reading child events.
-		end.SessionActivity = childrenActivity(children)
 		res.Events++
 		absorb(&res, end)
 		emit(end)
 	}
 
-	isChild := func(ev *pb.Event) bool {
-		sid := ev.GetSessionId()
-		return sid != "" && sid != sess.GetId() && children[sid] != nil
-	}
-
-	// childEvent builds the journal event for a child, attaching the parent
-	// link that later child events do not carry on the wire.
-	childEvent := func(ev *pb.Event) (executor.Event, *childSession, bool) {
-		child := children[ev.GetSessionId()]
-		if child == nil {
-			return executor.Event{}, nil, false
-		}
-		out := event(ev)
-		out.ParentSessionID = sess.GetId()
-		out.ParentToolCallID = child.ParentToolCallID
-		out.RunMode, out.ContextMode = child.RunMode, child.ContextMode
-		return out, child, true
-	}
-
-	// accept registers a child start before the turn filter and then reports
-	// whether the event belongs to this run. A child only becomes visible when
-	// its SessionStarted names a parent tool call from this turn.
+	// accept reports whether the event belongs to this run.
 	accept := func(ev *pb.Event) bool {
 		if started := ev.GetSessionStarted(); started != nil {
-			switch {
-			case started.GetParentSessionId() == sess.GetId() &&
-				ev.GetSessionId() != "" && ev.GetSessionId() != sess.GetId():
-				if call := started.GetParentToolCallId(); call != "" && turnCalls[call] {
-					if _, exists := children[ev.GetSessionId()]; !exists {
-						runMode, contextMode := delegationModes(ev)
-						children[ev.GetSessionId()] = &childSession{
-							SessionID: ev.GetSessionId(), ParentToolCallID: call,
-							RunMode: runMode, ContextMode: contextMode,
-						}
-					}
-				}
-			case ev.GetSessionId() == sess.GetId() && started.GetParentSessionId() != "":
+			if ev.GetSessionId() == sess.GetId() && started.GetParentSessionId() != "" {
 				// This run's own runtime session: the parent is the stable
 				// root id the harness uses for the turn's content events.
 				rootAlias = started.GetParentSessionId()
@@ -366,28 +300,12 @@ func (e *Executor) Run(ctx context.Context, req executor.Request, emit func(exec
 		if sid == sess.GetId() {
 			return belongsToTurn(ev, sess.GetId(), turnID)
 		}
-		_, ok := children[sid]
-		return ok
+		return false
 	}
 
-	// noteObservation records where the parent timeline stopped when this turn
-	// settled. The durable projection resumes after this cursor; without it the
-	// late child events could only be deduped by identity, and a host that reuses
-	// cursors would make the two answers disagree.
-	noteObservation := func() {
-		res.ObservationCursor = conn.Cursor()
-		calls := make([]string, 0, len(turnCalls))
-		for id := range turnCalls {
-			calls = append(calls, id)
-		}
-		sort.Strings(calls)
-		res.ParentToolCalls = calls
-	}
-
-	// finish folds the child observation into the result and closes the turn.
+	// finish closes the turn: the dropped-note hint is the only post-processing
+	// the result needs.
 	finish := func() (executor.Result, error) {
-		noteObservation()
-		foldChildren(&res, children)
 		res.Output = droppedNote(conn, res.Output)
 		return res, nil
 	}
@@ -404,27 +322,12 @@ func (e *Executor) Run(ctx context.Context, req executor.Request, emit func(exec
 				return ev.GetTurnEnded() != nil && ev.GetSessionId() == sess.GetId()
 			}, 2*time.Second, func(ev *pb.Event) {
 				res.Events++
-				if isChild(ev) {
-					ce, child, _ := childEvent(ev)
-					child.observe(ce)
-					ce.TurnGeneration = child.generationFor(ce.TurnID)
-					if activityEvent(ce.Kind) {
-						ce.SessionActivity = childrenActivity(children)
-					}
-					if ce.Kind == executor.KindJudgeUsage {
-						absorb(&res, ce)
-					}
-					emit(ce)
-					return
-				}
 				absorb(&res, event(ev))
 				emit(event(ev))
 			})
 			if res.StopReason == "" {
 				res.StopReason = "canceled"
 			}
-			noteObservation()
-			foldChildren(&res, children)
 			res.Output = droppedNote(conn, res.Output)
 			return res, ctx.Err()
 
@@ -437,33 +340,9 @@ func (e *Executor) Run(ctx context.Context, req executor.Request, emit func(exec
 				// recorded on the result so the control plane reads the death,
 				// not the prose.
 				res.FailureClass = aop.DisconnectClass(conn.ReadError())
-				noteObservation()
-				foldChildren(&res, children)
 				return res, errors.New(aop.DisconnectReason(conn.ReadError()))
 			}
 			if !accept(ev) {
-				continue
-			}
-			if isChild(ev) {
-				ce, child, _ := childEvent(ev)
-				switch ev.GetPayload().(type) {
-				case *pb.Event_MessageDelta:
-					// The final child message is journaled; individual deltas are not.
-					continue
-				}
-				preserveMedia(ev, child)
-				res.Events++
-				child.observe(ce)
-				ce.TurnGeneration = child.generationFor(ce.TurnID)
-				if activityEvent(ce.Kind) {
-					ce.SessionActivity = childrenActivity(children)
-				}
-				// A judge's own spend is still observed once; it is not the child's
-				// model usage and childSession.observe ignores it.
-				if ce.Kind == executor.KindJudgeUsage {
-					absorb(&res, ce)
-				}
-				emit(ce)
 				continue
 			}
 			switch p := ev.GetPayload().(type) {
@@ -476,10 +355,6 @@ func (e *Executor) Run(ctx context.Context, req executor.Request, emit func(exec
 						lastMessage = t
 					}
 				}
-			case *pb.Event_ToolCall:
-				if p.ToolCall.GetId() != "" {
-					turnCalls[p.ToolCall.GetId()] = true
-				}
 			case *pb.Event_TurnEnded:
 				finishTurn(ev)
 				// The parent turn is the run's business result. A child that is
@@ -488,7 +363,7 @@ func (e *Executor) Run(ctx context.Context, req executor.Request, emit func(exec
 				// completed parent run into a timeout/cancel.
 				return finish()
 			}
-			preserveMedia(ev, nil)
+			preserveMedia(ev)
 			if ev.GetError() != nil {
 				// An error event is part of the turn, not the end of the
 				// stream: the turn still terminates with turn_ended, and the
@@ -503,17 +378,6 @@ func (e *Executor) Run(ctx context.Context, req executor.Request, emit func(exec
 			emit(event(ev))
 		}
 	}
-}
-
-// activityEvent reports whether a child event changes the observed session
-// state. Usage and message traffic does not, so those lines stay free of a
-// repeated state field.
-func activityEvent(kind string) bool {
-	switch kind {
-	case executor.KindSession, executor.KindTurnStart, executor.KindTurnEnd, executor.KindSessionEnd:
-		return true
-	}
-	return false
 }
 
 func belongsToTurn(ev *pb.Event, sessionID, turnID string) bool {
@@ -723,6 +587,13 @@ func droppedNote(conn *aop.Conn, out string) string {
 }
 
 // absorb takes the run-level facts from the stream, not from any exit status.
+// usageReported says whether an event carries provider usage at all. A
+// turn_ended without it must not erase the per-call sum accumulated before a
+// cancellation.
+func usageReported(ev executor.Event) bool {
+	return ev.UsageRequests > 0 || ev.Tokens > 0 || ev.InputTokens > 0 || ev.OutputTokens > 0 || ev.CachedInputTokens > 0 || ev.CacheWriteTokens > 0
+}
+
 func absorb(res *executor.Result, ev executor.Event) {
 	// A judge's usage is never the run's usage. The emitter says who spent the
 	// tokens (the harness guardrail runtime = JEV, guardrail-llm = its LLM
@@ -919,9 +790,6 @@ func event(ev *pb.Event) executor.Event {
 	case *pb.Event_SessionStarted:
 		out.Kind = executor.KindSession
 		out.Text = truncate(p.SessionStarted.GetModel(), 400)
-		out.ParentSessionID = p.SessionStarted.GetParentSessionId()
-		out.ParentToolCallID = p.SessionStarted.GetParentToolCallId()
-		out.RunMode, out.ContextMode = delegationModes(ev)
 	case *pb.Event_SessionEnded:
 		out.Kind = executor.KindSessionEnd
 		out.Text = truncate(p.SessionEnded.GetReason(), 400)

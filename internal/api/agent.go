@@ -217,7 +217,6 @@ func (s *Server) registerAgent(mux *http.ServeMux) {
 	// registering never starts a run; dispatching, rewriting, merging and parking
 	// stay on the project face.
 	mux.HandleFunc("POST /api/intents", s.createIntent)
-	mux.HandleFunc("POST /api/declarations", s.declareStructured)
 	mux.HandleFunc("GET /api/traffic/flows", s.listHTTPFlows)
 	mux.HandleFunc("GET /api/traffic/flow", s.httpFlow)
 	mux.HandleFunc("GET /api/kb", s.worldKB)

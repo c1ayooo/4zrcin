@@ -567,7 +567,7 @@ export function GraphFilters({
 
             <label
               className="flex cursor-pointer items-center gap-2 text-[12px] text-ink-2 transition-colors hover:text-ink"
-              title="显示 Subagent 节点、委派连线和旧运行的聚合标记"
+              title="显示运行的原生 subagent 聚合标记"
             >
               <input
                 type="checkbox"

@@ -535,25 +535,6 @@ function NodeWorkspace({
           </div>
           {/* The plan text is fixed once dispatched; before that it can be
               corrected here without opening a separate dialog. */}
-          {node.subagent && (
-            <div className="space-y-3">
-              <div className="space-y-1 rounded-lg border border-hairline bg-surface-1/60 p-3">
-                <Prop label="状态" value={node.subagent.statusLabel} />
-                <Prop label="模式" value={node.subagent.mode ?? '未记录'} />
-                <Prop label="Tokens" value={node.subagent.usage.usage_known ? fmtInt(node.subagent.usage.tokens ?? 0) : '未上报'} />
-                {(node.subagent.usage.usage_missing ?? 0) > 0 && (
-                  <Prop label="未上报用量的请求" value={fmtInt(node.subagent.usage.usage_missing!)} />
-                )}
-              </div>
-              {node.subagent.gap && <Callout tone="info">{node.subagent.gap}</Callout>}
-              <Prop label="会话 ID" value={node.subagent.session_id} />
-              {onOpenRun && (
-                <Button size="xs" variant="outline" onClick={() => onOpenRun(node.subagent!.runID)}>
-                  查看父运行
-                </Button>
-              )}
-            </div>
-          )}
           {intent && (
             <IntentExecutor
               intentID={intent.id}
@@ -1043,7 +1024,7 @@ function NodeWorkspace({
 
           {/* actions: one soft main action per state, the rest outline/ghost.
               Disabled buttons keep their label, so the state is readable. */}
-          {!node.subagent && <div className="space-y-2 border-t border-hairline pt-3">
+          <div className="space-y-2 border-t border-hairline pt-3">
             <div className="zrcin-eyebrow">操作</div>
             <div className="flex flex-wrap gap-2">
             {/* A done direction cannot be claimed for a fresh run; "续跑" below
@@ -1127,7 +1108,7 @@ function NodeWorkspace({
               </Button>
             )}
             </div>
-          </div>}
+          </div>
 
           {intervening && intent && intent.status === 'running' && (
             <div className="space-y-2 rounded-lg border border-primary/25 bg-primary/[0.05] p-2.5">

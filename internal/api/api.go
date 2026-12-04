@@ -2068,11 +2068,6 @@ func (s *Server) retryResumePrompt(in model.Intent, prev model.Run, note string)
 // so a corrected summary is visible immediately instead of at settle. A
 // duplicate identical line writes nothing (no claim-version bump, no second
 // wake); the finish re-read dedupes on identity.
-//
-// Dispatch no longer starts this watcher: new runs declare through
-// POST /api/declarations, which commits with the same routing and wake. The
-// file channel remains the import path for declarations written before the
-// switch (and for a resumed old prompt), so the reader stays testable here.
 func (s *Server) watchFacts(ctx context.Context, intentID, workDir string, runIDs ...string) func() {
 	sourceRun := ""
 	if len(runIDs) > 0 {
@@ -2241,16 +2236,7 @@ func (s *Server) dispatch(base context.Context, in model.Intent, runID, nodeID s
 		s.finish(runID, in.ID, model.RunFailed, "log: "+err.Error(), executor.Result{}, 0)
 		return
 	}
-	// The journal stays the one live writer for the whole dispatch. The
-	// projection consumer starts only after it is closed: it appends late child
-	// events as a second, settled-run writer, never concurrently with dispatch.
-	var observed *executor.Result
-	defer func() {
-		s.closeJournal(runID)
-		if observed != nil {
-			s.startObservation(runID, *observed)
-		}
-	}()
+	defer s.closeJournal(runID)
 	// First line, before the harness starts: a dispatch that dies in the dial phase
 	// must still leave an attributable run (see noteRunStarted).
 	s.noteRunStarted(runID, in.ID, "dispatch", workDir)
@@ -2273,6 +2259,8 @@ func (s *Server) dispatch(base context.Context, in model.Intent, runID, nodeID s
 		s.finish(runID, in.ID, model.RunFailed, "记录声明边界失败："+err.Error(), executor.Result{}, 0)
 		return
 	}
+	stopFacts := s.watchFacts(ctx, in.ID, workDir, runID)
+	defer stopFacts()
 
 	started := time.Now()
 	skillPaths, skillErr := skills.Resolve(
@@ -2492,8 +2480,6 @@ func (s *Server) dispatch(base context.Context, in model.Intent, runID, nodeID s
 	stopCleanup := s.startCleanupWindow(ctx, runID, in.ID, workDir)
 	defer stopCleanup()
 	s.appendEventLogged(runID, "input", map[string]any{"kind": "input", "at": time.Now(), "text": prompt, "prompt_section": "task_brief"})
-	observeChild, clearLiveChildren := s.liveChildObserver(runID)
-	defer clearLiveChildren()
 	res, runErr := s.Exec.Run(ctx, executor.Request{
 		IntentID:   in.ID,
 		Prompt:     prompt,
@@ -2518,23 +2504,10 @@ func (s *Server) dispatch(base context.Context, in model.Intent, runID, nodeID s
 		if ev.Kind == executor.KindToolCall || ev.Kind == executor.KindToolResult || ev.NativeOperation != nil {
 			executionObserved.Store(true)
 		}
-		// Journal and run row must carry the same child-session state: the mark
-		// happens before the line is written, the persistence right after.
-		s.markNativeSubagentObservation(runID, &ev)
 		if err := s.appendRunEvent(runID, ev); err != nil {
 			// The journal is opened before Exec.Run and closed after it, so a
 			// failure here is a real write problem, not the settle race.
 			log.Printf("run %s: 写事件失败：%v", runID, err)
-		}
-		s.noteSessionActivity(runID, ev)
-		// A subagent event is journaled under the run (appendRunEvent), but its
-		// session, context pressure and terminal are the child's, not the
-		// parent's. Only the pulse moves the run row; feeding it to the root
-		// turn/tool state would make a child turn_ended look like the run's own.
-		if strings.TrimSpace(ev.ParentSessionID) != "" {
-			observeChild(ev)
-			s.Store.TouchRunEvent(runID, time.Now())
-			return
 		}
 		// If the harness still exposes its native delegation tool, the ledger
 		// cannot see the child session; record that once for the operator
@@ -2567,8 +2540,6 @@ func (s *Server) dispatch(base context.Context, in model.Intent, runID, nodeID s
 	// The case marker is the live cache; the run row is the durable locator.
 	// Persist it after the executor's cursor write and before settlement.
 	s.persistSessionPointer(runID, workDir)
-	resultForObservation := res
-	observed = &resultForObservation
 
 	// A turn that made at least one model call or produced a tool event has
 	// certainly received its prompt. Without this confirmation the next claim
@@ -2847,12 +2818,6 @@ func (s *Server) recoverLocked() (int, error) {
 		if s.Metrics != nil {
 			s.Metrics.Cancel(before.ID, model.CancelCauseRestart, cur.ExitReason, before.StopReason)
 		}
-	}
-	if err == nil {
-		// Incomplete subagent projections resume from the journal and their last
-		// committed cursor. They are best effort: a host that is not up yet is
-		// retried by the consumer, and a permanent failure stays a recorded gap.
-		go s.resumeObservations()
 	}
 	if err == nil && !s.paused.Load() {
 		go s.pump()
@@ -4182,7 +4147,6 @@ func (s *Server) listRuns(w http.ResponseWriter, r *http.Request) {
 			if supportPurpose(run.Purpose) {
 				continue
 			}
-			run.LiveObservation = nil
 			visible = append(visible, run)
 		}
 		runs = visible

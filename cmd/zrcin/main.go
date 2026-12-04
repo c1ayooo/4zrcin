@@ -82,6 +82,7 @@ func main() {
 	scope := flag.String("scope", "", "authorised scope for new projects, injected into every dispatch brief")
 
 	noDecider := flag.Bool("no-decider", false, "ledger and dispatch only; do not start the deciders")
+	allowNativeSubagent := flag.Bool("allow-native-subagent", true, "允许 harness 原生 subagent；临时助手由父会话管理，独立可续任务使用 spawn/children；设为 false 可排除")
 	modelName := flag.String("model", "", "model name (default CYBER_MODEL)")
 	modelURL := flag.String("model-url", "", "OpenAI-compatible endpoint (default CYBER_BASE_URL)")
 	modelKey := flag.String("model-key", "", "API key (default CYBER_API_KEY)")
@@ -318,6 +319,21 @@ func main() {
 	case orphans.Candidates > 0:
 		log.Printf("host: 陈旧宿主：候选 %d，回收 %d，失败 %d", orphans.Candidates, orphans.Reaped, orphans.Failed)
 	}
+
+	// The native subagent tool is allowed by default (--allow-native-subagent,
+	// true): its temporary helpers are owned by the parent session and counted
+	// through the run's NativeSubagent* fields instead of being registered as
+	// ledger runs. Setting the flag false restores the old explicit exclusion
+	// for deployments that require every helper to be a spawn/child
+	// (task-19/33); an old harness that does not know CYBER_EXCLUDE_TOOLS
+	// ignores it either way.
+	excludeTools := "subagent"
+	if *allowNativeSubagent {
+		excludeTools = ""
+		log.Printf("harness: --allow-native-subagent 已启用：原生 subagent 工具可见（助手归父会话管理，账本只统计次数/时长，不单独建 run）")
+	} else {
+		log.Printf("harness: 排除原生工具 CYBER_EXCLUDE_TOOLS=%s（--allow-native-subagent 可恢复）", excludeTools)
+	}
 	localHost, err = host.Start(ctx, host.Config{
 		Bin:      bin,
 		NodeBin:  nodeBin,
@@ -331,6 +347,7 @@ func main() {
 		// even when zrcin itself was started with it.
 		Env:             hostEnv(eff.Env(), sessionEnv),
 		DropEnvPrefixes: []string{"ZRCIN_CONSOLE_TOKEN"},
+		ExcludeTools:    excludeTools,
 		Args:            harnessArgs,
 		HubArgs:         hubHarnessArgs,
 		// The local host is the one endpoint recorded on disk: its PID is how
@@ -467,6 +484,7 @@ func main() {
 		NoDecider:      *noDecider,
 		DefaultProject: *projectID,
 	}
+	h = newHub(ctx, cfg, mgr, st, lib, vulns)
 	if cfg.Timeout <= 0 {
 		log.Printf("WARNING: 未配置 --timeout：单 run 无硬超时，超时收尾窗口不会生效（中断前不会提示模型写证据）；需要时设置 --timeout（单意图 60m、深链 90m）")
 	}

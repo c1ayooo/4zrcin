@@ -19,14 +19,12 @@
 // Everything here is a pure function of the ledger snapshot, so the canvas can be
 // rebuilt on every poll without keeping state of its own.
 
-import type { Fact, Goal, Intent, ProjectInfo, Run, ObservedChild } from '@/lib/types'
-import { helperActiveCount } from '../lib/session-activity.ts'
+import type { Fact, Goal, Intent, ProjectInfo, Run } from '@/lib/types'
 import { intentStopped } from './status.ts'
 
-export type NodeType = 'boundary' | 'fact' | 'intent' | 'step' | 'goal' | 'project' | 'ghost' | 'subagent'
+export type NodeType = 'boundary' | 'fact' | 'intent' | 'step' | 'goal' | 'project' | 'ghost'
 
 export interface GraphNode {
-  subagent?: ObservedChild & { runID: string; mode?: 'sync' | 'async' | 'fork'; statusLabel: string; caption: string; gap?: string }
   boundary?: string
   /** Why a boundary node is not a real node (internal/retrieval/graph_page.go):
    *  `not_loaded` means the ledger has it but this page/snapshot does not, so it
@@ -187,8 +185,6 @@ export function nodeTypeLabel(type: NodeType, factKind?: string): string {
       return '目标'
     case 'project':
       return '项目'
-    case 'subagent':
-      return 'Subagent'
     case 'boundary':
       return '引用'
     default:
@@ -334,7 +330,6 @@ export function buildGraph(
   sourceEdges: {source:string;target:string;kind:string}[] = [],
   details: {id:string;omitted:string[]}[] = [],
   factMeta: FactMeta[] = [],
-  showSubagents = true,
   onlyIds?: ReadonlySet<string> | null,
 ): GraphModel {
   const nodes: GraphNode[] = []
@@ -373,15 +368,13 @@ export function buildGraph(
     // "This turn used helpers": the newest executor run that reports any call.
     // A newer zero-call run does not erase the last turn's aggregate; the badge
     // is about what was recorded, not about the latest empty run.
-    if (r.purpose || (r.native_subagent_calls ?? 0) <= 0 || r.observation?.children || r.live_observation?.children) continue
+    if (r.purpose || (r.native_subagent_calls ?? 0) <= 0) continue
     const at = r.started_at ?? ''
     if (helperRunAt.has(r.intent_id) && at <= (helperRunAt.get(r.intent_id) ?? '')) continue
     helperRunAt.set(r.intent_id, at)
     helpersByIntent.set(r.intent_id, {
       calls: r.native_subagent_calls ?? 0,
-      // The observed child state wins; the legacy counter only covers rows
-      // written before the backend read real sessions.
-      active: helperActiveCount(r),
+      active: r.native_subagent_active ?? 0,
       durationMs: r.native_subagent_duration_ms ?? 0,
     })
   }
@@ -756,36 +749,6 @@ export function buildGraph(
     }
     if (!edges.some((e) => e.kind === 'goal' && e.target === `g:${g.id}`)) {
       link(projectID, `g:${g.id}`, 'brief')
-    }
-  }
-
-  if (showSubagents) {
-    for (const run of runs) {
-      const observation = run.live_observation ?? run.observation
-      const parent = run.intent_id ? stepByIntent.get(run.intent_id) : byId.get(projectID)
-      if (!parent || !observation?.children) continue
-      const children = Object.values(observation.children).sort((a, b) => a.session_id.localeCompare(b.session_id))
-      for (const child of children) {
-        const id = `subagent:${JSON.stringify([run.id, child.session_id])}`
-        if (onlyIds?.size && !onlyIds.has(id)) continue
-        const mode = child.context_mode === 'fork' ? 'fork'
-          : child.run_mode === 'background' && child.context_mode === 'fresh' ? 'async'
-            : child.run_mode === 'foreground' && child.context_mode === 'fresh' ? 'sync' : undefined
-        const status = child.closed ? 'closed'
-          : observation.stopped ? 'unknown'
-            : child.ended ? 'idle'
-              : child.turns?.some(turn => !turn.ended) ? 'active' : 'started'
-        const statusLabel = { closed: '会话已结束', unknown: '状态未知', idle: '本轮已结束', active: '运行中', started: '已启动' }[status]
-        const tokens = child.usage.usage_known ? (child.usage.tokens ?? 0).toLocaleString('zh-CN') : '—'
-        addNode({
-          id, type: 'subagent', label: `Subagent · ${mode ?? '模式未知'}`, status,
-          subagent: { ...child, runID: run.id, mode, statusLabel, caption: `${statusLabel} · ${tokens} tok`, gap: observation.stopped },
-          orderTime: run.started_at, depth: parent.depth + 1,
-          x: 0, y: 0, vx: 0, vy: 0,
-          w: 80, h: 22, degree: 0,
-        })
-        link(parent.id, id, 'delegation')
-      }
     }
   }
 

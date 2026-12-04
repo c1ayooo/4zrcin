@@ -66,7 +66,6 @@ type DB struct {
 }
 
 type Store struct {
-	liveRunObservations map[string]*model.RunObservation
 	sqlite              *sqliteBackend
 	records             map[string]record
 	recordKinds         map[string]map[string]record
@@ -482,23 +481,6 @@ func (s *Store) UpdateFact(id string, fn func(*model.Fact)) (model.Fact, error) 
 	return out, err
 }
 
-// RunFactCount counts the distinct facts this run declared into the ledger
-// (Fact.SourceRunID == runID). Structured declarations commit while the run is
-// live, so this is readable before settlement; the file channel's rows carry the
-// same SourceRunID once settlement registers them, so both transports count
-// under one rule.
-func (s *Store) RunFactCount(runID string) int {
-	s.mu.RLock()
-	defer s.mu.RUnlock()
-	seen := make(map[string]bool, len(s.db.Facts))
-	for _, f := range s.db.Facts {
-		if f.SourceRunID == runID {
-			seen[f.ID] = true
-		}
-	}
-	return len(seen)
-}
-
 // WithdrawFact marks the current assertion withdrawn. It is a state change on an
 // existing row, never a delete: the id, the evidence and every earlier version
 // stay readable, and the change itself enters the version journal.
@@ -841,20 +823,6 @@ func (s *Store) RecordRunHandoffDone(id string, done bool) error {
 	return fmt.Errorf("run %s not found", id)
 }
 
-// PublishRunObservation stores an immutable live snapshot outside the ledger.
-func (s *Store) PublishRunObservation(id string, observation *model.RunObservation) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if observation == nil {
-		delete(s.liveRunObservations, id)
-		return
-	}
-	if s.liveRunObservations == nil {
-		s.liveRunObservations = make(map[string]*model.RunObservation)
-	}
-	s.liveRunObservations[id] = observation
-}
-
 // Runs returns detached copies, one per row, for the same reason Snapshot does:
 // a caller keeps the values after the lock is released while writers edit the
 // live rows in place (UpdateRun, and the instruction notice/ack paths write into
@@ -868,9 +836,6 @@ func (s *Store) Runs() []model.Run {
 	defer s.mu.RUnlock()
 	out := make([]model.Run, len(s.db.Runs))
 	for i, r := range s.db.Runs {
-		if r.Status == model.RunRunning {
-			r.LiveObservation = s.liveRunObservations[r.ID]
-		}
 		out[i] = detachRun(r)
 	}
 	return out

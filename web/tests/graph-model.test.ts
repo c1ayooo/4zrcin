@@ -500,33 +500,4 @@ test('node type labels are operator language, not graph enums', () => {
   assert.equal(nodeTypeLabel('boundary'), '引用')
 })
 
- // Aggregate helper marks could not distinguish sessions or open their details.
- // A live session must keep the same node address after its parent settles.
-test('subagent branches retain their mode, status and node id across settlement', () => {
-  const children = {
-    a: { session_id: 'a', run_mode: 'foreground', context_mode: 'fresh', turns: [{}], usage: {} },
-    b: { session_id: 'b', run_mode: 'background', context_mode: 'fresh', ended: true, usage: { tokens: 20, usage_known: true } },
-    c: { session_id: 'c', run_mode: 'background', context_mode: 'fork', closed: true, usage: {} },
-  }
-  const run = { id: 'r1', intent_id: 'in_task', live_observation: { children } } as Run
-  const live = buildGraph([], [intent()], [], undefined, [run])
-  const helpers = live.nodes.filter(node => node.type === 'subagent')
-  assert.deepEqual(helpers.map(n => [n.subagent?.mode, n.status]), [
-    ['sync', 'active'], ['async', 'idle'], ['fork', 'closed'],
-  ])
-  assert.equal(helpers[1].subagent?.usage.tokens, 20)
-  for (const helper of helpers) {
-    assert.deepEqual(live.incoming.get(helper.id), [stepID('in_task')])
-  }
-  const parentId = stepID('in_task')
-  assert.ok(chainView(live, helpers[0].id)?.near.has(parentId))
-  const onlyIds = subtree(live, helpers[0].id)
-  assert.ok(onlyIds?.has(parentId))
-  const branch = buildGraph([], [intent()], [], undefined, [run], '', [], [], [], [], true, onlyIds)
-  assert.deepEqual(branch.nodes.filter(n => n.type === 'subagent').map(n => n.id), [helpers[0].id])
-  const settled = buildGraph([], [intent()], [], undefined, [{
-    ...run, live_observation: undefined, observation: { children, stopped: '缺少终态' },
-  }])
-  assert.equal(settled.byId.get(helpers[0].id)?.status, 'unknown')
-  assert.equal(settled.byId.get(helpers[2].id)?.status, 'closed')
-})
+ 

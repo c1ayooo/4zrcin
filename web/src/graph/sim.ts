@@ -251,7 +251,7 @@ const CARD_CLEAR = 8
 
 /** Whether the node is drawn as a labelled box rather than a dot/diamond. */
 function isCard(n: GraphNode): boolean {
-  return n.type === 'subagent' || n.type === 'step' || n.type === 'intent' || n.type === 'goal' || n.type === 'project'
+  return n.type === 'step' || n.type === 'intent' || n.type === 'goal' || n.type === 'project'
 }
 
 export class ForceSim {
@@ -346,7 +346,7 @@ export class ForceSim {
       if (n !== project && !parentOf.has(n.id)) addChild(n, project)
     }
 
-    const rank = (n: GraphNode) => (n.type === 'step' ? 0 : n.type === 'goal' ? 2 : n.type === 'subagent' ? 3 : 1)
+    const rank = (n: GraphNode) => (n.type === 'step' ? 0 : n.type === 'goal' ? 2 : 1)
     for (const list of children.values()) {
       list.sort((a, b) => {
         const at = a.orderTime ?? ''

@@ -683,8 +683,6 @@ export interface TokenUsage {
 }
 
 export interface TokenTotals {
-  subagent_sessions?: { open: number; closed: number; unknown: number }
-  subagent_tokens?: number
   total_tokens: number
   hour_tokens: number
   input_tokens: number
@@ -837,45 +835,10 @@ export interface BriefArchive {
   at?: string
 }
 
-export interface ObservedChildUsage {
-  tokens?: number
-  input_tokens?: number
-  output_tokens?: number
-  cached_input_tokens?: number
-  cache_write_tokens?: number
-  usage_requests?: number
-  usage_missing?: number
-  usage_known?: boolean
-}
-
-export interface ObservedChild {
-  session_id: string
-  parent_tool_call_id?: string
-  run_mode?: string
-  context_mode?: string
-  ended?: boolean
-  closed?: boolean
-  turns?: { ended?: boolean }[]
-  usage: ObservedChildUsage
-}
-
-interface RunObservation {
-  children?: Record<string, ObservedChild>
-  stopped?: string
-}
-
 export interface Run {
-  observation?: RunObservation
-  live_observation?: RunObservation
   native_subagent_calls?: number
-  /** Legacy: a tool-call counter from before child sessions were observed. */
   native_subagent_active?: number
   native_subagent_duration_ms?: number
-  /**
-   * Observed subagent session state: active | ended | unknown. Absent means the
-   * run never delegated; prefer this over native_subagent_active.
-   */
-  session_activity?: 'active' | 'ended' | 'unknown' | string
   commander_round?: number
   note_read?: NoteRef
   note_writes?: NoteRef[]

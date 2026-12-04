@@ -616,20 +616,13 @@ func (s *Service) Finish(runID, intentID, status, reason string, res executor.Re
 			cause = model.CancelCauseOperator
 		}
 	}
-	// Structured declarations commit while the run is live, so a run that
-	// declared through the structured entry settles with declared==0 from the
-	// file channel alone. The ledger rows this run produced are the real handoff
-	// volume; take the larger of the two counts so both transports (and a run
-	// that used both) report what it actually declared. Counted before the run
-	// write: the count reads the same lock the update holds.
-	committedFacts := s.o.Store.RunFactCount(runID)
 	_, runErr := s.o.Store.UpdateRun(runID, func(r *model.Run) {
 		r.Status = status
 		r.EndedAt = &now
 		r.ExitReason = reason
 		r.CancelCause = cause
 		r.Events = res.Events
-		r.DeclaredFacts = max(declared, committedFacts)
+		r.DeclaredFacts = declared
 		r.StopReason = res.StopReason
 		r.FailureClass = res.FailureClass
 		if s.o.Redact != nil {
@@ -651,20 +644,6 @@ func (s *Service) Finish(runID, intentID, status, reason string, res executor.Re
 		// stays nil so "no verdict" never reads as "failed".
 		r.EvalPass = res.EvalPass
 		r.EvalReason = res.EvalReason
-		if res.SessionActivity != "" {
-			r.SessionActivity = res.SessionActivity
-		}
-		if len(res.Children) > 0 {
-			// The subagent subtotal is part of Tokens/Usage above; keeping it
-			// separately lets the durable projection add late child usage without
-			// making the run's own coverage look measured.
-			r.ChildUsage = &model.ChildUsage{
-				Tokens: res.ChildUsage.Tokens, InputTokens: res.ChildUsage.InputTokens,
-				OutputTokens: res.ChildUsage.OutputTokens, CachedInputTokens: res.ChildUsage.CachedInputTokens,
-				CacheWriteTokens: res.ChildUsage.CacheWriteTokens, UsageRequests: res.ChildUsage.UsageRequests,
-				UsageMissing: res.ChildUsage.UsageMissing, UsageKnown: res.ChildUsage.UsageKnown,
-			}
-		}
 		if res.ContextTokens > r.ContextTokens {
 			r.ContextTokens = res.ContextTokens
 		}
@@ -866,11 +845,9 @@ func (s *Service) ReapIdle(idleTimeout time.Duration) {
 			last = *r.LastEventAt
 		}
 		idle := now.Sub(last)
-		// A child session with an open turn is actual work, not an inference
-		// from tool calls: the parent can be silent while the child is busy, so
-		// idle reaping waits. "unknown" is not evidence of activity; it falls
-		// through to the normal idle rule and says so in the cancel reason.
-		if r.SessionActivity == executor.SessionActivityActive {
+		// A native child can work without parent events. Give the in-flight
+		// tool a bounded two-hour silence window, still honoring the run cap.
+		if r.NativeSubagentActive > 0 && idle < 2*time.Hour {
 			continue
 		}
 		if idle < idleTimeout {
@@ -883,9 +860,6 @@ func (s *Service) ReapIdle(idleTimeout time.Duration) {
 		reason := fmt.Sprintf("守卫取消：距最近运行事件（或运行开始）已 %s，静默阈值 %s", idle.Round(time.Second), idleTimeout)
 		if n := len(r.OpenToolCalls); n > 0 {
 			reason += fmt.Sprintf("，%d 个工具调用尚未收到结果", n)
-		}
-		if r.SessionActivity == executor.SessionActivityUnknown {
-			reason += "；子会话观测未知，不推断其仍在活动"
 		}
 		// Stamp the stop before cancelling, so the settlement keeps the
 		// direction pending, stamped by the watchdog and out of automatic

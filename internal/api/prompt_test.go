@@ -98,8 +98,8 @@ func TestBuildPromptSections(t *testing.T) {
 		runInputFile,
 		"不要把整份文件读进上下文",
 		"## 事实写入",
-		`"$ZRCIN_BIN" declare`,
-		"发现的事实写入账本",
+		".zrcin/facts.jsonl",
+		"运行中确认一条结论即可追加到",
 		// The evidence example must be a path the model can copy: the old
 		// placeholder ("本目录真实文件") said nothing about where to put it, and
 		// the false rule "`.zrcin/` 里的不算" contradicted the ledger (any real
@@ -182,7 +182,7 @@ func TestBuildPromptSections(t *testing.T) {
 func TestHandoffAllowsProgressiveDeclarations(t *testing.T) {
 	var b strings.Builder
 	writeHandoff(&b, "")
-	for _, want := range []string{"发现的事实写入账本", "共享事实实时可见", "声明体："} {
+	for _, want := range []string{"运行中确认一条结论即可追加到", "共享事实实时入账", "声明体："} {
 		if !strings.Contains(b.String(), want) {
 			t.Fatalf("missing progressive contract: %s", want)
 		}
@@ -197,7 +197,7 @@ func TestHandoffAllowsProgressiveDeclarations(t *testing.T) {
 func TestHandoffSectionDescribesWritesWithoutRequirementFraming(t *testing.T) {
 	db := testDB()
 	p := BuildPrompt(db, db.Intents[0], "", "", 0, false)
-	for _, want := range []string{"## 事实写入", "发现的事实写入账本"} {
+	for _, want := range []string{"## 事实写入", "运行中确认一条结论即可追加到"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("brief missing the fact-writing description %q:\n%s", want, p)
 		}
@@ -419,8 +419,8 @@ func TestBuildPromptLeavesToolUseToTheHarness(t *testing.T) {
 		"## 纪律",
 		"## 事实写入",
 		"证据放 case 根目录",
-		`"$ZRCIN_BIN" declare`,
-		"写入账本",
+		".zrcin/facts.jsonl",
+		"写入",
 		"## 打法（可选）",
 		"是否记录由你判断",
 	} {

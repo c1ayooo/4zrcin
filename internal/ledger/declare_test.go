@@ -1,7 +1,6 @@
 package ledger
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -531,36 +530,5 @@ func TestDeclaredIdentityAndObservationMetadata(t *testing.T) {
 	}
 	if d.Facts[1].DeclarationID != "obs-2" || d.Facts[1].DeclarationID == first.DeclarationID {
 		t.Fatalf("two declarations with one title collapsed: %+v", d.Facts)
-	}
-}
-
-// The structured channel keeps its input name "confidence" but normalizes to the
-// writer's declared base, the same rule the file channel applies: observed or
-// inferred, with anything else treated as observed rather than becoming a third
-// state. There is no derived label for it to feed any more.
-func TestNormalizeStructuredNormalizesTheDeclaredBase(t *testing.T) {
-	for _, tc := range []struct{ in, want string }{
-		{"", "observed"},
-		{"observed", "observed"},
-		{"inferred", "inferred"},
-		{"guess", "observed"},
-	} {
-		df := DeclaredFact{Kind: "note", Title: "结构化观察", DeclarationID: "obs-1", Confidence: tc.in}
-		if _, err := NormalizeStructured(&df, "", ""); err != nil {
-			t.Fatalf("%q: %v", tc.in, err)
-		}
-		if df.Confidence != tc.want {
-			t.Fatalf("input %q normalized to %q, want %q", tc.in, df.Confidence, tc.want)
-		}
-	}
-}
-
-// A structured declaration needs its own identity (or a source ref): the ledger
-// dedupes by writer identity, not by title, and a replay must not become a second
-// row. This pins the apply-relevant half of the field rules.
-func TestNormalizeStructuredRequiresWriterIdentity(t *testing.T) {
-	df := DeclaredFact{Kind: "note", Title: "无身份"}
-	if _, err := NormalizeStructured(&df, "", ""); err == nil || !errors.Is(err, ErrInvalidDeclaration) {
-		t.Fatalf("identity-free declaration = %v, want ErrInvalidDeclaration", err)
 	}
 }

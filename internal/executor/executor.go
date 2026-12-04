@@ -12,7 +12,6 @@ import (
 	"github.com/chainreactors/cyber/aop/operation"
 	"github.com/chainreactors/cyber/aop/tool"
 	"github.com/chainreactors/cyber/aop/traffic"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -29,19 +28,6 @@ const MaxTurnsCap = 500
 const (
 	UsageFromTurnFinal     = "turn_final"
 	UsageFromObservedCalls = "observed_calls"
-)
-
-// SessionActivity is the observed state of a run's subagent sessions. It is
-// derived from the sessions' own start/turn/end events, never from counting
-// tool calls: "active" means a child session has a turn still open, "ended"
-// means every observed child has finished its last turn, and "unknown" means a
-// delegation was reported but no child session has been observed yet. Empty
-// means the run never delegated. The watchdog, the console and the journal all
-// read these same values.
-const (
-	SessionActivityActive  = "active"
-	SessionActivityEnded   = "ended"
-	SessionActivityUnknown = "unknown"
 )
 
 // JournalSchemaVersion is the version of one journal line. The writer stamps it
@@ -94,6 +80,10 @@ const (
 
 	EmitterGuardrail    = "guardrail"
 	EmitterGuardrailLLM = "guardrail-llm"
+	// EmitterJEV is the AOP emitter the engine's JEV extension stamps on its
+	// runtime events (cyber.jev.RuntimeEvent payloads). It is what keeps a
+	// Reflex-executed tool row distinguishable from a model-driven one.
+	EmitterJEV = "jev"
 )
 
 // JudgeOf names the judge an AOP event emitter belongs to: the guardrail runtime
@@ -114,24 +104,10 @@ func JudgeOf(emitter string) string {
 type Event struct {
 	ID     string `json:"event_id,omitempty"`
 	TurnID string `json:"turn_id,omitempty"`
-	// TurnGeneration distinguishes two turns that reuse the same turn id. 0 is
-	// the first execution of that id; a later Start with the same id increments
-	// it. The projection keys a turn by (id, generation), so a late terminal
-	// from the previous generation cannot overwrite the current one.
-	TurnGeneration int `json:"turn_generation,omitempty"`
 	// EvalModelHash is the harness's fnv64 hash of the evaluator model from the
 	// turn's usage detail. The evaluator's tokens are already in the same turn
 	// total; this field never adds tokens, it only names the route.
 	EvalModelHash uint64 `json:"eval_model_hash,omitempty"`
-	// SessionActivity is set only on events that are about this run's subagent
-	// sessions (their starts/turns/ends, or a delegation call whose child is not
-	// observable). It is a state, not a counter; tool-call counts stay separate.
-	SessionActivity string `json:"session_activity,omitempty"`
-	// ObservationCursor is the Hub delivery cursor of an event the durable
-	// projection backfilled after the parent turn settled. It is empty on
-	// events the turn itself observed: those were already folded into the run
-	// at settle, and the cursor is what makes the late lines replayable.
-	ObservationCursor string `json:"observation_cursor,omitempty"`
 	// Native is carried only between execution and capture. The journal stores
 	// its opaque reference, never a second copy of potentially sensitive bytes.
 	Native          *tool.Artifact `json:"-"`
@@ -142,20 +118,6 @@ type Event struct {
 	FlowRef         string         `json:"flow_ref,omitempty"`
 	Kind            string         `json:"kind"`
 	SessionID       string         `json:"session_id,omitempty"`
-	// ParentSessionID / ParentToolCallID are set only on events that belong to a
-	// subagent session. The event keeps the child's own SessionID/TurnID; these
-	// two fields say which parent turn and tool call spawned it, so a journal
-	// reader can attribute the child without guessing from timing. The Hub
-	// archives child events on the parent timeline, which is why they reach the
-	// executor's parent subscription at all.
-	ParentSessionID  string `json:"parent_session_id,omitempty"`
-	ParentToolCallID string `json:"parent_tool_call_id,omitempty"`
-	// RunMode / ContextMode are the harness delegation structure carried by the
-	// child's SessionStarted (sync/async and fresh/fork). Empty means the start
-	// event did not report them; they are display/observation facts, never a
-	// routing rule.
-	RunMode     string `json:"run_mode,omitempty"`
-	ContextMode string `json:"context_mode,omitempty"`
 	// Compact is the typed detail of a context compaction carried by a status
 	// event (cyber.agent.CompactDetail). Compact_start has none, and an older
 	// harness may carry none at all; nil therefore means "not reported", not
@@ -449,9 +411,8 @@ type Result struct {
 	// die on the AOP link, so the control plane must not infer a transport
 	// failure from words in the error text.
 	FailureClass string
-	// Tokens is the run's total spend: the parent turn plus every child
-	// session observed under it. ChildUsage keeps the child subtotal so a
-	// reader can explain the total without re-summing the journal.
+	// Tokens is the run's total spend as the harness reported it: the parent
+	// turn plus whatever children it folded in.
 	Tokens int
 	// Token breakdown and completeness from the harness turn_ended usage.
 	InputTokens       int
@@ -479,28 +440,6 @@ type Result struct {
 	// stored nil for an eval_end stays "not judged".
 	EvalPass   *bool
 	EvalReason string
-	// SessionActivity is the observed state of this run's subagent sessions at
-	// settlement (active / ended / unknown / empty). It is written to the run
-	// row so the watchdog and console do not infer it from tool calls.
-	SessionActivity string
-	// ChildUsage is the subtotal of the subagent sessions attributed to this
-	// run. It is already included in Tokens/InputTokens/... above; it exists so
-	// the console and tests can show the split without a second ledger row.
-	ChildUsage ChildUsage
-	// Children is the per-session observation record: identity, spawning parent
-	// tool call, delegation mode and terminal state. Order is by session id.
-	Children []ChildSession
-	// ObservationCursor is the parent timeline's delivery cursor at the moment
-	// this turn settled. The durable projection resumes after it, so events the
-	// turn already read are never applied twice. Empty means the host did not
-	// report a cursor; the projection then has to fall back to event-identity
-	// dedupe alone.
-	ObservationCursor string
-	// ParentToolCalls are the tool-call ids this turn saw. A subagent
-	// SessionStarted is only accepted by the projection when it names one of
-	// them, so a child spawned by an earlier turn of a long session is never
-	// rebound to this run.
-	ParentToolCalls []string
 	// JudgeJEV / JudgeLLM are the harness judges' own token usage seen in the
 	// turn. They are kept out of Tokens/InputTokens/... on purpose: the judge
 	// judged the run, it is not the run (docs/01 §10.5). The journal has the
@@ -540,53 +479,6 @@ type Result struct {
 	// structured, not parsed from prose, so dispatch can fall back to a fresh
 	// session once and record that it did.
 	ResumeGone bool
-}
-
-// ChildUsage is one run's subagent token subtotal. It uses the same
-// reported/unknown contract as the run fields it is folded into.
-type ChildUsage struct {
-	Tokens            int  `json:"tokens,omitempty"`
-	InputTokens       int  `json:"input_tokens,omitempty"`
-	OutputTokens      int  `json:"output_tokens,omitempty"`
-	CachedInputTokens int  `json:"cached_input_tokens,omitempty"`
-	CacheWriteTokens  int  `json:"cache_write_tokens,omitempty"`
-	UsageRequests     int  `json:"usage_requests,omitempty"`
-	UsageMissing      int  `json:"usage_missing,omitempty"`
-	UsageKnown        bool `json:"usage_known,omitempty"`
-}
-
-// ChildSession is one observed subagent session under a run. It is an
-// observation record, not a ledger entity: the ledger run stays the unit of
-// settlement, and the journal keeps every child event with its own identity.
-type ChildSession struct {
-	SessionID        string `json:"session_id"`
-	ParentToolCallID string `json:"parent_tool_call_id,omitempty"`
-	RunMode          string `json:"run_mode,omitempty"`
-	ContextMode      string `json:"context_mode,omitempty"`
-	Ended            bool   `json:"ended,omitempty"`
-	// Closed is the session-level terminal (session_ended). Ended only means a
-	// turn finished; an async child can run another turn after it.
-	Closed bool       `json:"closed,omitempty"`
-	Usage  ChildUsage `json:"usage,omitempty"`
-	// Turns keeps the per-turn usage behind Usage. A projection that observes
-	// the child's late terminal needs the turn it belongs to: replacing the
-	// same turn's total is idempotent, adding it a second time is not.
-	Turns []ChildTurn `json:"turns,omitempty"`
-}
-
-// ChildTurn is one turn of a child session. Generation distinguishes a reuse of
-// the same turn id: the harness may repeat ids across executions, and two turns
-// that happen to share an id are still two turns.
-type ChildTurn struct {
-	ID         string     `json:"id"`
-	Generation int        `json:"generation,omitempty"`
-	Ended      bool       `json:"ended,omitempty"`
-	Usage      ChildUsage `json:"usage,omitempty"`
-}
-
-// TurnKey is the identity of one turn inside a child session.
-func (t ChildTurn) TurnKey() string {
-	return t.ID + "#" + strconv.Itoa(t.Generation)
 }
 
 type Executor interface {

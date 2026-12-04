@@ -85,7 +85,6 @@ var cliVerbNames = map[string]bool{
 	"readiness": true,
 	"reviews":   true,
 	"wake":      true,
-	"declare":   true,
 }
 
 // maybeRunCLI runs a read verb when args[0] names one. It returns true after the
@@ -113,11 +112,11 @@ func runCLIWithEnv(args []string, stdout, stderr io.Writer, getenv func(string) 
 	return runCLIWithIO(args, os.Stdin, stdout, stderr, getenv)
 }
 
-// runCLIWithIO is runCLIWithEnv with caller-owned stdin. Only `declare` reads
-// stdin (the declaration body); the read verbs never do.
+// runCLIWithIO is runCLIWithEnv with caller-owned stdin. The read verbs never
+// read stdin.
 func runCLIWithIO(args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(string) string) int {
 	if len(args) == 0 || !cliVerbNames[args[0]] {
-		fmt.Fprintln(stderr, "error=invalid_args 未知子命令（可用：board/focus/facts/changes/readiness/reviews/wake/declare）")
+		fmt.Fprintln(stderr, "error=invalid_args 未知子命令（可用：board/focus/facts/changes/readiness/reviews/wake）")
 		return 2
 	}
 	switch args[0] {
@@ -135,8 +134,6 @@ func runCLIWithIO(args []string, stdin io.Reader, stdout, stderr io.Writer, gete
 		return cliReviews(args[1:], stdout, stderr, getenv)
 	case "wake":
 		return cliWake(args[1:], stdout, stderr, getenv)
-	case "declare":
-		return cliDeclare(args[1:], stdin, stdout, stderr, getenv)
 	}
 	return 2
 }
@@ -228,9 +225,9 @@ func (c *cliConfig) resolve(getenv func(string) string) (cliConn, error) {
 	}, nil
 }
 
-// resolveAgent finds the participant API base and credential. A declaration is
-// a write on /agent/<project>/api, so it cannot reuse the project read base
-// (which resolve builds as /p/<project>/api).
+// resolveAgent finds the participant API base and credential. A write on
+// /agent/<project>/api cannot reuse the project read base (which resolve
+// builds as /p/<project>/api).
 func (c *cliConfig) resolveAgent(getenv func(string) string) (cliConn, error) {
 	project := strings.TrimSpace(c.project)
 	if project == "" {

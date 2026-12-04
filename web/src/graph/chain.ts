@@ -228,7 +228,7 @@ export function subtree(model: GraphModel, id: string | null, down = 2): Set<str
   // 节点数，过滤后的节点数也才与集合大小一致。
   for (const id of [...out]) {
     if (!id.startsWith('s:')) continue
-    const produced = (successors.get(id) ?? []).filter((child) => out.has(child) && model.byId.get(child)?.type !== 'subagent')
+    const produced = (successors.get(id) ?? []).filter((child) => out.has(child))
     if (produced.length === 0) out.add(`w:${id.slice(2)}`)
   }
   return out

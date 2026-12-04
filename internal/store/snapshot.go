@@ -126,15 +126,6 @@ func detachFact(f model.Fact) model.Fact {
 	return f
 }
 func detachRun(r model.Run) model.Run {
-	if live := r.LiveObservation; live != nil {
-		copy := *live
-		copy.Children = maps.Clone(live.Children)
-		for id, child := range copy.Children {
-			child.Turns = append([]model.ObservedTurn(nil), child.Turns...)
-			copy.Children[id] = child
-		}
-		r.LiveObservation = &copy
-	}
 	r.OpenToolCalls = maps.Clone(r.OpenToolCalls)
 	if r.RedispatchDisposition != nil {
 		disposition := *r.RedispatchDisposition

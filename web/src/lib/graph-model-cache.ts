@@ -180,7 +180,6 @@ function intentSignature(i: Intent): string {
 /** The run fields buildGraph consumes (latest run, model pill, warnings badge,
  *  native-subagent helper aggregate). */
 function runSignature(r: Run): string {
-  const observation = r.live_observation ?? r.observation
   return JSON.stringify([
     r.id,
     r.intent_id,
@@ -196,8 +195,6 @@ function runSignature(r: Run): string {
     r.native_subagent_calls ?? 0,
     r.native_subagent_active ?? 0,
     r.native_subagent_duration_ms ?? 0,
-    observation?.children,
-    observation?.stopped,
   ])
 }
 
@@ -305,7 +302,6 @@ function build(
     links.edges,
     source.data?.details ?? [],
     source.data?.fact_meta ?? [],
-    filters.showHelpers,
     filters.onlyIds,
   )
 }
@@ -358,8 +354,7 @@ export function resolveGraphModelMemo(
     onlyIds: filters.onlyIds,
     now,
   })
-  const selectedSubagents = [...(filters.onlyIds ?? [])].filter(id => id.startsWith('subagent:')).sort()
-  const sig = `${filters.showHelpers}:${JSON.stringify(selectedSubagents)}:${graphModelSignature(source, inputs)}`
+  const sig = `${filters.showHelpers}:${graphModelSignature(source, inputs)}`
   if (prev?.sig === sig) return prev
   // Positions come from the model that was on screen last, never from the fresh
   // build: a rebuild caused by a poll must not move a single node.

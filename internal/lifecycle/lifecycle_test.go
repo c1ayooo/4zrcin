@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/c1ayooo/4zrcin/internal/executor"
-	"github.com/c1ayooo/4zrcin/internal/ledger"
 	"github.com/c1ayooo/4zrcin/internal/model"
 	"github.com/c1ayooo/4zrcin/internal/store"
 )
@@ -357,50 +356,6 @@ func TestDoneRunSettlesWithoutCancelCause(t *testing.T) {
 	run, ok := h.store.GetRun(runID)
 	if !ok || run.Status != model.RunDone || run.CancelCause != "" || run.Events != 3 || run.DeclaredFacts != 2 {
 		t.Fatalf("done run = %+v", run)
-	}
-}
-
-// Structured declarations commit while the run is live, so a run that declared
-// everything through the structured entry settles with declared==0 from the file
-// channel. Before the fix Finish wrote that 0 over the run row, and every
-// surface reading declared_facts showed an empty handoff for exactly the runs
-// that produced the most. Boundary: the settled value is the larger of the file
-// count and the ledger rows attributed to this run, so a file-channel-only run
-// keeps its old number and an empty run still settles at 0.
-func TestFinishCountsStructuredDeclaredFacts(t *testing.T) {
-	h := newHarness(t, func(h *harness) {
-		h.dispatchOverride = func(ctx context.Context, in model.Intent, runID string) {
-			ing := &ledger.Ingestor{Store: h.store}
-			for _, id := range []string{"a08-first", "a08-second"} {
-				df := ledger.DeclaredFact{
-					Kind:          "note",
-					Title:         "结构化声明" + id,
-					DeclarationID: id,
-					DeclaredByRun: runID,
-				}
-				if _, _, _, err := ing.DeclareStructured(runID, in.ID, "", "", df); err != nil {
-					t.Errorf("structured declare %s: %v", id, err)
-				}
-			}
-			h.svc.Finish(runID, in.ID, model.RunDone, "completed", executor.Result{Events: 1}, 0)
-		}
-	})
-	in := h.createIntent(t, "结构化声明意图")
-	if _, err := h.svc.Start(in.ID, "", "", false, false, ""); err != nil {
-		t.Fatal(err)
-	}
-	runID := waitChan(t, h.started, "dispatch")
-	waitChan(t, h.stopped, "dispatch to return")
-	waitFor(t, "intent done", func() bool {
-		got, ok := h.store.GetIntent(in.ID)
-		return ok && got.Status == model.StatusDone
-	})
-	run, ok := h.store.GetRun(runID)
-	if !ok {
-		t.Fatal("run missing")
-	}
-	if run.DeclaredFacts != 2 {
-		t.Fatalf("declared_facts = %d, want the 2 structured declarations counted", run.DeclaredFacts)
 	}
 }
 

@@ -243,53 +243,6 @@ func TestHostEnvCarriesNoCredential(t *testing.T) {
 	}
 }
 
-// The harness's benchmark contract is not a 4zrcin role: its identity,
-// Authorization Context and Key Principles sections describe a job this
-// platform never dispatches, and its OKF reporting interface duplicates the
-// ledger's own finding path. The scan process removes that contract for every
-// session from the host environment, and the rest of the exclusion list is a
-// deployment setting: inherited and operator-provided names must merge with the
-// 4zrcin-owned entry instead of replacing it (the previous hostEnv only looked at
-// the model env, so an inherited list lost and a model-env list was replaced).
-func TestHostEnvMergesTheExclusionListWithBenchmark(t *testing.T) {
-	t.Setenv("CYBER_EXCLUDE_TOOLS", "")
-	defaultEnv := hostEnv([]string{"CYBER_MODEL=m1"}, "")
-	joined := strings.Join(defaultEnv, "\n")
-	if !strings.Contains(joined, "CYBER_EXCLUDE_TOOLS=benchmark") {
-		t.Fatalf("host env must exclude the harness benchmark contract: %v", defaultEnv)
-	}
-
-	// A model-env list is merged, not replaced.
-	merged := hostEnv([]string{"CYBER_EXCLUDE_TOOLS=subagent"}, "")
-	joined = strings.Join(merged, "\n")
-	if !strings.Contains(joined, "CYBER_EXCLUDE_TOOLS=subagent,benchmark") {
-		t.Fatalf("model-env exclusion list did not merge with benchmark: %v", merged)
-	}
-	if strings.Count(joined, "CYBER_EXCLUDE_TOOLS=") != 1 {
-		t.Fatalf("duplicate CYBER_EXCLUDE_TOOLS entries: %v", merged)
-	}
-
-	// An inherited list is merged too: the host process may be started from a
-	// shell that already excludes tools.
-	t.Setenv("CYBER_EXCLUDE_TOOLS", "ioa")
-	inherited := hostEnv([]string{"CYBER_EXCLUDE_TOOLS=subagent"}, "")
-	joined = strings.Join(inherited, "\n")
-	if !strings.Contains(joined, "CYBER_EXCLUDE_TOOLS=ioa,subagent,benchmark") {
-		t.Fatalf("inherited exclusion list did not merge: %v", inherited)
-	}
-	if strings.Count(joined, "CYBER_EXCLUDE_TOOLS=") != 1 {
-		t.Fatalf("duplicate CYBER_EXCLUDE_TOOLS entries: %v", inherited)
-	}
-
-	// Duplicates fold case-insensitively; the inherited spelling is kept once.
-	t.Setenv("CYBER_EXCLUDE_TOOLS", "Benchmark,ioa")
-	folded := hostEnv(nil, "")
-	joined = strings.Join(folded, "\n")
-	if !strings.Contains(joined, "CYBER_EXCLUDE_TOOLS=Benchmark,ioa") || strings.Count(joined, "CYBER_EXCLUDE_TOOLS=") != 1 {
-		t.Fatalf("exclusion list was not deduplicated: %v", folded)
-	}
-}
-
 // Windows toolchains default to the ANSI code page; a session that reads a UTF-8
 // file without an explicit encoding must not have to discover that per command.
 // The defaults are UTF-8 mode, and an operator-provided value still wins.

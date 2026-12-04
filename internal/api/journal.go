@@ -600,12 +600,7 @@ func (s *Server) appendRunEvent(runID string, ev executor.Event) error {
 		// duplicated row would then be flushed into the journal as well.
 		_, _ = s.Store.UpdateRun(runID, func(r *model.Run) { appendRunWarning(r, w) })
 	}
-	// A child event carries the child's session id. It belongs in the run
-	// journal, but it must not replace the run's own session identity or count a
-	// child tool failure as the parent's. Its pulse is recorded separately by
-	// the dispatch callback (Store.TouchRunEvent).
-	childEvent := strings.TrimSpace(ev.ParentSessionID) != ""
-	if !childEvent && (ev.SessionID != "" || (ev.Kind == executor.KindToolResult && ev.NotOK())) {
+	if ev.SessionID != "" || (ev.Kind == executor.KindToolResult && ev.NotOK()) {
 		if err := s.Store.ObserveRun(runID, ev.SessionID, ev.Kind == executor.KindToolResult && ev.NotOK()); err != nil {
 			return err
 		}
@@ -708,14 +703,18 @@ func (s *Server) NoteInjected(runID, source, messageID string, bytes int, sectio
 }
 
 // Native delegation remains visible without turning a capability into an alarm.
-// Tool calls and their duration stay recorded as observations; they are no
-// longer used to infer how many children are active (SessionActivity comes from
-// the children's own events).
 const nativeSubagentTool = "subagent"
-const nativeSubagentInfo = "本轮使用 harness 原生 subagent：子会话归父会话管理（父会话结束会取消并等待子会话），4zrcin 账本不单独登记其 run，usage 计入本 run 的观测，4zrcin 不单独取消；异步子会话的结果在后续回合到达，由父执行者声明为事实。"
+const nativeSubagentInfo = "本轮使用 harness 原生 subagent：临时助手归父会话管理，4zrcin账本不单独登记其 run/usage 或取消；可续的独立任务使用 spawn/children，结果由父执行者声明为事实。"
 
 func (s *Server) noteNativeSubagentUsage(runID string, ev executor.Event) {
 	if runID == "" || ev.Tool != nativeSubagentTool || (ev.Kind != executor.KindToolCall && ev.Kind != executor.KindToolResult) {
+		return
+	}
+	// A JEV Reflex-executed call is not the model's native delegation: it never
+	// opens a child session of this run, so counting it would describe
+	// subagent activity that did not happen (the row merely wears the
+	// tool_call/tool_result shape).
+	if ev.Emitter == executor.EmitterJEV {
 		return
 	}
 	first := false
@@ -723,10 +722,14 @@ func (s *Server) noteNativeSubagentUsage(runID string, ev executor.Event) {
 		if ev.Kind == executor.KindToolCall {
 			first = r.NativeSubagentCalls == 0
 			r.NativeSubagentCalls++
+			r.NativeSubagentActive++
 			if first {
 				r.Infos = append(r.Infos, nativeSubagentInfo)
 			}
 		} else {
+			if r.NativeSubagentActive > 0 {
+				r.NativeSubagentActive--
+			}
 			r.NativeSubagentDurationMS += int64(ev.DurationMs)
 		}
 	}); err != nil {
@@ -735,36 +738,6 @@ func (s *Server) noteNativeSubagentUsage(runID string, ev executor.Event) {
 	}
 	if first {
 		s.appendEventLogged(runID, "info", map[string]any{"kind": "info", "at": time.Now(), "text": nativeSubagentInfo})
-	}
-}
-
-// markNativeSubagentObservation marks a delegation call whose child session has
-// not been observed yet. It must run before the event is journaled so the line
-// carries the same state the run row gets. An already-active run is not
-// downgraded: a second call does not make the first child disappear.
-func (s *Server) markNativeSubagentObservation(runID string, ev *executor.Event) {
-	if runID == "" || ev == nil || ev.Kind != executor.KindToolCall || ev.Tool != nativeSubagentTool {
-		return
-	}
-	run, ok := s.Store.GetRun(runID)
-	if !ok || run.SessionActivity == executor.SessionActivityActive {
-		return
-	}
-	ev.SessionActivity = executor.SessionActivityUnknown
-}
-
-// noteSessionActivity persists the observed child-session state carried by an
-// event. The event line is already written, so the journal and run row show the
-// same state; no counter and no clock are involved.
-func (s *Server) noteSessionActivity(runID string, ev executor.Event) {
-	activity := strings.TrimSpace(ev.SessionActivity)
-	if runID == "" || activity == "" {
-		return
-	}
-	if _, err := s.Store.UpdateRun(runID, func(r *model.Run) {
-		r.SessionActivity = activity
-	}); err != nil {
-		log.Printf("run %s: 记录子会话状态失败：%v", runID, err)
 	}
 }
 

@@ -21,8 +21,6 @@ import { fmtInt } from '@/lib/format'
  *  `TokenUsage` (per-intent) fit; absent numbers stay unknown ("—"). */
 export interface ProjectTokenUsage {
   total_tokens?: number
-  subagent_tokens?: number
-  subagent_sessions?: { open: number; closed: number; unknown: number }
   input_tokens?: number
   output_tokens?: number
   cached_input_tokens?: number
@@ -75,11 +73,6 @@ export function ProjectTokens({ usage }: { usage?: ProjectTokenUsage }) {
           tokens <span className="zrcin-nums text-[11px] font-semibold text-ink">{num(usage.total_tokens)}</span>
         </span>
       )}
-      {usage?.subagent_tokens !== undefined && (
-        <span className="rounded bg-surface-1 px-1.5 text-ink-2">
-          Subagent <span className="zrcin-nums font-semibold">{num(usage.subagent_tokens)}</span>
-        </span>
-      )}
       <ChevronDown className="h-3.5 w-3.5 text-ink-3 transition-transform motion-reduce:transition-none group-hover:rotate-180 group-focus-within:rotate-180" />
       {/* Flush against the trigger (no margin) so the pointer can travel from
           the number into the panel without crossing a dead gap that would
@@ -98,14 +91,6 @@ export function ProjectTokens({ usage }: { usage?: ProjectTokenUsage }) {
         ) : (
           <>
             <span className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-              {usage.subagent_tokens !== undefined && <Figure label="其中 Subagent" value={num(usage.subagent_tokens)} />}
-              {usage.subagent_sessions && (
-                <>
-                  <Figure label="子会话开放中" value={num(usage.subagent_sessions.open)} />
-                  <Figure label="子会话已结束" value={num(usage.subagent_sessions.closed)} />
-                  <Figure label="子会话状态未知" value={num(usage.subagent_sessions.unknown)} />
-                </>
-              )}
               <Figure label="入" value={num(usage.input_tokens)} />
               <Figure label="出" value={num(usage.output_tokens)} />
               <Figure label="缓存" value={num(usage.cached_input_tokens)} />

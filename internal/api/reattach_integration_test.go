@@ -7,7 +7,9 @@ package api
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -30,6 +32,18 @@ func (e probeHostExec) TerminalEndpoint(string) (string, string, string, bool) {
 	return e.endpoint, e.token, e.agent, true
 }
 
+// probeGateway answers the fixture model with a single completed turn; the probe
+// only reads the host's timeline, so the reply carries no content of its own.
+type probeGateway struct{}
+
+func (probeGateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Stream bool `json:"stream"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&req)
+	handoffHarnessWriteText(w, req.Stream, "done")
+}
+
 func TestProbeTrackedSessionReadsARealHostTimeline(t *testing.T) {
 	bin := os.Getenv("ZRCIN_HARNESS_BIN")
 	scan := os.Getenv("ZRCIN_SCAN_BIN")
@@ -38,7 +52,7 @@ func TestProbeTrackedSessionReadsARealHostTimeline(t *testing.T) {
 	}
 
 	s, _, _ := newCommanderServer(t)
-	gateway := &historyGateway{}
+	gateway := &probeGateway{}
 	modelSrv := httptest.NewServer(gateway)
 	defer modelSrv.Close()
 

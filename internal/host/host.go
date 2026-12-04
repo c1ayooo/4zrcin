@@ -102,6 +102,12 @@ type Config struct {
 	// supervisor for terminal/native tools; an unreachable agent stops after
 	// bounded retries. A settings save retries either state (D101).
 	AllowNotReady bool
+	// ExcludeTools is the harness's CYBER_EXCLUDE_TOOLS value for this host
+	// (for example "subagent"). Empty leaves the variable alone. 4zrcin sets it
+	// by default so the harness does not expose delegation tools that create
+	// sessions outside the ledger (`--allow-native-subagent` is
+	// the operator's escape hatch).
+	ExcludeTools string
 	// RulesDir is the instance's rule library (docs/rules.md). The local node's rule
 	// hot-reload brick reads it from CYBER_RULES_DIR and watches it. Empty adds
 	// nothing, so a host without a library leaves the node as it was.
@@ -737,7 +743,7 @@ func (h *Host) execLaunch() (*process, error) {
 		hubExtra = extra
 	}
 	h.mu.Unlock()
-	childEnv := withRulesDir(h.childEnv(env), h.cfg.RulesDir)
+	childEnv := withRulesDir(withExcludeTools(h.childEnv(env), h.cfg.ExcludeTools), h.cfg.RulesDir)
 	start := func(bin, name string, args []string) (*exec.Cmd, error) {
 		cmd := exec.Command(bin, args...)
 		cmd.Dir, cmd.Env = h.cfg.Dir, childEnv
@@ -851,6 +857,19 @@ func (h *Host) childEnv(extra []string) []string {
 	// C:\Windows\System32\bash.exe, or the agent sees /mnt/c paths.
 	setEnv(&env, "PATH", dir+string(os.PathListSeparator)+path)
 	h.cfg.Logf("host: PATH 里没有 ls，已把 %s 加进宿主 PATH（agent 的 shell 需要 coreutils）", dir)
+	return env
+}
+
+// withExcludeTools pins CYBER_EXCLUDE_TOOLS in the child environment. The
+// control plane's own environment may already carry the variable; setEnv keeps
+// exactly one definition, so the instance's decision (default "subagent", or
+// nothing with --allow-native-subagent) wins over a stale inherited value.
+func withExcludeTools(env []string, value string) []string {
+	value = strings.TrimSpace(value)
+	if value == "" {
+		return env
+	}
+	setEnv(&env, "CYBER_EXCLUDE_TOOLS", value)
 	return env
 }
 

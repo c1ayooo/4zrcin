@@ -1145,20 +1145,10 @@ type BriefArchive struct {
 // Run is one executor invocation for one intent.
 type Run struct {
 	NativeSubagentCalls int `json:"native_subagent_calls,omitempty"`
-	// NativeSubagentActive is history from before actual session state was
-	// observed: it counted subagent tool calls without results. New runs do not
-	// update it; readers should prefer SessionActivity and fall back to this
-	// only for old rows.
 	NativeSubagentActive     int             `json:"native_subagent_active,omitempty"`
 	OpenToolCalls            map[string]bool `json:"open_tool_calls,omitempty"`
 	HarnessTurnEnded         bool            `json:"harness_turn_ended,omitempty"`
 	NativeSubagentDurationMS int64           `json:"native_subagent_duration_ms,omitempty"`
-	// SessionActivity is the observed state of this run's subagent sessions:
-	// active (a child turn is open), ended (every observed child finished), or
-	// unknown (a delegation was reported but no child session is observable).
-	// Empty means the run never delegated. The watchdog, console and journal all
-	// use this value instead of inferring an active count from tool calls.
-	SessionActivity string    `json:"session_activity,omitempty"`
 	CommanderRound  int       `json:"commander_round,omitempty"`
 	NoteRead        *NoteRef  `json:"note_read,omitempty"`
 	NoteWrites      []NoteRef `json:"note_writes,omitempty"`
@@ -1216,7 +1206,7 @@ type Run struct {
 	UsageSource string `json:"usage_source,omitempty"`
 	// EvalModelHash / EvalRounds / EvalMaxRounds attribute the harness goal
 	// evaluator that ran inside this turn. Its tokens are already included in
-	// Usage/ChildUsage exactly once; these fields name the route and round, not
+	// Usage exactly once; these fields name the route and round, not
 	// an additional amount. 0/empty means the turn was not evaluated or the
 	// harness did not report it.
 	EvalModelHash uint64 `json:"eval_model_hash,omitempty"`
@@ -1375,15 +1365,6 @@ type Run struct {
 	ContinuedFrom         string                 `json:"continued_from,omitempty"`
 	AutoRedispatchedFrom  string                 `json:"auto_redispatched_from,omitempty"`
 	RedispatchDisposition *RedispatchDisposition `json:"redispatch_disposition,omitempty"`
-	// LiveObservation is a transient console projection of the current run.
-	LiveObservation *RunObservation `json:"live_observation,omitempty"`
-	// Observation is the durable projection of this run's subagent sessions.
-	// A nil value means there is no recorded per-session projection.
-	Observation *RunObservation `json:"observation,omitempty"`
-	// ChildUsage is the subagent subtotal already included in Tokens/Usage. It
-	// is nil for runs that predate the split; Usage.Known stays the parent's
-	// coverage and is never flipped by a child.
-	ChildUsage *ChildUsage `json:"child_usage,omitempty"`
 }
 
 // RedispatchDisposition is why an automatically redispatched run replaced the
@@ -1393,82 +1374,3 @@ type RedispatchDisposition struct {
 	Reason string `json:"reason"`
 }
 
-// RunObservation is the durable projection of one run's subagent sessions. It
-// is separate from the business settlement: the parent turn settles when it
-// ends, and a late child terminal is folded in later without changing the run's
-// status.
-//
-// The journal of the run is the authority for the late events (each backfilled
-// line carries its ObservationCursor). This value is the cached projection the
-// console and the usage roll-up read; after a crash it is rebuilt by replaying
-// the journal from SettledChildUsage.
-type RunObservation struct {
-	// Cursor is the parent timeline's delivery cursor after the last applied
-	// event. An event is applied only after its journal line was written, so
-	// cursor and projection cannot drift past the on-disk record.
-	Cursor string `json:"cursor,omitempty"`
-	// ToolCalls are the parent tool-call ids the settled turn saw. A late
-	// SessionStarted is accepted only when it names one of them.
-	ToolCalls []string `json:"tool_calls,omitempty"`
-	// Children is the per-session record, keyed by the child's session id.
-	Children map[string]ObservedChild `json:"children,omitempty"`
-	// Applied lists the event identities already folded in, so a replay of the
-	// same page does not add the same usage twice.
-	Applied []string `json:"applied,omitempty"`
-	// ChildUsage is the current child subtotal; SettledChildUsage is what the
-	// run row already included at settle. Their difference is the backfill.
-	ChildUsage        ChildUsage `json:"child_usage"`
-	SettledChildUsage ChildUsage `json:"settled_child_usage"`
-	// SettledTokens / SettledUsage are the run row's values at settlement. The
-	// observer republishes them plus the delta, so replay is absolute rather
-	// than additive and cannot compound.
-	SettledTokens int   `json:"settled_tokens"`
-	SettledUsage  Usage `json:"settled_usage"`
-	// SettledEvents is the run's event count at settlement; BackfilledEvents
-	// counts the late child events journaled afterwards.
-	SettledEvents    int `json:"settled_events,omitempty"`
-	BackfilledEvents int `json:"backfilled_events,omitempty"`
-	// Complete means every observed child is terminal and the timeline was
-	// drained. Stopped records why an incomplete projection ended (idle window,
-	// host unreachable); it is a gap, never a guessed terminal.
-	Complete      bool       `json:"complete,omitempty"`
-	Stopped       string     `json:"stopped,omitempty"`
-	StartedAt     time.Time  `json:"started_at"`
-	LastAppliedAt *time.Time `json:"last_applied_at,omitempty"`
-}
-
-// ObservedChild is one subagent session in the run's durable projection.
-type ObservedChild struct {
-	SessionID        string     `json:"session_id"`
-	ParentToolCallID string     `json:"parent_tool_call_id,omitempty"`
-	RunMode          string     `json:"run_mode,omitempty"`
-	ContextMode      string     `json:"context_mode,omitempty"`
-	Ended            bool       `json:"ended,omitempty"`
-	Closed           bool       `json:"closed,omitempty"`
-	Usage            ChildUsage `json:"usage"`
-	// Turns is keyed by turn id and generation, so a reused id stays a distinct
-	// execution instead of overwriting the earlier total.
-	Turns []ObservedTurn `json:"turns,omitempty"`
-}
-
-// ObservedTurn is one turn of an observed child.
-type ObservedTurn struct {
-	ID         string     `json:"id"`
-	Generation int        `json:"generation,omitempty"`
-	Ended      bool       `json:"ended,omitempty"`
-	Usage      ChildUsage `json:"usage"`
-}
-
-// ChildUsage is a subagent token subtotal. The run row keeps its own Known flag
-// as the parent session's coverage; this value carries the children's coverage
-// separately.
-type ChildUsage struct {
-	Tokens            int  `json:"tokens,omitempty"`
-	InputTokens       int  `json:"input_tokens,omitempty"`
-	OutputTokens      int  `json:"output_tokens,omitempty"`
-	CachedInputTokens int  `json:"cached_input_tokens,omitempty"`
-	CacheWriteTokens  int  `json:"cache_write_tokens,omitempty"`
-	UsageRequests     int  `json:"usage_requests,omitempty"`
-	UsageMissing      int  `json:"usage_missing,omitempty"`
-	UsageKnown        bool `json:"usage_known,omitempty"`
-}

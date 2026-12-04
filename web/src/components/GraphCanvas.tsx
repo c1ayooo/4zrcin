@@ -966,7 +966,6 @@ export const GraphCanvas = forwardRef<GraphControls, Props>(function GraphCanvas
     for (const n of model.nodes) {
       if (n.type === 'fact' || n.type === 'ghost') continue
       // A pill's box depends on its text and, on a step, on the model line.
-      if (n.type === 'subagent') continue
       const key = `${n.type}\u0000${n.label}\u0000${n.type === 'step' ? (n.model ?? '') : ''}`
       const cached = cache.get(key)
       if (cached) {

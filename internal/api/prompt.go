@@ -181,7 +181,7 @@ func buildPrompt(db store.DB, in model.Intent, scope, kbDir string, budget time.
 // section only reframes it.
 func writePlaybookSection(b *strings.Builder) {
 	b.WriteString("\n## 打法（可选）\n")
-	b.WriteString("打法是给同伴和其他执行者参考的经验，有一定通用性才值得记，是否记录由你判断。要记就用同一条声明命令，`kind` 填 `playbook`：title=名称，summary=什么时候用，doc=命令/判据/坑，tags 可选，outcome=`success`（默认）或 `dead_end`（当时未走通）。`from_fact_ids` 只引用带证据的结论类事实，不要引用 note（note 是线索，引用它打法只能停在候选）。\n")
+	b.WriteString("打法是给同伴和其他执行者参考的经验，有一定通用性才值得记，是否记录由你判断。要记就追加同一条声明（`.zrcin/facts.jsonl` 一行），`kind` 填 `playbook`：title=名称，summary=什么时候用，doc=命令/判据/坑，tags 可选，outcome=`success`（默认）或 `dead_end`（当时未走通）。`from_fact_ids` 只引用带证据的结论类事实，不要引用 note（note 是线索，引用它打法只能停在候选）。\n")
 }
 
 // taskSource is how the dispatch line classifies the direction's initiator. It
@@ -833,8 +833,7 @@ func writeWorkerNote(b *strings.Builder, from workerNoteProvenance, workerNote s
 // workflow for the model. The note contract is soft and about role, not size: a
 // byte or line quota would turn the note into a form to fill, and the model
 // would start copying facts into it instead of writing the judgement the next
-// turn needs. Facts are declared through the structured entry; the note cites
-// their ids.
+// turn needs. Facts live in facts.jsonl; the note cites their ids.
 func writeRecycling(b *strings.Builder) {
 	b.WriteString("\n## 上下文与回收\n")
 	b.WriteString("harness 会在上下文接近上限时自动压缩；压缩有损，早先细节可能已丢失。\n")
@@ -900,8 +899,8 @@ const continuationBriefHeader = "【本轮是续跑：以下是按当前账本�
 // also says the stop message is not the end of the run.
 func writeHandoff(b *strings.Builder, eval string) {
 	b.WriteString("\n## 事实写入\n")
-	b.WriteString("发现的事实写入账本：声明一条事实时带上本轮工具调用身份，共享事实实时可见，相关意图收到只带 ID 与版本的机械通知。用会话命令提交（身份、地址、令牌由环境提供，不要自己拼 curl 或填 session/turn/call）：\n")
-	b.WriteString("\"$ZRCIN_BIN\" declare <<'JSON'\n{\"kind\":\"vuln\",…}\nJSON\n")
+	b.WriteString("运行中确认一条结论即可追加到 `.zrcin/facts.jsonl`，不必等本轮结束；共享事实实时入账，相关意图会收到只带 ID 与版本的机械通知（不是正文、不改动任何指令）。每行一个完整 JSON：\n")
+	b.WriteString("{\"kind\":\"vuln\",\"declaration_id\":\"…\",\"title\":\"…\",\"summary\":\"…\",\"doc\":\"…\"}\n")
 	b.WriteString("声明体：`{\"kind\":\"vuln|host|service|cred|loot|artifact|note|playbook\",\"declaration_id\":\"…\",\"observed_at\":\"…\",\"execution_context_ref\":\"…\",\"entity_ref\":\"host:10.0.0.5\",\"source_ref\":\"…\",\"title\":\"…\",\"summary\":\"…\",\"doc\":\"…\",\"severity\":\"critical\",\"tags\":[\"technique:rce\"],\"evidence\":[\"api-users.json\"],\"confidence\":\"observed|inferred\",\"proof\":\"dynamic|static\"}`\n")
 	// The declaration schema is defined here once (audit F12); the collaborate
 	// skill only explains optional collaboration fields. The rules below are the

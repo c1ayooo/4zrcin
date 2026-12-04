@@ -5,7 +5,7 @@ package main
 // 被测链路（不是夹具模拟）：
 //
 //	执行者 run（真实 cyber-harness 会话）
-//	  → bash 里 POST $ZRCIN_AGENT/declarations 声明事实（账本真值）
+//	  → bash 里向 .zrcin/facts.jsonl 追加一行声明事实（账本真值）
 //	  → bash 里 POST $ZRCIN_AGENT/messages 给 commander
 //	  → hub.PostMessage 在发送时写 IOA（指挥官没有活跃轮次时用
 //	    zrcin:commander:<projectID> 哨兵）
@@ -434,19 +434,14 @@ type liveFactScript struct {
 const e2eLiveWorkerMarker = "E2E-LIVE-WORKER"
 
 const e2eDeclareScript = `set -u
-body=$(printf '{"session_id":"%s","turn_id":"%s","call_id":"%s","declaration_id":"e2e-live","kind":"note","title":"运行中入账","summary":"执行者在运行中声明的事实"}' \
-  "$CYBER_INVOCATION_SESSION" "$CYBER_INVOCATION_TURN" "$CYBER_INVOCATION_CALL")
-curl -sS -X POST -H "$ZRCIN_AUTH" -H 'Content-Type: application/json' --data "$body" "$ZRCIN_AGENT/declarations" > e2e-decl.json
+mkdir -p .zrcin
+printf '%s\n' '{"declaration_id":"e2e-live","kind":"note","title":"运行中入账","summary":"执行者在运行中声明的事实"}' >> .zrcin/facts.jsonl
 echo '@@DECL-BEGIN'
-cat e2e-decl.json
-echo
 echo '@@DECL-END'
-grep -o 'f_[a-z0-9]*' e2e-decl.json | head -n 1 > e2e-fact-id.txt
-printf '@@FACT=%s\n' "$(cat e2e-fact-id.txt)"
 `
 
 const e2eReportScript = `set -u
-fid=$(cat e2e-fact-id.txt)
+fid=$(curl -sS -H "$ZRCIN_AUTH" "$ZRCIN_AGENT/facts" | grep -o 'f_[a-z0-9]*' | head -n 1)
 body=$(printf '{"to":"commander","kind":"say","text":"运行中入账事实 fact=%s 已写入账本","fact_refs":["%s"],"idempotency_key":"e2e-live-report-1"}' "$fid" "$fid")
 curl -sS -X POST -H "$ZRCIN_AUTH" -H 'Content-Type: application/json' --data "$body" "$ZRCIN_AGENT/messages"
 echo

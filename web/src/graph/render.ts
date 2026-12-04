@@ -242,7 +242,6 @@ export function nodeColor(n: GraphNode, palette = DEFAULT_GRAPH_PALETTE): string
     if (n.stopped) return palette.intents.stopped
     return palette.intents[n.status ?? ''] ?? palette.colors.ink3
   }
-  if (n.type === 'subagent') return palette.colors.ai
   if (n.type === 'goal') return n.status === 'met' ? palette.goals.met : palette.goals.open
   // A boundary leaf is not a fact: its colour says why it is not on the map.
   // not_loaded is expandable; missing is gone from the ledger; withdrawn exists
@@ -1109,7 +1108,7 @@ export function paint(o: PaintOptions) {
   // zoom and the picture is unreadable.
   const boxes = new BoxGrid()
   for (const n of visible) {
-    if (n.type === 'subagent' || n.type === 'project' || n.type === 'goal' || (o.layered && n.type === 'step')) {
+    if (n.type === 'project' || n.type === 'goal' || (o.layered && n.type === 'step')) {
       boxes.insert({ x1: n.x - n.w - 6, y1: n.y - n.h - 6, x2: n.x + n.w + 6, y2: n.y + n.h + 6 })
     } else if (n.type === 'fact') {
       const r = radiusOf(n)
@@ -1582,32 +1581,7 @@ export function paint(o: PaintOptions) {
       ctx.globalAlpha = alpha * fadeIn(n.id)
     }
 
-    if (n.subagent) {
-      const x = n.x - n.w
-      const y = n.y - n.h
-      ctx.beginPath()
-      roundRect(ctx, x, y, n.w * 2, n.h * 2, 8)
-      ctx.fillStyle = colors.surface
-      ctx.fill()
-      ctx.strokeStyle = color
-      ctx.lineWidth = (isSel ? 2.4 : 1.2) / cam.k
-      ctx.stroke()
-
-      ctx.beginPath()
-      ctx.arc(x + 14, n.y, 3.25, 0, TAU)
-      ctx.fillStyle = n.status === 'active' ? palette.intents.running : color
-      if (n.status === 'unknown') ctx.stroke()
-      else ctx.fill()
-
-      ctx.textAlign = 'left'
-      ctx.textBaseline = 'middle'
-      ctx.font = '600 12px Inter, "Microsoft YaHei", sans-serif'
-      ctx.fillStyle = color
-      ctx.fillText(n.label, x + 25, n.y - 7)
-      ctx.font = '11px "Microsoft YaHei", sans-serif'
-      ctx.fillStyle = colors.ink2
-      ctx.fillText(fitText(ctx, n.subagent.caption, n.w * 2 - 34), x + 25, n.y + 9)
-    } else if (n.type === 'intent' || n.type === 'goal' || n.type === 'project' || (o.layered && n.type === 'step')) {
+    if (n.type === 'intent' || n.type === 'goal' || n.type === 'project' || (o.layered && n.type === 'step')) {
       const w = n.w * 2
       const h = n.h * 2
       const x = n.x - n.w

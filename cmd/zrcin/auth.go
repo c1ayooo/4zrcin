@@ -382,14 +382,6 @@ func isCommanderDeadlinePath(path string) bool {
 // the operator token is dropped from the child env as well (D109).
 func hostEnv(modelEnv []string, sessionEnv string) []string {
 	out := append([]string{}, modelEnv...)
-	// The harness's benchmark contract is the harness's own benchmark role, not a
-	// 4zrcin role: its identity, Authorization Context and Key Principles sections
-	// describe a job this platform never dispatches, and the OKF reporting
-	// interface duplicates the ledger's own finding path. 4zrcin must always keep
-	// it out, while the rest of the exclusion list is a deployment setting:
-	// inherited and operator-provided names are merged with the 4zrcin-owned
-	// entry, never replaced by it.
-	out = withExcludedTools(out, os.Getenv("CYBER_EXCLUDE_TOOLS"))
 	if path := strings.TrimSpace(sessionEnv); path != "" {
 		// Git Bash on Windows accepts forward slashes; a backslash path would be
 		// read as escapes.
@@ -407,41 +399,6 @@ func hostEnv(modelEnv []string, sessionEnv string) []string {
 	return out
 }
 
-// withExcludedTools writes one CYBER_EXCLUDE_TOOLS definition: inherited process
-// value, caller-provided entries, then the 4zrcin-owned benchmark name, deduped
-// case-insensitively. The benchmark contract is mandatory here; other names are
-// the deployment's choice. Replacing the list wholesale silently dropped a
-// deployment's extra exclusions, and an inherited list was overridden too.
-func withExcludedTools(env []string, inherited string) []string {
-	seen := map[string]bool{}
-	var names []string
-	add := func(raw string) {
-		for _, part := range strings.Split(raw, ",") {
-			name := strings.TrimSpace(part)
-			key := strings.ToLower(name)
-			if name == "" || seen[key] {
-				continue
-			}
-			seen[key] = true
-			names = append(names, name)
-		}
-	}
-	add(inherited)
-	for _, kv := range env {
-		if k, v, ok := strings.Cut(kv, "="); ok && strings.EqualFold(strings.TrimSpace(k), "CYBER_EXCLUDE_TOOLS") {
-			add(v)
-		}
-	}
-	add("benchmark")
-	out := make([]string, 0, len(env)+1)
-	for _, kv := range env {
-		if k, _, ok := strings.Cut(kv, "="); ok && strings.EqualFold(strings.TrimSpace(k), "CYBER_EXCLUDE_TOOLS") {
-			continue
-		}
-		out = append(out, kv)
-	}
-	return append(out, "CYBER_EXCLUDE_TOOLS="+strings.Join(names, ","))
-}
 
 // withDefaultEnv appends key=value unless the caller already set that key.
 func withDefaultEnv(env []string, key, value string) []string {

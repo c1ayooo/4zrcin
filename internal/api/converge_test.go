@@ -151,16 +151,15 @@ func (l *liveFactExec) Run(ctx context.Context, req executor.Request, emit func(
 	return executor.Result{ExitCode: -1, StopReason: "canceled"}, ctx.Err()
 }
 
-// After the switch to the structured entry, a file declaration is the old
-// prompt's compatibility path: it is no longer applied by a live ticker, and the
-// finish settlement is the one writer, exactly once. New runs declare through
-// POST /api/declarations, whose live commit is covered by the declaration tests.
-func TestFileDeclarationsFromAnOldPromptSettleAtFinish(t *testing.T) {
+// A run's declared fact must reach the ledger before the run ends, and the
+// finish path must update that row rather than add a second one.
+func TestLiveFactsReachTheLedgerBeforeFinish(t *testing.T) {
 	dir := t.TempDir()
 	st, err := store.Open(filepath.Join(dir, "ledger.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { _ = st.Close() })
 	ex := &liveFactExec{wrote: make(chan struct{}, 1)}
 	s := New(st, ex, dir, filepath.Join(dir, "cases"))
 	in, _ := st.CreateIntent(model.Intent{Title: "边做边记"})
@@ -172,12 +171,14 @@ func TestFileDeclarationsFromAnOldPromptSettleAtFinish(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("executor did not write the fact")
 	}
-	// The live ticker is gone: an old-prompt line must not reach the board
-	// before this run settles.
-	time.Sleep(150 * time.Millisecond)
-	if facts := st.ListFacts(in.ID, 20); len(facts) != 0 {
-		t.Fatalf("file declaration was applied before settle: %+v", facts)
-	}
+	waitFor(t, 5*time.Second, func() bool {
+		for _, f := range st.ListFacts(in.ID, 20) {
+			if f.Title == "实时事实" {
+				return true
+			}
+		}
+		return false
+	})
 	s.CancelAll()
 	s.WaitIdle(5 * time.Second)
 	time.Sleep(200 * time.Millisecond)
