@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // runProcess starts one harness process, streams its events and reports the
@@ -103,7 +104,7 @@ func runProcess(ctx context.Context, bin string, args []string, dir string, env 
 		}
 	}
 	if !sawMessage && deltas.Len() > 0 {
-		ev := Event{Kind: KindMessage, Role: "assistant", Text: truncate(deltas.String(), 400), At: time.Now()}
+		ev := Event{Kind: KindMessage, Role: "assistant", Text: truncate(deltas.String(), messageTextLimit), At: time.Now()}
 		res.Events++
 		absorb(&res, ev)
 		emit(ev)
@@ -244,6 +245,19 @@ func absorb(res *Result, ev Event) {
 // one wire format to read.
 func ParseLine(line string) Event { return parseEvent(line) }
 
+// messageTextLimit bounds one conversational event's text (message,
+// message_delta). The old 400-byte cap cut a Chinese reply after ~130
+// characters, so the console showed the executor's output with an ellipsis and
+// the streamed deltas no longer equalled the final message. The journal line
+// already carries the full payload in `raw`, so raising this bound costs no
+// extra journal space; the cap only keeps a pathological payload bounded.
+const messageTextLimit = 64 << 10
+
+// toolResultTextLimit bounds a tool result's text. The console shows it in the
+// expandable tool block, so it needs to be readable, but a chatty command must
+// not set the journal's size: full outputs belong in case evidence files.
+const toolResultTextLimit = 4 << 10
+
 func parseEvent(line string) Event {
 	trimmed := strings.TrimSpace(line)
 	ev := Event{Kind: KindRaw, At: time.Now(), Text: truncate(trimmed, 400)}
@@ -270,7 +284,7 @@ func parseEvent(line string) Event {
 		}
 		_ = json.Unmarshal(obj["message"], &m)
 		ev.Kind, ev.Role = KindMessage, m.Role
-		ev.Text = truncate(contentText(m.Content), 400)
+		ev.Text = truncate(contentText(m.Content), messageTextLimit)
 
 	case payload("message_delta"):
 		var md struct {
@@ -278,7 +292,7 @@ func parseEvent(line string) Event {
 		}
 		_ = json.Unmarshal(obj["message_delta"], &md)
 		ev.Kind, ev.Role = KindMessageDelta, "assistant"
-		ev.Text = truncate(md.Text, 400)
+		ev.Text = truncate(md.Text, messageTextLimit)
 
 	case payload("tool_call"):
 		var tc struct {
@@ -314,7 +328,7 @@ func parseEvent(line string) Event {
 		// it is decoded through flexInt.
 		ev.CallID = tr.CallID
 		ev.DurationMs = int(tr.DurationMs)
-		ev.Text = truncate(contentText(tr.Output), 400)
+		ev.Text = truncate(contentText(tr.Output), toolResultTextLimit)
 
 	case payload("turn_ended"):
 		var te struct {
@@ -391,6 +405,11 @@ func truncate(s string, n int) string {
 	s = strings.TrimSpace(s)
 	if len(s) <= n {
 		return s
+	}
+	// n is a byte budget; cut on a rune boundary so a CJK tail never becomes
+	// replacement characters in the journal.
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
 	}
 	return s[:n] + "…"
 }

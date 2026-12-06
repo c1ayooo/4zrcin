@@ -1145,3 +1145,24 @@ func TestToolCallRawCarriesPlainArguments(t *testing.T) {
 		t.Fatalf("arguments = %q, want the original text", outer.ToolCall.Arguments)
 	}
 }
+
+// The old 400-byte cap cut a Chinese reply after ~130 characters (and a byte
+// boundary mid-rune produced replacement characters), so the console showed the
+// executor's output with an ellipsis. Conversational text now survives intact;
+// the same rule keeps a tool result readable instead of three lines long.
+func TestEventMessageKeepsLongChineseText(t *testing.T) {
+	body := strings.Repeat("这是执行者的一段结论。", 60) // 600 bytes, > the old 400-byte cap
+	out := event(messageEvent("evt-long", textContent(body)))
+	if out.Text != body {
+		t.Fatalf("message text was altered: got %d bytes, want %d", len(out.Text), len(body))
+	}
+	if strings.ContainsAny(out.Text, "\ufffd") {
+		t.Fatal("text contains replacement characters: a byte-level cut split a rune")
+	}
+
+	resultBody := strings.Repeat("HTTP/1.1 200 OK 响应。", 40)
+	res := event(toolResultEvent("evt-res", textContent(resultBody)))
+	if res.Text != resultBody {
+		t.Fatalf("tool output was altered: got %d bytes, want %d", len(res.Text), len(resultBody))
+	}
+}

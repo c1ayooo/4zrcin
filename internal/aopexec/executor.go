@@ -19,6 +19,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -267,7 +268,7 @@ func (e *Executor) Run(ctx context.Context, req executor.Request, emit func(exec
 		// provider only streamed deltas, synthesise the one message the ledger
 		// would otherwise never see (it is the run's own account of what it did).
 		if lastMessage == "" && deltas.Len() > 0 {
-			msg := executor.Event{Kind: executor.KindMessage, Role: "assistant", Text: truncate(deltas.String(), 400), At: time.Now()}
+			msg := executor.Event{Kind: executor.KindMessage, Role: "assistant", Text: truncate(deltas.String(), messageTextLimit), At: time.Now()}
 			res.Events++
 			absorb(&res, msg)
 			emit(msg)
@@ -812,7 +813,7 @@ func event(ev *pb.Event) executor.Event {
 		}
 	case *pb.Event_Message:
 		out.Kind, out.Role = executor.KindMessage, p.Message.GetRole()
-		out.Text = truncate(contentText(p.Message.GetContent()), 400)
+		out.Text = truncate(contentText(p.Message.GetContent()), messageTextLimit)
 	case *pb.Event_ToolCall:
 		out.Kind = executor.KindToolCall
 		out.Tool = p.ToolCall.GetName()
@@ -836,7 +837,7 @@ func event(ev *pb.Event) executor.Event {
 		// latency and are unusable for short calls).
 		out.DurationMs = int(p.ToolResult.GetDurationMs())
 		out.CallID = p.ToolResult.GetCallId()
-		out.Text = truncate(contentText(p.ToolResult.GetOutput()), 400)
+		out.Text = truncate(contentText(p.ToolResult.GetOutput()), toolResultTextLimit)
 	case *pb.Event_Usage:
 		// A judge reports its own model calls as usage events under the
 		// guardrail emitters. Those tokens are the judge's, not this run's:
@@ -967,10 +968,27 @@ func contentText(items []*pb.Content) string {
 	return b.String()
 }
 
+// messageTextLimit bounds one conversational event's text (message and the
+// folded-delta message). The old 400-byte cap cut a Chinese reply after ~130
+// characters, so the console showed the executor's output with an ellipsis and
+// the streamed deltas no longer equalled the final message. The cap only keeps
+// a pathological payload bounded; it is not a display decision.
+const messageTextLimit = 64 << 10
+
+// toolResultTextLimit bounds a tool result's text. The console shows it in the
+// expandable tool block, so it needs to be readable, but a chatty command must
+// not set the journal's size: full outputs belong in case evidence files.
+const toolResultTextLimit = 4 << 10
+
 func truncate(s string, n int) string {
 	s = strings.TrimSpace(s)
 	if len(s) <= n {
 		return s
+	}
+	// n is a byte budget; cut on a rune boundary so a CJK tail never becomes
+	// replacement characters in the journal.
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
 	}
 	return s[:n] + "…"
 }

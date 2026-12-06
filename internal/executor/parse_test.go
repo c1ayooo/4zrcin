@@ -1,6 +1,10 @@
 package executor
 
-import "testing"
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+)
 
 // The samples below are protojson for cyber-harness's aop.Event with
 // UseProtoNames: the payload key equals the oneof field name (docs/11-protocol.md).
@@ -213,4 +217,67 @@ func TestAbsorbIgnoresOtherStatuses(t *testing.T) {
 	if !IsCompactionState("compacting context (82%)") {
 		t.Fatal("an older harness's wording must still be recognised")
 	}
+}
+
+// The old 400-byte cap cut a Chinese reply after ~130 characters (and a byte
+// boundary mid-rune produced replacement characters), so the console showed the
+// executor's output with an ellipsis and the streamed deltas no longer
+// equalled the final message. Conversational text now survives intact.
+func TestParseEventMessageKeepsLongChineseText(t *testing.T) {
+	body := strings.Repeat("这是执行者的一段结论。", 60) // 600 bytes, > the old 400-byte cap
+	line, err := json.Marshal(map[string]any{
+		"seq": 7,
+		"message": map[string]any{
+			"role":    "assistant",
+			"content": []any{map[string]any{"text": map[string]any{"text": body}}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("marshal fixture: %v", err)
+	}
+	ev := parseEvent(string(line))
+	if ev.Text != body {
+		t.Fatalf("message text was altered: got %d bytes, want %d; tail=%q", len(ev.Text), len(body), tailOf(ev.Text))
+	}
+	if strings.ContainsAny(ev.Text, "\ufffd") {
+		t.Fatal("text contains replacement characters: a byte-level cut split a rune")
+	}
+}
+
+func TestParseEventToolResultKeepsReadableOutput(t *testing.T) {
+	body := strings.Repeat("响应行。", 200) // 600 bytes
+	line, err := json.Marshal(map[string]any{
+		"seq": 8,
+		"tool_result": map[string]any{
+			"call_id": "c1", "name": "curl",
+			"output": []any{map[string]any{"text": map[string]any{"text": body}}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("marshal fixture: %v", err)
+	}
+	ev := parseEvent(string(line))
+	if ev.Text != body {
+		t.Fatalf("tool output was altered: got %d bytes, want %d", len(ev.Text), len(body))
+	}
+}
+
+// truncate must cut on a rune boundary: n is a byte budget, and a mid-rune cut
+// used to write replacement characters into the journal.
+func TestTruncateCutsOnRuneBoundary(t *testing.T) {
+	s := strings.Repeat("汉", 300) // 900 bytes
+	got := truncate(s, 400)
+	if strings.ContainsAny(got, "\ufffd") {
+		t.Fatalf("truncated text contains replacement characters: %q", tailOf(got))
+	}
+	if !strings.HasSuffix(got, "…") || len(got) >= len(s) {
+		t.Fatalf("truncated text = %d bytes, want a suffix-marked prefix", len(got))
+	}
+}
+
+func tailOf(s string) string {
+	if len(s) > 40 {
+		return s[len(s)-40:]
+	}
+	return s
 }
