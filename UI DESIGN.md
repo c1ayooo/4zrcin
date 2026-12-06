@@ -220,7 +220,7 @@
 
 - `[已确认]` **断点体系**：
   - viewport 断点（Tailwind 默认）：`sm` 640 gutter/换行、`md` 少量表格列、`lg` 1024 rail 折叠、`xl` header 右对齐与 rail 加宽、`2xl` 少量多列；`min-[2200px]` 用于 gutter/标题/控件尺寸放大（`Page.tsx:30,76-98`、`app.css:639-650`）。
-  - 页面容器查询：分栏页面统一在 `@3xl` 变两列（Runs `[minmax(240px,29%)_1fr]`、Messages `[248px_1fr]`、Knowledge/Playbooks flex-row，`views/Runs.tsx:348-349`、`views/Messages.tsx:144-155`），配 `WorkspaceSidebar` 做移动端 disclosure 折叠（`WorkspaceSidebar.tsx:17-33`）。
+  - 页面容器查询：分栏页面统一在 `@3xl` 变两列（运行页 `console/ConsoleView.tsx:471-475` 根行 `flex-col @3xl:flex-row`、Knowledge `views/Knowledge.tsx:187-188`、Playbooks `views/Playbooks.tsx:231-232` flex-row），配 `WorkspaceSidebar` 做窄容器 disclosure 折叠（`WorkspaceSidebar.tsx:29-33`：按钮 `@3xl:hidden`、内容 `@3xl:flex`，运行页默认收起、选中会话即收）。
 - `[已确认]` **图谱是命名容器**：`.zrcin-graph-stage { container: graph / size }`，overlay 尺寸用 `cqi/cqb` + `env(safe-area-inset-*)`，不看 viewport（rail/dock 压缩画布时 viewport 查询失真，`app.css:675-716`）。新图谱 overlay 必须沿用该体系。
 - `[已确认]` **触摸目标**：`pointer: coarse` 下 dock 手柄 8px→24px（WCAG 2.5.8，`app.css:803-812`）；图谱命中区同理扩大（`GraphCanvas.tsx:462-472`）。
 - `[已确认]` **移动高度**：根节点 `100dvh` fallback（`app.css:259-265`）；移动端限高用 `dvh`（20 处），底部留白 `env(safe-area-inset-bottom)`（11 处，如 `Messages.tsx:155`）。
