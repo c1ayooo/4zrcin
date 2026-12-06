@@ -1078,9 +1078,12 @@ export const api = {
   cancelRuleSource: () => post<RuleSourceSyncResponse>('/api/rules/source/cancel', {}),
   rollbackRuleSource: () => post<RuleSourceSyncResponse>('/api/rules/source/rollback', {}),
   importTraffic: (path: string) => post<ImportResult>(`${pbase()}/api/traffic/import`, { path }),
-  httpFlows: (q = '', offset = 0, options?: RequestOptions) =>
+  // verdict narrows the list by the fence's judgment: block / review / record
+  // name the enforced or observed actions (shadow rows excluded), shadow
+  // catches shadow-rollout judgments whatever their action.
+  httpFlows: (q = '', offset = 0, verdict = '', options?: RequestOptions) =>
     get<{flows: HTTPFlowRecord[]; total: number}>(
-      `${pbase()}/api/traffic/flows${queryString({ q, offset, limit: 100 })}`,
+      `${pbase()}/api/traffic/flows${queryString({ q, offset, limit: 100, verdict })}`,
       options,
     ),
   httpFlow: (ref: string) => get<HTTPFlow>(`${pbase()}/api/traffic/flow${queryString({ ref })}`),

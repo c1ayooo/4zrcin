@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/chainreactors/cyber/aop/operation"
+	"github.com/chainreactors/cyber/aop/payloads"
 	native "github.com/chainreactors/cyber/aop/traffic"
 	"google.golang.org/protobuf/proto"
 )
@@ -45,6 +46,17 @@ type Capture struct {
 	ResponseBytes int            `json:"response_bytes"`
 	PayloadSHA256 string         `json:"payload_sha256,omitempty"`
 	Operation     *operation.Ref `json:"operation,omitempty"`
+	// Verdict is the fence's judgment on this exchange, decoded from the
+	// event sidecar at save time. nil means the node judged nothing (no fence
+	// configured, an older capture); a non-nil value always carries a known
+	// action (record | review | block), and Shadow marks a shadow-rollout
+	// judgment — recorded, never enforced, so it must not read as a real
+	// block. DefaultMissed names a fallback verdict: no rule row matched.
+	Verdict *payloads.TrafficVerdict `json:"verdict,omitempty"`
+	// Honeypot is the node's honeypot signature assessment of this exchange's
+	// target, decoded from the same event. nil means no assessment: the brick
+	// publishes nothing on a miss.
+	Honeypot *payloads.HoneypotVerdict `json:"honeypot,omitempty"`
 }
 
 func captureBase(cases, ref string) string {
@@ -52,13 +64,15 @@ func captureBase(cases, ref string) string {
 	return filepath.Join(cases, ".http", hex.EncodeToString(h[:]))
 }
 
-func SaveCapture(cases, runID, intentID, sessionID, eventID string, flow *native.Flow, ref *operation.Ref) (Capture, error) {
+func SaveCapture(cases, runID, intentID, sessionID, eventID string, flow *native.Flow, ref *operation.Ref,
+	verdict *payloads.TrafficVerdict, honeypot *payloads.HoneypotVerdict) (Capture, error) {
 	if flow == nil || flow.Id == "" || runID == "" {
 		return Capture{}, fmt.Errorf("HTTP 观察缺少稳定身份")
 	}
 	r := Capture{Ref: runID + "/" + flow.Id, RunID: runID, IntentID: intentID, SessionID: sessionID, EventID: eventID,
 		FlowID: flow.Id, Method: flow.GetRequest().GetMethod(), URL: flow.GetRequest().GetUrl(), Status: flow.GetResponse().GetStatusCode(),
-		Complete: flow.Complete, Error: flow.Error, RequestBytes: len(flow.GetRequest().GetBody()), ResponseBytes: len(flow.GetResponse().GetBody()), Operation: ref}
+		Complete: flow.Complete, Error: flow.Error, RequestBytes: len(flow.GetRequest().GetBody()), ResponseBytes: len(flow.GetResponse().GetBody()), Operation: ref,
+		Verdict: verdict, Honeypot: honeypot}
 	r.deriveBodyFlags()
 	if flow.Timestamp != nil {
 		r.At = flow.Timestamp.AsTime()
@@ -108,6 +122,22 @@ func SaveCapture(cases, runID, intentID, sessionID, eventID string, flow *native
 func (r *Capture) deriveBodyFlags() {
 	r.PreviewOnly = strings.Contains(r.Error, "preview only")
 	r.Truncated = strings.Contains(r.Error, "body truncated")
+}
+
+// matchesVerdict narrows by the verdict's meaning, not by its raw action
+// alone: a shadow block was never enforced, so filtering "block" excludes it
+// and filtering "shadow" catches it under any action.
+func matchesVerdict(v *payloads.TrafficVerdict, want string) bool {
+	if v == nil {
+		return false
+	}
+	switch want {
+	case "shadow":
+		return v.Shadow
+	case "record", "review", "block":
+		return v.Action == want && !v.Shadow
+	}
+	return false
 }
 
 func writeCaptureFile(path string, data []byte) error {
@@ -163,7 +193,10 @@ func ReadCapture(cases, ref string) (Capture, *native.Flow, error) {
 	return r, f, nil
 }
 
-func ListCaptures(cases, query, run string, offset, limit int) ([]Capture, int, error) {
+// ListCaptures rows can be narrowed by verdict: "block" and "review" name the
+// enforced actions, "record" the forwarded ones, "shadow" the shadow-rollout
+// judgments whatever their action. An empty verdict lists everything.
+func ListCaptures(cases, query, run, verdict string, offset, limit int) ([]Capture, int, error) {
 	if offset < 0 {
 		offset = 0
 	}
@@ -195,6 +228,9 @@ func ListCaptures(cases, query, run string, offset, limit int) ([]Capture, int, 
 		// whether the body was a preview or truncated, so derive them here too.
 		r.deriveBodyFlags()
 		if run != "" && r.RunID != run {
+			continue
+		}
+		if verdict != "" && !matchesVerdict(r.Verdict, verdict) {
 			continue
 		}
 		if query != "" && !strings.Contains(strings.ToLower(r.Method+" "+r.URL+" "+fmt.Sprint(r.Status)+" "+r.Error+" "+r.IntentID), query) {

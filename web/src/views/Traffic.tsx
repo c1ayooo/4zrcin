@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react'
 import { Download, Network, RefreshCw, Search } from 'lucide-react'
-import { Badge, Button, Callout, EmptyState, Input, SkeletonList } from '@cyber/ui'
+import { Badge, Button, Callout, Chip, EmptyState, Input, SkeletonList } from '@cyber/ui'
 import { cn } from '@cyber/theme'
 import { Page, Panel } from '@/components/Page'
 import { api } from '@/lib/api'
 import { fmtTime } from '@/lib/format'
 import { useDebounced, useLoad, usePoll } from '@/lib/hooks'
 import { bodyPreview, capturePreviewBadge, capturePreviewFlags, capturePreviewNote } from '@/lib/traffic'
-import type { HTTPFlow } from '@/lib/types'
+import { verdictBadge } from '@/lib/traffic'
+import type { HoneypotVerdict, HTTPFlow, TrafficVerdict } from '@/lib/types'
 
 /**
  * The captured-traffic reader: a scannable request list on the left, the
@@ -19,11 +20,12 @@ import type { HTTPFlow } from '@/lib/types'
 export function Traffic() {
   const [q, setQ] = useState('')
   const query = useDebounced(q, 200)
+  const [verdict, setVerdict] = useState('')
   const [offset, setOffset] = useState(0)
   const [selected, setSelected] = useState('')
-  const list = usePoll(async () => ({...await api.httpFlows(query, offset), query, offset}), 5000, [query, offset])
-  useEffect(() => { setOffset(0); setSelected('') }, [query])
-  const page = list.data?.query === query && list.data.offset === offset ? list.data : undefined
+  const list = usePoll(async () => ({...await api.httpFlows(query, offset, verdict), query, offset, verdict}), 5000, [query, offset, verdict])
+  useEffect(() => { setOffset(0); setSelected('') }, [query, verdict])
+  const page = list.data?.query === query && list.data.offset === offset && list.data.verdict === verdict ? list.data : undefined
   const rows = page?.flows ?? []
   const first = rows[0]?.ref ?? ''
   useEffect(() => { if (!selected && first) setSelected(first) }, [selected, first])
@@ -65,6 +67,13 @@ export function Traffic() {
               autoComplete="off"
               spellCheck={false}
             />
+          </div>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="按判定筛选">
+            <Chip active={verdict === ''} onClick={() => setVerdict('')}>全部</Chip>
+            <Chip active={verdict === 'block'} onClick={() => setVerdict('block')}>拦截</Chip>
+            <Chip active={verdict === 'review'} onClick={() => setVerdict('review')}>转人工</Chip>
+            <Chip active={verdict === 'record'} onClick={() => setVerdict('record')}>放行</Chip>
+            <Chip active={verdict === 'shadow'} onClick={() => setVerdict('shadow')}>影子判定</Chip>
           </div>
         </div>
 
@@ -134,6 +143,12 @@ export function Traffic() {
                               {capturePreviewBadge(flags)}
                             </span>
                           )}
+                          {row.honeypot && (
+                            <span className="text-[10px] font-medium text-warning" title={honeypotNote(row.honeypot)}>
+                              蜜罐
+                            </span>
+                          )}
+                          <FlowVerdictBadge verdict={row.verdict} />
                           <time className="zrcin-nums ml-auto whitespace-nowrap font-mono text-[11px] leading-4 text-ink-3">{fmtTime(row.at)}</time>
                         </div>
                         <p className="zrcin-break mt-1 font-mono text-[12px] leading-5 text-ink">{row.url}</p>
@@ -204,6 +219,8 @@ export function Traffic() {
                   <div className="flex min-w-0 items-baseline gap-1.5"><dt>调用</dt><dd className="zrcin-break min-w-0 text-ink-2">{current.record.operation?.call_id || '未提供'}</dd></div>
                   <div className="flex min-w-0 items-baseline gap-1.5"><dt>字节</dt><dd className="zrcin-break min-w-0 text-ink-2">请求 {typeof current.record.request_bytes === 'number' ? `${current.record.request_bytes.toLocaleString()} B` : '未记录'} · 响应 {typeof current.record.response_bytes === 'number' ? `${current.record.response_bytes.toLocaleString()} B` : '未记录'}</dd></div>
                   <div className="flex min-w-0 items-baseline gap-1.5"><dt>正文</dt><dd className={`zrcin-break min-w-0 ${currentFlags?.partial ? 'text-warning' : 'text-ink-2'}`}>{currentFlags?.partial ? capturePreviewBadge(currentFlags) : '已保存完整正文'}</dd></div>
+                  <div className="flex min-w-0 items-baseline gap-1.5"><dt>判定</dt><dd className="zrcin-break min-w-0 text-ink-2">{current.record.verdict ? verdictText(current.record.verdict) : '无判定'}</dd></div>
+                  <div className="flex min-w-0 items-baseline gap-1.5"><dt>蜜罐</dt><dd className="zrcin-break min-w-0 text-ink-2">{current.record.honeypot ? honeypotNote(current.record.honeypot) : '无命中'}</dd></div>
                 </dl>
                 {current.record.error && <Callout tone="warning">{current.record.error}</Callout>}
                 {!current.record.complete && <Callout tone="warning">原生记录标记为不完整，正文可能缺失。</Callout>}
@@ -230,6 +247,37 @@ export function Traffic() {
         </div>
       </div>
     </Page>
+  )
+}
+
+// verdictText reads the judgment for the detail pane: the action, the rule
+// that matched (or the fallback), and an explicit shadow marker — a shadow
+// judgment was recorded, never enforced.
+function verdictText(v: TrafficVerdict): string {
+  const action = v.action === 'block' ? '拦截' : v.action === 'review' ? '转人工' : v.action === 'record' ? '放行' : v.action
+  const parts = [action]
+  if (v.shadow) parts.push('影子判定（只记录，未生效）')
+  if (v.default_missed) parts.push('无规则命中，按默认判定')
+  if (v.rule_id) parts.push(`规则 ${v.rule_id}`)
+  if (v.reason) parts.push(v.reason)
+  return parts.join(' · ')
+}
+
+function honeypotNote(h: HoneypotVerdict): string {
+  const sig = h.hits[0]
+  const name = sig ? `${sig.name || sig.id}（${sig.confidence.toFixed(2)}）` : ''
+  const more = h.hits.length > 1 ? ` 等 ${h.hits.length} 个签名` : ''
+  return `蜜罐特征命中（${h.score.toFixed(2)}）：${name}${more}`
+}
+
+function FlowVerdictBadge({verdict}: {verdict?: TrafficVerdict}) {
+  if (!verdict) return null
+  const badge = verdictBadge(verdict)
+  if (!badge) return null
+  return (
+    <Badge size="sm" variant={badge.variant} title={verdictText(verdict)}>
+      {badge.label}
+    </Badge>
   )
 }
 

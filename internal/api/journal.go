@@ -586,7 +586,7 @@ func (s *Server) appendRunEvent(runID string, ev executor.Event) error {
 			return fmt.Errorf("HTTP 观察所属 run 不存在：%s", runID)
 		}
 		s.artifactMu.Lock()
-		record, err := traffic.SaveCapture(s.CaseRoot, runID, run.IntentID, ev.SessionID, ev.NativeEventID, ev.NativeFlow, ev.NativeOperation)
+		record, err := traffic.SaveCapture(s.CaseRoot, runID, run.IntentID, ev.SessionID, ev.NativeEventID, ev.NativeFlow, ev.NativeOperation, ev.TrafficVerdict, ev.Honeypot)
 		s.artifactMu.Unlock()
 		ev.NativeFlow, ev.NativeOperation = nil, nil
 		if err != nil {
@@ -595,6 +595,12 @@ func (s *Server) appendRunEvent(runID string, ev executor.Event) error {
 		} else {
 			ev.FlowRef = record.Ref
 		}
+	}
+	// A honeypot assessment rides artifact and flow events alike; the ledger
+	// note is the operator-facing record (one note per target, refreshed), so
+	// it must not depend on the event also being a flow.
+	if ev.Honeypot != nil {
+		s.noteHoneypotHit(runID, ev.Honeypot)
 	}
 	// A protocol anomaly the executor named while building the event belongs on
 	// the run as well: the console's warning banner reads run.Warnings, not the

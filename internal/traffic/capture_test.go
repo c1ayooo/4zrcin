@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chainreactors/cyber/aop/payloads"
 	native "github.com/chainreactors/cyber/aop/traffic"
 	"google.golang.org/protobuf/proto"
 )
@@ -18,7 +19,7 @@ func captureFixture() *native.Flow {
 func TestMissingCommittedFlowBodyDoesNotAuthorizeReplacingItsObservation(t *testing.T) {
 	dir := t.TempDir()
 	flow := captureFixture()
-	r, err := SaveCapture(dir, "run-1", "intent-1", "session-1", "event-1", flow, nil)
+	r, err := SaveCapture(dir, "run-1", "intent-1", "session-1", "event-1", flow, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -28,7 +29,7 @@ func TestMissingCommittedFlowBodyDoesNotAuthorizeReplacingItsObservation(t *test
 		t.Fatal(err)
 	}
 	flow.Request.Url = "https://example.test/different"
-	if _, err := SaveCapture(dir, "run-1", "intent-1", "session-1", "event-1", flow, nil); err == nil {
+	if _, err := SaveCapture(dir, "run-1", "intent-1", "session-1", "event-1", flow, nil, nil, nil); err == nil {
 		t.Fatal("missing body silently replaced a committed observation")
 	}
 	after, _ := os.ReadFile(path + ".json")
@@ -40,7 +41,7 @@ func TestMissingCommittedFlowBodyDoesNotAuthorizeReplacingItsObservation(t *test
 func TestReadingAFlowRejectsAnOriginalWithAnotherIdentity(t *testing.T) {
 	dir := t.TempDir()
 	flow := captureFixture()
-	r, err := SaveCapture(dir, "run-1", "intent-1", "session-1", "event-1", flow, nil)
+	r, err := SaveCapture(dir, "run-1", "intent-1", "session-1", "event-1", flow, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -57,7 +58,7 @@ func TestReadingAFlowRejectsAnOriginalWithAnotherIdentity(t *testing.T) {
 func TestReadingAFlowRejectsSameLengthBodyDamage(t *testing.T) {
 	dir := t.TempDir()
 	flow := captureFixture()
-	r, err := SaveCapture(dir, "run-1", "intent-1", "session-1", "event-1", flow, nil)
+	r, err := SaveCapture(dir, "run-1", "intent-1", "session-1", "event-1", flow, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,7 +75,7 @@ func TestReadingAFlowRejectsSameLengthBodyDamage(t *testing.T) {
 func TestReadingLegacyFlowStillChecksOriginalIdentity(t *testing.T) {
 	dir := t.TempDir()
 	flow := captureFixture()
-	r, err := SaveCapture(dir, "run-1", "intent-1", "session-1", "event-1", flow, nil)
+	r, err := SaveCapture(dir, "run-1", "intent-1", "session-1", "event-1", flow, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,7 +119,7 @@ func TestCaptureDerivesPreviewAndTruncationFlags(t *testing.T) {
 			flow := captureFixture()
 			flow.Error = c.flowError
 			runID := fmt.Sprintf("run-%d", index)
-			r, err := SaveCapture(dir, runID, "intent-1", "session-1", "event-1", flow, nil)
+			r, err := SaveCapture(dir, runID, "intent-1", "session-1", "event-1", flow, nil, nil, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -132,7 +133,7 @@ func TestCaptureDerivesPreviewAndTruncationFlags(t *testing.T) {
 			if read.PreviewOnly != c.preview || read.Truncated != c.truncated {
 				t.Fatalf("read flags = preview %v truncated %v, want %v/%v", read.PreviewOnly, read.Truncated, c.preview, c.truncated)
 			}
-			rows, total, err := ListCaptures(dir, "", "", 0, 10)
+			rows, total, err := ListCaptures(dir, "", "", "", 0, 10)
 			if err != nil || total != 1 || len(rows) != 1 {
 				t.Fatalf("ListCaptures = %+v, %d, %v", rows, total, err)
 			}
@@ -157,14 +158,14 @@ func TestCaptureDerivesPreviewAndTruncationFlags(t *testing.T) {
 // the harness markers — reconciles the flags instead of leaving them wrong.
 func TestLegacyCaptureJSONWithoutFlags(t *testing.T) {
 	dir := t.TempDir()
-	plain, err := SaveCapture(dir, "run-plain", "intent-1", "session-1", "event-1", captureFixture(), nil)
+	plain, err := SaveCapture(dir, "run-plain", "intent-1", "session-1", "event-1", captureFixture(), nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	truncatedFlow := captureFixture()
 	truncatedFlow.Id = "flow-2"
 	truncatedFlow.Error = "response body truncated (10/20 bytes retained) (preview only; local storage disabled or unavailable)"
-	marked, err := SaveCapture(dir, "run-marked", "intent-1", "session-1", "event-2", truncatedFlow, nil)
+	marked, err := SaveCapture(dir, "run-marked", "intent-1", "session-1", "event-2", truncatedFlow, nil, nil, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -205,7 +206,7 @@ func TestLegacyCaptureJSONWithoutFlags(t *testing.T) {
 	if !readMarked.PreviewOnly || !readMarked.Truncated {
 		t.Fatalf("legacy row with a preview error = preview %v truncated %v, want true/true", readMarked.PreviewOnly, readMarked.Truncated)
 	}
-	rows, total, err := ListCaptures(dir, "", "", 0, 10)
+	rows, total, err := ListCaptures(dir, "", "", "", 0, 10)
 	if err != nil || total != 2 || len(rows) != 2 {
 		t.Fatalf("ListCaptures = %+v, %d, %v", rows, total, err)
 	}
@@ -215,4 +216,57 @@ func TestLegacyCaptureJSONWithoutFlags(t *testing.T) {
 			t.Fatalf("legacy listed row %q has preview_only=%v (error %q)", row.Ref, row.PreviewOnly, row.Error)
 		}
 	}
+}
+
+// The fence's verdict and the honeypot assessment ride the capture index:
+// they round-trip through the stored JSON, and the verdict filter distinguishes
+// what was enforced from what was only observed — a shadow block was never
+// enforced, so "block" excludes it and "shadow" catches it under any action.
+func TestVerdictAndHoneypotRideTheCaptureIndex(t *testing.T) {
+	dir := t.TempDir()
+	verdict := &payloads.TrafficVerdict{Action: "block", RuleID: "rule-7", Reason: "范围外", Shadow: true, DefaultMissed: true}
+	honeypot := &payloads.HoneypotVerdict{
+		Target: "https://example.test/first", Tool: "http", Score: 0.9,
+		Hits: []payloads.HoneypotHit{{ID: "http_title_cowrie", Name: "Cowrie", Confidence: 0.9,
+			Matches: []payloads.HoneypotMatch{{Field: "http_title", Pattern: "Cowrie", Value: "Cowrie Hello"}}}},
+	}
+	if _, err := SaveCapture(dir, "run-1", "intent-1", "session-1", "event-1", captureFixture(), nil, verdict, honeypot); err != nil {
+		t.Fatal(err)
+	}
+	rows, total, err := ListCaptures(dir, "", "", "", 0, 10)
+	if err != nil || total != 1 || len(rows) != 1 {
+		t.Fatalf("list = %d/%d (%v)", len(rows), total, err)
+	}
+	got := rows[0]
+	if got.Verdict == nil || got.Verdict.Action != "block" || got.Verdict.RuleID != "rule-7" || !got.Verdict.Shadow || !got.Verdict.DefaultMissed {
+		t.Fatalf("verdict lost: %+v", got.Verdict)
+	}
+	if got.Honeypot == nil || got.Honeypot.Target != "https://example.test/first" || len(got.Honeypot.Hits) != 1 ||
+		got.Honeypot.Hits[0].Matches[0].Field != "http_title" {
+		t.Fatalf("honeypot lost: %+v", got.Honeypot)
+	}
+
+	// A shadow block is not an enforced block.
+	if _, total := mustList(t, dir, "block"); total != 0 {
+		t.Fatalf("shadow block answered the enforced-block filter: %d", total)
+	}
+	if rows, total := mustList(t, dir, "shadow"); total != 1 || rows[0].Verdict.Action != "block" {
+		t.Fatalf("shadow filter = %d rows", total)
+	}
+	// Without a verdict nothing passes any filter.
+	if _, err := SaveCapture(dir, "run-2", "intent-1", "session-1", "event-2", captureFixture(), nil, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, total := mustList(t, dir, "shadow"); total != 1 {
+		t.Fatalf("a judged-nothing capture leaked into the shadow filter: %d", total)
+	}
+}
+
+func mustList(t *testing.T, dir, verdict string) ([]Capture, int) {
+	t.Helper()
+	rows, total, err := ListCaptures(dir, "", "", verdict, 0, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rows, total
 }

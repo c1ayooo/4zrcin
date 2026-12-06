@@ -2561,7 +2561,7 @@ func (s *Server) dispatch(base context.Context, in model.Intent, runID, nodeID s
 	// the file and the budget named: a truncated seed would silently break
 	// every relative path the brief promises.
 	var turnExtensions []*anypb.Any
-	if !nodeSharesCase(s.Exec, nodeID) {
+	if !executor.NodeSharesCase(s.Exec, nodeID) {
 		seed, seedErr := seedCaseInputs(workDir, runID, resume)
 		if seedErr != nil {
 			s.finish(runID, in.ID, model.RunFailed, seedErr.Error(), executor.Result{}, 0)
@@ -3792,13 +3792,19 @@ func (s *Server) importAssets(w http.ResponseWriter, r *http.Request) {
 // is a reading of the facts for humans (docs/10-assets.md).
 func (s *Server) listAssets(w http.ResponseWriter, r *http.Request) {
 	type portView struct {
-		Port    string `json:"port"`
-		Summary string `json:"summary,omitempty"`
+		Port     string        `json:"port"`
+		Summary  string        `json:"summary,omitempty"`
+		Honeypot *honeypotView `json:"honeypot,omitempty"`
 	}
 	type hostView struct {
-		Host  string     `json:"host"`
-		Ports []portView `json:"ports"`
+		Host     string        `json:"host"`
+		Honeypot *honeypotView `json:"honeypot,omitempty"`
+		Ports    []portView    `json:"ports"`
 	}
+	// Honeypot hits ride the ledger's derived notes (honeypot.go); the badge
+	// joins on the note's structured target, so a host or service the brick
+	// scored shows the mark without a second lookup from the page.
+	hitByTarget, hitByHost := s.honeypotHits()
 	byHost := map[string]*hostView{}
 	var order []string
 	ensure := func(name string) *hostView {
@@ -3817,13 +3823,18 @@ func (s *Server) listAssets(w http.ResponseWriter, r *http.Request) {
 		}
 		switch f.Kind {
 		case "host":
-			ensure(f.Title)
+			h := ensure(f.Title)
+			h.Honeypot = pickHoneypotView(hitByTarget, hitByHost, f.Title, "")
 		case "service":
 			host, port, ok := splitService(f.Title)
 			if !ok {
 				continue
 			}
-			ensure(host).Ports = append(ensure(host).Ports, portView{Port: port, Summary: f.Summary})
+			h := ensure(host)
+			h.Ports = append(h.Ports, portView{Port: port, Summary: f.Summary, Honeypot: pickHoneypotView(hitByTarget, hitByHost, host, port)})
+			if h.Honeypot == nil {
+				h.Honeypot = pickHoneypotView(hitByTarget, hitByHost, host, "")
+			}
 		}
 	}
 	sort.Strings(order)
@@ -3834,6 +3845,20 @@ func (s *Server) listAssets(w http.ResponseWriter, r *http.Request) {
 		out = append(out, *h)
 	}
 	writeJSON(w, 200, map[string]any{"hosts": out})
+}
+
+// pickHoneypotView finds the badge for a host or a host:port row: the exact
+// target first, then anything the brick scored on the same host.
+func pickHoneypotView(byTarget, byHost map[string]honeypotView, host, port string) *honeypotView {
+	if port != "" {
+		if view, ok := byTarget[host+":"+port]; ok {
+			return &view
+		}
+	}
+	if view, ok := byHost[host]; ok {
+		return &view
+	}
+	return nil
 }
 
 // splitService turns "10.0.0.5:8080" (or "[::1]:22") into host and port.

@@ -74,7 +74,7 @@ test('reads forward the caller signal and encode every query with URLSearchParam
     await withWindow('/p/fixture/', async () => {
       const controller = new AbortController()
       await api.events('r_1', 100, true, { signal: controller.signal })
-      await api.httpFlows('a b&c=d', 0, { signal: controller.signal })
+      await api.httpFlows('a b&c=d', 0, '', { signal: controller.signal })
       await api.factsPage({ q: 'x y', limit: 20 })
       await api.artifacts('')
 
@@ -87,6 +87,9 @@ test('reads forward the caller signal and encode every query with URLSearchParam
         '/p/fixture/api/traffic/flows?q=a+b%26c%3Dd&offset=0&limit=100',
       )
       assert.equal(calls[1].init?.signal, controller.signal)
+      // The verdict filter travels as its own query value; absent means all.
+      await api.httpFlows('', 0, 'shadow', { signal: controller.signal })
+      assert.equal(calls[4].url, '/p/fixture/api/traffic/flows?offset=0&limit=100&verdict=shadow')
       assert.equal(calls[2].url, '/p/fixture/api/facts?q=x+y&limit=20')
       assert.equal(calls[3].url, '/p/fixture/api/artifacts?limit=100')
     })

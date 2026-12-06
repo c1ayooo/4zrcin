@@ -820,14 +820,24 @@ func absorbJudgeUsage(res *executor.Result, judge string, ev executor.Event) {
 // the payload names, so the mapping is a switch and never a guess.
 func event(ev *pb.Event) executor.Event {
 	out := executor.Event{ID: ev.GetId(), TurnID: ev.GetTurnId(), Kind: executor.KindRaw, At: time.Now(), SessionID: ev.GetSessionId(), Emitter: ev.GetEmitter(), Raw: rawJSON(ev)}
-	// Evidence sidecars ride event.Extensions on the 4zevidence relay's own
-	// carriers. They are decoded here — once, ahead of every payload branch —
-	// so a sidecar is recognized no matter which event carried it, and the
-	// bytes stay in this field only until the run loop lands them.
+	// Sidecars ride event.Extensions: evidence bytes (4zevidence), the fence's
+	// traffic verdict (observe, on the flow the proxy captured) and the
+	// honeypot assessment (4zhoney, on the artifact or flow that produced the
+	// observation). They are decoded here — once, ahead of every payload
+	// branch — so a sidecar is recognized no matter which event carried it.
+	// A sidecar that does not parse as its own contract is a "no": the fields
+	// stay nil and the event reads as unjudged, never as a guessed verdict.
 	for _, sidecar := range ev.GetExtensions() {
-		artifact, ok := payloads.ParseArtifact(sidecar)
-		if ok {
+		if artifact, ok := payloads.ParseArtifact(sidecar); ok {
 			out.Evidence = append(out.Evidence, &artifact)
+			continue
+		}
+		if verdict, ok := payloads.ParseTrafficVerdict(sidecar); ok {
+			out.TrafficVerdict = &verdict
+			continue
+		}
+		if honeypot, ok := payloads.ParseHoneypotVerdict(sidecar); ok {
+			out.Honeypot = &honeypot
 		}
 	}
 	if ext := ev.GetExtension(); ext != nil && ext.MessageIs(new(traffic.Flow)) {

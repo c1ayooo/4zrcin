@@ -96,6 +96,14 @@ export function Assets() {
                       <span className="zrcin-break font-mono text-[13px] font-medium leading-5 text-ink">
                         {h.host}
                       </span>
+                      {h.honeypot && (
+                        <span
+                          className="text-[10px] font-medium text-warning"
+                          title={h.honeypot.summary || '蜜罐特征命中（线索，不是结论）'}
+                        >
+                          蜜罐
+                        </span>
+                      )}
                       <span className="zrcin-nums ml-auto shrink-0 font-mono text-[11px] text-ink-3">
                         {h.ports.length} 端口
                       </span>
@@ -113,6 +121,14 @@ export function Assets() {
                             <span className="zrcin-nums shrink-0 font-mono text-[11px] font-medium text-ink-2">
                               {p.port}
                             </span>
+                            {p.honeypot && (
+                              <span
+                                className="text-[10px] font-medium text-warning"
+                                title={p.honeypot.summary || '蜜罐特征命中（线索，不是结论）'}
+                              >
+                                蜜罐
+                              </span>
+                            )}
                             {p.summary && (
                               <span className="max-w-[220px] truncate text-[11px] leading-4 text-ink-3">
                                 {p.summary}

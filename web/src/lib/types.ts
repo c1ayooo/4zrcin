@@ -2520,9 +2520,17 @@ export interface AccountUpdateResult {
   user: { uid: number; username: string }
 }
 
+/** One honeypot badge: the ledger note's own summary, verbatim. */
+export interface AssetHoneypot {
+  target: string
+  note_id?: string
+  summary?: string
+}
+
 export interface AssetHost {
   host: string
-  ports: { port: string; summary?: string }[]
+  honeypot?: AssetHoneypot
+  ports: { port: string; summary?: string; honeypot?: AssetHoneypot }[]
 }
 
 export interface ImportResult {
@@ -2674,6 +2682,33 @@ export interface KBResponse {
 
 export type KBCandidateInput = Pick<KBCandidate, 'entry' | 'reason'> & Partial<Pick<KBCandidate, 'id' | 'version' | 'base_revision'>>
 
+/** The fence's judgment on one exchange, carried verbatim from the node sidecar. */
+export interface TrafficVerdict {
+  /** record | review | block. */
+  action: string
+  rule_id?: string
+  reason?: string
+  /** A shadow-rollout judgment: recorded, never enforced — not a real block. */
+  shadow?: boolean
+  /** Fallback verdict: no rule row matched. */
+  default_missed?: boolean
+  /** A static subresource the page pulled by itself. */
+  passive?: boolean
+}
+
+/** The node's honeypot signature assessment of one target. */
+export interface HoneypotVerdict {
+  target: string
+  tool?: string
+  score: number
+  hits: {
+    id: string
+    name: string
+    confidence: number
+    matches: {field: string; pattern: string; value?: string}[]
+  }[]
+}
+
 export interface HTTPFlowRecord {
   ref: string
   run_id: string
@@ -2694,6 +2729,10 @@ export interface HTTPFlowRecord {
   request_bytes: number
   response_bytes: number
   operation?: {call_id?: string; operation_id?: string; resource_id?: string; correlation?: number}
+  /** Absent means the node judged nothing; shadow never reads as a real block. */
+  verdict?: TrafficVerdict
+  /** Absent means no assessment: the brick publishes nothing on a miss. */
+  honeypot?: HoneypotVerdict
 }
 export interface HTTPFlow {
   record: HTTPFlowRecord

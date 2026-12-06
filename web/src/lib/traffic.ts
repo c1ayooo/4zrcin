@@ -1,4 +1,4 @@
-import type { HTTPFlowRecord } from './types.ts'
+import type { HTTPFlowRecord, TrafficVerdict } from './types.ts'
 
 /** Decode the native protobuf bytes field. Render text only; binary stays hex. */
 export function bodyPreview(base64 = '', limit = 65536): {text: string; size: number; truncated: boolean; binary: boolean} {
@@ -66,4 +66,23 @@ export function capturePreviewNote(flags: CapturePreviewFlags): string {
     )
   }
   return notes.join(' ')
+}
+
+// A shadow judgment was recorded, never enforced: the badge names it "影子"
+// and the muted variant keeps it visibly apart from a real block. Record rows
+// get a quiet badge too — the judgment itself is the fact being shown.
+export function verdictBadge(v: TrafficVerdict): {label: string; variant: 'danger' | 'warning' | 'muted'} | null {
+  if (v.shadow) {
+    const action = v.action === 'block' ? '拦截' : v.action === 'review' ? '转人工' : '放行'
+    return {label: `影子·${action}`, variant: 'muted'}
+  }
+  switch (v.action) {
+    case 'block':
+      return {label: '拦截', variant: 'danger'}
+    case 'review':
+      return {label: '转人工', variant: 'warning'}
+    case 'record':
+      return {label: '放行', variant: 'muted'}
+  }
+  return null
 }

@@ -129,9 +129,20 @@ type Event struct {
 	// (4zrcin.Artifact, the 4zevidence relay). It exists only between decode
 	// and landing inside the AOP executor: the bytes never reach the journal
 	// or the API. What lands is recorded as its own kind=evidence event.
-	Evidence  []*payloads.Artifact `json:"-"`
-	Kind      string               `json:"kind"`
-	SessionID string               `json:"session_id,omitempty"`
+	Evidence []*payloads.Artifact `json:"-"`
+	// TrafficVerdict is the fence's judgment on a captured exchange (the
+	// 4zrcin.TrafficVerdict sidecar riding a traffic.Flow event). nil means
+	// the node judged nothing; a non-nil value always carries a known action
+	// (record | review | block), so "judged record" and "no verdict" stay
+	// distinct. Shadow marks a shadow-rollout judgment: recorded, never
+	// enforced — it must not read as a real block.
+	TrafficVerdict *payloads.TrafficVerdict `json:"traffic_verdict,omitempty"`
+	// Honeypot is the node's honeypot signature assessment of one target (the
+	// 4zrcin.HoneypotVerdict sidecar riding a scan artifact or captured flow
+	// event). nil means no sidecar: the brick publishes nothing on a miss.
+	Honeypot  *payloads.HoneypotVerdict `json:"honeypot,omitempty"`
+	Kind      string                    `json:"kind"`
+	SessionID string                    `json:"session_id,omitempty"`
 	// Compact is the typed detail of a context compaction carried by a status
 	// event (cyber.agent.CompactDetail). Compact_start has none, and an older
 	// harness may carry none at all; nil therefore means "not reported", not
