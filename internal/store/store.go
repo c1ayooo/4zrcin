@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/scope"
 )
 
 type DB struct {
@@ -68,20 +69,27 @@ type DB struct {
 	// Each save is a new revision of the same row, so the ledger's version
 	// history is the audit trail; no second table stores their text.
 	Documents []model.Document `json:"documents,omitempty"`
+
+	// ScopeRules is the project's machine-matchable rule table (one row,
+	// internal/scope). Control state like Shells: it rides the next dispatch,
+	// never wakes the decider and never enters the content digest.
+	ScopeRules []scope.ScopeRulesRow `json:"scope_rules,omitempty"`
+	// Egress is the project's per-session egress binding (one row).
+	Egress []scope.EgressRow `json:"egress_proxy,omitempty"`
 }
 
 type Store struct {
-	sqlite              *sqliteBackend
-	records             map[string]record
-	recordKinds         map[string]map[string]record
-	readCacheMu         sync.Mutex
-	readCache           map[uint64]cachedRead
-	readCacheOrder      []uint64
-	readCacheBytes      int
-	readEpoch           string
-	mu                  sync.RWMutex
-	path                string
-	db                  DB
+	sqlite         *sqliteBackend
+	records        map[string]record
+	recordKinds    map[string]map[string]record
+	readCacheMu    sync.Mutex
+	readCache      map[uint64]cachedRead
+	readCacheOrder []uint64
+	readCacheBytes int
+	readEpoch      string
+	mu             sync.RWMutex
+	path           string
+	db             DB
 	// rev counts durable writes. It is the decider's "the world changed" signal
 	// for edits no count can see: a fact's title/doc/summary rewritten, a ref
 	// added, a row changed while it sat outside the board's top-N (D79). Live
@@ -1612,6 +1620,8 @@ func (db DB) clone() DB {
 	}
 	out.Messages = append([]model.Message(nil), db.Messages...)
 	out.Documents = append([]model.Document(nil), db.Documents...)
+	out.ScopeRules = append([]scope.ScopeRulesRow(nil), db.ScopeRules...)
+	out.Egress = append([]scope.EgressRow(nil), db.Egress...)
 	return out
 }
 

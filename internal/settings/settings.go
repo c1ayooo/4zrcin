@@ -21,6 +21,7 @@ import (
 	"sync"
 
 	"github.com/c1ayooo/4zrcin/internal/modelclient"
+	"github.com/c1ayooo/4zrcin/internal/scope"
 )
 
 // MaxAuxiliaryConcurrency is the upper bound of the operator-tunable gate that
@@ -73,6 +74,10 @@ type File struct {
 	// (docs/upstream-backlog.md 第 6 项). Console-owned like Runtime: the harness
 	// file never sees it. nil on a save keeps the stored pairs.
 	OtelEnv map[string]string `json:"otel_env,omitempty"`
+	// Fence is the instance red lines (internal/scope): the command/domain
+	// lists that ride every turn as the node's GlobalFence extension. The
+	// console's own section like RuleSource. nil = unconfigured, no extension.
+	Fence *scope.FenceConfig `json:"fence,omitempty"`
 }
 
 // Store owns the harness model configuration and the instance settings.json
@@ -375,6 +380,14 @@ func (s *Store) Save(f File) error {
 	if f.Route == nil {
 		s.mu.RLock()
 		f.Route = s.f.Route
+		s.mu.RUnlock()
+	}
+	// The fence section is console state the model save never edits: a save
+	// that carries none keeps the stored red lines instead of unfencing the
+	// instance.
+	if f.Fence == nil {
+		s.mu.RLock()
+		f.Fence = s.f.Fence
 		s.mu.RUnlock()
 	}
 	if s.harness != "" {

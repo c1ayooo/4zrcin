@@ -866,6 +866,12 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/documents", s.listDocuments)
 	mux.HandleFunc("GET /api/documents/{kind}/history", s.documentHistory)
 	mux.HandleFunc("PUT /api/documents/{kind}", s.saveDocument)
+	// The project fence: the scope-rule table and the egress binding, edited
+	// with the documents' revision contract (scope_fence.go).
+	mux.HandleFunc("GET /api/scope-rules", s.getScopeRules)
+	mux.HandleFunc("PUT /api/scope-rules", s.saveScopeRules)
+	mux.HandleFunc("GET /api/egress-proxy", s.getEgressProxy)
+	mux.HandleFunc("PUT /api/egress-proxy", s.saveEgressProxy)
 	mux.HandleFunc("GET /api/state", s.getState)
 	mux.HandleFunc("PUT /api/state", s.putState)
 	mux.HandleFunc("POST /api/decide", s.triggerDecide)

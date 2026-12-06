@@ -189,6 +189,16 @@ func visitKinds(db *DB, kinds map[string]bool, visit func(string, string, int, a
 			visit("scan_job", v.ID, i, v)
 		}
 	}
+	if allowed("scope_rules") {
+		for i, v := range db.ScopeRules {
+			visit("scope_rules", scopeRulesRowID, i, v)
+		}
+	}
+	if allowed("egress_proxy") {
+		for i, v := range db.Egress {
+			visit("egress_proxy", egressRowID, i, v)
+		}
+	}
 }
 
 func fieldsChanged(before, after json.RawMessage) []string {

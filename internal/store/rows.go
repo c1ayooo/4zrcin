@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/scope"
 )
 
 func appendRow(db *DB, kind string, raw []byte) error {
@@ -104,6 +105,18 @@ func appendRow(db *DB, kind string, raw []byte) error {
 			return err
 		}
 		db.ScanJobs = append(db.ScanJobs, v)
+	case "scope_rules":
+		var v scope.ScopeRulesRow
+		if err := json.Unmarshal(raw, &v); err != nil {
+			return err
+		}
+		db.ScopeRules = append(db.ScopeRules, v)
+	case "egress_proxy":
+		var v scope.EgressRow
+		if err := json.Unmarshal(raw, &v); err != nil {
+			return err
+		}
+		db.Egress = append(db.Egress, v)
 	default:
 		return fmt.Errorf("unknown ledger row %s", kind)
 	}

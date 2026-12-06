@@ -1018,6 +1018,8 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.serveGuardrailSettings(w, r)
 	case r.URL.Path == "/api/settings/gateway":
 		h.serveGatewaySettings(w, r)
+	case r.URL.Path == "/api/settings/redlines":
+		h.serveRedlines(w, r)
 	case r.URL.Path == "/api/notify" || strings.HasPrefix(r.URL.Path, "/api/notify/"):
 		h.serveNotify(w, r)
 	case r.URL.Path == "/api/egress":
