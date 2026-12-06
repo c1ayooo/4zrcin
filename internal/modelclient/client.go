@@ -189,15 +189,19 @@ func FromEnv() (*Client, error) {
 
 func (c *Client) Name() string { return c.Model }
 
-// Message is one turn of a chat transcript.
+// Message is one turn of a chat transcript. Parts carries multi-part content
+// (inline images beside the text); with Parts empty the wire content stays the
+// plain string it always was, so a text-only request encodes byte-for-byte as
+// before. ChatStream accepts the same field.
 type Message struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`
+	Parts   []Part `json:"-"`
 }
 
 type chatRequest struct {
 	Model          string            `json:"model"`
-	Messages       []Message         `json:"messages"`
+	Messages       []openAIMessage   `json:"messages"`
 	Temperature    float64           `json:"temperature,omitempty"`
 	MaxTokens      int               `json:"max_tokens,omitempty"`
 	ResponseFormat map[string]string `json:"response_format,omitempty"`
@@ -248,10 +252,14 @@ func (c *Client) Check(ctx context.Context) (Result, error) {
 }
 
 func (c *Client) chatOpenAI(ctx context.Context, msgs []Message, jsonMode bool) (Result, error) {
+	messages, err := openAIWireMessages(msgs)
+	if err != nil {
+		return Result{}, err
+	}
 	max := c.MaxTokens
 	reqBody := chatRequest{
 		Model:          c.Model,
-		Messages:       msgs,
+		Messages:       messages,
 		Temperature:    0.2,
 		MaxTokens:      max,
 		ResponseFormat: map[string]string{"type": "json_object"},

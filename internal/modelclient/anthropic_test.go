@@ -61,8 +61,9 @@ func TestAnthropicChatSendsMessagesShape(t *testing.T) {
 		t.Fatalf("messages = %+v", got.Messages)
 	}
 	// Consecutive user turns merge; Anthropic rejects non-alternating roles.
-	if got.Messages[2].Role != "user" || !strings.Contains(got.Messages[2].Content, "tool result") ||
-		!strings.Contains(got.Messages[2].Content, "second user turn") {
+	merged, _ := got.Messages[2].Content.(string)
+	if got.Messages[2].Role != "user" || !strings.Contains(merged, "tool result") ||
+		!strings.Contains(merged, "second user turn") {
 		t.Fatalf("merged user turn = %+v", got.Messages[2])
 	}
 	if res.Content != `{"noop":{"reason":"x"}}` {

@@ -29,11 +29,6 @@ type anthropicRequest struct {
 	Stream      bool               `json:"stream,omitempty"`
 }
 
-type anthropicMessage struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
-}
-
 type anthropicResponse struct {
 	Model   string `json:"model"`
 	Content []struct {
@@ -56,36 +51,9 @@ type anthropicResponse struct {
 // keeps the decider's parser happy (the same contract the OpenAI client states
 // through response_format).
 func (c *Client) chatAnthropic(ctx context.Context, msgs []Message) (Result, error) {
-	var system []string
-	turns := make([]anthropicMessage, 0, len(msgs))
-	for _, m := range msgs {
-		content := strings.TrimSpace(m.Content)
-		role := strings.ToLower(strings.TrimSpace(m.Role))
-		switch role {
-		case "system", "developer":
-			if content != "" {
-				system = append(system, m.Content)
-			}
-		case "assistant", "user":
-			if content == "" {
-				continue
-			}
-			// Anthropic requires alternating roles; the decider's tool loop
-			// can produce two user turns in a row (tool results), so merge.
-			if n := len(turns); n > 0 && turns[n-1].Role == role {
-				turns[n-1].Content += "\n\n" + m.Content
-				continue
-			}
-			turns = append(turns, anthropicMessage{Role: role, Content: m.Content})
-		}
-	}
-	if len(turns) == 0 {
-		return Result{}, fmt.Errorf("空对话：没有 user/assistant 消息")
-	}
-	// The Messages API starts with a user turn. The decider always has one, so
-	// this only protects an odd transcript from a confusing 400.
-	if turns[0].Role != "user" {
-		turns = append([]anthropicMessage{{Role: "user", Content: "(continue)"}}, turns...)
+	system, turns, err := anthropicTurns(msgs)
+	if err != nil {
+		return Result{}, err
 	}
 
 	max := c.MaxTokens
@@ -95,7 +63,7 @@ func (c *Client) chatAnthropic(ctx context.Context, msgs []Message) (Result, err
 	body, err := json.Marshal(anthropicRequest{
 		Model:       c.Model,
 		MaxTokens:   max,
-		System:      strings.Join(system, "\n\n"),
+		System:      system,
 		Messages:    turns,
 		Temperature: 0.2,
 	})

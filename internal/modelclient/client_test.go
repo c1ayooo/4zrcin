@@ -104,7 +104,7 @@ func TestChatSendsTranscriptInOrder(t *testing.T) {
 		t.Fatalf("messages = %d, want %d", len(got), len(in))
 	}
 	for i := range in {
-		if got[i] != in[i] {
+		if got[i].Role != in[i].Role || got[i].Content != in[i].Content {
 			t.Fatalf("message[%d] = %+v, want %+v", i, got[i], in[i])
 		}
 	}

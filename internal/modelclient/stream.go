@@ -156,7 +156,7 @@ func closersOnly() []string {
 
 type chatStreamRequest struct {
 	Model          string            `json:"model"`
-	Messages       []Message         `json:"messages"`
+	Messages       []openAIMessage   `json:"messages"`
 	Temperature    float64           `json:"temperature,omitempty"`
 	MaxTokens      int               `json:"max_tokens,omitempty"`
 	ResponseFormat map[string]string `json:"response_format,omitempty"`
@@ -198,10 +198,14 @@ func sseDataLines(body io.Reader, yield func(payload string) bool) error {
 }
 
 func (c *Client) chatStreamOpenAI(ctx context.Context, msgs []Message, onDelta DeltaSink) (Result, error) {
+	messages, err := openAIWireMessages(msgs)
+	if err != nil {
+		return Result{}, err
+	}
 	max := c.MaxTokens
 	reqBody := chatStreamRequest{
 		Model:          c.Model,
-		Messages:       msgs,
+		Messages:       messages,
 		Temperature:    0.2,
 		MaxTokens:      max,
 		ResponseFormat: map[string]string{"type": "json_object"},
@@ -308,34 +312,11 @@ type anthropicStreamEvent struct {
 }
 
 func (c *Client) chatStreamAnthropic(ctx context.Context, msgs []Message, onDelta DeltaSink) (Result, error) {
-	// The same turn-shaping rules as chatAnthropic: system pulled out, same-role
-	// turns merged, user first.
-	var system []string
-	turns := make([]anthropicMessage, 0, len(msgs))
-	for _, m := range msgs {
-		content := strings.TrimSpace(m.Content)
-		role := strings.ToLower(strings.TrimSpace(m.Role))
-		switch role {
-		case "system", "developer":
-			if content != "" {
-				system = append(system, m.Content)
-			}
-		case "assistant", "user":
-			if content == "" {
-				continue
-			}
-			if n := len(turns); n > 0 && turns[n-1].Role == role {
-				turns[n-1].Content += "\n\n" + m.Content
-				continue
-			}
-			turns = append(turns, anthropicMessage{Role: role, Content: m.Content})
-		}
-	}
-	if len(turns) == 0 {
-		return Result{}, fmt.Errorf("空对话：没有 user/assistant 消息")
-	}
-	if turns[0].Role != "user" {
-		turns = append([]anthropicMessage{{Role: "user", Content: "(continue)"}}, turns...)
+	// The same turn-shaping rules as chatAnthropic (shared helper): system
+	// pulled out, same-role turns merged, user first.
+	system, turns, err := anthropicTurns(msgs)
+	if err != nil {
+		return Result{}, err
 	}
 	max := c.MaxTokens
 	if max <= 0 {
@@ -344,7 +325,7 @@ func (c *Client) chatStreamAnthropic(ctx context.Context, msgs []Message, onDelt
 	body, err := json.Marshal(anthropicRequest{
 		Model:       c.Model,
 		MaxTokens:   max,
-		System:      strings.Join(system, "\n\n"),
+		System:      system,
 		Messages:    turns,
 		Temperature: 0.2,
 		Stream:      true,
