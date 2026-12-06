@@ -275,6 +275,29 @@ export interface HubAppEntry {
   note: string
 }
 
+// ---- run-scoped native subagents (internal/api/subagentops.go) ----
+
+/**
+ * One live native subagent of a run's harness session. The node's registry
+ * only tracks live work: an ended instance leaves the list instead of
+ * lingering with a state. `mode` is sync | async | fork; `type` is empty for
+ * an anonymous task.
+ */
+export interface SubagentInstance {
+  session_id: string
+  label?: string
+  type?: string
+  mode?: string
+  started_at?: string
+  status?: string
+}
+
+export interface RunSubagentsResponse {
+  run_id: string
+  session_id: string
+  instances: SubagentInstance[]
+}
+
 
 /** One saved harness model configuration. The key is never part of this shape. */
 

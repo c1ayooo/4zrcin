@@ -21,6 +21,7 @@ import {
   type GroupKey,
 } from './model'
 import { useRunEventsStream } from './stream'
+import { SubagentsCard } from './SubagentsCard'
 
 // ---------------------------------------------------------------------------
 // ConsoleView — the runs panel as one conversation surface (docs/04 M2).
@@ -523,6 +524,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
             <p className="text-[12.5px] text-ink-3">本次执行未声明事实</p>
           )}
         </div>
+        {selectedRun && <SubagentsCard run={selectedRun} />}
       </section>
     ) : null
 
