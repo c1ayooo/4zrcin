@@ -84,6 +84,7 @@ export function SettingsPage() {
      <RouteChainCard route={route} settings={settings} />
      <div className="grid items-start gap-4 @min-[70rem]:grid-cols-2">
       <ExtensionsPanel settings={settings} />
+      {settings.data && <OptionalToolsPanel settings={settings} />}
       {settings.data?.gateway && <GatewayPanel settings={settings} />}
       {settings.data && <ReconCard settings={settings} />}
      </div>
@@ -703,6 +704,95 @@ export function TrafficRetentionPanel({ settings }: { settings: AsyncState<Setti
   <p className="text-[11px] leading-relaxed text-ink-3">
    保存后需重启 scan 节点生效。单条正文默认上限 8 MiB，可通过 <code className="rounded bg-surface-2 px-1 font-mono text-[11px]">traffic.body_max_bytes</code> 调整。
   </p>
+  <div aria-live="polite" className="space-y-2">
+   {apply && <Callout tone={apply.tone}>{apply.text}</Callout>}
+   {error && <Callout tone="destructive">{error}</Callout>}
+   {settings.error && <Callout tone="warning">读取设置失败：{settings.error}</Callout>}
+  </div>
+ </Panel>
+}
+
+/**
+ * 可选工具组: the harness's agent.tools. The registry comes from the server
+ * (the engine's assembly call sites); the selection is the full list on the
+ * wire, so unchecking everything writes an empty agent.tools — the harness's
+ * "all groups enabled" default. Tool groups are assembled at scan start, so a
+ * changed save reports the restart like the product sections do.
+ */
+export function OptionalToolsPanel({ settings }: { settings: AsyncState<SettingsView> }) {
+ const data = settings.data
+ const registry = data?.optional_tools_all ?? []
+ const [selected, setSelected] = useState<string[]>([])
+ const baseline = useRef<string[] | null>(null)
+ const [busy, setBusy] = useState(false)
+ const [error, setError] = useState('')
+ const [apply, setApply] = useState<{ tone: 'success' | 'warning' | 'info'; text: string } | null>(null)
+ const lock = useRef(false)
+ useEffect(() => {
+  if (!data) return
+  const next = data.optional_tools ?? []
+  const old = baseline.current
+  baseline.current = next
+  setSelected(current => (old === null ? [...next].sort() : current))
+ }, [data])
+ const dirty = !!data && baseline.current !== null && JSON.stringify([...selected].sort()) !== JSON.stringify(baseline.current)
+ const enabledCount = data?.optional_tools?.length ?? 0
+ function toggle(name: string, on: boolean) {
+  setSelected(current => (on ? [...current, name] : current.filter(n => n !== name)))
+  setError(''); setApply(null)
+ }
+ async function save() {
+  if (lock.current || !data || !dirty) return
+  const problem = optionalToolsProblem(selected, registry)
+  if (problem) { setError(problem); return }
+  lock.current = true
+  setBusy(true); setError(''); setApply(null)
+  try {
+   const next = await api.saveSettings({
+    ...settingsModelPayload(data),
+    optional_tools: optionalToolsPayload(selected),
+   })
+   settings.setData(next)
+   baseline.current = next.optional_tools ?? []
+   setSelected([...(next.optional_tools ?? [])].sort())
+   setApply(settingsApplyNotice(next))
+  } catch (e) { setError(e instanceof Error ? e.message : String(e)) } finally { lock.current = false; setBusy(false) }
+ }
+ return <Panel
+  title="可选工具"
+  extra={<Badge variant="outline" size="sm">{enabledCount > 0 ? `启用 ${enabledCount}/${registry.length}` : '全部启用'}</Badge>}
+  bodyClassName="@container space-y-3"
+  data-testid="optional-tools-settings"
+ >
+  <p className="text-body text-ink-2">
+   选择宿主开放给会话的可选能力组。不勾选任何组 = 全部启用（harness 缺省）。
+  </p>
+  {registry.length === 0 ? (
+   <EmptyState compact title="没有可配置的工具组" description="上游引擎没有声明可选工具组。" />
+  ) : (
+   <fieldset disabled={busy || !data} className="space-y-2">
+    {registry.map(tool => (
+     <label key={tool.name} className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-hairline bg-surface-2/30 px-3 py-2 text-ui text-ink-2 hover:border-ink-3/40">
+      <Checkbox
+       aria-label={`启用工具组 ${tool.name}`}
+       className="mt-0.5"
+       checked={selected.includes(tool.name)}
+       onCheckedChange={(on) => toggle(tool.name, on === true)}
+      />
+      <span className="min-w-0">
+       <span className="font-mono text-caption text-ink-1">{tool.name}</span>
+       <span className="block text-caption text-ink-3">{tool.label}</span>
+      </span>
+     </label>
+    ))}
+   </fieldset>
+  )}
+  <div className="zrcin-settings-actions flex flex-wrap items-center gap-2">
+   <Button onClick={() => void save()} disabled={busy || !data || !dirty} aria-busy={busy}>
+    {busy && <Spinner size="sm" />} 保存工具组
+   </Button>
+   <span className="text-caption text-ink-3">保存后随宿主重启生效。</span>
+  </div>
   <div aria-live="polite" className="space-y-2">
    {apply && <Callout tone={apply.tone}>{apply.text}</Callout>}
    {error && <Callout tone="destructive">{error}</Callout>}

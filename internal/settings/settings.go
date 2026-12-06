@@ -547,6 +547,12 @@ type View struct {
 	// the whole map. Applied at host start: a changed save reports the restart.
 	OtelEnv map[string]string `json:"otel_env,omitempty"`
 
+	// OptionalTools is the enabled harness tool groups (agent.tools). Empty or
+	// absent is the harness default: every group enabled. The registry travels
+	// with the view so the console renders checkboxes without owning the list.
+	OptionalTools    []string           `json:"optional_tools,omitempty"`
+	OptionalToolsAll []OptionalToolInfo `json:"optional_tools_all,omitempty"`
+
 	// Write-only inputs. They are never persisted or echoed.
 	SearchTavilyKey string `json:"search_tavily_key,omitempty"`
 	ClearSearchKey  bool   `json:"clear_search_key,omitempty"`
@@ -612,6 +618,10 @@ func (s *Store) View() View {
 	if env := s.OtelEnv(); len(env) > 0 {
 		v.OtelEnv = env
 	}
+	if tools := s.OptionalTools(); len(tools) > 0 {
+		v.OptionalTools = tools
+	}
+	v.OptionalToolsAll = OptionalToolsRegistry
 	return v
 }
 
