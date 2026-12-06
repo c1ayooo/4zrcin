@@ -51,10 +51,10 @@
 
 - `[已确认]` 无路由库，URL 是唯一状态源：`/p/<id>/` 进项目壳（`GraphView`），否则 `/g/` 进全局壳（`GlobalShell`）；视图切换 = `?view=` / `?tab=` 参数，导航走 `history.pushState` + 自定义事件 `zrcin:navigate`，React 用 `useSyncExternalStore` 订阅（`web/src/App.tsx:60-68`；`web/src/lib/navigation.ts:28-33`；`web/src/lib/hooks.ts:16-19`；`web/src/lib/api.ts:220-223`）。
 - `[已确认]` 两个外壳同构：`flex h-full flex-col lg:flex-row`，左侧 `ConsoleRail`，右侧内容列（`web/src/views/GlobalShell.tsx:103-189`；`web/src/views/GraphView.tsx:908-1039`）。
-- `[已确认]` `ConsoleRail` 双形态（`web/src/components/ConsoleRail.tsx:24-68`）：
-  - 桌面 `≥1024px`：`<aside>` 宽 216px，`xl` 起 228px；
-  - 移动 `<1024px`：52px 顶栏 + `Sheet side="left"` 抽屉（宽 280px，最大 85vw），点击导航项/视图变宽自动关闭。
-  - rail 内容自上而下：Brand → 标题 → context（项目壳）→ 导航项 → footer（`mt-auto`）。
+- `[已确认]` `ConsoleRail` 三形态（`web/src/components/ConsoleRail.tsx`）：
+  - 桌面 `≥1024px`：`<aside>` 宽 216px，`xl` 起 228px；可收起为 56px 图标条（品牌字标、组标题、项目切换与页脚隐藏，`SideNav` 退化为居中图标、label 转 title 提示），偏好存 `localStorage['zrcin-rail-collapsed']`，两个壳共享；
+  - 移动 `<1024px`：52px 顶栏 + `Sheet side="left"` 抽屉（宽 280px，最大 85vw），点击导航项/视图变宽自动关闭，抽屉不提供收缩形态。
+  - rail 内容自上而下：Brand（84px 宽）→ 收起开关 → 标题 → context（项目壳）→ 导航项 → footer（`mt-auto`，收起时隐藏）。
 - `[已确认]` 全局壳导航是扁平 7 项（态势/项目/世界知识/漏洞库/规则库/通知中心/设置，`GlobalShell.tsx:28-36`）；项目壳导航 13 项分 3 组（项目现场/发现与证据/指挥与运行，`GraphView.tsx:130-152`），5 个合并页通过 `?tab=` 二级切换（`GraphView.tsx:154-174`）。
 - `[已确认]` 页面 chunk 一律 `lazy` 加载，`Suspense` fallback 为 `PageSkeleton`，hover/focus 预取（`GlobalShell.tsx:43-66,120-163`）。
 
@@ -303,11 +303,13 @@
 6. ~~选中行 inset 阴影重复~~ → `.zrcin-selected` / `.zrcin-selected-info` 工具类，12 处手写全部换用（含 `console/ConsoleView.tsx`）。
 7. ~~Boot 骨架尺寸漂移~~ → 对齐真实 shell（rail `216/228px`、移动条 `52px`，`App.tsx` Boot）。
 8. ~~`cn()` 未适配 v4 自定义 token~~ → `extendTailwindMerge` 登记 + 复现测试 `web/tests/cn-merge.test.ts`。
+9. ~~低于 11px 的文字~~ → 已裁决落地（2026-12-07，按 impeccable audit）：全部提到 11px（含图谱 legend 与 SideNav badge），无画布豁免；源码级回归测试 `web/tests/ui-conventions.test.ts` 锁定下限。
+10. ~~裸 `animate-*` 散落~~ → 已裁决落地（2026-12-07）：`ConsoleView`、`Skeleton`、`StatusIndicator`、`Spinner` 六处补齐 `motion-safe:` 前缀，`ui-conventions.test.ts` 锁定。
+11. ~~emoji 充当图标~~ → 已裁决落地（2026-12-07，按 impeccable craft-floor「Unicode/emoji 不得代图标体系」）：`ConsoleView`（📎✅❌✖✕）与 `GraphInspector`/`GraphNodePanel`（⚠）全部换成 lucide 图标，纯图标按钮补 `aria-label`；`ui-conventions.test.ts` 锁定。
 
 **未裁决（保留现状）**：
 
 - **字号 ramp vs 裸 px**（§5.3）：1000+ 处 arbitrary 字号。约定：新代码一律 ramp/`.zrcin-*` 类，存量随触碰迁移，不做一次性改写。
-- **低于 11px 的文字**（`text-[9px]/[10px]/[10.5px]`，代表 `components/graph/GraphLegend.tsx`、`components/SideNav.tsx`）：违反 `app.css:204-208` 下限。候选：① 提到 11px（影响图谱 legend 密度）；② 修订规则为"画布辅助标注豁免"。需人工裁决。
 - **Dialog/Sheet 成对漂移**（§6）：候选 ① Sheet 遮罩向 Dialog 对齐（`/60+blur-[2px]`）；② 保持现状并注释差异是侧滑轻量化的有意设计。影响小，优先级低。
 - **阴影 6 档**（§5.4）：token 三档之外仍有 `shadow-lg/md/sm` 散落，候选收敛到 token 三档，优先级待定。
 - **语义色变体集合不齐**（Badge/Callout/StatusIndicator/StatTile 各缺不同成员，§6）：推荐按"Badge 补 `ai`、Callout 补 `caution`、StatusIndicator 补 `caution/ai`"补齐，先补有真实需求的。

@@ -92,7 +92,7 @@ function CrossedDot({ color, crossColor }: { color: string; crossColor: string }
       style={{ background: color }}
       aria-hidden="true"
     >
-      <span className="text-[9px] font-bold leading-none" style={{ color: crossColor }}>
+      <span className="text-[11px] font-bold leading-none" style={{ color: crossColor }}>
         ×
       </span>
     </span>
@@ -265,7 +265,7 @@ export function GraphLegend({ className, palette = DEFAULT_GRAPH_PALETTE }: { cl
           <div className="space-y-0.5">
             <Row title="选中节点后，画布用 1、2、3…… 标出主干顺序">
               <span
-                className="zrcin-nums flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border text-[9px] font-semibold"
+                className="zrcin-nums flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold"
                 style={{ borderColor: colors.info, color: colors.ink }}
                 aria-hidden="true"
               >

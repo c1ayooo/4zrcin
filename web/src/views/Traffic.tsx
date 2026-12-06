@@ -130,7 +130,7 @@ export function Traffic() {
                             />
                           )}
                           {flags.partial && (
-                            <span className="text-[10px] font-medium text-warning" title={capturePreviewNote(flags)}>
+                            <span className="text-[11px] font-medium text-warning" title={capturePreviewNote(flags)}>
                               {capturePreviewBadge(flags)}
                             </span>
                           )}

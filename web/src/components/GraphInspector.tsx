@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react'
+import { TriangleAlert } from 'lucide-react'
 import { Badge } from '@cyber/ui'
 import { DOCK_DEFAULT_WIDTH } from '@/components/graph/dock-width'
 import { intentStatusDot, intentStopped, INTENT_STOPPED_LABEL } from '@/graph/status'
@@ -246,7 +247,8 @@ export function GraphInspector({
         )}
         {warnings.length > 0 && (
           <Badge size="sm" variant="warning" title={warnings.join('\n')}>
-            ⚠ {warnings.length}
+            <TriangleAlert className="mr-1 inline size-3 -translate-y-px" aria-hidden="true" />
+            {warnings.length}
           </Badge>
         )}
         <DoneDeclaredBadge intent={intent} />
@@ -405,7 +407,10 @@ export function GraphInspector({
 
         {warnings.length > 0 && (
           <div className="space-y-1 rounded-lg border border-warning/25 bg-warning/[0.07] px-2.5 py-2">
-            <div className="text-[11px] font-semibold text-warning">⚠ 告警（{warnings.length}）</div>
+            <div className="text-[11px] font-semibold text-warning">
+              <TriangleAlert className="mr-1 inline size-3 -translate-y-px" aria-hidden="true" />
+              告警（{warnings.length}）
+            </div>
             {warnings.slice(0, 3).map((w, i) => {
               const native = /subagent/i.test(w)
               return (

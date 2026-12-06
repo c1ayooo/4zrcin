@@ -76,6 +76,10 @@ func (s *Server) adoptIntent(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"intent": in})
 }
 
+// nowStamp stamps journal events in UTC RFC3339Nano so a round's time-to-first
+// token and total duration are measurable from the journal alone (docs/04 §4).
+func nowStamp() string { return time.Now().UTC().Format(time.RFC3339Nano) }
+
 func (s *Server) consoleMessage(w http.ResponseWriter, r *http.Request) {
 	var req consoleMessageRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -122,6 +126,7 @@ func (s *Server) consoleMessage(w http.ResponseWriter, r *http.Request) {
 	appendLine(map[string]any{
 		"kind":           "input",
 		"prompt_section": "console_round",
+		"at":             nowStamp(),
 		"text":           req.Text + attBlock,
 	})
 
@@ -153,11 +158,11 @@ func (s *Server) runConsoleRound(runID string, j *runJournal, client *modelclien
 		{Role: "user", Content: userPrompt},
 	}, func(chunk string) {
 		if text := scanner.feed(chunk); text != "" {
-			appendLine(map[string]any{"kind": "message_delta", "text": text})
+			appendLine(map[string]any{"kind": "message_delta", "at": nowStamp(), "text": text})
 		}
 	})
 	if err != nil {
-		appendLine(map[string]any{"kind": "error", "text": "模型调用失败：" + err.Error()})
+		appendLine(map[string]any{"kind": "error", "at": nowStamp(), "text": "模型调用失败：" + err.Error()})
 		if _, updateErr := s.Store.UpdateRun(runID, func(m *model.Run) { m.Status = model.RunFailed }); updateErr != nil {
 			appendLine(map[string]any{"kind": "warning", "text": "回合状态登记失败：" + updateErr.Error()})
 		}
@@ -167,7 +172,7 @@ func (s *Server) runConsoleRound(runID string, j *runJournal, client *modelclien
 	reply, drafts, draftErr := parseConsoleReply(result.Content)
 	// The final message consolidates what the deltas streamed; parseConsoleReply
 	// is the authority for what the assistant said.
-	appendLine(map[string]any{"kind": "message", "role": "assistant", "text": reply})
+	appendLine(map[string]any{"kind": "message", "role": "assistant", "at": nowStamp(), "text": reply})
 	if draftErr != nil {
 		appendLine(map[string]any{"kind": "warning", "text": "意图建议未采纳：助手输出不符合草案结构（" + draftErr.Error() + "）"})
 	}
@@ -183,7 +188,7 @@ func (s *Server) runConsoleRound(runID string, j *runJournal, client *modelclien
 		draftIDs = append(draftIDs, in.ID)
 	}
 	if len(draftIDs) > 0 {
-		appendLine(map[string]any{"kind": "console_drafts", "intent_ids": draftIDs})
+		appendLine(map[string]any{"kind": "console_drafts", "at": nowStamp(), "intent_ids": draftIDs})
 	}
 	// A stream that reported no usage leaves no usage event: recording zeros
 	// would invent accounting the provider never stated.
@@ -427,6 +432,7 @@ const consoleSystemPrompt = `你是项目现场的指挥官助手（助手模式
 输出是严格 JSON，一个对象，无代码块外其他文本：
 {"reply":"面向操作员的回复（自然语言）","drafts":[{"title":"一句话标题","goal":"这一步要做什么","acceptance":["怎样算完成，逐条"],"sources":[{"kind":"fact|evidence|doc|thread","ref":"可核对的引用 id 或文档名"}]}]}
 规则：
+- 键序固定：先输出完整的 "reply"，再输出 "drafts"。回复是流式呈现给操作员的，reply 不先输出，操作员就一直看不到话。
 - reply 必须有；drafts 可以为空数组。
 - 每个 draft 必须有 acceptance 与 sources；没有把握就不要输出该 draft，宁可只给判断。
 - kind=fact 的 ref 必须来自账本摘要里出现过的意图或事实 id；不确定就标 thread 并说明依据。

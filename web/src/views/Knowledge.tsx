@@ -148,7 +148,7 @@ export function Knowledge() {
                     onClick={() => { setLayer(value); setSelected(''); setEditing(null) }}
                     className="h-7 px-2 text-[11px]"
                   >
-                    {label} <span className="zrcin-nums font-mono text-[10px] text-ink-3">{count}</span>
+                    {label} <span className="zrcin-nums font-mono text-[11px] text-ink-3">{count}</span>
                   </Chip>
                 ))}
               </div>

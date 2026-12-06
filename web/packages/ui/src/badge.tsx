@@ -27,7 +27,7 @@ const badgeVariants = cva(
         default: 'rounded-full px-2 py-0.5 text-[11px] font-semibold',
         // Compact square chip for dense contexts (finding tags, asset facts), and
         // the leading-icon `gap`. Replaces the hand-rolled
-        // `rounded px-1.5 py-0.5 text-[10px] font-medium` pills across the app.
+        // `rounded px-1.5 py-0.5 text-[11px] font-medium` pills across the app.
         sm: 'rounded px-1.5 py-0.5 text-[11px] font-medium',
       },
     },

@@ -95,7 +95,7 @@ export function GraphViewPanel({
 }: GraphViewProps) {
   return (
     <>
-      <div className="px-1.5 pb-1 pt-0.5 text-[10.5px] uppercase tracking-wide text-ink-3">布局</div>
+      <div className="px-1.5 pb-1 pt-0.5 text-[11px] uppercase tracking-wide text-ink-3">布局</div>
       <div className="flex gap-1">
         <Button
           size="sm"
@@ -118,12 +118,12 @@ export function GraphViewPanel({
           <Network className="h-3.5 w-3.5" /> 力导向
         </Button>
       </div>
-      <p className="px-1.5 pb-1.5 pt-0.5 text-[10.5px] leading-4 text-ink-3">
+      <p className="px-1.5 pb-1.5 pt-0.5 text-[11px] leading-4 text-ink-3">
         链路树按依赖顺序读一条链；力导向按连接关系铺开，看整体形状与离群节点。
       </p>
 
       <div className="border-t border-hairline" />
-      <div className="px-1.5 pb-0.5 pt-1.5 text-[10.5px] uppercase tracking-wide text-ink-3">显示</div>
+      <div className="px-1.5 pb-0.5 pt-1.5 text-[11px] uppercase tracking-wide text-ink-3">显示</div>
       <Button
         size="sm"
         variant="ghost"

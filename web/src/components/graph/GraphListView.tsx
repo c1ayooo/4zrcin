@@ -203,7 +203,7 @@ export function GraphListView({
           stays the accessible equivalent of the map. */}
       <div
         aria-hidden="true"
-        className="flex shrink-0 items-center gap-2 border-b border-hairline bg-card/80 px-2.5 py-1 text-[10px] uppercase tracking-wide text-ink-3/80"
+        className="flex shrink-0 items-center gap-2 border-b border-hairline bg-card/80 px-2.5 py-1 text-[11px] uppercase tracking-wide text-ink-3/80"
       >
         <span className="w-[112px] shrink-0">类型</span>
         <span className="min-w-0 flex-1">节点</span>

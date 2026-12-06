@@ -17,10 +17,10 @@ export interface StatusIndicatorProps {
 
 const dotColors: Record<StatusKind, string> = {
   idle: 'bg-ink-3',
-  running: 'bg-info animate-pulse',
+  running: 'bg-info motion-safe:animate-pulse',
   success: 'bg-success',
   error: 'bg-destructive',
-  pending: 'bg-warning animate-pulse',
+  pending: 'bg-warning motion-safe:animate-pulse',
   warning: 'bg-warning',
   info: 'bg-info',
   online: 'bg-primary',
