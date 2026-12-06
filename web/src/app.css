@@ -1,4 +1,9 @@
 @import "tailwindcss";
+/* The mono face the token stack names, bundled (OFL) so every machine renders
+   the same glyphs instead of falling back to the OS default. Latin subset only:
+   mono is used for IDs / code / tool output, all ASCII. */
+@import "@fontsource/jetbrains-mono/latin-400.css";
+@import "@fontsource/jetbrains-mono/latin-700.css";
 
 /*
  * The component library sits outside web/src, and Tailwind's automatic source
@@ -230,7 +235,7 @@
 
   --font-sans: "Inter", "MiSans", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui,
     -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", "Cascadia Code", "SFMono-Regular", Menlo, Consolas, monospace;
+  --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
 
   /* Dark chrome needs deep, low-spread shadows; they read as depth, not glow. */
   --shadow-soft: 0 1px 2px rgb(0 0 0 / 0.32);

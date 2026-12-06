@@ -95,7 +95,7 @@
 
 ### 5.3 字体
 
-- `[已确认]` 字体族：sans = `Inter, MiSans, PingFang SC, Microsoft YaHei, Noto Sans SC, system-ui…`；mono = `JetBrains Mono, Cascadia Code, SFMono-Regular, Menlo, Consolas…`（`app.css:231-233`）。未加载任何 web 字体（`web/index.html` 无 font 链接），依赖本机安装，回退系统字体。
+- `[已确认]` 字体族：sans = `Inter, MiSans, PingFang SC, Microsoft YaHei, Noto Sans SC, system-ui…`；mono = `"JetBrains Mono", ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace`。mono 首选 JetBrains Mono 由前端打包（`@fontsource/jetbrains-mono` latin 400/700 子集，OFL 许可，`app.css` 顶部 @import，各 woff2 约 24KB），保证所有机器字形一致；sans 无 web 字体（`web/index.html` 无 font 链接），依赖本机安装，回退系统字体。
 - `[已确认]` 字号 ramp（`app.css:209-229`）：
 
   | 角色 | Token | 值/行高 | 用途 |
@@ -316,7 +316,7 @@
 
 1. **浅色主题的产品地位**：token 完整、可切换，但 `html` 默认 `color-scheme: dark`、`index.html` 固定 `class="dark"`、`theme-color` 固定暗色、浅色 `.zrcin-panel` 阴影是字面量（`app.css:383`）。浅色是否是一等公民需要产品确认。
 2. **`WelcomeTransition.tsx:14` 注释引用"UI 规范 §11.3"**，仓库内不存在该文档（本文档 §11.3 为本次新整理）。需确认该注释指向的历史文档是否应并入本文档。
-3. **是否引入 web 字体**（Inter/JetBrains Mono 目前依赖本机安装，`index.html` 无字体加载）：涉及许可与包体，需决策。
+3. ~~是否引入 web 字体~~ → 已裁决落地（2026-12-06）：mono 打包 JetBrains Mono latin 400/700（OFL，`@fontsource/jetbrains-mono`），见 §5.3；sans 维持系统字体。
 4. **`GraphView.tsx:126-129` 注释"six of them are merged pages"与实际 5 个 GROUP_IDS 漂移**：属注释过时，修注释即可，但需确认是否有第 6 个合并页计划。
 5. **z-index 层级表**：现状功能可解释但无 token（§5.4），是否引入 `--z-*` 待定。
 6. **`ConfirmProvider` 并发 resolver 覆盖**：第二次 confirm 会让第一次 Promise 永不结算（`confirm-dialog.tsx:52-58`）；修复方案（队列化或拒绝）待定。

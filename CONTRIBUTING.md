@@ -8,13 +8,27 @@
 
 ## 开发环境与检查
 
-Windows 与 Linux 是同等支持的开发与验收平台：两平台都需要 Go 1.26+、Node.js 24+、pnpm 与 Git，并且都能完整跑通同一套本地 gate。真实实例的验收记录目前只有 Windows：Linux 上 gate、测试与构建可跑，端到端实例行为尚未做过验收。Windows 执行宿主还需要 Git for Windows 的 Bash 与 POSIX 工具。安装前端依赖（每个平台各自执行一次 `pnpm install`，原生依赖按平台安装；控制台组件库在主仓 `web/packages` 里，没有子模块要初始化）：
+Windows 与 Linux 是同等支持的开发与验收平台：两平台都需要 Go 1.26+、Node.js 24+、pnpm 与 Git。真实实例的验收记录目前只有 Windows；Linux 上构建与测试可跑，端到端实例行为尚未做过验收。Windows 执行宿主还需要 Git for Windows 的 Bash 与 POSIX 工具。
+
+安装前端依赖（每个平台各自执行一次 `pnpm install`，原生依赖按平台安装）。控制台组件库在主仓 `web/packages` 里，没有子模块要初始化：
 
 ```bash
 pnpm install
 ```
 
-提交前在仓库根目录运行本地 gate。项目当前没有持续集成，用本地 gate 替代；检查只有一份实现（`cmd/zrcin-gate`），两个脚本只负责定位仓库根并透传参数和退出码，两平台检查项完全相同：
+### 构建前提
+
+控制面编译时链接引擎与两个伴生模块，它们都不在本仓库。`go.mod` 的 `replace` 指向与本仓库同级的三个本地检出，缺任何一个，`go build`、`go vet`、`go test` 都无法解析依赖：
+
+| 同级目录 | 内容 |
+| --- | --- |
+| `../cyber-harness` | 引擎：Hub 与 scan 节点的源码，使用 `c1ayooo/cyber-harness` 的 `tianwu/fixes` 分支 |
+| `../4zops` | 远程操作模块 |
+| `../4zwebshell` | 受管 webshell 模块 |
+
+### 本地 gate
+
+提交前在仓库根目录运行本地 gate。项目没有持续集成，用本地 gate 替代。检查只有一份实现（`cmd/zrcin-gate`），`scripts/gate.ps1` 与 `scripts/gate.sh` 只负责定位仓库根并透传参数和退出码，`make gate` 等价。两平台的检查项相同。
 
 Windows / PowerShell：
 
@@ -28,13 +42,46 @@ Linux / macOS：
 ./scripts/gate.sh      # 或 bash scripts/gate.sh
 ```
 
-`make gate` 等价。gate 串行执行并逐步打印耗时：`go build ./cmd/... ./internal/...`、`go vet ./cmd/... ./internal/...`、`go test ./cmd/... ./internal/... -count=1`、前端 `pnpm --dir web typecheck` / `test` / `build`、嵌入产物新鲜度、`node scripts/check-docs.mjs`、vendored 代码漂移检查（AOP 生成代码 + IOA 协议源），再从 harness 源码构建 `cyber-harness` + `cyber-scan`、构建 `bin/zrcin` 与 `bin/zrcin-repair`，最后写构建清单 `.build/build-manifest.json`（字段说明见 [README](README.md#构建清单)）。Go 命令刻意不用 `./...`：默认数据目录 `./data` 在模块内，一次真实测试会把目标源码落到 `data/projects/<id>/cases/…`，Go 会把它们当包，`./...` 于是在跑过项目的机器上必红。仓库自己的包都在 `cmd/` 与 `internal/` 下，搬到别处时 `cmd/zrcin-gate` 的覆盖率测试会失败。缺依赖时 gate 明确失败并给出两平台安装指引，不会静默跳过；需要部分检查时用显式开关（`-skip-web`、`-skip-harness`、`-manifest-only`、`-no-model-probe`），不要手工删减检查。Linux 上用发行版包或官方 tarball 安装 Node.js 24+ 后安装 pnpm，再按上面的双平台命令验证（前端测试直接执行 `.ts`，需要 Node 编译时启用 TypeScript 支持：`node -p "process.config.variables.node_use_amaro"` 应为 `true`，否则改用官方 Node 二进制包）；在 WSL 中直接跑 Windows 上的 checkout 时先执行 `git config --global core.autocrlf true`（与 Git for Windows 默认一致），否则 git 会把整棵树当作已修改。
+gate 串行执行并逐步打印耗时，在第一个失败的步骤停下：
 
-gate 默认发一次 `max_tokens=1` 的模型请求以记录真实 model id；模型配置来自 `--harness-config` / `ZRCIN_HARNESS_CONFIG` / `~/.cyber/cyber.yaml`，无配置或探测失败只记录原因，不使 gate 失败，API key 不写入清单。
+1. `go build ./cmd/... ./internal/...`
+2. `go vet ./cmd/... ./internal/...`
+3. `go test ./cmd/... ./internal/... -count=1`（默认 `-timeout 20m`；Windows 脚本入口默认再加 `-p 1` 串行）
+4. 前端 `pnpm --dir web typecheck`、`test`、`build`，并比较嵌入产物
+5. `node scripts/check-docs.mjs`
+6. 从独立检出构建 `cyber-harness` 与 `cyber-scan`
+7. 构建 `bin/zrcin` 与 `bin/zrcin-repair`
+8. 写构建清单 `.build/build-manifest.json`（字段说明见 [README](README.md#构建清单)）
 
-前端测试包含纯函数和真实 React 组件的状态回归，不需要运行控制面或调用模型。`internal/web/static` 是入库的嵌入产物，前端源码修改后必须重新构建并一并提交；gate 在构建前后比较该目录，只有本次重建新产生的差异才算失败（工作树原本就脏不算失败）。资源不足时可用 `go test -p 1 ./cmd/... ./internal/...`。并发敏感改动（调度/唤醒、store 事务、decider）还应在有 C 工具链的环境跑 race 检测（Go race detector，需要 `CGO_ENABLED=1` 与 gcc）：Windows 用 `powershell -ExecutionPolicy Bypass -File scripts/race.ps1`，git-bash/WSL 用 `make race`，两者跑同一组包。Windows 上没有 gcc 时，可先用 winget 安装 MinGW-w64（`winget install BrechtSanders.WinLibs.POSIX.UCRT`，装完重开终端；`gcc --version` 应输出版本）。装好后也可以直接跑 `CGO_ENABLED=1 go test -race -count=1 -timeout 30m ./internal/api ./internal/lifecycle ./internal/verifier ./internal/store ./internal/decider ./internal/board ./internal/collab`。也可以改用 WSL/Docker。
+Go 命令不用 `./...`：默认数据目录 `./data` 在模块内，一次真实测试会把目标源码落到 `data/projects/<id>/cases/…`，Go 会把它们当包，`./...` 于是在跑过项目的机器上必红。仓库自己的包都在 `cmd/` 与 `internal/` 下，搬到别处时 `cmd/zrcin-gate` 的覆盖率测试会失败。
 
-harness 独立维护在 `c1ayooo/cyber-harness` 的 `tianwu/fixes` 分支，本地构建使用 `scripts/build-harness.ps1` 或 `scripts/build-harness.sh`。gate 通过 `-harness-dir` / `HARNESS_DIR` 或默认的 `.build/harness-src` 找到源码，并按与 `scripts/build-harness.*` 相同的 tags 重建 Hub 与 scan；不要把 harness 源码或二进制复制进本仓库。需要宿主集成测试时，显式设置 `ZRCIN_HARNESS_BIN` 和 `ZRCIN_SCAN_BIN` 分别指向 Hub 与 scan 二进制；未设置时相关测试跳过，它们不替代 gate 的 harness 重建与清单记录。隔离验证及浏览器脚本见[验收说明](scripts/acceptance/README.md)。
+缺依赖时 gate 明确失败并给出两平台安装指引，不静默跳过。需要部分检查时用显式开关（`-skip-web`、`-skip-harness`、`-manifest-only`、`-no-model-probe`），全部开关见 `go run ./cmd/zrcin-gate -h`。
+
+gate 默认对 active provider 发一次 `max_tokens=1` 的模型请求以记录真实 model id。模型配置来自 `--harness-config` / `ZRCIN_HARNESS_CONFIG` / `~/.cyber/cyber.yaml`；无配置或探测失败只记录原因，不使 gate 失败。清单只记录是否设置了 API key，不写入 key 本身；它记录本机路径，不提交。
+
+前端测试包含纯函数和真实 React 组件的状态回归，不需要运行控制面或调用模型。前端测试直接执行 `.ts`，需要 Node 运行时启用 TypeScript 支持：`node -p "process.config.variables.node_use_amaro"` 应为 `true`，否则改用官方 Node 二进制包。`internal/web/static` 是入库的嵌入产物，前端源码修改后必须重新构建并一并提交；gate 在构建前后比较该目录，只有本次重建新产生的差异才算失败（工作树原本就脏不算失败）。资源不足时可用 `go test -p 1 ./cmd/... ./internal/...`。在 WSL 中直接跑 Windows 上的 checkout 时先执行 `git config --global core.autocrlf true`（与 Git for Windows 默认一致），否则 git 会把整棵树当作已修改。
+
+### 数据竞争检测
+
+并发敏感改动（调度/唤醒、store 事务、decider）还应在有 C 工具链的环境跑 race 检测，它需要 `CGO_ENABLED=1` 与 gcc。`make race`、`scripts/race.sh` 与 `scripts/race.ps1` 跑的是同一组包：
+
+```bash
+make race
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/race.ps1
+```
+
+Windows 上没有 gcc 时，可先用 winget 安装 MinGW-w64（`winget install BrechtSanders.WinLibs.POSIX.UCRT`，装完重开终端；`gcc --version` 应输出版本），或者改用 WSL/Docker。
+
+### harness
+
+harness 独立维护在 `c1ayooo/cyber-harness` 的 `tianwu/fixes` 分支。构建 Hub 与 scan 使用 `scripts/build-harness.ps1`（`-HarnessDir`）或 `scripts/build-harness.sh`（环境变量 `HARNESS_DIR`），默认读 `.build/harness-src`。gate 与 `zrcin-manifest` 按以下顺序找 harness 源码：`-harness-dir` 参数、环境变量 `HARNESS_DIR`、`.build/harness-src`、同级的 `../cyber-harness`。不要把 harness 源码或二进制复制进本仓库。这个查找顺序只决定从哪里构建 Hub 与 scan 二进制；编译控制面本身仍然需要上面的同级检出。
+
+需要宿主集成测试时，显式设置 `ZRCIN_HARNESS_BIN` 和 `ZRCIN_SCAN_BIN`，分别指向 Hub 与 scan 二进制；未设置时相关测试跳过。它们不替代 gate 的 harness 重建与清单记录。隔离验证及浏览器脚本见[验收说明](scripts/acceptance/README.md)。
+
+### 协议
 
 AOP 协议只有一份：`internal/aop` 只 import 引擎包（`github.com/chainreactors/cyber/aop` 及其子包、`exts/guardrail`、`core/types`），本仓不复制任何 `*.pb.go`。协议内容只落在引擎仓的 proto 文件与 anypb sidecar；`internal/ioa/v1.go` 只是保留既有导出名的别名层，不加减协议规则。升级 harness 后本仓 `go mod tidy` 即可，无同步脚本。
 
@@ -42,9 +89,9 @@ AOP 协议只有一份：`internal/aop` 只 import 引擎包（`github.com/chain
 
 - 为行为修复添加覆盖真实失败模式的回归测试；协议、授权与数据模型改动需说明兼容性和失败模式。
 - `internal/aop` 只 import 引擎协议包：协议改动在 harness fork 做，本仓不复制生成代码，`internal/ioa` 的别名层不保留第二套校验。
-- 系统边界与组件职责见[架构文档](docs/01-architecture.md)，持久化契约与恢复细节见[关键机制详解](docs/02-key-mechanisms.md)。修改行为时同步更新对应文档。
+- 修改行为时同步更新对应文档：系统边界与组件职责见[架构文档](docs/01-architecture.md)，持久化契约与恢复细节见[关键机制详解](docs/02-key-mechanisms.md)；运行页见[统一运行页](docs/04-unified-console.md)，规则库见[规则库](docs/rules.md)，通知中心见[通知中心](docs/notify.md)，webshell 与远程操作见 [WebShell 契约](docs/webshell.md)与[远程操作契约](docs/ops.md)。
 - 一个 PR 聚焦一个问题，描述触发条件、前后行为与验证结果。
-- 不提交 `data/`、`.build/`、`bin/`、`logs/`、`platform.yaml` 或数据快照。发布前用仓库的 `.gitleaks.toml` 扫描待发布内容。
+- 不提交 `data/`、`.build/`、`bin/`、`logs/` 或数据快照。发布前用仓库的 `.gitleaks.toml` 扫描待发布内容。
 - 不重启正在使用的控制面或宿主，不修改运行中的项目数据。验证使用临时目录与本地假模型。
 
 ## 反馈问题

@@ -401,9 +401,11 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
             <span className="text-[13px] font-medium text-ink-1">指挥官</span>
             {drafts.length > 0 && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-primary" />}
           </div>
-          <div className="mt-0.5 font-mono text-[11px] text-ink-3">
-            {drafts.length > 0 ? `已生成意图建议 ${drafts.length} 条 · 待确认` : rounds.length ? `最近回合 ${rounds[0].id}` : '可对话 · 出意图草案'}
-          </div>
+          {(drafts.length > 0 || rounds.length > 0) && (
+            <div className="mt-0.5 text-[11.5px] text-ink-3">
+              {drafts.length > 0 ? `意图建议 ${drafts.length} 条待确认` : `最近回合 ${rounds[0].id}`}
+            </div>
+          )}
         </button>
         {GROUP_ORDER.map((key) => {
           const list = grouped[key]
@@ -414,8 +416,8 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
             <div key={key} className="mt-1">
               <div className="zrcin-eyebrow px-1.5 pb-1 pt-2">{GROUP_LABEL[key]}</div>
               {visible.map(({ intent, runs: intentRuns }) => (
-                <div key={intent.id}>
-                  <div className="flex items-center gap-1.5 px-1.5 py-1">
+                <div key={intent.id} className="mb-1 rounded-md border border-hairline bg-card">
+                  <div className="flex items-center gap-1.5 px-2.5 pb-0.5 pt-1.5">
                     <StatusDot group={key} />
                     <span className="truncate text-[12.5px] font-medium text-ink-1">{intent.title}</span>
                   </div>
@@ -426,13 +428,13 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
                       className={`w-full rounded-md px-2.5 py-1.5 text-left transition-colors ${
                         selected.kind === 'exec' && selected.runID === r.id
                           ? 'bg-surface-3 zrcin-selected'
-                          : 'hover:bg-surface-3'
+                          : 'hover:bg-surface-2'
                       }`}
                     >
-                      <div className="truncate font-mono text-[11.5px] text-ink-2">
+                      <div className="truncate text-[11.5px] text-ink-2">
                         {r.id} · {r.events ?? 0} 条
                       </div>
-                      <div className="truncate font-mono text-[11px] text-ink-3">
+                      <div className="truncate text-[11px] text-ink-3">
                         {r.model || r.provider || r.node} · {runDuration(r)}
                       </div>
                     </button>
@@ -527,18 +529,8 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
   const assistantCard =
     selected.kind === 'commander' ? (
       <section className="px-5 pb-1 pt-3.5">
-        <div className="rounded-lg border border-hairline bg-card p-3.5">
-          <div className="zrcin-eyebrow mb-1.5">指挥官回合携带的项目全局信息（只读）</div>
-          <ul className="list-disc pl-4 text-[12.5px] text-ink-2">
-            <li>项目文档：起点 / 终点 / 内置约束（回合输入携带三份原文）</li>
-            <li>账本摘要：意图 {allIntents.length} 条（草案 {drafts.length} 条待确认）</li>
-            <li>运行态：全部会话状态、事件流、审批记录</li>
-          </ul>
-          <div className="mt-1.5 flex flex-wrap gap-1.5">
-            <Chip>只读 · 不改账本</Chip>
-            <Chip>意图建议必须确认后下发</Chip>
-            <Chip>工具调用走既有审批</Chip>
-          </div>
+        <div className="text-[12px] text-ink-3">
+          每回合携带：项目三份文档原文、账本摘要（意图 {allIntents.length} 条，草案 {drafts.length} 条待确认）、@ 引用的意图全文。
         </div>
       </section>
     ) : null
@@ -568,7 +560,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
                 {selectedRun.status === 'running' ? '运行中' : selectedRun.status ?? ''}
               </span>
             )}
-            <span className="truncate font-mono text-[11.5px] text-ink-3">{headerMeta}</span>
+            <span className="truncate text-[11.5px] text-ink-3">{headerMeta}</span>
             {streamStatus === 'live' && <span className="ml-auto whitespace-nowrap text-[11px] text-success">● SSE 已连接</span>}
             {streamStatus === 'closed' && <span className="ml-auto whitespace-nowrap text-[11px] text-ink-3">● 已结束</span>}
             {streamStatus === 'error' && <span className="ml-auto whitespace-nowrap text-[11px] text-destructive">● 流中断</span>}
@@ -608,7 +600,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
                     }
                   />
                 ))}
-              {adoptedFlash && <div className="mt-1 text-center text-[11.5px] text-success">已确认下发 · 建议进入待派发队列</div>}
+              {adoptedFlash && <div className="mt-1 text-center text-[11.5px] text-success">已确认下发</div>}
             </div>
           )}
           {selected.kind === 'exec' && <div className="px-5 pb-4">{evtBar}</div>}
@@ -698,7 +690,7 @@ function FlowView({
       <div className="px-5 py-10 text-center">
         <div className="mx-auto flex max-w-md items-center justify-center gap-2.5 text-[11.5px] text-ink-3">
           <span className="h-px w-14 bg-hairline" />
-          {commander ? '还没有对话；在下方输入第一条消息，生成的意图建议确认后才会下发' : '该会话还没有事件'}
+          {commander ? '还没有对话' : '该会话还没有事件'}
           <span className="h-px w-14 bg-hairline" />
         </div>
       </div>
@@ -874,7 +866,6 @@ function DraftCard({
           <button className="rounded-md border border-[var(--border)] bg-surface-2 px-3 py-1 text-[12px] font-semibold text-ink-1" onClick={onDrop}>
             放弃
           </button>
-          <span className="ml-auto text-[11px] text-ink-3">未经确认不会下发</span>
         </div>
       )}
     </div>
@@ -899,10 +890,9 @@ function EvtBar({ events, running, runStatus }: { events: Event[]; running: bool
     <div className="overflow-hidden rounded-lg border border-[var(--border)] bg-card">
       <button className="flex w-full flex-wrap items-center gap-2.5 px-3.5 py-2 text-left text-[12.5px] text-ink-2" onClick={() => setOpen((v) => !v)}>
         <span className="text-[10px] text-ink-3">{open ? '▾' : '▸'}</span>
-        <b className="font-mono text-[12px] text-ink-1">事件流</b>
+        <b className="text-[12.5px] text-ink-1">事件流</b>
         <span>{events.length} 条事件 · 工具 {tools} 次</span>
         <span className={`font-semibold text-[12px] ${summary.cls}`}>{summary.label}</span>
-        <span className="flex-basis-full basis-full text-right text-[11px] text-ink-3">点开查看全部 · 已内联工具标灰</span>
       </button>
       {open && (
         <div className="border-t border-hairline px-3.5 py-2">
@@ -968,7 +958,7 @@ function Composer({
     <div className="relative flex-none border-t border-hairline bg-card px-5 pb-3 pt-2.5">
       {mentionOpen && (
         <div className="absolute bottom-full left-5 right-5 mb-1 overflow-hidden rounded-lg border border-[var(--border)] bg-card shadow-lg">
-          <div className="zrcin-eyebrow px-3 pb-1 pt-2.5">引用意图 —— 选中后在光标处插入 @id，回合输入会展开该意图全文</div>
+          <div className="zrcin-eyebrow px-3 pb-1 pt-2.5">引用意图</div>
           <div className="max-h-56 overflow-y-auto pb-1">
             {mentionIntents.length === 0 && <div className="px-3 pb-2 text-[12px] text-ink-3">还没有任何意图</div>}
             {mentionIntents.map((it) => (
@@ -991,10 +981,7 @@ function Composer({
           </button>
         </div>
       )}
-      <div className="mb-1.5 flex justify-between gap-3 text-[11px] text-ink-3">
-        <span>{enabled ? '当前会话：指挥官 —— 意图建议确认后才会下发' : '当前会话：执行会话（只读）—— 要继续请在指挥官会话描述'}</span>
-        <span>{sending ? '● 助手思考中…' : '● 已连接 · SSE'}</span>
-      </div>
+      {sending && <div className="mb-1.5 text-[11px] text-ink-3">● 助手思考中…</div>}
       {error && <div className="mb-1.5 rounded-md bg-destructive/10 px-3 py-1.5 text-[12px] text-destructive">{error}</div>}
       {attached.length > 0 && (
         <div className="mb-2 flex flex-wrap gap-1.5">
@@ -1015,7 +1002,7 @@ function Composer({
           rows={4}
           value={text}
           disabled={!enabled}
-          placeholder={enabled ? '向指挥官描述下一步；意图建议确认后才会下发…' : '执行会话只读 —— 要继续请在指挥官会话描述，或对运行中意图下发纠偏'}
+          placeholder={enabled ? '向指挥官描述下一步…' : '执行会话只读'}
           onChange={(e) => onText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {
@@ -1047,7 +1034,6 @@ function Composer({
             📎
           </button>
           <span className="mx-0.5 h-4 w-px bg-hairline" />
-          <span className="ml-1.5 text-[10.5px] text-ink-3">Enter 发送 · Shift+Enter 换行</span>
           <button
             className="ml-auto rounded-lg bg-primary-solid px-4 py-1.5 text-[12.5px] font-semibold tracking-wide text-primary-foreground hover:opacity-90 disabled:opacity-45"
             disabled={!enabled || sending || !text.trim()}
