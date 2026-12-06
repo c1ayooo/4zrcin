@@ -8,7 +8,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chainreactors/cyber/exts/4zfence/scoperules"
 	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/scope"
 )
 
 // rewriteLedgerVersion stamps a closed ledger with the schema version an older
@@ -98,6 +100,80 @@ func TestLedgerFutureSchemaIsRefused(t *testing.T) {
 		t.Fatalf("a schema %d ledger was accepted", future)
 	} else if !strings.Contains(err.Error(), "unsupported ledger schema "+strconv.Itoa(future)) {
 		t.Fatalf("refusal does not name the schema: %v", err)
+	}
+}
+
+// Schema 19 only added row kinds (scan_job, scope_rules, egress_proxy), so a
+// ledger an older build wrote at schema 18 must still open and write here.
+// This is the contract that makes the bump safe in one direction; the other
+// direction (an 19 ledger under an 18 build) is what the version stamp refuses.
+func TestLedgerSchema18StillOpensAndWrites(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ledger.sqlite")
+	s, err := OpenSQLite(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.CreateIntent(model.Intent{Title: "十八的账本"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	rewriteLedgerVersion(t, path, schemaMinReadable)
+
+	reopened, err := OpenSQLite(path)
+	if err != nil {
+		t.Fatalf("a schema %d ledger was refused: %v", schemaMinReadable, err)
+	}
+	defer func() { _ = reopened.Close() }()
+	in, err := reopened.CreateIntent(model.Intent{Title: "写进去一条"})
+	if err != nil {
+		t.Fatalf("writing to a schema %d ledger failed: %v", schemaMinReadable, err)
+	}
+	if got, ok := reopened.GetIntent(in.ID); !ok || got.Title != "写进去一条" {
+		t.Fatalf("the write did not survive: %+v ok=%v", got, ok)
+	}
+}
+
+// A ledger carrying every row kind this build knows reads back whole: the
+// version bump exists so these rows can never surprise a build that predates
+// them.
+func TestLedgerWithFenceAndScanJobRowsReadsBack(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ledger.sqlite")
+	s, err := OpenSQLite(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SaveScopeRules(0, scoperules.Set{
+		Enabled: true, DefaultAction: scoperules.ActionRecord,
+		Rules: []scoperules.Rule{{ID: "r1", Action: scoperules.ActionRecord, Method: "*", Host: "10.0.0.0/8"}},
+	}, "operator"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.SaveEgressProxy(0, scope.EgressConfig{Enabled: true, URL: "http://127.0.0.1:8080"}, "operator"); err != nil {
+		t.Fatal(err)
+	}
+	job, err := s.CreateScanJob(model.ScanJob{RequestID: "req-schema-19", Target: "10.0.0.1", Mode: "quick", Status: model.ScanJobStatusSubmitting})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, err := OpenSQLite(path)
+	if err != nil {
+		t.Fatalf("a ledger with the new row kinds does not open: %v", err)
+	}
+	defer func() { _ = reopened.Close() }()
+	if row, ok := reopened.ScopeRules(); !ok || len(row.Set.Rules) != 1 {
+		t.Fatalf("scope rules lost: %+v ok=%v", row, ok)
+	}
+	if _, ok := reopened.EgressProxy(); !ok {
+		t.Fatal("egress proxy lost")
+	}
+	if _, ok := reopened.GetScanJob(job.ID); !ok {
+		t.Fatal("scan job lost")
 	}
 }
 

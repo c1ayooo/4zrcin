@@ -151,7 +151,11 @@ func (s *Store) evidenceURIsLocked(ids []string) []string {
 // proposal rows: an executor's next step is a pending intent registered through
 // the intent path. Schema 17 ledgers may still contain proposal rows the new
 // code must not reinterpret, so they are refused rather than migrated.
-const schemaVersion = 18
+// Schema 19 only adds row kinds (scan_job, scope_rules, egress_proxy) beside
+// the existing ones, so an 18 ledger reads as-is; the reverse is why the
+// version stamp exists — a build that does not know the rows refuses the whole
+// ledger with a named error instead of failing on an unknown row kind.
+const schemaVersion = 19
 
 const schemaMinReadable = 18
 

@@ -157,14 +157,16 @@ func TestRefusedEarlierSchemaDoesNotRewriteMetadata(t *testing.T) {
 	if err := json.Unmarshal(raw, &meta); err != nil {
 		t.Fatal(err)
 	}
-	// T7: A schema 16 ledger is refused by schema 17 without rewriting metadata.
-	meta.Version = schemaVersion - 1
+	// T7: a ledger below schemaMinReadable is refused without rewriting its
+	// metadata. schemaMinReadable (not schemaVersion-1) is the refusal line
+	// since 19: one version back is readable, two are not.
+	meta.Version = schemaMinReadable - 1
 	raw, _ = json.Marshal(meta)
 	if _, err := s.sqlite.db.Exec("UPDATE meta SET payload=? WHERE id=1", raw); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Open(s.Path()); err == nil || !strings.Contains(err.Error(), "unsupported ledger schema "+strconv.Itoa(schemaVersion-1)) {
-		t.Fatalf("expected unsupported ledger schema %d, got: %v", schemaVersion-1, err)
+	if _, err := Open(s.Path()); err == nil || !strings.Contains(err.Error(), "unsupported ledger schema "+strconv.Itoa(schemaMinReadable-1)) {
+		t.Fatalf("expected unsupported ledger schema %d, got: %v", schemaMinReadable-1, err)
 	}
 	var after []byte
 	if err := s.sqlite.db.QueryRow("SELECT payload FROM meta WHERE id=1").Scan(&after); err != nil {
