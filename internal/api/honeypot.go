@@ -6,12 +6,15 @@ package api
 // "this target looks like a honeypot" and nothing here blocks, reroutes or
 // re-grades anything — the model and the operator read it and decide.
 //
-// One note per signature and target, refreshed: a scan and every captured
-// request against the same target would otherwise append one near-identical
-// row per exchange, and a sidecar only carries the signatures that matched on
-// that exchange — so the note's identity is the dedupe unit itself (target ×
-// signature) and the latest observation of that pair replaces its text. The
-// per-event history stays in the run journal, where every sidecar is recorded
+// One note per signature and target, deduped across the whole project: a scan
+// and every captured request against the same target would otherwise append
+// one near-identical row per exchange, and a sidecar only carries the
+// signatures that matched on that exchange — so the note's identity is the
+// dedupe unit itself (target × signature) and the latest observation of that
+// pair replaces its text, whichever direction made it. The refresh is the
+// store's atomic upsert; the row keeps its original intent and source run,
+// and the text names where the latest observation came from. The per-event
+// history stays in the run journal, where every sidecar is recorded
 // verbatim.
 
 import (
@@ -52,24 +55,15 @@ func (s *Server) noteHoneypotHit(runID string, verdict *payloads.HoneypotVerdict
 	}
 }
 
-// recordHoneypotHit lands or refreshes one target×signature note.
+// recordHoneypotHit lands or refreshes one target×signature note. The store
+// upsert is atomic and project-wide: two runs first-hitting the same pair
+// land one row, and a later hit from another direction refreshes it without
+// moving its origin.
 func (s *Server) recordHoneypotHit(run *model.Run, runID string, verdict *payloads.HoneypotVerdict, hit payloads.HoneypotHit, name string) {
 	title := honeypotNoteTitle(verdict.Target, name)
 	summary := fmt.Sprintf("蜜罐特征命中（%.2f）：%s（%s）", hit.Confidence, name, hit.ID)
-	doc := honeypotDoc(runID, verdict, hit, summary)
-	if existing, ok := s.Store.FindDerivedFact(run.IntentID, "note", title); ok {
-		_, err := s.Store.UpdateFact(existing.ID, func(f *model.Fact) {
-			f.SourceRunID = runID
-			f.Summary = summary
-			f.Doc = doc
-			f.DeclaredConfidence = "observed"
-		})
-		if err != nil {
-			log.Printf("run %s: 刷新蜜罐线索失败：%v", runID, err)
-		}
-		return
-	}
-	if _, err := s.Store.AddFact(model.Fact{
+	doc := honeypotDoc(runID, run.IntentID, verdict, hit, summary)
+	if _, _, err := s.Store.UpsertDerivedNote(model.Fact{
 		IntentID:           run.IntentID,
 		SourceRunID:        runID,
 		Kind:               "note",
@@ -80,17 +74,22 @@ func (s *Server) recordHoneypotHit(run *model.Run, runID string, verdict *payloa
 		Origin:             model.OriginDerived,
 		EntityRef:          verdict.Target,
 		Tags:               []string{honeypotTag},
+	}, func(f *model.Fact) {
+		f.Summary = summary
+		f.Doc = doc
+		f.DeclaredConfidence = "observed"
 	}); err != nil {
 		log.Printf("run %s: 落蜜罐线索失败：%v", runID, err)
 	}
 }
 
 // honeypotDoc keeps the evidence of the match: which field matched, which
-// pattern, which observed value satisfied it, and which run saw it.
-func honeypotDoc(runID string, verdict *payloads.HoneypotVerdict, hit payloads.HoneypotHit, summary string) string {
+// pattern, which observed value satisfied it, and which run of which intent
+// saw it latest (the row's own origin stays with its first observation).
+func honeypotDoc(runID, intentID string, verdict *payloads.HoneypotVerdict, hit payloads.HoneypotHit, summary string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "目标：%s（来源 %s）\n", verdict.Target, verdict.Tool)
-	fmt.Fprintf(&b, "来源运行：%s\n", runID)
+	fmt.Fprintf(&b, "最新观测：运行 %s（意图 %s）\n", runID, intentID)
 	fmt.Fprintf(&b, "\n%s", summary)
 	for _, m := range hit.Matches {
 		if m.Value != "" {

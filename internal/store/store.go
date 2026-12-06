@@ -447,6 +447,91 @@ func (s *Store) AddFact(f model.Fact) (model.Fact, error) {
 // FindDerivedFact (claim.go); explicit declarations resolve through
 // FindDeclaration by writer-supplied identity (D74).
 
+// UpsertDerivedNote lands or refreshes one derived note by kind and title,
+// looking across the whole project rather than one intent: a note whose
+// dedupe unit is target×signature (a honeypot assessment, say) is one row
+// per project, and any direction's run that hits the same pair refreshes it.
+// The lookup and the add share the store lock, so two runs whose first hit
+// races cannot land two rows.
+//
+// base carries the created row (including its intent and source run). On a
+// refresh fn rewrites the display text only — the row keeps its own intent
+// and source run, because a fact's origin does not move to another direction;
+// the refreshed text names where the latest observation came from. Returns
+// the row and whether it already existed.
+func (s *Store) UpsertDerivedNote(base model.Fact, fn func(*model.Fact)) (model.Fact, bool, error) {
+	s.mu.Lock()
+	index := -1
+	for i := range s.db.Facts {
+		f := &s.db.Facts[i]
+		if f.Origin != model.OriginDerived || f.SourceRef != "" || f.Kind != base.Kind || f.Title != base.Title {
+			continue
+		}
+		index = i
+		break
+	}
+	if index < 0 {
+		// First hit for this pair: add under the same lock that searched.
+		f := detachFact(base)
+		f.ID = s.uniqueIDLocked("f")
+		if f.CreatedAt.IsZero() {
+			f.CreatedAt = time.Now()
+		}
+		if f.DeclaredConfidence != "inferred" {
+			f.DeclaredConfidence = "observed"
+		}
+		f.RetractedAt, f.RetractedBy, f.RetractedRunID = nil, "", ""
+		f.RetractionReason, f.RetractedClaimVersion = "", 0
+		if f.Origin == "" {
+			f.Origin = model.OriginHeuristic
+		}
+		f.ClaimVersion, f.ClaimHash = 1, claimHash(f)
+		s.db.Facts = append(s.db.Facts, f)
+		err := s.flush("fact")
+		hook := s.onFact
+		uris := s.evidenceURIsLocked(f.EvidenceIDs)
+		out := detachFact(f)
+		s.mu.Unlock()
+		if err == nil && hook != nil {
+			hook(out, uris)
+		}
+		return out, false, err
+	}
+
+	// Refresh: rewrite the text, keep the origin. Claim edits start a new
+	// assertion version, exactly like UpdateFact.
+	previous := s.db.Facts[index]
+	row := detachFact(previous)
+	if fn != nil {
+		fn(&row)
+	}
+	row.IntentID, row.SourceRunID = previous.IntentID, previous.SourceRunID
+	if row.DeclaredConfidence == "" {
+		row.DeclaredConfidence = previous.DeclaredConfidence
+	}
+	if row.DeclaredConfidence != "inferred" {
+		row.DeclaredConfidence = "observed"
+	}
+	row.ClaimHash = claimHash(row)
+	if row.ClaimHash != previous.ClaimHash {
+		row.ClaimVersion = previous.ClaimVersion + 1
+		row.RetractedAt, row.RetractedBy, row.RetractedRunID = nil, "", ""
+		row.RetractionReason, row.RetractedClaimVersion = "", 0
+	} else {
+		row.ClaimVersion = previous.ClaimVersion
+	}
+	s.db.Facts[index] = detachFact(row)
+	out := detachFact(row)
+	err := s.flush("fact")
+	hook := s.onFact
+	uris := s.evidenceURIsLocked(out.EvidenceIDs)
+	s.mu.Unlock()
+	if err == nil && hook != nil {
+		hook(out, uris)
+	}
+	return out, true, err
+}
+
 // UpdateFact mutates an existing row and flushes. The ID and CreatedAt stay:
 // a live fact that later gains evidence is the same fact, not a new one.
 //
