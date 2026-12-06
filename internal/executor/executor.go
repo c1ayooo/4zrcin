@@ -10,10 +10,13 @@ import (
 	"context"
 	"encoding/json"
 	"github.com/chainreactors/cyber/aop/operation"
+	"github.com/chainreactors/cyber/aop/payloads"
 	"github.com/chainreactors/cyber/aop/tool"
 	"github.com/chainreactors/cyber/aop/traffic"
 	"strings"
 	"time"
+
+	"google.golang.org/protobuf/types/known/anypb"
 )
 
 // MaxTurnsCap bounds Request.MaxTurns. Zero means "no cap" (the harness's own
@@ -68,6 +71,12 @@ const (
 	// Guardrail* fields below are that record.
 	KindGuardrailDecision = "guardrail_decision"
 	KindGuardrailReview   = "guardrail_review"
+
+	// KindEvidence is one landed evidence sidecar: a node without a shared
+	// case directory shipped a changed case file as a 4zrcin.Artifact sidecar
+	// and the control plane wrote it into the case directory. The journal
+	// event records path, size and digest — never the bytes.
+	KindEvidence = "evidence"
 )
 
 // Judge identities and the harness emitters that report their usage. These are
@@ -116,8 +125,13 @@ type Event struct {
 	NativeFlow      *traffic.Flow  `json:"-"`
 	NativeOperation *operation.Ref `json:"-"`
 	FlowRef         string         `json:"flow_ref,omitempty"`
-	Kind            string         `json:"kind"`
-	SessionID       string         `json:"session_id,omitempty"`
+	// Evidence carries the raw evidence sidecars decoded from one AOP event
+	// (4zrcin.Artifact, the 4zevidence relay). It exists only between decode
+	// and landing inside the AOP executor: the bytes never reach the journal
+	// or the API. What lands is recorded as its own kind=evidence event.
+	Evidence  []*payloads.Artifact `json:"-"`
+	Kind      string               `json:"kind"`
+	SessionID string               `json:"session_id,omitempty"`
 	// Compact is the typed detail of a context compaction carried by a status
 	// event (cyber.agent.CompactDetail). Compact_start has none, and an older
 	// harness may carry none at all; nil therefore means "not reported", not
@@ -200,6 +214,14 @@ type Event struct {
 	// is never mistaken for an approval.
 	GuardrailExpiresAt        *time.Time `json:"guardrail_expires_at,omitempty"`
 	GuardrailResolutionSource string     `json:"guardrail_resolution_source,omitempty"`
+	// EvidencePath / EvidenceBytes / EvidenceSHA256 describe one landed
+	// evidence sidecar (kind=evidence). The path is case-relative — the same
+	// vocabulary the evidence contract uses. Identical reports a file the
+	// case already held byte for byte: skipped, not rewritten.
+	EvidencePath   string `json:"evidence_path,omitempty"`
+	EvidenceBytes  int    `json:"evidence_bytes,omitempty"`
+	EvidenceSHA256 string `json:"evidence_sha256,omitempty"`
+	EvidenceSame   bool   `json:"evidence_same,omitempty"`
 	// Judge / Input / Output / Total are set only on kind=judge_usage: the
 	// judge's own model-reported token counts, with judge=JudgeJEV|JudgeLLM.
 	// The JSON names are the documented journal contract (input/output/total);
@@ -271,6 +293,12 @@ type Request struct {
 	// MaxTurns is an optional AOP turn cap. Audit has no equivalent flag; a
 	// transport that cannot honour it ignores it.
 	MaxTurns int
+	// Extensions are already-encoded harness fork extensions the caller wants
+	// on this turn's RunTurnRequest (e.g. the CaseSeed payload a node without
+	// a shared case directory needs). The AOP transport appends them after
+	// its own extensions and never inspects them: what travels is what was
+	// encoded. Nil keeps the request bytes identical to a dispatch without it.
+	Extensions []*anypb.Any
 }
 
 // NodeInfo is one execution location as the console sees it.
@@ -293,6 +321,12 @@ type NodeInfo struct {
 	Endpoint string `json:"endpoint,omitempty"`
 	// Bin is the audit binary; empty for an AOP node.
 	Bin string `json:"bin,omitempty"`
+	// SharedCase carries the node's own declaration (internal/node.Spec):
+	// nil means the case directory is shared, exactly as every deployment
+	// declared before the field existed; false names a node without the
+	// shared filesystem, which takes its inputs as a CaseSeed payload and
+	// returns evidence over the wire.
+	SharedCase *bool `json:"shared_case,omitempty"`
 }
 
 // RulesSyncView is one node's instance rule library sync result: the

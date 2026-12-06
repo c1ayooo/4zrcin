@@ -60,10 +60,21 @@ type Spec struct {
 	Bin  string            `json:"bin,omitempty"`
 	Args []string          `json:"args,omitempty"`
 	Env  map[string]string `json:"env,omitempty"`
-	// Note on the AOP form: the agent's working directory is the host's, so the
-	// case directory must be visible to it at the same path (same machine or an
-	// identical mount). There is no file-read RPC to fall back on.
+	// SharedCase says whether the node sees the control plane's case directory
+	// at the same path (same machine or an identical mount). Omitted or true is
+	// the historical behavior every existing nodes.json keeps; false declares a
+	// node without the shared filesystem. Such a node takes its turn inputs as
+	// a CaseSeed payload (upstream fork patch 26), returns its changed case
+	// files as evidence sidecars (--evidence), and works in a node-local
+	// workspace under its host's directory instead of the control-plane path.
+	SharedCase *bool `json:"shared_case,omitempty"`
 }
+
+// SharesCase reports whether the node sees the control plane's case directory
+// at the same path. A missing declaration means it does: every nodes.json
+// written before the field existed describes a shared deployment, and a
+// spelled-out true reads the same.
+func (s Spec) SharesCase() bool { return s.SharedCase == nil || *s.SharedCase }
 
 // Registry is the instance-level list of nodes plus the default one.
 type Registry struct {
@@ -136,6 +147,9 @@ func New(specs []Spec, def string) (*Registry, error) {
 			}
 			if strings.TrimSpace(s.AOP) != "" {
 				return nil, fmt.Errorf("节点 %s 既是 audit 又是 aop：cyber-audit 是本地进程，不通过宿主跑", s.ID)
+			}
+			if !s.SharesCase() {
+				return nil, fmt.Errorf("节点 %s 声明 shared_case=false：审计节点是控制面本机的一次性进程，目录必然共享，声明不共享无从执行", s.ID)
 			}
 		} else {
 			if strings.TrimSpace(s.AOP) == "" {
@@ -297,6 +311,9 @@ func (r *Registry) Infos() []executor.NodeInfo {
 		info := executor.NodeInfo{ID: id, Note: s.Note, Default: id == r.def}
 		if s.AOP != "" {
 			info.Transport, info.Endpoint = "aop", s.AOP
+			// The pointer carries the declaration itself: nil stays "shared",
+			// the console reads the same default the dispatcher applies.
+			info.SharedCase = s.SharedCase
 		} else {
 			// An audit node is the only form with a local binary (D64).
 			info.Transport, info.Bin = "audit", s.Bin
@@ -433,7 +450,7 @@ func (r *Router) Run(ctx context.Context, req executor.Request, emit func(execut
 	case spec.AOP != "":
 		// The host owns its model configuration; passing CYBER_* here would be
 		// a lie the host cannot honour (docs/14).
-		ex := aopexec.Executor{BaseURL: spec.AOP, Token: spec.Token, Agent: spec.Agent, Timeout: r.timeout}
+		ex := aopexec.Executor{BaseURL: spec.AOP, Token: spec.Token, Agent: spec.Agent, Timeout: r.timeout, SeparateCase: !spec.SharesCase()}
 		res, err := ex.Run(ctx, req, emit)
 		if err != nil {
 			return res, fmt.Errorf("节点 %s（AOP %s）：%w", id, spec.AOP, err)

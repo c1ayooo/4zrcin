@@ -27,6 +27,7 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/aop"
 	"github.com/c1ayooo/4zrcin/internal/executor"
 	pb "github.com/chainreactors/cyber/aop"
+	"github.com/chainreactors/cyber/aop/payloads"
 )
 
 // Executor is the AOP form of executor.Executor.
@@ -41,6 +42,13 @@ type Executor struct {
 	// Timeout bounds one turn: how long the host may work before the control
 	// plane gives up on this session's turn.
 	Timeout time.Duration
+	// SeparateCase marks a node that does NOT see the control plane's case
+	// directory at the same path: the turn then works in a node-local
+	// workspace under the host's directory, the inputs travel as the caller's
+	// CaseSeed extension, and the node's changed case files come back as
+	// evidence sidecars. The zero value is the historical default (shared),
+	// so an Executor built without the field behaves exactly as before.
+	SeparateCase bool
 }
 
 func (e *Executor) Name() string { return "aop(" + e.BaseURL + ")" }
@@ -66,7 +74,22 @@ func (e *Executor) Run(ctx context.Context, req executor.Request, emit func(exec
 	}
 	defer conn.Close()
 
-	sess, continued, err := e.session(ctx, conn, req)
+	// A node declared without a shared case directory works in a workspace of
+	// its own: a deterministic path under the host's directory, so the file
+	// tools' os.Root accepts it and a resumed turn lands on the same tree. The
+	// control-plane case path stays the journal/marker/evidence anchor here;
+	// only what travels to the node changes.
+	turnDir := req.WorkDir
+	var hostView aop.Agent
+	if e.SeparateCase {
+		dir, host, err := e.nodeWorkspace(ctx, req)
+		if err != nil {
+			return executor.Result{ExitCode: -1}, err
+		}
+		turnDir, hostView = dir, host
+	}
+
+	sess, continued, err := e.session(ctx, conn, req, turnDir)
 	if err != nil {
 		return executor.Result{ExitCode: -1}, err
 	}
@@ -118,9 +141,21 @@ func (e *Executor) Run(ctx context.Context, req executor.Request, emit func(exec
 		closeUnstartedSession("技能读不到")
 		return executor.Result{ExitCode: -1}, skillErr
 	}
-	host := e.sessionAgent(ctx, client, sess.GetNodeId())
-	gotHost := strings.TrimSpace(host.WorkingDir) != ""
-	fullPrompt, promptErr := promptFor(req.Prompt+skills, req.WorkDir, host.WorkingDir)
+	host := aop.Agent{}
+	gotHost := false
+	// For a node without a shared directory the prompt and the turn both speak
+	// the node-local workspace, and the workspace was computed from the agent
+	// view taken before the session opened; reusing that view keeps the prompt,
+	// the seed paths and the WorkDir extension on one answer even if the host's
+	// listing changed mid-dispatch. A shared node keeps its own lookup.
+	promptDir := req.WorkDir
+	if e.SeparateCase {
+		host, gotHost, promptDir = hostView, true, turnDir
+	} else {
+		host = e.sessionAgent(ctx, client, sess.GetNodeId())
+		gotHost = strings.TrimSpace(host.WorkingDir) != ""
+	}
+	fullPrompt, promptErr := promptFor(req.Prompt+skills, promptDir, host.WorkingDir)
 	if promptErr != nil {
 		closeUnstartedSession("工作目录不在宿主里")
 		return executor.Result{ExitCode: -1}, promptErr
@@ -187,7 +222,12 @@ func (e *Executor) Run(ctx context.Context, req executor.Request, emit func(exec
 		ToolEnv:    sessionToolEnv(req.WorkDir),
 		// The case directory travels on every turn: a resumed turn does not
 		// re-open the session, so the host can only learn the workspace here.
-		WorkDir: req.WorkDir,
+		// A node without a shared directory gets its node-local workspace.
+		WorkDir: promptDir,
+		// Already-encoded fork extensions (e.g. the CaseSeed payload the
+		// dispatcher packed for a node without a shared case directory) go on
+		// verbatim; empty keeps the request bytes unchanged.
+		Extensions: req.Extensions,
 	}
 	receipt, err := conn.RunTurnOpts(ctx, sess.GetId(), turnID, fullPrompt, turnOpts)
 	if err != nil {
@@ -346,6 +386,15 @@ func (e *Executor) Run(ctx context.Context, req executor.Request, emit func(exec
 			if !accept(ev) {
 				continue
 			}
+			// Evidence sidecars land before anything else the event triggers,
+			// so a carrier that shares the event with turn_ended still lands,
+			// and settlement — which reads the case directory only after Run
+			// returns — always sees the shipped files. Journal-only rows: a
+			// landing problem is a visible error, not a failed turn (the same
+			// boundary the media preservation uses).
+			for _, item := range evidenceEvents(req.WorkDir, ev) {
+				emit(item)
+			}
 			switch p := ev.GetPayload().(type) {
 			case *pb.Event_MessageDelta:
 				deltas.WriteString(p.MessageDelta.GetText())
@@ -395,7 +444,12 @@ func belongsToTurn(ev *pb.Event, sessionID, turnID string) bool {
 // continue_session). Reuse is refused when the marker belongs to another host:
 // silently opening a new session instead would look like a successful
 // continuation while the context is gone.
-func (e *Executor) session(ctx context.Context, conn *aop.Conn, req executor.Request) (*pb.Session, bool, error) {
+//
+// turnDir is the workspace the session is opened with: the control-plane case
+// directory on a shared node, the node-local workspace on a node declared
+// without one. It is resolved before the open because the session keeps the
+// workspace it was created with (applyTurnWorkDir refuses a later conflict).
+func (e *Executor) session(ctx context.Context, conn *aop.Conn, req executor.Request, turnDir string) (*pb.Session, bool, error) {
 	if req.Resume {
 		m, ok := readMarker(req.WorkDir)
 		if !ok {
@@ -435,8 +489,9 @@ func (e *Executor) session(ctx context.Context, conn *aop.Conn, req executor.Req
 	// The session owns its workspace: tools resolve relative paths there instead
 	// of the agent process directory (<data>), so a run that writes
 	// `screenshot.png` or `board_end.json` without a prefix lands in its own
-	// case/commander directory (D110). The fork reads this extension.
-	workDir := req.WorkDir
+	// case/commander directory (D110). The fork reads this extension. A node
+	// declared without a shared case directory gets its node-local workspace.
+	workDir := turnDir
 	if abs, err := filepath.Abs(workDir); err == nil {
 		workDir = abs
 	}
@@ -479,6 +534,35 @@ func (e *Executor) sessionAgent(ctx context.Context, c *aop.Client, nodeID strin
 	}
 	a, _ := aop.Find(agents, nodeID)
 	return a
+}
+
+// nodeWorkspace resolves the node-local turn workspace for a node declared
+// without a shared case directory. The host must report its agent's working
+// directory: the workspace is `<hostDir>/.zrcin-cases/<case>` — deterministic
+// per intent, so a resumed turn finds the same tree, and inside the host
+// directory, so the file tools' os.Root accepts it. The returned agent view is
+// the one the path was computed from; the caller renders the prompt against it.
+func (e *Executor) nodeWorkspace(ctx context.Context, req executor.Request) (string, aop.Agent, error) {
+	client := aop.New(e.BaseURL, e.Token)
+	// The same selector session() resolves with: a resume follows the marker's
+	// agent when the request does not pin one, so the workspace lands on the
+	// node the session actually lives on.
+	selector := e.Agent
+	if req.Resume {
+		if m, ok := readMarker(req.WorkDir); ok && m.Agent != "" && e.Agent == "" {
+			selector = m.Agent
+		}
+	}
+	nodeID, err := client.NodeID(ctx, selector)
+	if err != nil {
+		return "", aop.Agent{}, err
+	}
+	host := e.sessionAgent(ctx, client, nodeID)
+	dir := strings.TrimSpace(host.WorkingDir)
+	if dir == "" {
+		return "", host, errors.New("不共享目录的节点没有上报 agent 工作目录（宿主 ListAgents 缺 working_dir）：无法确定节点本地工作目录，把 scan 起在一个固定工作目录后重试")
+	}
+	return filepath.Join(dir, ".zrcin-cases", filepath.Base(req.WorkDir)), host, nil
 }
 
 // ErrNoSession means the case has no AOP session to continue.
@@ -736,6 +820,16 @@ func absorbJudgeUsage(res *executor.Result, judge string, ev executor.Event) {
 // the payload names, so the mapping is a switch and never a guess.
 func event(ev *pb.Event) executor.Event {
 	out := executor.Event{ID: ev.GetId(), TurnID: ev.GetTurnId(), Kind: executor.KindRaw, At: time.Now(), SessionID: ev.GetSessionId(), Emitter: ev.GetEmitter(), Raw: rawJSON(ev)}
+	// Evidence sidecars ride event.Extensions on the 4zevidence relay's own
+	// carriers. They are decoded here — once, ahead of every payload branch —
+	// so a sidecar is recognized no matter which event carried it, and the
+	// bytes stay in this field only until the run loop lands them.
+	for _, sidecar := range ev.GetExtensions() {
+		artifact, ok := payloads.ParseArtifact(sidecar)
+		if ok {
+			out.Evidence = append(out.Evidence, &artifact)
+		}
+	}
 	if ext := ev.GetExtension(); ext != nil && ext.MessageIs(new(traffic.Flow)) {
 		value := new(traffic.Flow)
 		if err := ext.UnmarshalTo(value); err != nil {

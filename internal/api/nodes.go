@@ -28,7 +28,11 @@ type nodeView struct {
 	Transport   string `json:"transport,omitempty"`
 	Endpoint    string `json:"endpoint,omitempty"`
 	Bin         string `json:"bin,omitempty"`
-	Terminal    bool   `json:"terminal,omitempty"`
+	// SharedCase is the node's own declaration: nil stays shared (the shape
+	// every existing deployment already reads); false names a node the
+	// control plane seeds with turn inputs and collects evidence from.
+	SharedCase *bool `json:"shared_case,omitempty"`
+	Terminal   bool  `json:"terminal,omitempty"`
 	// Bound is the project allowlist; ProjectDefault is its dispatch default.
 	Bound          bool             `json:"bound"`
 	ProjectDefault bool             `json:"project_default,omitempty"`
@@ -117,6 +121,7 @@ func (s *Server) nodeViews() []nodeView {
 			Transport:      n.Transport,
 			Endpoint:       n.Endpoint,
 			Bin:            n.Bin,
+			SharedCase:     n.SharedCase,
 			Terminal:       n.Transport == "aop",
 			Bound:          containsNode(bound, n.ID),
 			ProjectDefault: n.ID == def,

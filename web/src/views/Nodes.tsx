@@ -27,7 +27,7 @@ export function Nodes() {
   const [terminal, setTerminal] = useState<string | null>(null)
   const [saving,setSaving]=useState(false)
   const [error,setError]=useState('')
-  const [join,setJoin]=useState<{args:string[];note:string;workspace:string}|null>(null)
+  const [join,setJoin]=useState<{args:string[];note:string;workspace:string;separate:boolean}|null>(null)
   async function bind(id:string, enable:boolean, makeDefault=false){
     if (!enable && nodes.length === 1) return
     setSaving(true);setError('')
@@ -37,7 +37,7 @@ export function Nodes() {
     const def=makeDefault?id:next.includes(current)?current:next[0]??''
     try{await api.setNodes(next,def);list.reload()}catch(e){setError(e instanceof Error?e.message:String(e))}finally{setSaving(false)}
   }
-  async function setup(){try{setJoin(await api.nodeJoin())}catch(e){setError(e instanceof Error?e.message:String(e))}}
+  async function setup(shared=true){try{setJoin({...await api.nodeJoin(shared),separate:!shared})}catch(e){setError(e instanceof Error?e.message:String(e))}}
 
 
   return (
@@ -57,9 +57,12 @@ export function Nodes() {
           {error&&<Callout tone="destructive">{error}</Callout>}
           {list.data?.discovery_error&&<Callout tone="warning">节点发现暂不可用，已保留上次列表：{list.data.discovery_error}</Callout>}
           <Panel title="接入 scan 节点">
-            <p className="mb-2 text-xs text-ink-3">连接同一个 Hub 后自动发现。执行者通过共享项目目录交接文件；跨机器时共享路径和平台 API 都需要可达。</p>
-            <Button size="sm" variant="outline" onClick={()=>void setup()}>生成原生接入命令</Button>
-            {join&&<div className="mt-3 space-y-2 text-xs"><p>{join.note}</p><p className="font-mono zrcin-break">项目目录：{join.workspace}</p><pre className="zrcin-break whitespace-pre-wrap rounded bg-surface-2 p-2">cyber-scan {join.args.map(a=>`'${a.replace(/'/g,"'\"'\"'")}'`).join(' ')}</pre><Button size="xs" variant="ghost" onClick={()=>setJoin(null)}>隐藏接入凭据</Button></div>}
+            <p className="mb-2 text-xs text-ink-3">连接同一个 Hub 后自动发现。共享目录的节点用同一挂载路径交接文件；不共享目录的节点由控制面随回合播种输入、回传证据，无需挂载。</p>
+            <div className="flex gap-2">
+              <Button size="sm" variant="outline" onClick={()=>void setup()}>共享目录接入</Button>
+              <Button size="sm" variant="ghost" onClick={()=>void setup(false)}>不共享目录接入</Button>
+            </div>
+            {join&&<div className="mt-3 space-y-2 text-xs"><p>{join.note}</p>{!join.separate&&<p className="font-mono zrcin-break">项目目录：{join.workspace}</p>}<pre className="zrcin-break whitespace-pre-wrap rounded bg-surface-2 p-2">cyber-scan {join.args.map(a=>`'${a.replace(/'/g,"'\"'\"'")}'`).join(' ')}</pre><Button size="xs" variant="ghost" onClick={()=>setJoin(null)}>隐藏接入凭据</Button></div>}
           </Panel>
           {list.error && (
             <Callout tone="destructive">
@@ -135,6 +138,7 @@ export function Nodes() {
                             )}
                             {n.name && <span className="text-xs text-ink-2">{n.name}</span>}
                             {n.agent && <Badge size="sm" variant="info">scan</Badge>}
+                            {n.shared_case === false && <Badge size="sm" variant="muted">目录不共享</Badge>}
                             {n.default && <Badge size="sm" variant="secondary">实例默认</Badge>}
                             {n.project_default && <Badge size="sm" variant="primary">项目默认</Badge>}
                             <StatusIndicator
@@ -204,7 +208,7 @@ export function Nodes() {
           <Callout tone="info">
             <div className="space-y-1.5 text-xs">
               <p>控制台管理本机 Hub 与配对 scan；连接同一个 Hub 的其他 scan 自动出现在列表中，按项目启用并设置默认节点。</p>
-              <p>节点间通过共享项目目录交接文件，绝对路径必须一致。远端节点还需能访问平台 API；断线时会话保留在原节点，不自动改派。</p>
+              <p>共享目录的节点之间通过项目目录交接文件，绝对路径必须一致；声明目录不共享的节点由控制面随回合播种输入并回传证据。远端节点还需能访问平台 API；断线时会话保留在原节点，不自动改派。</p>
               <p>终端连接所选 scan；关闭面板不会停止节点。其他 scan 的进程由其启动方管理。</p>
             </div>
           </Callout>

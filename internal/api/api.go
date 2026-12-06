@@ -49,6 +49,7 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/traffic"
 	"github.com/c1ayooo/4zrcin/internal/verifier"
 	"github.com/c1ayooo/4zwebshell/webshell"
+	"google.golang.org/protobuf/types/known/anypb"
 )
 
 // DeliveryMeta is the sender attribution every live transport seam carries.
@@ -2500,6 +2501,24 @@ func (s *Server) dispatch(base context.Context, in model.Intent, runID, nodeID s
 	stopCleanup := s.startCleanupWindow(ctx, runID, in.ID, workDir)
 	defer stopCleanup()
 	s.appendEventLogged(runID, "input", map[string]any{"kind": "input", "at": time.Now(), "text": prompt, "prompt_section": "task_brief"})
+	// A node declared without a shared case directory takes this turn's inputs
+	// as a CaseSeed payload riding the turn's extensions. The pack runs after
+	// every case write above (run inputs, brief archive, identity, access,
+	// skills, knowledge base), so what travels is exactly what a shared node
+	// would have read from disk. Crossing a wire limit fails the dispatch with
+	// the file and the budget named: a truncated seed would silently break
+	// every relative path the brief promises.
+	var turnExtensions []*anypb.Any
+	if !nodeSharesCase(s.Exec, nodeID) {
+		seed, seedErr := seedCaseInputs(workDir, runID, resume)
+		if seedErr != nil {
+			s.finish(runID, in.ID, model.RunFailed, seedErr.Error(), executor.Result{}, 0)
+			return
+		}
+		if seed != nil {
+			turnExtensions = append(turnExtensions, seed)
+		}
+	}
 	res, runErr := s.Exec.Run(ctx, executor.Request{
 		IntentID:   in.ID,
 		Prompt:     prompt,
@@ -2511,6 +2530,7 @@ func (s *Server) dispatch(base context.Context, in model.Intent, runID, nodeID s
 		Eval:       in.Eval,
 		EvalRounds: in.EvalRounds,
 		MaxTurns:   in.MaxTurns,
+		Extensions: turnExtensions,
 	}, func(ev executor.Event) {
 		// The first event is the confirmable node that proves the executor's
 		// session started this turn, including the wait results the archived

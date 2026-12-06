@@ -21,6 +21,7 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/executor"
 	"github.com/c1ayooo/4zrcin/internal/ws"
 	pb "github.com/chainreactors/cyber/aop"
+	operationpb "github.com/chainreactors/cyber/aop/operation"
 	types "github.com/chainreactors/cyber/core/types"
 )
 
@@ -74,6 +75,14 @@ type fakeHost struct {
 	// It is runtime lineage, not a delegation, and must not reach executor.Event
 	// as ParentSessionID.
 	rootParent string
+	// evidenceSidecars, when set, publishes one evidence carrier before the
+	// turn's terminal: an Event_Extension whose Extensions carry pre-built
+	// 4zrcin.Artifact sidecars — the exact wire shape exts/4zevidence emits
+	// for a node started with --evidence.
+	evidenceSidecars []*anypb.Any
+	// turnExts records the raw extension list of each RunTurn request, so a
+	// test can pin what travelled beside the built extensions.
+	turnExts [][]*anypb.Any
 }
 
 // fakeChild makes the fake host publish a subagent session: its own
@@ -292,6 +301,7 @@ func (h *fakeHost) handler(t *testing.T) http.HandlerFunc {
 				h.cont = append(h.cont, req.GetContinueSession())
 				h.runGoals = append(h.runGoals, goal)
 				h.runCriteria = append(h.runCriteria, criteria)
+				h.turnExts = append(h.turnExts, append([]*anypb.Any(nil), req.GetExtensions()...))
 				known := h.sessions[req.GetSessionId()]
 				h.mu.Unlock()
 				if req.GetContinueSession() && !known {
@@ -395,6 +405,12 @@ func (h *fakeHost) handler(t *testing.T) http.HandlerFunc {
 								StopReason: "completed", Usage: child.usage(),
 							}}})
 							event(sub, &pb.Event{SessionId: child.session(), Payload: &pb.Event_SessionEnded{SessionEnded: &pb.SessionEnded{Reason: "completed"}}})
+						}
+					}
+					if len(h.evidenceSidecars) > 0 {
+						completed, err := anypb.New(&operationpb.Completed{Kind: "process", Name: "bash"})
+						if err == nil {
+							event(sub, &pb.Event{SessionId: sid, TurnId: tid, Extensions: append([]*anypb.Any{completed}, h.evidenceSidecars...), Payload: &pb.Event_Extension{Extension: completed}})
 						}
 					}
 					if !h.noParentUsage {

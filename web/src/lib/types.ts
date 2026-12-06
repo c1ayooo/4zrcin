@@ -192,6 +192,12 @@ export interface NodeInfo {
   endpoint?: string
   /** The audit binary; empty for an AOP node. */
   bin?: string
+  /**
+   * The node's own declaration (nodes.json): absent or true reads shared —
+   * the case directory is visible at the same path; false names a node the
+   * control plane seeds with turn inputs and collects evidence from.
+   */
+  shared_case?: boolean
   /** True when the console can open a shell on it (AOP hosts only). */
   terminal?: boolean
   host?: HostRuntimeStatus

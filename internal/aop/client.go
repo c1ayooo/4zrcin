@@ -473,6 +473,12 @@ type TurnOptions struct {
 	// its session, so the host would otherwise keep whatever workspace that
 	// session was created with (the agent's process directory after a restart).
 	WorkDir string
+	// Extensions are already-encoded harness fork extensions to append to this
+	// turn's RunTurnRequest (e.g. the CaseSeed payload a node without a shared
+	// case directory needs). They go on after the extensions this client builds
+	// itself, in order, and are never inspected here. Nil keeps the request
+	// bytes identical to a turn without it.
+	Extensions []*anypb.Any
 }
 
 const agentRunOptionsTypeURL = "type.googleapis.com/cyber.agent.AgentRunOptions"
@@ -525,6 +531,9 @@ func (c *Conn) RunTurnOpts(ctx context.Context, sessionID, turnID, prompt string
 	if extension := WorkDirExtension(opts.WorkDir); extension != nil {
 		req.Extensions = append(req.Extensions, extension)
 	}
+	// Caller-supplied extensions travel verbatim after everything above; a
+	// nil slice appends nothing, so the wire bytes stay what they always were.
+	req.Extensions = append(req.Extensions, opts.Extensions...)
 	request := &pb.ProtocolMessage{Message: &pb.ProtocolMessage_RunTurnRequest{
 		RunTurnRequest: req,
 	}}

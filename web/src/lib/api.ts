@@ -500,7 +500,11 @@ export const api = {
   // ---- project: execution locations and their binding (docs/14-nodes.md) ----
 
   nodes: () => get<NodesResponse>(`${pbase()}/api/nodes`),
-	nodeJoin: () => get<{server_url:string;args:string[];workspace:string;note:string}>(`${pbase()}/api/nodes/join`),
+  // shared=false answers for a node declared without a shared case directory:
+  // the start command then carries --evidence (evidence return) and no mount
+  // is needed — inputs travel with each turn.
+  nodeJoin: (shared = true) =>
+    get<{server_url:string;args:string[];workspace:string;note:string}>(`${pbase()}/api/nodes/join${shared ? '' : '?shared=false'}`),
   setNodes: (nodes: string[], def: string) =>
     put<NodesResponse>(`${pbase()}/api/nodes`, { nodes, default: def }),
 
