@@ -106,11 +106,10 @@ func (m *fixtureModel) handler(t *testing.T) http.HandlerFunc {
 		t.Logf("fixture model %s %s: stream=%t marker=%q nth=%d", time.Now().Format("15:04:05.000"), r.URL.Path, req.Stream, marker, nth)
 		switch {
 		case marker == seedMarker && nth == 1:
-			// The declaration line the settlement ingests, written on the node.
-			// Shell writes (not the write tool) on purpose: the node's in-band
-			// evidence relay panics on a successful write (exts/4zevidence
-			// fileAccess dereferences a nil event.Err), so the sidecar must
-			// come from the process-completion diff. Reported upstream.
+			// The declaration line the settlement ingests, written on the node
+			// with the shell so the process-diff relay carries it (the write
+			// tool's sidecar rides the in-band relay asserted separately
+			// below).
 			plan = &toolCallPlan{
 				Name:     "bash",
 				Args:     quoteJSON(`printf '%s\n' '{"kind":"note","title":"` + seedMarker + `-FACT","summary":"节点侧写入的观察线","doc":"由真实 scan 经证据边车回传","confidence":"observed"}' > .zrcin/facts.jsonl`),
@@ -121,6 +120,16 @@ func (m *fixtureModel) handler(t *testing.T) http.HandlerFunc {
 				Name:     "bash",
 				Args:     quoteJSON(`mkdir -p raw && printf 'TW-EVIDENCE-PROOF-BYTES\n' > raw/proof.txt`),
 				Template: `{"command":%s}`,
+			}
+		case marker == seedMarker && nth == 3:
+			// The in-band relay: the write tool's own file access ships its
+			// sidecar directly (no process snapshot involved). The path stays
+			// at the workspace root — the write tool does not create missing
+			// parent directories.
+			plan = &toolCallPlan{
+				Name:     "write",
+				Args:     quoteJSON("TW-EVIDENCE-INBAND-BYTES\n"),
+				Template: `{"path":"proof-inband.txt","content":%s}`,
 			}
 		case (marker == m.shadowNonce || marker == m.blockNonce) && nth == 1:
 			m.mu.Lock()
@@ -395,7 +404,7 @@ func TestHarnessSeparateCaseSeedsInputsAndReturnsEvidence(t *testing.T) {
 	f := startSeparateCaseFixture(t, ctx)
 	f.waitNodeReady(t, ctx)
 
-	intentID, runID := f.dispatchIntent(t, seedMarker+" 端到端", 6)
+	intentID, runID := f.dispatchIntent(t, seedMarker+" 端到端", 8)
 	diag := func() string {
 		return f.dumpTrees(intentID) + "\n" + f.journalTail(runID) + "\n" + workerLog(f.nodeDir)
 	}
@@ -486,6 +495,25 @@ func TestHarnessSeparateCaseSeedsInputsAndReturnsEvidence(t *testing.T) {
 	}
 	if !journalHasEvidence {
 		t.Fatalf("journal 里没有 kind=evidence 的回传记录\n%s", diag())
+	}
+
+	// A2b: the write tool's own file access rides the in-band relay — no
+	// process snapshot involved. The bytes land identically and the journal
+	// names the path. On an unfixed harness the in-band relay panics on every
+	// successful write, so this half is what turns red there.
+	inbandControl := filepath.Join(f.s.CaseRoot, intentID, "proof-inband.txt")
+	waitFor(t, 15*time.Second, func() bool {
+		raw, err := os.ReadFile(inbandControl)
+		return err == nil && strings.Contains(string(raw), "TW-EVIDENCE-INBAND-BYTES")
+	}, func() string { return "write 工具写的文件未回传（in-band 边车未生效）\n" + diag() })
+	nodeInband, _ := os.ReadFile(filepath.Join(nodeCase, "proof-inband.txt"))
+	landedInband, err := os.ReadFile(inbandControl)
+	if err != nil || string(landedInband) != string(nodeInband) {
+		t.Fatalf("in-band 回传内容不一致：控制面 %q vs 节点 %q\n%s", landedInband, nodeInband, diag())
+	}
+	if raw, err := os.ReadFile(f.runJournalPath(runID)); err != nil ||
+		!strings.Contains(string(raw), `"evidence_path":"proof-inband.txt"`) {
+		t.Fatalf("journal 里没有 write 工具的 kind=evidence 回传记录\n%s", diag())
 	}
 
 	// A3: the declaration the model wrote on the node settled into the ledger.
