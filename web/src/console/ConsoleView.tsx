@@ -7,6 +7,7 @@ import { Page } from '@/components/Page'
 import { summarizeIntentFacts } from '@/lib/intent-detail'
 import { parsePeerDelivery, shortAddress } from '@/lib/ioa'
 import type { ConsoleAttachment, Event, Intent } from '@/lib/types'
+import { isImageAttachment } from './attachment.ts'
 import {
   buildIntentGroups,
   consoleRounds,
@@ -263,6 +264,9 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
   // ---- composer ----
   const [text, setText] = useState('')
   const [attached, setAttached] = useState<ConsoleAttachment[]>([])
+  // 图片附件的本地缩略预览：上传响应与所选文件同序，图片用本地的
+  // objectURL 直接预览，不需要新的读回接口。发送或移除时释放。
+  const [thumbs, setThumbs] = useState<Record<string, string>>({})
   const [sending, setSending] = useState(false)
   const [composerError, setComposerError] = useState('')
   const [sessionFilter, setSessionFilter] = useSessionState('console.search', '')
@@ -340,8 +344,15 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
   const uploadFiles = async (files: FileList | null) => {
     if (!files?.length) return
     setComposerError('')
+    const picked = Array.from(files)
     try {
-      const resp = await api.uploadAttachments(Array.from(files))
+      const resp = await api.uploadAttachments(picked)
+      const previews: Record<string, string> = {}
+      picked.forEach((file, i) => {
+        const saved = resp.files[i]
+        if (saved && isImageAttachment(saved.mime)) previews[saved.path] = URL.createObjectURL(file)
+      })
+      if (Object.keys(previews).length > 0) setThumbs((prev) => ({ ...prev, ...previews }))
       setAttached((prev) => [...prev, ...resp.files])
     } catch (e) {
       setComposerError(e instanceof ApiError ? e.message : '上传失败')
@@ -361,6 +372,10 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
       })
       setText('')
       setAttached([])
+      setThumbs((prev) => {
+        for (const url of Object.values(prev)) URL.revokeObjectURL(url)
+        return {}
+      })
       pinnedRef.current = true
       await runs.reload()
     } catch (e) {
@@ -622,7 +637,21 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
           text={text}
           onText={setText}
           attached={attached}
-          onRemoveAttachment={(i) => setAttached((prev) => prev.filter((_, idx) => idx !== i))}
+          thumbs={thumbs}
+          onRemoveAttachment={(i) => {
+            const removed = attached[i]
+            if (removed) {
+              const url = thumbs[removed.path]
+              if (url) URL.revokeObjectURL(url)
+              setThumbs((prev) => {
+                if (!url) return prev
+                const next = { ...prev }
+                delete next[removed.path]
+                return next
+              })
+            }
+            setAttached((prev) => prev.filter((_, idx) => idx !== i))
+          }}
           onPickFiles={() => fileInputRef.current?.click()}
           onSend={send}
           sending={sending}
@@ -923,6 +952,7 @@ function Composer({
   text,
   onText,
   attached,
+  thumbs,
   onRemoveAttachment,
   onPickFiles,
   onSend,
@@ -938,6 +968,8 @@ function Composer({
   text: string
   onText: (v: string) => void
   attached: ConsoleAttachment[]
+  /** 图片附件的本地预览地址（path → objectURL）；非图片或未上传完成时缺省。 */
+  thumbs: Record<string, string>
   onRemoveAttachment: (index: number) => void
   onPickFiles: () => void
   onSend: () => void
@@ -989,6 +1021,9 @@ function Composer({
         <div className="mb-2 flex flex-wrap gap-1.5">
           {attached.map((f, i) => (
             <span key={f.path} className="inline-flex max-w-[280px] items-center gap-1.5 rounded-full border border-[var(--border)] bg-surface-2 px-2.5 py-0.5 text-[11.5px] text-ink-2">
+              {isImageAttachment(f.mime) && thumbs[f.path] && (
+                <img src={thumbs[f.path]} alt="" aria-hidden="true" className="h-6 w-6 flex-none rounded object-cover" />
+              )}
               <span className="truncate">{f.name ?? f.path}</span>
               <span className="flex-none font-mono text-[10.5px] text-ink-3">{f.bytes ? `${Math.round(f.bytes / 1024)}KB` : ''}</span>
               <button className="flex-none text-[12px] text-ink-3 hover:text-destructive" onClick={() => onRemoveAttachment(i)}>
