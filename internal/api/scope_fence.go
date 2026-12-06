@@ -1,6 +1,6 @@
 package api
 
-// The project fence face (docs/upstream-backlog.md #12): the scope-rule table
+// The project fence face (docs/01-architecture.md §12): the scope-rule table
 // and the egress binding, read and edited like the three documents — revision
 // compared on every save, the whole table refused when any field is bad, and
 // the unconfigured project answered as such. Only the operator writes: these

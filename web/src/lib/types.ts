@@ -2838,7 +2838,7 @@ export interface DocumentSaveResponse {
 }
 
 // ---------------------------------------------------------------------------
-// 范围围栏（docs/upstream-backlog.md #12）：项目范围规则表、每项目出口代理、
+// 范围围栏：项目范围规则表、每项目出口代理、
 // 实例红线。字段名即节点的解析 schema（harness fork 的 Go 类型），不改名。
 // ---------------------------------------------------------------------------
 
@@ -3063,7 +3063,7 @@ export interface NotifyDelivery {
   batch_id?: string
 }
 
-// ---- 扫描作业（执行环境 → 扫描作业，upstream-backlog 11）----
+// ---- 扫描作业（执行环境 → 扫描作业）----
 // Hub 自己不认识项目；这里的行是本项目的提交记录，scan_id 是 Hub 侧 id。
 
 export type ScanJobStatus =

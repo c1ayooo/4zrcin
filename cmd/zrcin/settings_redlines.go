@@ -1,6 +1,6 @@
 package main
 
-// The instance red lines face (docs/upstream-backlog.md #12): GET/PUT on
+// The instance red lines face: GET/PUT on
 // /api/settings/redlines, backed by the fence section of settings.json.
 // The config is plain operator data (command regexes, domain lists) — nothing
 // is masked, and every invalid row refuses the whole save with its field

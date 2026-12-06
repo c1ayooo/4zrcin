@@ -1088,7 +1088,7 @@ export const api = {
     `${pbase()}/api/traffic/flow${queryString({ ref, download: 1 })}`,
   importAssets: (path: string) => post<ImportResult>(`${pbase()}/api/assets/import`, { path }),
 
-  // ---- 扫描作业：操作员直接对 Hub 下发（upstream-backlog 11）。列表只出
+  // ---- 扫描作业：操作员直接对 Hub 下发。列表只出
   // 本项目的提交记录；hub_error 表示 Hub 此刻读不到，行保持账本里的状态。----
   scans: (options?: RequestOptions) =>
     get<{ scans: ScanJob[]; hub_error?: string }>(`${pbase()}/api/scans`, options),

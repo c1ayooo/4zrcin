@@ -3,7 +3,7 @@ package model
 import "time"
 
 // ScanJob is the project's own record of one scan it asked the Hub to run
-// (upstream-backlog 11): which project, which target, what it asked for, and
+// the scan job ledger: which project, which target, what it asked for, and
 // what the Hub answered. The Hub does not know projects — this row is the
 // scoping, and the Hub's scan id on the row is what later reads and cancels
 // are addressed by.

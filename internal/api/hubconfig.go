@@ -1,6 +1,6 @@
 package api
 
-// Hub 实际生效的配置（docs/upstream-backlog.md 第 5 项的另一半）：宿主眼里
+// Hub 实际生效的配置：宿主眼里
 // 的配置视图与外部依赖连通性。排查「我改了配置但节点没生效」时，这一面和
 // 文件里的值并排看。操作员专属：配置视图暴露宿主的端点与模型绑定，会话没有
 // 资格读（harnessSession 一律 403）。形状在 internal/aop（protojson 原样转发），

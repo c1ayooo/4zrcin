@@ -1,6 +1,6 @@
 package api
 
-// 技能库管理面（docs/upstream-backlog.md 第 8 项）：上传、列表、删除
+// 技能库管理面：上传、列表、删除
 // <数据目录>/skills/ 下的技能。操作员专属：技能决定执行者拿到的契约，会话不能
 // 替操作员改它（harnessSession 一律 403）。仓库本身的形状在 internal/skills
 // （zip 校验、zip slip、重名拒绝），这里只是接口面。

@@ -1,6 +1,6 @@
 package store
 
-// The project fence rows (docs/upstream-backlog.md #12): the machine-matchable
+// The project fence rows: the machine-matchable
 // scope-rule table and the egress binding, one row each, keyed "project".
 // They are control state in the shell class: durable, never part of the
 // content digest, never a wake reason — an operator edit changes what the

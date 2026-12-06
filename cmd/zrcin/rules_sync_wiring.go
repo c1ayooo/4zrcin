@@ -1,6 +1,6 @@
 package main
 
-// The rule mirror assembly (docs/upstream-backlog.md 13). The instance rule
+// The rule mirror assembly (docs/01-architecture.md §11). The instance rule
 // library is the single source of truth; every full-engine node holds a copy
 // that upstream's 4zrulesync brick applies and reports back on. The delivery
 // (internal/rulesync) already owns the query-compare-push loop; this file

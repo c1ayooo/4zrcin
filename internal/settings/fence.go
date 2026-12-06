@@ -1,6 +1,6 @@
 package settings
 
-// The instance red lines (docs/upstream-backlog.md #12): command patterns
+// The instance red lines: command patterns
 // that may never execute (or must ask), domains that may never be reached,
 // and the default-allow infrastructure list. They are the console's own
 // section of settings.json — the harness file is the model configuration and

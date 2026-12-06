@@ -1,6 +1,6 @@
 package api
 
-// The scan-job HTTP surface (upstream-backlog 11): the operator submits a scan
+// The scan-job HTTP surface: the operator submits a scan
 // to the Hub, watches its state and pulls the archived native artifacts back.
 // The Hub does not know projects — the ledger row written before every
 // submission is what scopes the list to this project, and the Hub's answers

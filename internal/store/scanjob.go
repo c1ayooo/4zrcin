@@ -1,6 +1,6 @@
 package store
 
-// The scan-job ledger (upstream-backlog 11). A row is project-scoped control
+// The scan-job ledger. A row is project-scoped control
 // state in the same class as the webshell ledger: the Hub does not know
 // projects, so this row is the only place "which project asked for this scan"
 // lives. It never wakes the commander (flushNoRev) and never enters the

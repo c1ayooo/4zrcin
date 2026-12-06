@@ -1,5 +1,5 @@
 // Package scope is the control-plane side of the node's fence extensions
-// (docs/upstream-backlog.md #12): the project scope-rule table, the instance
+// (docs/01-architecture.md §12): the project scope-rule table, the instance
 // red lines and the per-project egress binding, validated at save time and
 // turned into turn extensions at dispatch time.
 //

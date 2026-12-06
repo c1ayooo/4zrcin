@@ -1,7 +1,7 @@
 package api
 
 // Input seeding for nodes declared without a shared case directory
-// (docs/upstream-backlog.md 13). Such a node never sees the control plane's
+// (docs/01-architecture.md §11). Such a node never sees the control plane's
 // filesystem, so every file the executor reads at the start of its turn is
 // packed into one payloads.CaseSeedExtension and travels with the turn; the
 // node materializes the files into its workspace before the model runs.
