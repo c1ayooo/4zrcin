@@ -965,7 +965,7 @@ function SkillsPanel() {
  async function remove(name: string) {
   if (!(await confirm({
    title: `删除技能「${name}」？`,
-   description: '从技能库整目录移除；已派发的意图不受影响，之后的派发无法再选它。内置技能会在控制面下次启动时恢复。',
+   description: '从技能库整目录移除；已派发的意图不受影响，之后的派发无法再选它。',
    confirmLabel: '删除',
    destructive: true,
   }))) return
@@ -1013,19 +1013,24 @@ function SkillsPanel() {
     {skills.map(skill => (
      <li key={skill.name} className="zrcin-hover-row flex items-start gap-2 rounded-lg border border-hairline px-3 py-2">
       <span className="min-w-0 flex-1">
-       <span className="block truncate font-mono text-caption text-ink-1">{skill.name}</span>
+       <span className="flex items-center gap-2">
+        <span className="truncate font-mono text-caption text-ink-1">{skill.name}</span>
+        {skill.builtin && <Badge size="sm" variant="muted">内置</Badge>}
+       </span>
        {skill.description && <span className="zrcin-break block text-caption text-ink-3">{skill.description}</span>}
       </span>
-      <Button
-       size="icon-sm"
-       variant="ghost"
-       aria-label={`删除技能 ${skill.name}`}
-       title={`删除技能 ${skill.name}`}
-       disabled={busy}
-       onClick={() => void remove(skill.name)}
-      >
-       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-      </Button>
+      {!skill.builtin && (
+       <Button
+        size="icon-sm"
+        variant="ghost"
+        aria-label={`删除技能 ${skill.name}`}
+        title={`删除技能 ${skill.name}`}
+        disabled={busy}
+        onClick={() => void remove(skill.name)}
+       >
+        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+       </Button>
+      )}
      </li>
     ))}
    </ul>

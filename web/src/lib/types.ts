@@ -2404,11 +2404,13 @@ export interface OptionalToolInfo {
 
 /**
  * 技能库条目：目录名（意图 skills 字段的取值）加 frontmatter 描述。手工放进
- * skills/ 目录、没有 frontmatter 的技能描述为空。
+ * skills/ 目录、没有 frontmatter 的技能描述为空。builtin = 随二进制提供的
+ * 内置技能：上传覆盖与删除都被服务端拒绝（skill_builtin），界面不提供删除。
  */
 export interface SkillEntry {
   name: string
   description?: string
+  builtin?: boolean
 }
 
 /** POST /api/skills 的应答：装好的条目。 */

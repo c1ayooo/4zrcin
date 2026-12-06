@@ -267,11 +267,21 @@ func TestListAndDelete(t *testing.T) {
 	if names["recon-helper"].Description != "快速侦察套路" {
 		t.Fatalf("description = %q", names["recon-helper"].Description)
 	}
+	if names["recon-helper"].Builtin {
+		t.Fatalf("uploaded skill marked builtin")
+	}
 	if _, ok := names["handmade"]; !ok {
 		t.Fatalf("handmade skill missing from list: %v", entries)
 	}
+	if names["handmade"].Builtin {
+		t.Fatalf("handmade skill marked builtin")
+	}
 	if _, ok := names["not-a-skill"]; ok {
 		t.Fatalf("dir without SKILL.md listed: %v", entries)
+	}
+	// 内置技能在列表里标出来，界面据此不给删除按钮。
+	if builtin := names[Names()[0]]; !builtin.Builtin {
+		t.Fatalf("builtin skill %s not marked builtin: %+v", Names()[0], builtin)
 	}
 
 	if err := Delete(dir, "recon-helper"); err != nil {
@@ -279,6 +289,17 @@ func TestListAndDelete(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "recon-helper")); !os.IsNotExist(err) {
 		t.Fatalf("deleted skill still present: %v", err)
+	}
+	// 内置技能删不掉：与「随二进制提供、不能覆盖」是同一条规则，删了也会被
+	// 下次启动的 Ensure 恢复，放行只会骗操作员。
+	builtin := Names()[0]
+	if err := Delete(dir, builtin); err == nil {
+		t.Fatalf("Delete(%s) accepted", builtin)
+	} else if !strings.Contains(err.Error(), "内置技能") {
+		t.Fatalf("Delete(%s) error does not name the reason: %v", builtin, err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, builtin)); err != nil {
+		t.Fatalf("builtin skill removed by Delete: %v", err)
 	}
 	for _, name := range []string{"../escape", "", "a/b", ".", "sub/SKILL.md"} {
 		if err := Delete(dir, name); err == nil {

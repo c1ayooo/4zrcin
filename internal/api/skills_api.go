@@ -69,13 +69,16 @@ func ServeSkills(dir string, w http.ResponseWriter, r *http.Request) {
 }
 
 // writeSkillError maps the library's refusals onto the documented statuses: a
-// duplicate is a 409 the console can turn into an overwrite prompt, everything
-// else is the operator's input problem (400) unless the library itself broke.
+// duplicate or a builtin-name refusal is a 409 with a code the console can act
+// on (overwrite prompt / no delete button), everything else is the operator's
+// input problem (400) unless the library itself broke.
 func writeSkillError(w http.ResponseWriter, err error) {
 	text := err.Error()
 	switch {
 	case strings.Contains(text, "已存在同名技能"):
 		writeJSON(w, http.StatusConflict, map[string]any{"error": text, "code": "skill_exists"})
+	case strings.Contains(text, "内置技能"):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": text, "code": "skill_builtin"})
 	case strings.Contains(text, "没有这个技能"):
 		writeErr(w, 404, text)
 	default:

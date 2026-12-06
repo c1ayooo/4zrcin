@@ -3,10 +3,13 @@ package api
 import (
 	"archive/zip"
 	"bytes"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"github.com/c1ayooo/4zrcin/internal/skills"
 )
 
 func skillZip(t *testing.T, files map[string]string) []byte {
@@ -94,10 +97,9 @@ func TestSkillsRouteOperatorFlow(t *testing.T) {
 func TestSkillsRouteRejectsBadArchives(t *testing.T) {
 	_, ts := skillsServer(t)
 	cases := map[string][]byte{
-		"not a zip":    []byte("this is not a zip"),
-		"no SKILL.md":  skillZip(t, map[string]string{"README.md": "x\n"}),
-		"zip slip":     skillZip(t, map[string]string{"SKILL.md": apiSkillMD, "../../evil.md": "x\n"}),
-		"builtin name": skillZip(t, map[string]string{"SKILL.md": "---\nname: commander\ndescription: x\n---\n"}),
+		"not a zip":   []byte("this is not a zip"),
+		"no SKILL.md": skillZip(t, map[string]string{"README.md": "x\n"}),
+		"zip slip":    skillZip(t, map[string]string{"SKILL.md": apiSkillMD, "../../evil.md": "x\n"}),
 	}
 	for name, body := range cases {
 		resp, err := http.Post(ts.URL+"/api/skills", "application/zip", bytes.NewReader(body))
@@ -107,6 +109,59 @@ func TestSkillsRouteRejectsBadArchives(t *testing.T) {
 		if resp.StatusCode != http.StatusBadRequest {
 			t.Fatalf("%s: upload = %d %s, want 400", name, resp.StatusCode, readBody(resp))
 		}
+	}
+}
+
+// 内置技能的两个拒绝面同名同码：上传覆盖与删除都是 409 skill_builtin——
+// 「随二进制提供」是一条规则，不是两种错误。
+func TestSkillsBuiltinRefusalsCarryOneCode(t *testing.T) {
+	_, ts := skillsServer(t)
+	resp, err := http.Post(ts.URL+"/api/skills", "application/zip", bytes.NewReader(skillZip(t, map[string]string{
+		"SKILL.md": "---\nname: commander\ndescription: x\n---\n",
+	})))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp.StatusCode != http.StatusConflict || !strings.Contains(readBody(resp), "skill_builtin") {
+		t.Fatalf("builtin upload = %d %s, want 409 skill_builtin", resp.StatusCode, readBody(resp))
+	}
+	req, _ := http.NewRequest(http.MethodDelete, ts.URL+"/api/skills/commander", nil)
+	deleted, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	delBody := readBody(deleted)
+	if deleted.StatusCode != http.StatusConflict || !strings.Contains(delBody, "skill_builtin") ||
+		!strings.Contains(delBody, "不能删除") {
+		t.Fatalf("builtin delete = %d %s, want 409 skill_builtin with the reason", deleted.StatusCode, delBody)
+	}
+}
+
+// 列表标出内置技能，界面据此不给删除按钮。
+func TestSkillsListMarksBuiltins(t *testing.T) {
+	s, ts := skillsServer(t)
+	if _, err := skills.Ensure(s.SkillsDir); err != nil {
+		t.Fatal(err)
+	}
+	list, err := http.Get(ts.URL + "/api/skills")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out struct {
+		Skills []skills.Entry `json:"skills"`
+	}
+	if err := json.NewDecoder(list.Body).Decode(&out); err != nil {
+		t.Fatal(err)
+	}
+	builtin := map[string]bool{}
+	for _, entry := range out.Skills {
+		if entry.Name == "commander" && !entry.Builtin {
+			t.Fatalf("commander not marked builtin: %+v", entry)
+		}
+		builtin[entry.Name] = entry.Builtin
+	}
+	if !builtin["commander"] {
+		t.Fatalf("skills = %+v", out.Skills)
 	}
 }
 

@@ -33,10 +33,26 @@ const MaxZipBytes = 8 << 20
 const MaxUnpackedBytes = 64 << 20
 
 // Entry is one skill as the console lists it. Name is the directory name —
-// the value an intent's skills field resolves against.
+// the value an intent's skills field resolves against. Builtin marks the
+// binary-shipped skills: they cannot be overwritten or deleted (a deleted
+// builtin is restored by the next control-plane start, so offering the button
+// would lie to the operator).
 type Entry struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
+	Builtin     bool   `json:"builtin"`
+}
+
+// isBuiltinName is the single builtin-name check, shared by the install and
+// delete refusals. The list is what the binary ships (Names), never a second
+// hand-written one.
+func isBuiltinName(name string) bool {
+	for _, builtin := range Names() {
+		if builtin == name {
+			return true
+		}
+	}
+	return false
 }
 
 // List returns the installable skills under dir: subdirectories with a
@@ -58,7 +74,7 @@ func List(dir string) ([]Entry, error) {
 		if err != nil {
 			continue
 		}
-		out = append(out, Entry{Name: entry.Name(), Description: skillDescription(string(raw))})
+		out = append(out, Entry{Name: entry.Name(), Description: skillDescription(string(raw)), Builtin: isBuiltinName(entry.Name())})
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out, nil
@@ -295,21 +311,23 @@ func validateInstallName(name string) error {
 	if name == "." || name == ".." || strings.ContainsAny(name, `/\`) || strings.ContainsRune(name, 0) {
 		return fmt.Errorf("SKILL.md 声明的 name %q 不能做目录名", name)
 	}
-	for _, builtin := range Names() {
-		if builtin == name {
-			return fmt.Errorf("%s 是内置技能，随二进制提供，不能覆盖", name)
-		}
+	if isBuiltinName(name) {
+		return fmt.Errorf("%s 是内置技能，随二进制提供，不能覆盖", name)
 	}
 	return nil
 }
 
 // Delete removes one skill directory by name. The name is a single path
 // element by contract; anything else is refused before it can point outside
-// the library.
+// the library. A builtin skill is refused: it ships with the binary and the
+// next start would restore it anyway, so a delete that "works" would be a lie.
 func Delete(dir, name string) error {
 	if name == "" || name != strings.TrimSpace(name) || name == "." || name == ".." ||
 		strings.ContainsAny(name, `/\`) || strings.ContainsRune(name, 0) {
 		return fmt.Errorf("技能名 %q 不合法", name)
+	}
+	if isBuiltinName(name) {
+		return fmt.Errorf("%s 是内置技能，随二进制提供，不能删除；控制面每次启动都会恢复它", name)
 	}
 	target := filepath.Join(dir, name)
 	if !subdirOf(dir, target) {
