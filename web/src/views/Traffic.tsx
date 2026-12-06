@@ -144,7 +144,7 @@ export function Traffic() {
                             </span>
                           )}
                           {row.honeypot && (
-                            <span className="text-[10px] font-medium text-warning" title={honeypotNote(row.honeypot)}>
+                            <span className="text-eyebrow font-medium text-warning" title={honeypotNote(row.honeypot)}>
                               蜜罐
                             </span>
                           )}

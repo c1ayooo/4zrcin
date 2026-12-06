@@ -98,7 +98,7 @@ export function Assets() {
                       </span>
                       {h.honeypot && (
                         <span
-                          className="text-[10px] font-medium text-warning"
+                          className="text-eyebrow font-medium text-warning"
                           title={h.honeypot.summary || '蜜罐特征命中（线索，不是结论）'}
                         >
                           蜜罐
@@ -123,7 +123,7 @@ export function Assets() {
                             </span>
                             {p.honeypot && (
                               <span
-                                className="text-[10px] font-medium text-warning"
+                                className="text-eyebrow font-medium text-warning"
                                 title={p.honeypot.summary || '蜜罐特征命中（线索，不是结论）'}
                               >
                                 蜜罐
