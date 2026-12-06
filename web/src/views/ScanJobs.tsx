@@ -272,7 +272,7 @@ export function ScanJobs() {
     const ok = await confirm({
       destructive: true,
       title: '取消这个扫描作业？',
-      description: `对 ${job.target} 的${scanJobOptionsLabel(job)}扫描会被停止，已收集的产物保留在 Hub 归档。`,
+      description: `对 ${job.target} 的 ${scanJobOptionsLabel(job)} 扫描会被停止，已收集的产物保留在 Hub 归档。`,
       confirmLabel: '取消作业',
     })
     if (!ok) return
@@ -312,7 +312,7 @@ export function ScanJobs() {
         <SubmitForm
           onSubmitted={(job) => {
             setActionError('')
-            setSuccess(`已提交对 ${job.target} 的${scanJobOptionsLabel(job)}扫描（${scanJobStatusLabel(job.status)}）。`)
+            setSuccess(`已提交对 ${job.target} 的 ${scanJobOptionsLabel(job)} 扫描（${scanJobStatusLabel(job.status)}）。`)
             jobs.reload()
           }}
         />
