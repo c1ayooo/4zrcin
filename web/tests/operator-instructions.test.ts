@@ -140,10 +140,6 @@ test('the copy describes permanent messages to the commander', () => {
   assert.match(surface, /aria-label="修改持续指令正文"/)
   assert.match(surface, /保存修改/)
   assert.match(surface, /export function OperatorInstructionsDialog/)
-  // The surface is reachable from the 通信 sidebar, not buried in a settings card.
-  const messages = readFileSync(fileURLToPath(new URL('../src/views/Messages.tsx', import.meta.url)), 'utf8')
-  assert.match(messages, /import \{ OperatorInstructionsCard \}/)
-  assert.match(messages, /<OperatorInstructionsCard \/>/)
   // The sidebar card stays read-only: it opens the dialog and never draws an
   // editor of its own.
   const card = /export function OperatorInstructionsCard\(\) \{([\s\S]*?)\r?\n\}\r?\n/.exec(surface)

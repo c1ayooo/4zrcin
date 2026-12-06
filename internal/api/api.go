@@ -39,6 +39,7 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/lifecycle"
 	"github.com/c1ayooo/4zrcin/internal/metrics"
 	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/modelclient"
 	"github.com/c1ayooo/4zrcin/internal/project"
 	"github.com/c1ayooo/4zrcin/internal/report"
 	"github.com/c1ayooo/4zrcin/internal/retrieval"
@@ -147,6 +148,15 @@ type Server struct {
 	// (final-e2e I1). New() defaults it to 3; 0 disables the detector.
 	ModelStallLimit int
 	Ingest          *ledger.Ingestor
+	// ModelClient builds the one-shot model client for a console assistant
+	// round (docs/04). The hub wires it to instance settings; nil answers 503
+	// model_not_configured instead of inventing a reply.
+	ModelClient func() (*modelclient.Client, error)
+	// runWatch holds the SSE subscribers of each run journal (docs/04 events
+	// stream). Lazy init keeps bare test servers working; notifyRunAppend
+	// tolerates a nil map the same way openJournal does.
+	runWatchMu sync.Mutex
+	runWatch   map[string]map[chan struct{}]struct{}
 	// State is the decider's short memory (docs/03), a single markdown file.
 	State *state.File
 	// APIBase is the control plane's own base URL (http://host:port). The
@@ -743,10 +753,17 @@ func (s *Server) Register(mux *http.ServeMux) {
 	// One operator text entry: transient hint vs durable constraint is a
 	// lifetime choice, not a second panel (docs/06 D147).
 	mux.HandleFunc("POST /api/directives", s.operatorDirective)
+	// The console assistant round (docs/04): one operator message, one model
+	// round, draft suggestions. Dispatch happens only via adopt, never here.
+	mux.HandleFunc("POST /api/console/messages", s.consoleMessage)
+	mux.HandleFunc("POST /api/uploads", s.uploadAttachments)
 	mux.HandleFunc("GET /api/intents", s.listIntents)
 	mux.HandleFunc("GET /api/intents/{id}", s.getIntent)
 	mux.HandleFunc("GET /api/intents/{id}/readiness", s.getIntentReadiness)
 	mux.HandleFunc("POST /api/intents/{id}/run", s.runIntent)
+	// Adoption is the operator's confirm on a console draft (docs/04): the only
+	// exit from draft, recorded with the operator identity.
+	mux.HandleFunc("POST /api/intents/{id}/adopt", s.adoptIntent)
 	mux.HandleFunc("POST /api/intents/{id}/wait", s.waitIntent)
 	mux.HandleFunc("POST /api/intents/{id}/handoff", s.handoffIntent)
 	mux.HandleFunc("GET /api/intents/{id}/usage", s.intentUsage)
@@ -860,6 +877,9 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/workers", s.consoleWorkers)
 	mux.HandleFunc("POST /api/workers/{id}/kill", s.consoleKillWorker)
 	mux.HandleFunc("GET /api/runs/{id}/events", s.runEvents)
+	// Live tail of the same journal (docs/04 M1): offset resume, 15s heartbeat,
+	// one close frame when the run settles. The polling endpoint stays.
+	mux.HandleFunc("GET /api/runs/{id}/events/stream", s.runEventsStream)
 	mux.HandleFunc("GET /api/runs/{id}/context", s.runContext)
 	mux.HandleFunc("POST /api/runs/{id}/cancel", s.cancelRun)
 	mux.HandleFunc("POST /api/runs/{id}/warnings/dismiss", s.dismissRunWarnings)

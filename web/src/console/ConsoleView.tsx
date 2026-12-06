@@ -1,0 +1,1062 @@
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { api, ApiError } from '@/lib/api'
+import { useConsoleLocation, usePoll } from '@/lib/hooks'
+import { useSessionState } from '@/lib/session-state'
+import { MiniMarkdown } from '@/components/MiniMarkdown'
+import { Page } from '@/components/Page'
+import { summarizeIntentFacts } from '@/lib/intent-detail'
+import { parsePeerDelivery, shortAddress } from '@/lib/ioa'
+import type { ConsoleAttachment, Event, Intent } from '@/lib/types'
+import {
+  buildIntentGroups,
+  consoleRounds,
+  findIntent,
+  findRun,
+  groupGroups,
+  GROUP_LABEL,
+  GROUP_ORDER,
+  hhmm,
+  runDuration,
+  runForSession,
+  type GroupKey,
+} from './model'
+import { useRunEventsStream } from './stream'
+
+// ---------------------------------------------------------------------------
+// ConsoleView — the runs panel as one conversation surface (docs/04 M2).
+//
+// Left column: the commander's assistant-mode session plus one group per
+// intent. Right column: structure cards (意图说明 / 交接 / 结论) and the
+// bubble flow of the selected session, with the run journal as the single
+// source the bubbles render. Bottom: a fixed composer; only the commander
+// session accepts input, and every send is one assistant round whose reply
+// streams back through the same journal the flow renders.
+// ---------------------------------------------------------------------------
+
+type Selection = { kind: 'commander' } | { kind: 'exec'; runID: string }
+
+type FlowItem =
+  | { type: 'user'; text: string; at?: string }
+  | { type: 'assistant'; text: string; streaming: boolean; at?: string }
+  | { type: 'peer'; body: string; sender: string; time: string; messageId: string; at?: string }
+  | { type: 'tool'; call: Event; result?: Event }
+  | { type: 'system'; text: string; tone: 'ok' | 'warn' | 'error'; at?: string }
+
+const systemTone = (ev: Event): 'ok' | 'warn' | 'error' => {
+  if (ev.kind === 'error') return 'error'
+  if (ev.kind === 'warning' || ev.kind === 'guardrail_decision' || ev.kind === 'guardrail_review') return 'warn'
+  return 'ok'
+}
+
+const systemText = (ev: Event): string => {
+  if (ev.kind === 'guardrail_decision') return `守卫${ev.guardrail_action === 'block' ? '拦截' : '判定'}：${ev.guardrail_reason ?? ev.text ?? ''}`
+  if (ev.kind === 'guardrail_review') return `守卫审批（${ev.guardrail_state ?? ''}）：${ev.guardrail_reason ?? ev.text ?? ''}`
+  return ev.text ?? ev.kind
+}
+
+/** One pass over the journal → the flow the operator reads. Kinds with no
+ *  conversational meaning (usage, proc_peak, session_*) stay in the event
+ *  bar only; collab messages feed the handoff card instead of the flow. */
+function buildFlow(events: Event[]): FlowItem[] {
+  const items: FlowItem[] = []
+  const toolByCall = new Map<string, Extract<FlowItem, { type: 'tool' }>>()
+  let assistant: Extract<FlowItem, { type: 'assistant' }> | null = null
+  const flushAssistant = () => {
+    assistant = null
+  }
+  for (const ev of events) {
+    switch (ev.kind) {
+      case 'input': {
+        flushAssistant()
+        items.push({ type: 'user', text: ev.text ?? '', at: ev.at })
+        break
+      }
+      case 'message_delta': {
+        if (!assistant || !assistant.streaming) {
+          assistant = { type: 'assistant', text: '', streaming: true, at: ev.at }
+          items.push(assistant)
+        }
+        assistant.text += ev.text ?? ''
+        break
+      }
+      case 'message': {
+        if (ev.role && ev.role !== 'assistant') {
+          // The harness's own record of a delivered message reads as a reply
+          // from the executor side; a transport-wrapped peer delivery shows
+          // its envelope instead of speaking in the executor's voice.
+          flushAssistant()
+          const delivery = parsePeerDelivery(ev.text ?? '')
+          if (delivery) {
+            items.push({ type: 'peer', body: delivery.body, sender: delivery.sender, time: delivery.time, messageId: delivery.messageId, at: ev.at })
+          } else {
+            items.push({ type: 'assistant', text: ev.text ?? '', streaming: false, at: ev.at })
+          }
+          break
+        }
+        if (assistant && assistant.streaming) {
+          assistant.text = ev.text ?? assistant.text
+          assistant.streaming = false
+        } else {
+          flushAssistant()
+          items.push({ type: 'assistant', text: ev.text ?? '', streaming: false, at: ev.at })
+        }
+        break
+      }
+      case 'tool_call': {
+        flushAssistant()
+        const item: FlowItem = { type: 'tool', call: ev }
+        if (ev.call_id) toolByCall.set(ev.call_id, item)
+        items.push(item)
+        break
+      }
+      case 'tool_result': {
+        flushAssistant()
+        const item = ev.call_id ? toolByCall.get(ev.call_id) : undefined
+        if (item && item.type === 'tool') item.result = ev
+        else items.push({ type: 'tool', call: ev, result: ev })
+        break
+      }
+      case 'error':
+      case 'warning':
+      case 'guardrail_decision':
+      case 'guardrail_review':
+      case 'console_drafts': {
+        flushAssistant()
+        if (ev.kind === 'console_drafts') {
+          items.push({ type: 'system', text: '已生成意图建议（待确认）', tone: 'ok', at: ev.at })
+        } else {
+          items.push({ type: 'system', text: systemText(ev), tone: systemTone(ev), at: ev.at })
+        }
+        break
+      }
+      default:
+        break
+    }
+  }
+  return items
+}
+
+const TOOL_KINDS = new Set(['tool_call', 'tool_result'])
+
+export function ConsoleView({ participantID }: { participantID?: string }) {
+  const runs = usePoll(api.runs, 5000)
+  const intents = usePoll(api.intents, 5000)
+  const location = useConsoleLocation()
+
+  const [selected, setSelected] = useSessionState<Selection>('console.selection', { kind: 'commander' })
+  const [dismissed, setDismissed] = useState<Set<string>>(() => new Set())
+  const [adoptedFlash, setAdoptedFlash] = useState<string>('')
+  const [roundEvents, setRoundEvents] = useState<Record<string, Event[]>>({})
+
+  const allRuns = runs.data ?? []
+  const allIntents = intents.data ?? []
+  const groups = useMemo(() => buildIntentGroups(allIntents, allRuns), [allIntents, allRuns])
+  const grouped = useMemo(() => groupGroups(groups), [groups])
+  const rounds = useMemo(() => consoleRounds(allRuns), [allRuns])
+  const drafts = useMemo(
+    () => allIntents.filter((i) => i.status === 'draft').sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))),
+    [allIntents],
+  )
+
+  // ---- deep links: run / session / intent / participant → selection ----
+  const params = new URLSearchParams(location.search)
+  useEffect(() => {
+    const runID = params.get('run')
+    const sessionID = params.get('session')
+    const intentID = params.get('intent')
+    const participant = participantID ?? params.get('participant')
+    if (runID) {
+      if (findRun(allRuns, runID)) setSelected({ kind: 'exec', runID })
+    } else if (sessionID) {
+      const r = runForSession(allRuns, sessionID)
+      if (r) setSelected({ kind: 'exec', runID: r.id })
+    } else if (intentID) {
+      const g = groups.find((x) => x.intent.id === intentID)
+      if (g?.runs.length) setSelected({ kind: 'exec', runID: g.runs[0].id })
+    } else if (participant) {
+      // The IOA participant map is the only id space ?participant speaks; a
+      // commander participant opens the assistant session, an intent
+      // participant opens that intent's newest attempt.
+      const isCommander = participant.startsWith('cmd') || participant.includes('commander')
+      if (!isCommander) {
+        const g = groups.find((x) => participant.includes(x.intent.id) || x.intent.id === participant)
+        if (g?.runs.length) setSelected({ kind: 'exec', runID: g.runs[0].id })
+        else setSelected({ kind: 'commander' })
+      } else {
+        setSelected({ kind: 'commander' })
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params.toString(), runs.data, intents.data])
+
+  const selectedRun = selected.kind === 'exec' ? findRun(allRuns, selected.runID) : undefined
+  const selectedIntent =
+    selected.kind === 'exec' && selectedRun?.intent_id ? findIntent(allIntents, selectedRun.intent_id) : undefined
+
+  // ---- one active stream: the selected exec run, or the newest assistant round ----
+  const newestRound = rounds[0]
+  const activeStreamRunID = selected.kind === 'exec' ? selected.runID : newestRound?.id ?? null
+  const { events: streamEvents, status: streamStatus } = useRunEventsStream(activeStreamRunID)
+
+  // The commander round is detached (docs/04 M4): drafts and the settled run
+  // row land in the ledger after the POST has answered. One reload when the
+  // live stream closes brings both into the page.
+  useEffect(() => {
+    if (streamStatus === 'closed') {
+      void runs.reload()
+      void intents.reload()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [streamStatus])
+
+  // Older assistant rounds replay through the polling endpoint once; only the
+  // newest round owns the live stream.
+  const olderRoundIDs = (selected.kind === 'commander' ? rounds.slice(1) : []).map((r) => r.id).join('|')
+  useEffect(() => {
+    if (!olderRoundIDs) {
+      setRoundEvents({})
+      return
+    }
+    let cancelled = false
+    const ids = olderRoundIDs.split('|')
+    Promise.all(ids.map((id) => api.events(id, 500, true).then((evts) => [id, evts] as const)))
+      .then((list) => {
+        if (!cancelled) setRoundEvents(Object.fromEntries(list))
+      })
+      .catch(() => {
+        /* an unreadable old round renders as its later rounds only */
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [olderRoundIDs])
+
+  const commanderEvents = useMemo(() => {
+    const older = rounds
+      .slice(1)
+      .reverse()
+      .flatMap((r) => roundEvents[r.id] ?? [])
+    return [...older, ...streamEvents]
+  }, [rounds, roundEvents, streamEvents])
+
+  const execEvents = streamEvents
+
+  // ---- conclusions: the selected intent's ledger facts (8s while selected) ----
+  const selectedIntentID = selectedIntent?.id ?? ''
+  useEffect(() => {
+    setDescOpen(false)
+  }, [selectedIntentID])
+  const detail = usePoll(
+    useCallback(
+      () => (selectedIntentID ? api.intent(selectedIntentID) : Promise.resolve(null)),
+      [selectedIntentID],
+    ),
+    8000,
+  )
+  const factsSummary = useMemo(() => {
+    const d = detail.data
+    if (!d) return null
+    return summarizeIntentFacts(d.facts ?? [], { total: d.facts_total })
+  }, [detail.data])
+
+  // ---- composer ----
+  const [text, setText] = useState('')
+  const [attached, setAttached] = useState<ConsoleAttachment[]>([])
+  const [sending, setSending] = useState(false)
+  const [composerError, setComposerError] = useState('')
+  const [sessionFilter, setSessionFilter] = useSessionState('console.search', '')
+  // Real intent descriptions run to hundreds of characters (docs/04 §1.5 keeps
+  // the card, real data demands it does not push the conversation off screen):
+  // clamped by default, one expansion per selection.
+  const [descOpen, setDescOpen] = useState(false)
+  // The @ button is an intent citation picker: the chosen @id lands at the
+  // composer cursor, and the round input expands the cited intent's full text
+  // (console.go), so the citation reaches the model instead of staying a
+  // bare character the ledger digest cannot resolve.
+  const [mentionOpen, setMentionOpen] = useState(false)
+  const mentionPosRef = useRef<number | null>(null)
+  const openMentions = (pos: number | null) => {
+    mentionPosRef.current = pos
+    setMentionOpen(true)
+  }
+  const pickMention = (id: string) => {
+    const token = `@${id} `
+    const at = mentionPosRef.current
+    if (at === null || at > text.length) setText(text + token)
+    else setText(text.slice(0, at) + token + text.slice(at))
+    setMentionOpen(false)
+  }
+  const mentionIntents = useMemo(
+    () => [...allIntents].sort((a, b) => String(b.created_at ?? '').localeCompare(String(a.created_at ?? ''))),
+    [allIntents],
+  )
+  const fileInputRef = useRef<HTMLInputElement>(null)
+  const scrollRef = useRef<HTMLDivElement>(null)
+  const pinnedRef = useRef(true)
+  const [showJump, setShowJump] = useState(false)
+
+  const adoptDraft = async (id: string) => {
+    try {
+      await api.adoptIntent(id)
+      setAdoptedFlash(id)
+      setDismissed((prev) => {
+        const next = new Set(prev)
+        next.delete(id)
+        return next
+      })
+      await Promise.all([intents.reload(), runs.reload()])
+    } catch (e) {
+      setComposerError(e instanceof ApiError ? e.message : '采用失败')
+    }
+  }
+
+  const onScroll = () => {
+    const el = scrollRef.current
+    if (!el) return
+    const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80
+    pinnedRef.current = near
+    setShowJump(!near)
+  }
+  const scrollToLatest = () => {
+    const el = scrollRef.current
+    if (!el) return
+    el.scrollTop = el.scrollHeight
+    pinnedRef.current = true
+    setShowJump(false)
+  }
+  // New content follows only while the operator is at the bottom; opening a
+  // session always lands on the latest content (docs/04 §1.10).
+  const flowLength = (selected.kind === 'exec' ? execEvents.length : commanderEvents.length) + drafts.length
+  useEffect(() => {
+    if (pinnedRef.current) scrollToLatest()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flowLength, selected.kind, selected.kind === 'exec' ? selected.runID : 'commander'])
+  useEffect(() => {
+    requestAnimationFrame(scrollToLatest)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected.kind, selected.kind === 'exec' ? selected.runID : 'commander'])
+
+  const uploadFiles = async (files: FileList | null) => {
+    if (!files?.length) return
+    setComposerError('')
+    try {
+      const resp = await api.uploadAttachments(Array.from(files))
+      setAttached((prev) => [...prev, ...resp.files])
+    } catch (e) {
+      setComposerError(e instanceof ApiError ? e.message : '上传失败')
+    }
+  }
+
+  const send = async () => {
+    const value = text.trim()
+    if (!value || sending) return
+    setSending(true)
+    setComposerError('')
+    try {
+      await api.consoleMessage({
+        text: value,
+        attachments: attached.length ? attached : undefined,
+        idempotency_key: crypto.randomUUID(),
+      })
+      setText('')
+      setAttached([])
+      pinnedRef.current = true
+      await runs.reload()
+    } catch (e) {
+      setComposerError(e instanceof ApiError ? e.message : '发送失败')
+    } finally {
+      setSending(false)
+    }
+  }
+
+  // ---- left column ----
+  function filterGroups(list: typeof groups) {
+    const q = sessionFilter.trim().toLowerCase()
+    if (!q) return list
+    return list.filter(
+      ({ intent, runs: rs }) =>
+        intent.title.toLowerCase().includes(q) ||
+        intent.id.toLowerCase().includes(q) ||
+        rs.some((r) => r.id.toLowerCase().includes(q) || (r.session_id ?? '').toLowerCase().includes(q)),
+    )
+  }
+  const sessionList = (
+    <div className="flex w-[clamp(240px,26%,300px)] flex-none flex-col border-r border-hairline bg-surface-2">
+      <div className="px-3 pb-2 pt-2.5">
+        <input
+          value={sessionFilter}
+          onChange={(e) => setSessionFilter(e.target.value)}
+          placeholder="搜索 run / 执行者 / 会话 / 意图标题"
+          className="w-full rounded-md border border-[var(--input)] bg-card px-2.5 py-1.5 text-[12.5px] text-ink-1 outline-none focus:border-primary"
+        />
+      </div>
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+        <button
+          onClick={() => setSelected({ kind: 'commander' })}
+          className={`mb-1 w-full rounded-md px-2.5 py-2 text-left transition-colors ${
+            selected.kind === 'commander' ? 'bg-surface-3 zrcin-selected' : 'hover:bg-surface-3'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            <span className="text-[13px] font-medium text-ink-1">指挥官</span>
+            {drafts.length > 0 && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-primary" />}
+          </div>
+          <div className="mt-0.5 font-mono text-[11px] text-ink-3">
+            {drafts.length > 0 ? `已生成意图建议 ${drafts.length} 条 · 待确认` : rounds.length ? `最近回合 ${rounds[0].id}` : '可对话 · 出意图草案'}
+          </div>
+        </button>
+        {GROUP_ORDER.map((key) => {
+          const list = grouped[key]
+          if (!list.length) return null
+          const visible = filterGroups(list)
+          if (!visible.length) return null
+          return (
+            <div key={key} className="mt-1">
+              <div className="zrcin-eyebrow px-1.5 pb-1 pt-2">{GROUP_LABEL[key]}</div>
+              {visible.map(({ intent, runs: intentRuns }) => (
+                <div key={intent.id}>
+                  <div className="flex items-center gap-1.5 px-1.5 py-1">
+                    <StatusDot group={key} />
+                    <span className="truncate text-[12.5px] font-medium text-ink-1">{intent.title}</span>
+                  </div>
+                  {intentRuns.map((r) => (
+                    <button
+                      key={r.id}
+                      onClick={() => setSelected({ kind: 'exec', runID: r.id })}
+                      className={`w-full rounded-md px-2.5 py-1.5 text-left transition-colors ${
+                        selected.kind === 'exec' && selected.runID === r.id
+                          ? 'bg-surface-3 zrcin-selected'
+                          : 'hover:bg-surface-3'
+                      }`}
+                    >
+                      <div className="truncate font-mono text-[11.5px] text-ink-2">
+                        {r.id} · {r.events ?? 0} 条
+                      </div>
+                      <div className="truncate font-mono text-[11px] text-ink-3">
+                        {r.model || r.provider || r.node} · {runDuration(r)}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+
+  // ---- right column pieces ----
+  const events = selected.kind === 'exec' ? execEvents : commanderEvents
+  const flow = useMemo(() => buildFlow(events), [events])
+
+  const evtBar = (
+    <EvtBar events={events} running={streamStatus === 'live'} runStatus={selectedRun?.status} />
+  )
+
+  const cards =
+    selected.kind === 'exec' && selectedIntent ? (
+      <section className="flex flex-col gap-2.5 px-5 pb-1 pt-3.5">
+        <div className="card rounded-lg border border-hairline bg-card p-3.5">
+          <div className="zrcin-eyebrow mb-1.5">意图说明</div>
+          <p className="text-[13px] text-ink-1">{selectedIntent.title}</p>
+          {selectedIntent.description && (
+            <div className="mt-1 text-[12.5px] text-ink-2">
+              {/* Real descriptions run to hundreds of characters; a clamped
+                  card keeps the conversation on the first screen. */}
+              <div className={descOpen || selectedIntent.description.length <= 320 ? '' : 'relative max-h-44 overflow-hidden'}>
+                <MiniMarkdown text={selectedIntent.description} />
+                {!descOpen && selectedIntent.description.length > 320 && (
+                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-card to-transparent" />
+                )}
+              </div>
+              {selectedIntent.description.length > 320 && (
+                <button
+                  className="mt-1 text-[11.5px] font-semibold text-info hover:underline"
+                  onClick={() => setDescOpen((v) => !v)}
+                >
+                  {descOpen ? '收起' : '展开全部'}
+                </button>
+              )}
+            </div>
+          )}
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            <Chip>{selectedIntent.status === 'draft' ? '来源：助手建议（待确认）' : `来源：${selectedIntent.created_by_participant_id ?? '操作员'}`}</Chip>
+            {selectedIntent.eval && <Chip>验收：{selectedIntent.eval}</Chip>}
+          </div>
+        </div>
+        <div className="card rounded-lg border border-hairline bg-card p-3.5">
+          <div className="zrcin-eyebrow mb-1.5">交接内容</div>
+          {(() => {
+            const handoffs = events.filter((e) => e.kind === 'collab_message' || e.kind === 'injected')
+            if (!handoffs.length) return <p className="text-[12.5px] text-ink-3">无交接记录</p>
+            return (
+              <div className="flex flex-col">
+                {handoffs.map((e, i) => (
+                  <div key={e.event_id ?? `${e.kind}-${i}`} className="flex gap-2 border-t border-dashed border-hairline py-1.5 first:border-t-0">
+                    <span className="h-fit whitespace-nowrap rounded-full bg-info/10 px-2 py-px text-[11px] font-semibold text-info">
+                      {e.kind === 'collab_message' ? '同伴' : '注入'}
+                    </span>
+                    <p className="text-[12.5px] text-ink-2">{e.text}</p>
+                  </div>
+                ))}
+              </div>
+            )
+          })()}
+        </div>
+        <div className="card rounded-lg border border-hairline bg-card p-3.5">
+          <div className="zrcin-eyebrow mb-1.5">结论</div>
+          {factsSummary && factsSummary.rows.length > 0 ? (
+            <div className="flex flex-col">
+              {factsSummary.rows.map((row) => (
+                <div key={row.id} className={`flex items-center gap-2 border-t border-dashed border-hairline py-1.5 first:border-t-0 ${row.withdrawn ? 'opacity-55' : ''}`}>
+                  <span className={row.withdrawn ? 'text-ink-3' : 'text-success'}>●</span>
+                  <span className="flex-1 text-[13px] font-medium text-ink-1">{row.title}</span>
+                  {row.withdrawn && <span className="text-[11px] italic text-ink-3">已撤回</span>}
+                  <span className="whitespace-nowrap text-[11px] text-info">{row.evidence} 条证据</span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="text-[12.5px] text-ink-3">本次执行未声明事实</p>
+          )}
+        </div>
+      </section>
+    ) : null
+
+  const assistantCard =
+    selected.kind === 'commander' ? (
+      <section className="px-5 pb-1 pt-3.5">
+        <div className="rounded-lg border border-hairline bg-card p-3.5">
+          <div className="zrcin-eyebrow mb-1.5">指挥官回合携带的项目全局信息（只读）</div>
+          <ul className="list-disc pl-4 text-[12.5px] text-ink-2">
+            <li>项目文档：起点 / 终点 / 内置约束（回合输入携带三份原文）</li>
+            <li>账本摘要：意图 {allIntents.length} 条（草案 {drafts.length} 条待确认）</li>
+            <li>运行态：全部会话状态、事件流、审批记录</li>
+          </ul>
+          <div className="mt-1.5 flex flex-wrap gap-1.5">
+            <Chip>只读 · 不改账本</Chip>
+            <Chip>意图建议必须确认后下发</Chip>
+            <Chip>工具调用走既有审批</Chip>
+          </div>
+        </div>
+      </section>
+    ) : null
+
+  const headerMeta =
+    selected.kind === 'exec' && selectedRun
+      ? `${selectedRun.id} · ${selectedRun.model || selectedRun.provider || selectedRun.node} · ${runDuration(selectedRun)} · ${events.length} 条事件`
+      : newestRound
+        ? `最新回合 ${newestRound.id} · ${rounds.length} 回合`
+        : '尚无回合'
+
+  return (
+    <Page title="运行" scroll={false}>
+      <div className="flex h-full min-h-0">
+        {sessionList}
+        <div className="relative flex min-w-0 flex-1 flex-col">
+          <div className="flex min-h-[44px] flex-none items-center gap-2.5 border-b border-hairline bg-card px-5 py-2.5">
+            <h1 className="truncate text-[15px] font-semibold text-ink-1">
+              {selected.kind === 'exec' ? selectedIntent?.title ?? selectedRun?.id ?? '执行会话' : '指挥官'}
+            </h1>
+            {selected.kind === 'exec' && selectedRun && (
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                  selectedRun.status === 'running' ? 'bg-success/10 text-success' : 'bg-surface-3 text-ink-2'
+                }`}
+              >
+                {selectedRun.status === 'running' ? '运行中' : selectedRun.status ?? ''}
+              </span>
+            )}
+            <span className="truncate font-mono text-[11.5px] text-ink-3">{headerMeta}</span>
+            {streamStatus === 'live' && <span className="ml-auto whitespace-nowrap text-[11px] text-success">● SSE 已连接</span>}
+            {streamStatus === 'closed' && <span className="ml-auto whitespace-nowrap text-[11px] text-ink-3">● 已结束</span>}
+            {streamStatus === 'error' && <span className="ml-auto whitespace-nowrap text-[11px] text-destructive">● 流中断</span>}
+          </div>
+
+        <div ref={scrollRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto">
+          {assistantCard}
+          {cards}
+          <FlowView
+            items={flow}
+            empty={events.length === 0}
+            commander={selected.kind === 'commander'}
+            onEditLast={(t) => {
+              setText(t)
+              setComposerError('')
+            }}
+          />
+          {selected.kind === 'commander' && (
+            <div className="px-5 pb-2">
+              {drafts
+                .filter((d) => !dismissed.has(d.id))
+                .map((d) => (
+                  <DraftCard
+                    key={d.id}
+                    intent={d}
+                    adopted={adoptedFlash === d.id}
+                    onAdopt={() => adoptDraft(d.id)}
+                    onRewrite={() => {
+                      setText(`${d.title}\n${d.description ?? ''}`.trim())
+                    }}
+                    onDrop={() =>
+                      setDismissed((prev) => {
+                        const next = new Set(prev)
+                        next.add(d.id)
+                        return next
+                      })
+                    }
+                  />
+                ))}
+              {adoptedFlash && <div className="mt-1 text-center text-[11.5px] text-success">已确认下发 · 建议进入待派发队列</div>}
+            </div>
+          )}
+          {selected.kind === 'exec' && <div className="px-5 pb-4">{evtBar}</div>}
+        </div>
+
+        {showJump && (
+          <button
+            onClick={scrollToLatest}
+            className="absolute bottom-3 right-6 z-10 rounded-full border border-[var(--border)] bg-card px-3.5 py-1 text-[12px] font-semibold text-ink-2 shadow-lg hover:border-primary hover:text-ink-1"
+          >
+            ↓ 回到最新
+          </button>
+        )}
+
+        <Composer
+          enabled={selected.kind === 'commander'}
+          text={text}
+          onText={setText}
+          attached={attached}
+          onRemoveAttachment={(i) => setAttached((prev) => prev.filter((_, idx) => idx !== i))}
+          onPickFiles={() => fileInputRef.current?.click()}
+          onSend={send}
+          sending={sending}
+          error={composerError}
+          mentionOpen={mentionOpen}
+          mentionIntents={mentionIntents}
+          onOpenMentions={openMentions}
+          onPickMention={pickMention}
+          onCloseMentions={() => setMentionOpen(false)}
+        />
+        <input
+          ref={fileInputRef}
+          type="file"
+          multiple
+          className="hidden"
+          onChange={(e) => {
+            void uploadFiles(e.target.files)
+            e.target.value = ''
+          }}
+        />
+        </div>
+      </div>
+    </Page>
+  )
+}
+
+// ---------------------------------------------------------------------------
+// Pieces
+// ---------------------------------------------------------------------------
+
+function Chip({ children }: { children: ReactNode }) {
+  return (
+    <span className="rounded-full border border-hairline bg-surface-2 px-2 py-px text-[11px] text-ink-2">{children}</span>
+  )
+}
+
+function StatusDot({ group }: { group: GroupKey }) {
+  const cls: Record<GroupKey, string> = {
+    running: 'bg-success animate-pulse',
+    waiting: 'bg-warning',
+    pending: 'bg-ink-3 opacity-50',
+    draft: 'bg-ai',
+    stopped: 'bg-stopped',
+    done: 'bg-success',
+    parked: 'bg-warning',
+  }
+  return <span className={`h-2 w-2 flex-none rounded-full ${cls[group]}`} />
+}
+
+function FlowView({
+  items,
+  empty,
+  commander,
+  onEditLast,
+}: {
+  items: FlowItem[]
+  empty: boolean
+  commander: boolean
+  onEditLast: (text: string) => void
+}) {
+  const lastUserIndex = (() => {
+    for (let i = items.length - 1; i >= 0; i--) if (items[i].type === 'user') return i
+    return -1
+  })()
+  if (empty) {
+    return (
+      <div className="px-5 py-10 text-center">
+        <div className="mx-auto flex max-w-md items-center justify-center gap-2.5 text-[11.5px] text-ink-3">
+          <span className="h-px w-14 bg-hairline" />
+          {commander ? '还没有对话；在下方输入第一条消息，生成的意图建议确认后才会下发' : '该会话还没有事件'}
+          <span className="h-px w-14 bg-hairline" />
+        </div>
+      </div>
+    )
+  }
+  return (
+    <div className="flex flex-col gap-1.5 px-5 pb-2 pt-2">
+      {items.map((item, i) => {
+        if (item.type === 'user') {
+          const text = item.text
+          return (
+            <div key={i} className="group flex flex-row-reverse items-start gap-2.5">
+              <Avatar tone="op">操</Avatar>
+              <div className="flex min-w-0 max-w-[min(72ch,78%)] flex-col items-end gap-1">
+                <div className="rounded-[10px] rounded-br-sm bg-info/10 px-3.5 py-2 text-[13.5px] text-ink-1">
+                  <MiniMarkdown text={text} />
+                </div>
+                <div className="flex gap-1.5 opacity-0 transition-opacity group-hover:opacity-100">
+                  <button
+                    className="rounded-full border border-[var(--border)] bg-surface-2 px-2.5 py-px text-[11px] text-ink-2 hover:border-primary hover:text-ink-1"
+                    onClick={() => void navigator.clipboard?.writeText(text)}
+                  >
+                    复制
+                  </button>
+                  {commander && i === lastUserIndex && (
+                    <button
+                      className="rounded-full border border-[var(--border)] bg-surface-2 px-2.5 py-px text-[11px] text-ink-2 hover:border-primary hover:text-ink-1"
+                      title="取回输入框修改后重新发送"
+                      onClick={() => onEditLast(text)}
+                    >
+                      编辑
+                    </button>
+                  )}
+                </div>
+              </div>
+            </div>
+          )
+        }
+        if (item.type === 'assistant') {
+          return (
+            <div key={i} className="flex items-start gap-2.5">
+              <Avatar tone="exec">执</Avatar>
+              <div className="min-w-0 max-w-[min(72ch,78%)] flex-col">
+                <div className="rounded-[10px] rounded-bl-sm border border-[var(--border)] bg-card px-3.5 py-2 text-[13.5px] text-ink-1">
+                  <MiniMarkdown text={item.text || '…'} />
+                  {item.streaming && <span className="ml-0.5 inline-block h-[1.05em] w-[7px] animate-pulse bg-current align-text-bottom" />}
+                </div>
+              </div>
+            </div>
+          )
+        }
+        if (item.type === 'peer') {
+          return (
+            <div key={i} className="flex items-start gap-2.5">
+              <div className="mt-0.5 flex h-7 w-7 flex-none items-center justify-center rounded-full border border-ai/25 bg-ai/12 text-[8.5px] font-bold tracking-wide text-ai">
+                IOA
+              </div>
+              <div className="min-w-0 max-w-[min(72ch,78%)]">
+                <div className="rounded-[10px] rounded-bl-sm border border-dashed border-ai/25 bg-surface-2 px-3.5 py-2 text-[13px] text-ink-1">
+                  <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-3">
+                    <span className="rounded-full bg-ai/10 px-2 py-px font-bold text-ai">同伴</span>
+                    <span title={item.sender}>节点 {shortAddress(item.sender)}</span>
+                    {item.time && <span>· {item.time}</span>}
+                    {item.messageId && <span title={item.messageId}>· {item.messageId.slice(0, 8)}</span>}
+                  </div>
+                  <MiniMarkdown text={item.body || '（空通知）'} />
+                </div>
+              </div>
+            </div>
+          )
+        }
+        if (item.type === 'tool') {
+          return <ToolBlock key={i} call={item.call} result={item.result} />
+        }
+        return (
+          <div key={i} className="my-1.5 flex items-center justify-center gap-2.5 text-[11.5px] text-ink-3">
+            <span className="h-px w-14 bg-hairline" />
+            <span className={item.tone === 'error' ? 'text-destructive' : item.tone === 'warn' ? 'text-warning' : ''}>
+              {item.text}
+              {item.at ? ` · ${hhmm(item.at)}` : ''}
+            </span>
+            <span className="h-px w-14 bg-hairline" />
+          </div>
+        )
+      })}
+    </div>
+  )
+}
+
+function Avatar({ tone, children }: { tone: 'op' | 'exec' | 'cmd'; children: ReactNode }) {
+  const cls = tone === 'op' ? 'bg-primary' : tone === 'cmd' ? 'bg-ai' : 'bg-success'
+  return (
+    <div className={`mt-0.5 flex h-7 w-7 flex-none items-center justify-center rounded-full text-[12px] font-bold text-white ${cls}`}>
+      {children}
+    </div>
+  )
+}
+
+function ToolBlock({ call, result }: { call: Event; result?: Event }) {
+  const [open, setOpen] = useState(false)
+  const tool = call.tool ?? result?.tool ?? 'tool'
+  const dur = result?.duration_ms ? `${(result.duration_ms / 1000).toFixed(1)}s` : '—'
+  const ok = result ? result.ok !== false : undefined
+  const cmdFirst = (call.text ?? '').split('\n')[0]?.slice(0, 60) ?? ''
+  return (
+    <div className={`mt-1.5 overflow-hidden rounded-lg border text-[12.5px] ${ok === false ? 'border-destructive/50' : 'border-[var(--border)]'} bg-surface-2`}>
+      <button className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left font-mono text-[12px]" onClick={() => setOpen((v) => !v)}>
+        <span className="text-[10px] text-ink-3">{open ? '▾' : '▸'}</span>
+        <span className="font-bold text-ink-1">{tool}</span>
+        <span className="text-ink-3">{dur}</span>
+        <span className={ok === false ? 'text-destructive' : 'text-success'}>{ok === undefined ? '·' : ok ? '✅' : '❌'}</span>
+        <span className="min-w-0 flex-1 truncate text-ink-2">{cmdFirst}</span>
+      </button>
+      {open && (
+        <div className="border-t border-hairline">
+          {call.text && (
+            <>
+              <div className="px-2.5 pt-1.5 text-[10.5px] font-bold tracking-wider text-ink-3">输入</div>
+              <pre className="overflow-x-auto px-2.5 py-1.5 font-mono text-[11.5px] leading-relaxed text-ink-2">{call.text}</pre>
+            </>
+          )}
+          {result?.text && (
+            <>
+              <div className="border-t border-dashed border-hairline px-2.5 pt-1.5 text-[10.5px] font-bold tracking-wider text-ink-3">输出</div>
+              <pre className="max-h-64 overflow-auto px-2.5 py-1.5 font-mono text-[11.5px] leading-relaxed text-ink-2">{result.text}</pre>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function DraftCard({
+  intent,
+  adopted,
+  onAdopt,
+  onRewrite,
+  onDrop,
+}: {
+  intent: Intent
+  adopted: boolean
+  onAdopt: () => void
+  onRewrite: () => void
+  onDrop: () => void
+}) {
+  return (
+    <div className={`mt-2 max-w-[min(72ch,86%)] overflow-hidden rounded-[10px] border ${adopted ? 'border-success' : 'border-ai'} bg-card`}>
+      <div className={`flex items-center gap-2 px-3 py-1.5 text-[11.5px] ${adopted ? 'bg-success/10' : 'bg-ai/10'}`}>
+        <span className={`font-bold tracking-wide ${adopted ? 'text-success' : 'text-ai'}`}>
+          {adopted ? '意图建议 · 已确认下发' : '意图建议 · 待确认'}
+        </span>
+        <span className="ml-auto font-mono text-[10.5px] text-ink-3">{intent.id}</span>
+      </div>
+      <div className="px-3 pb-1.5 pt-2.5">
+        <div className="text-[13.5px] font-semibold text-ink-1">{intent.title}</div>
+        {intent.description && (
+          <div className="mt-1 text-[12.5px] text-ink-2">
+            <MiniMarkdown text={intent.description} />
+          </div>
+        )}
+      </div>
+      {adopted ? (
+        <div className="px-3 pb-2.5 text-[12px] text-success">✓ 已入待派发队列，等待执行者认领{intent.adopted_by ? ` · ${intent.adopted_by}` : ''}</div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2 px-3 pb-2.5 pt-1">
+          <button className="rounded-md bg-primary-solid px-3.5 py-1 text-[12px] font-semibold text-primary-foreground hover:opacity-90" onClick={onAdopt}>
+            确认下发
+          </button>
+          <button className="rounded-md border border-[var(--border)] bg-surface-2 px-3 py-1 text-[12px] font-semibold text-ink-1" onClick={onRewrite}>
+            改写
+          </button>
+          <button className="rounded-md border border-[var(--border)] bg-surface-2 px-3 py-1 text-[12px] font-semibold text-ink-1" onClick={onDrop}>
+            放弃
+          </button>
+          <span className="ml-auto text-[11px] text-ink-3">未经确认不会下发</span>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function EvtBar({ events, running, runStatus }: { events: Event[]; running: boolean; runStatus?: string }) {
+  const [open, setOpen] = useState(false)
+  const tools = events.filter((e) => TOOL_KINDS.has(e.kind)).length
+  const failed = events.filter((e) => e.kind === 'tool_result' && e.ok === false).length
+  // The run row's own status wins: a replaying settled run must not read as
+  // 运行中 just because its stream is still open.
+  const summary = runStatus
+    ? {
+        failed: { label: '失败', cls: 'text-destructive' },
+        canceled: { label: '已取消', cls: 'text-destructive' },
+        done: { label: failed > 0 ? `${failed} 次失败` : '成功', cls: failed > 0 ? 'text-destructive' : 'text-success' },
+        running: { label: failed > 0 ? `${failed} 次失败` : '运行中', cls: failed > 0 ? 'text-destructive' : 'text-success' },
+      }[runStatus] ?? { label: runStatus, cls: 'text-ink-2' }
+    : { label: failed > 0 ? `${failed} 次失败` : running ? '运行中' : '成功', cls: failed > 0 ? 'text-destructive' : 'text-success' }
+  return (
+    <div className="overflow-hidden rounded-lg border border-[var(--border)] bg-card">
+      <button className="flex w-full flex-wrap items-center gap-2.5 px-3.5 py-2 text-left text-[12.5px] text-ink-2" onClick={() => setOpen((v) => !v)}>
+        <span className="text-[10px] text-ink-3">{open ? '▾' : '▸'}</span>
+        <b className="font-mono text-[12px] text-ink-1">事件流</b>
+        <span>{events.length} 条事件 · 工具 {tools} 次</span>
+        <span className={`font-semibold text-[12px] ${summary.cls}`}>{summary.label}</span>
+        <span className="flex-basis-full basis-full text-right text-[11px] text-ink-3">点开查看全部 · 已内联工具标灰</span>
+      </button>
+      {open && (
+        <div className="border-t border-hairline px-3.5 py-2">
+          {events.map((e, i) => {
+            const inline = TOOL_KINDS.has(e.kind)
+            return (
+              <div key={e.event_id ?? i} className={`flex items-center gap-2 rounded-md px-2 py-0.5 font-mono text-[11.5px] text-ink-2 hover:bg-surface-2 ${inline ? 'opacity-45' : ''}`}>
+                <span className="w-36 flex-none text-ink-3">
+                  {e.kind}
+                  {inline ? ' ·已内联' : ''}
+                </span>
+                <span className="min-w-0 flex-1 truncate">{(e.text ?? e.tool ?? '').slice(0, 120)}</span>
+                <span className="flex-none text-ink-3">{hhmm(e.at)}</span>
+              </div>
+            )
+          })}
+          {!events.length && <div className="py-1 text-[11.5px] text-ink-3">暂无事件</div>}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Composer({
+  enabled,
+  text,
+  onText,
+  attached,
+  onRemoveAttachment,
+  onPickFiles,
+  onSend,
+  sending,
+  error,
+  mentionOpen,
+  mentionIntents,
+  onOpenMentions,
+  onPickMention,
+  onCloseMentions,
+}: {
+  enabled: boolean
+  text: string
+  onText: (v: string) => void
+  attached: ConsoleAttachment[]
+  onRemoveAttachment: (index: number) => void
+  onPickFiles: () => void
+  onSend: () => void
+  sending: boolean
+  error: string
+  mentionOpen: boolean
+  mentionIntents: Intent[]
+  onOpenMentions: (cursorPos: number | null) => void
+  onPickMention: (intentID: string) => void
+  onCloseMentions: () => void
+}) {
+  const taRef = useRef<HTMLTextAreaElement>(null)
+  useEffect(() => {
+    const ta = taRef.current
+    if (!ta) return
+    ta.style.height = 'auto'
+    ta.style.height = `${Math.min(ta.scrollHeight, 240)}px`
+  }, [text])
+  return (
+    <div className="relative flex-none border-t border-hairline bg-card px-5 pb-3 pt-2.5">
+      {mentionOpen && (
+        <div className="absolute bottom-full left-5 right-5 mb-1 overflow-hidden rounded-lg border border-[var(--border)] bg-card shadow-lg">
+          <div className="zrcin-eyebrow px-3 pb-1 pt-2.5">引用意图 —— 选中后在光标处插入 @id，回合输入会展开该意图全文</div>
+          <div className="max-h-56 overflow-y-auto pb-1">
+            {mentionIntents.length === 0 && <div className="px-3 pb-2 text-[12px] text-ink-3">还没有任何意图</div>}
+            {mentionIntents.map((it) => (
+              <button
+                key={it.id}
+                className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-surface-2"
+                onClick={() => onPickMention(it.id)}
+              >
+                <span className="flex-none font-mono text-[11px] text-ink-3">{it.id}</span>
+                <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink-1">{it.title}</span>
+                <span className="flex-none text-[11px] text-ink-3">{it.status}</span>
+              </button>
+            ))}
+          </div>
+          <button
+            className="w-full border-t border-hairline py-1.5 text-[11.5px] text-ink-3 hover:text-ink-1"
+            onClick={onCloseMentions}
+          >
+            取消
+          </button>
+        </div>
+      )}
+      <div className="mb-1.5 flex justify-between gap-3 text-[11px] text-ink-3">
+        <span>{enabled ? '当前会话：指挥官 —— 意图建议确认后才会下发' : '当前会话：执行会话（只读）—— 要继续请在指挥官会话描述'}</span>
+        <span>{sending ? '● 助手思考中…' : '● 已连接 · SSE'}</span>
+      </div>
+      {error && <div className="mb-1.5 rounded-md bg-destructive/10 px-3 py-1.5 text-[12px] text-destructive">{error}</div>}
+      {attached.length > 0 && (
+        <div className="mb-2 flex flex-wrap gap-1.5">
+          {attached.map((f, i) => (
+            <span key={f.path} className="inline-flex max-w-[280px] items-center gap-1.5 rounded-full border border-[var(--border)] bg-surface-2 px-2.5 py-0.5 text-[11.5px] text-ink-2">
+              <span className="truncate">{f.name ?? f.path}</span>
+              <span className="flex-none font-mono text-[10.5px] text-ink-3">{f.bytes ? `${Math.round(f.bytes / 1024)}KB` : ''}</span>
+              <button className="flex-none text-[12px] text-ink-3 hover:text-destructive" onClick={() => onRemoveAttachment(i)}>
+                ✕
+              </button>
+            </span>
+          ))}
+        </div>
+      )}
+      <div className={`rounded-lg border bg-background ${enabled ? 'border-[var(--input)] focus-within:border-primary' : 'border-[var(--input)] opacity-55'}`}>
+        <textarea
+          ref={taRef}
+          rows={4}
+          value={text}
+          disabled={!enabled}
+          placeholder={enabled ? '向指挥官描述下一步；意图建议确认后才会下发…' : '执行会话只读 —— 要继续请在指挥官会话描述，或对运行中意图下发纠偏'}
+          onChange={(e) => onText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter' && !e.shiftKey) {
+              e.preventDefault()
+              onSend()
+            }
+          }}
+          className="block w-full resize-none rounded-t-lg bg-transparent px-3.5 pb-2 pt-2.5 text-[13.5px] leading-relaxed text-ink-1 outline-none disabled:opacity-60"
+        />
+        <div className="flex min-h-[30px] items-center gap-1 px-1.5 pb-1.5">
+          <button
+            className="flex h-7 w-7 items-center justify-center rounded-md font-mono text-[15px] font-bold text-ink-3 hover:bg-surface-3 hover:text-ink-1 disabled:opacity-40"
+            title="引用意图"
+            disabled={!enabled}
+            onClick={() => {
+              const ta = taRef.current
+              if (!ta) return
+              onOpenMentions(ta.selectionStart ?? ta.value.length)
+            }}
+          >
+            @
+          </button>
+          <button
+            className="flex h-7 w-7 items-center justify-center rounded-md text-[14px] text-ink-3 hover:bg-surface-3 hover:text-ink-1 disabled:opacity-40"
+            title="附加文件（图片 / 文本 / 报告）"
+            disabled={!enabled}
+            onClick={onPickFiles}
+          >
+            📎
+          </button>
+          <span className="mx-0.5 h-4 w-px bg-hairline" />
+          <span className="ml-1.5 text-[10.5px] text-ink-3">Enter 发送 · Shift+Enter 换行</span>
+          <button
+            className="ml-auto rounded-lg bg-primary-solid px-4 py-1.5 text-[12.5px] font-semibold tracking-wide text-primary-foreground hover:opacity-90 disabled:opacity-45"
+            disabled={!enabled || sending || !text.trim()}
+            onClick={onSend}
+          >
+            发送
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}

@@ -10,15 +10,9 @@
       "import": "./dist/theme.js",
       "require": "./dist/theme.cjs",
       "types": "./dist/index.d.ts"
-    },
-    "./globals.css": "./src/globals.css",
-    "./preset": {
-      "import": "./dist/tailwind-preset.js",
-      "require": "./dist/tailwind-preset.cjs",
-      "types": "./dist/tailwind-preset.d.ts"
     }
   },
-  "files": ["dist", "src/globals.css"],
+  "files": ["dist"],
   "scripts": {
     "build": "vite build",
     "typecheck": "tsc --noEmit"

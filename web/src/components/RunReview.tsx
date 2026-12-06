@@ -154,7 +154,7 @@ function ReviewRow({
       onClick={() => onSelect(entry.eventIndex)}
       aria-pressed={selected}
       className={`flex w-full items-start gap-2 rounded px-1.5 py-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${
-        selected ? 'bg-primary/[0.09] shadow-[inset_2px_0_0_var(--primary)]' : 'hover:bg-surface-2'
+        selected ? 'bg-primary/[0.09] zrcin-selected' : 'hover:bg-surface-2'
       }`}
     >
       <span className="zrcin-nums mt-0.5 w-4 shrink-0 text-right font-mono text-[11px] text-ink-3">

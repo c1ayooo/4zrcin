@@ -59,6 +59,13 @@ export interface GraphControls {
 const HIT_PAD_PX = 6
 /** Screen-space tolerance when picking an edge curve. */
 const HIT_EDGE_TOL_PX = 12
+/**
+ * Click-vs-drag slop for a pressed node: the same 2px the pan path allows. A
+ * click's pointer jitter used to count as a drop — the node drifted off its
+ * place (and was pinned there on the layered layout) while the click itself
+ * never selected.
+ */
+const NODE_DRAG_SLOP_PX = 2
 /** Fingers are fatter and less precise than a cursor (also used for coarse pointers). */
 const TOUCH_HIT_SCALE = 2.2
 /** Redraw interval for a running edge over a settled layout (30fps). */
@@ -1395,10 +1402,16 @@ export const GraphCanvas = forwardRef<GraphControls, Props>(function GraphCanvas
       const sim = simRef.current
       const node = sim ? indexOf(sim).get(d.id) : undefined
       if (node) {
+        const dx = e.clientX - d.sx
+        const dy = e.clientY - d.sy
+        // A press that has not left the click slop is still a click: the node
+        // must not follow the pointer (a 1px jitter would drag it off its place
+        // and pin it there on the layered layout) and the release must select.
+        if (!d.moved && Math.abs(dx) + Math.abs(dy) <= NODE_DRAG_SLOP_PX) return
         const cam = camRef.current
         // Only the target position changes here; the main loop paints the frame.
-        node.x = d.cx + (e.clientX - d.sx) / cam.k
-        node.y = d.cy + (e.clientY - d.sy) / cam.k
+        node.x = d.cx + dx / cam.k
+        node.y = d.cy + dy / cam.k
         node.vx = 0
         node.vy = 0
         d.moved = true

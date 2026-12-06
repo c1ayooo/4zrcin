@@ -11,7 +11,7 @@ const TabsList = React.forwardRef<
   <TabsPrimitive.List
     ref={ref}
     className={cn(
-      'inline-flex h-9 items-center justify-center gap-0.5 rounded-lg border border-hairline bg-surface-2/60 p-0.5 text-ink-2',
+      'inline-flex h-[var(--zrcin-control,36px)] items-center justify-center gap-0.5 rounded-lg border border-hairline bg-surface-2/60 p-0.5 text-ink-2',
       className
     )}
     {...props}
@@ -41,7 +41,7 @@ const TabsContent = React.forwardRef<
   <TabsPrimitive.Content
     ref={ref}
     className={cn(
-      'mt-2 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2',
+      'mt-2 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-2',
       className
     )}
     {...props}

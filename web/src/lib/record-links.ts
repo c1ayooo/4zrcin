@@ -4,7 +4,7 @@ import type { AuthorizationRequest, Goal, OperatorInbox } from './types.ts'
  * The two inbox records that used to have no address of their own.
  *
  * A todo row names its record by id; the detail pages read the same id from the
- * URL (`?view=access&id=` / `?view=state&goal=`) and look it up here. Both
+ * URL (`?view=access&id=` / `?view=runs&goal=`) and look it up here. Both
  * helpers return `undefined` when the id names nothing the current read knows —
  * a stale link must degrade to "record not found", never to the first row.
  */

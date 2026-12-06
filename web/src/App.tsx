@@ -21,15 +21,16 @@ const BOOT_TITLE = document.title
 
 /**
  * First paint while a shell chunk downloads: the frame the console is about to
- * have (236px rail, top bar, content), so nothing jumps when it swaps in. The
- * rhythm matches <Page> exactly — eyebrow, title, subtitle, actions.
+ * have (216/228px rail, 52px compact bar, content), so nothing jumps when it
+ * swaps in. The rhythm matches <Page> exactly — eyebrow, title, subtitle,
+ * actions — and the rail geometry matches <ConsoleRail>.
  */
 function Boot() {
   return (
     <div className="flex h-full w-full flex-col overflow-hidden lg:flex-row" aria-busy="true" aria-label="正在加载控制台">
       <span className="sr-only" role="status">正在加载控制台…</span>
-      <div className="flex h-14 shrink-0 items-center border-b border-hairline bg-surface-1 px-4 lg:hidden"><Skeleton className="h-6 w-24" /></div>
-      <aside className="zrcin-rail hidden w-[236px] shrink-0 flex-col border-r border-hairline lg:flex">
+      <div className="flex h-[52px] shrink-0 items-center border-b border-hairline bg-surface-1 px-4 lg:hidden"><Skeleton className="h-6 w-24" /></div>
+      <aside className="zrcin-rail hidden w-[216px] shrink-0 flex-col border-r border-hairline lg:flex xl:w-[228px]">
         <div className="flex h-14 shrink-0 items-center border-b border-hairline px-5">
           <Skeleton className="h-6 w-28" />
         </div>

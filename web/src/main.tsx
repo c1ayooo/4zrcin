@@ -100,7 +100,7 @@ installClosedByFallback()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ThemeProvider className="aspect-theme-root h-full">
+    <ThemeProvider className="h-full">
       <ConfirmProvider labels={{ title: '确认', confirm: '确定', cancel: '取消', close: '关闭' }}>
         <App />
       </ConfirmProvider>

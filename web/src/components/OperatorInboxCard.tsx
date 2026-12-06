@@ -51,7 +51,7 @@ export function OperatorInboxCard({
   onOpenRun?: (runID: string) => void
   /** Record-level link: one authorization request (`?view=access&id=`). */
   onOpenAuthorization?: (requestID: string) => void
-  /** Record-level link: one goal's receipt (`?view=state&goal=`). */
+  /** Record-level link: one goal's receipt (`?view=runs&goal=`). */
   onOpenGoal?: (goalID: string) => void
 }) {
   const [busy, setBusy] = useState('')

@@ -10,7 +10,7 @@ import { createTestServer } from './helpers/vite.ts'
 // field semantics. Styling itself is asserted by the source contract suite.
 let server: Awaited<ReturnType<typeof createTestServer>>
 let renderer: ReactTestRenderer | undefined
-let Workers: any, Traffic: any, ConfirmProvider: any, api: any
+let Traffic: any, api: any
 const timers = new Map<number, () => void>()
 let timerID = 0
 const oldWindow = Object.getOwnPropertyDescriptor(globalThis, 'window')
@@ -19,9 +19,7 @@ const oldFormElement = Object.getOwnPropertyDescriptor(globalThis, 'HTMLFormElem
 
 before(async () => {
   server = await createTestServer({ root: fileURLToPath(new URL('..', import.meta.url)) })
-  Workers = (await server.ssrLoadModule('/src/views/Workers.tsx')).Workers
   Traffic = (await server.ssrLoadModule('/src/views/Traffic.tsx')).Traffic
-  ConfirmProvider = (await server.ssrLoadModule('@cyber/ui')).ConfirmProvider
   api = (await server.ssrLoadModule('/src/lib/api.ts')).api
   Object.defineProperty(globalThis, 'window', {
     configurable: true,
@@ -62,53 +60,11 @@ after(async () => {
   await server.close()
 })
 
-const worker = (i: number) => ({
-  intent_id: `in_${i}`,
-  participant_id: `pt_${i}`,
-  title: `Direction ${i}`,
-  status: 'running',
-  running: true,
-  can_kill: true,
-  run_id: `r_${i}`,
-  created_at: '2026-11-15T00:00:00Z',
-})
-
 async function tick() {
   await act(async () => {
     for (const fn of timers.values()) fn()
   })
 }
-
-test('the worker roster is a list with a counted live region, modern search field and deferred tail rows', async () => {
-  api.workers = async () => ({ workers: Array.from({ length: 12 }, (_, i) => worker(i)), count: 12 })
-  api.peers = async () => ({ mode: 'open', peer_policy: { mode: 'open', allow: [] } })
-  api.participants = async () => []
-  await act(async () => {
-    renderer = create(React.createElement(ConfirmProvider, null, React.createElement(Workers, { current: 'alpha', projects: [], onRefresh() {} })))
-  })
-  await tick()
-
-  const list = renderer!.root.findAllByType('ul').find((node) => node.props['aria-label'] === '执行者名单')
-  assert.ok(list, 'roster must be an accessible list')
-  const rows = list.findAllByType('li')
-  assert.equal(rows.length, 12, 'every worker row is a list item')
-  // Guide `defer-rendering-heavy-content`: the first viewport stays uncontained,
-  // only the rows below it are skipped.
-  assert.ok(!String(rows[0].props.className ?? '').includes('content-visibility'), 'first rows must not defer')
-  assert.match(String(rows[6].props.className), /\[content-visibility:auto\]/, 'tail rows must defer rendering')
-  assert.match(String(rows[6].props.className), /\[contain-intrinsic-size:auto_/, 'deferred rows need a placeholder size')
-
-  const status = renderer!.root.findAllByType('p').find((node) => node.props.role === 'status')
-  assert.ok(status, 'filter results need a live status region')
-  assert.ok(JSON.stringify(status.children).includes('12'), 'status must announce the visible count')
-
-  const input = renderer!.root.findByType('input')
-  assert.equal(input.props.type, 'search')
-  assert.equal(input.props.inputMode, 'search')
-  assert.equal(input.props.enterKeyHint, 'search')
-  assert.equal(input.props.autoComplete, 'off')
-  assert.equal(input.props.spellCheck, false)
-})
 
 const flow = (i: number) => ({
   ref: `f_${i}`,

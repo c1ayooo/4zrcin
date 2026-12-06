@@ -26,11 +26,12 @@ const buttonVariants = cva(
         // Dense micro-action (rail/toolbar rows): shorter than `sm`, 11px text.
         // Replaces the hand-rolled `h-6 px-2 text-[10px]` buttons in SessionList
         // /App that had no matching Button size.
-        xs: 'h-6 gap-1 rounded px-2 text-[11px]',
-        lg: 'h-11 gap-2 rounded-lg px-5',
+        xs: 'h-[calc(var(--zrcin-control,36px)-12px)] gap-1 rounded px-2 text-[11px]',
+        lg: 'h-[calc(var(--zrcin-control,36px)+8px)] gap-2 rounded-lg px-5',
         icon: 'h-[var(--zrcin-control,36px)] w-[var(--zrcin-control,36px)]',
         'icon-sm': 'h-[var(--zrcin-control-sm,32px)] w-[var(--zrcin-control-sm,32px)]',
-        'icon-xs': 'h-7 w-7',
+        'icon-xs':
+          'h-[calc(var(--zrcin-control,36px)-8px)] w-[calc(var(--zrcin-control,36px)-8px)]',
       },
     },
     defaultVariants: {

@@ -7,7 +7,7 @@ import { createTestServer } from './helpers/vite.ts'
 
 let server: Awaited<ReturnType<typeof createTestServer>>
 let renderer: ReactTestRenderer | undefined
-let useSessionState: any, usePoll: any, Reports: any, SettingsPage: any, Workers: any, ConfirmProvider: any, api: any, ApiError: any
+let useSessionState: any, usePoll: any, Reports: any, SettingsPage: any, ConfirmProvider: any, api: any, ApiError: any
 let EvidencePreview: any, Playbooks: any
 const storage = new Map<string, string>()
 const timers = new Map<number, () => void>()
@@ -44,7 +44,6 @@ before(async () => {
   Reports = (await server.ssrLoadModule('/src/views/Reports.tsx')).Reports
   Playbooks = (await server.ssrLoadModule('/src/views/Playbooks.tsx')).Playbooks
   SettingsPage = (await server.ssrLoadModule('/src/views/Settings.tsx')).SettingsPage
-  Workers = (await server.ssrLoadModule('/src/views/Workers.tsx')).Workers
   EvidencePreview = (await server.ssrLoadModule('/src/components/EvidencePreview.tsx')).EvidencePreview
   ConfirmProvider = (await server.ssrLoadModule('@cyber/ui')).ConfirmProvider
   const client = await server.ssrLoadModule('/src/lib/api.ts')
@@ -139,31 +138,6 @@ test('failed refresh preserves data and its timestamp, then a retry clears the e
   fail = false
   await act(async () => { state.reload() })
   assert.equal(state.error, undefined)
-})
-
-test('execution supervision starts empty and follows polled directions to their graph and run', async () => {
-  let rows: any[] = []
-  const opened: string[] = []
-  api.workers = async () => ({workers: rows, count: rows.length})
-  api.peers = async () => ({mode: 'open', peer_policy: {mode: 'open', allow: []}})
-  api.participants = async () => []
-  await act(async () => { renderer = create(React.createElement(ConfirmProvider, null,
-    React.createElement(Workers, {current: 'alpha', projects: [], onRefresh() {},
-      onOpenGraphIntent: (id: string) => opened.push(`graph:${id}`),
-      onOpenRun: (id: string) => opened.push(`run:${id}`)}))) })
-  const empty = JSON.stringify(renderer!.toJSON())
-  assert.ok(empty.includes('还没有执行者'))
-  assert.ok(empty.includes('意图开始执行后会出现在这里'))
-  assert.ok(!empty.includes('造人') && !empty.includes('造一个人'))
-  rows = [{intent_id: 'in_fixture', participant_id: 'pt_fixture', title: 'Fixture direction',
-    status: 'running', running: true, can_kill: true, run_id: 'r_fixture', created_at: '2026-11-15T00:00:00Z'}]
-  await act(async () => { for (const tick of timers.values()) tick() })
-  assert.ok(JSON.stringify(renderer!.toJSON()).includes('Fixture direction'))
-  await act(async () => {
-    renderer!.root.findByProps({'data-testid': 'worker-open-graph'}).props.onClick()
-    renderer!.root.findByProps({'data-testid': 'worker-open-run'}).props.onClick()
-  })
-  assert.deepEqual(opened, ['graph:in_fixture', 'run:r_fixture'])
 })
 
 test('report polling continues past the first refresh and finds a completed report despite server clock skew', async () => {

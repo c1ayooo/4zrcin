@@ -917,10 +917,10 @@ export function GraphPanel({
                 <button
                   type="button"
                   className="mt-0.5 rounded text-left text-[10px] text-ink-3 transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                  onClick={() => onNavigate('state')}
-                  title="打开状态页查看全部未达成目标"
+                  onClick={() => onNavigate('runs')}
+                  title="打开运行页查看全部未达成目标"
                 >
-                  另有 {openGoals.length - 2} 个未达成目标，去状态页查看 →
+                  另有 {openGoals.length - 2} 个未达成目标，去运行页查看 →
                 </button>
               )}
             </div>
@@ -992,7 +992,7 @@ export function GraphPanel({
           onClose={() => setChatDock(false)}
           onOpenConversation={() => {
             setChatDock(false)
-            onNavigate('messages')
+            onNavigate('runs')
           }}
         />
       )}

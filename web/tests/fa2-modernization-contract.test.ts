@@ -14,10 +14,7 @@ async function source(kind: 'views' | 'components', name: string): Promise<strin
 
 const TABLES = ['Fleet.tsx', 'Overview.tsx'] as const
 const DEFERRED_LISTS = [
-  ['views', 'Workers.tsx'],
   ['views', 'Traffic.tsx'],
-  ['views', 'Runs.tsx'],
-  ['views', 'Messages.tsx'],
   ['views', 'Vulns.tsx'],
   ['views', 'Evidence.tsx'],
   ['views', 'Projects.tsx'],
@@ -27,7 +24,6 @@ const DEFERRED_LISTS = [
   ['views', 'Rules.tsx'],
   ['views', 'Knowledge.tsx'],
   ['views', 'Playbooks.tsx'],
-  ['views', 'ExternalActions.tsx'],
   ['views', 'Reports.tsx'],
   ['components', 'FocusPanel.tsx'],
 ] as const
@@ -69,16 +65,12 @@ test('deferred rendering always pairs content-visibility with contain-intrinsic-
       assert.match(src, /\[contain-intrinsic-size:auto_[^\]\s]+\]/, `${name}: missing contain-intrinsic-size pair`)
     }
   }
-  assert.ok(deferred >= 10, `expected >=10 views to defer off-screen rows, got ${deferred}`)
+  assert.ok(deferred >= 8, `expected >=8 views to defer off-screen rows, got ${deferred}`)
 })
 
 test('first rows are never deferred (below-the-fold-only rule)', async () => {
-  const workers = await source('views', 'Workers.tsx')
-  assert.match(workers, /defer=\{index >= 6\}/, 'WorkerRow must only defer rows below the first viewport')
   const traffic = await source('views', 'Traffic.tsx')
   assert.match(traffic, /index < 8 \? undefined : '\[contain-intrinsic-size/, 'Traffic must keep its first rows uncontained')
-  const runs = await source('views', 'Runs.tsx')
-  assert.match(runs, /index >= 6 \? '\[contain-intrinsic-size/)
 })
 
 test('animations are disabled under prefers-reduced-motion', async () => {
@@ -86,17 +78,12 @@ test('animations are disabled under prefers-reduced-motion', async () => {
     ['views', 'Access.tsx'],
     ['views', 'Assets.tsx'],
     ['views', 'Evidence.tsx'],
-    ['views', 'ExternalActions.tsx'],
     ['views', 'Memory.tsx'],
-    ['views', 'Messages.tsx'],
     ['views', 'Nodes.tsx'],
     ['views', 'Overview.tsx'],
     ['views', 'Playbooks.tsx'],
-    ['views', 'ProjectState.tsx'],
-    ['views', 'Runs.tsx'],
     ['views', 'Toolbox.tsx'],
     ['views', 'Traffic.tsx'],
-    ['views', 'Workers.tsx'],
     ['components', 'FocusPanel.tsx'],
   ]
   for (const [kind, name] of animated) {
@@ -115,13 +102,10 @@ test('animations are disabled under prefers-reduced-motion', async () => {
 
 test('filter fields opt into the right keyboard/autofill semantics', async () => {
   const fields: [('views' | 'components'), string][] = [
-    ['views', 'Workers.tsx'],
     ['views', 'Traffic.tsx'],
-    ['views', 'Runs.tsx'],
     ['views', 'Vulns.tsx'],
     ['views', 'Rules.tsx'],
     ['views', 'Toolbox.tsx'],
-    ['views', 'ExternalActions.tsx'],
   ]
   for (const [kind, name] of fields) {
     const src = await source(kind, name)
@@ -134,9 +118,7 @@ test('filter fields opt into the right keyboard/autofill semantics', async () =>
 
 test('data-dense lists use list semantics and live status regions', async () => {
   const lists: [('views' | 'components'), string][] = [
-    ['views', 'Workers.tsx'],
     ['views', 'Traffic.tsx'],
-    ['views', 'Runs.tsx'],
     ['views', 'Evidence.tsx'],
     ['views', 'Vulns.tsx'],
     ['views', 'Decisions.tsx'],
@@ -158,8 +140,6 @@ test('data-dense lists use list semantics and live status regions', async () => 
 test('scroll containers contain overscroll and style their scrollbar', async () => {
   const panes: [('views' | 'components'), string][] = [
     ['views', 'Traffic.tsx'],
-    ['views', 'Runs.tsx'],
-    ['views', 'Messages.tsx'],
     ['views', 'Nodes.tsx'],
     ['views', 'Playbooks.tsx'],
     ['views', 'Knowledge.tsx'],
@@ -174,7 +154,6 @@ test('scroll containers contain overscroll and style their scrollbar', async () 
   }
   for (const [kind, name] of [
     ['views', 'Traffic.tsx'],
-    ['views', 'Runs.tsx'],
     ['views', 'Knowledge.tsx'],
     ['components', 'FocusPanel.tsx'],
   ] as const) {

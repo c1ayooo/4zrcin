@@ -3,6 +3,7 @@
 // adds no interpretation the server does not already make.
 
 export type IntentStatus =
+  | 'draft'
   | 'pending'
   | 'running'
   | 'waiting'
@@ -338,6 +339,9 @@ export interface Intent {
   /** Saved model configuration; empty means the instance default. */
   profile?: string
   created_by_participant_id?: string
+  /** Set when a console draft was adopted by the operator (docs/04). */
+  adopted_by?: string
+  adopted_at?: string
   /** Acceptance criterion handed to the harness's own goal evaluator (-e). */
   eval?: string
   /** Evaluator pacing spec: a hard round cap (number) or "keep going" prose.
@@ -1066,6 +1070,35 @@ export interface DirectiveRequest {
   steer: boolean
 
   idempotency_key: string
+}
+
+// ---- console assistant round (docs/04) ----
+
+/** One uploaded attachment. `path` is case-root relative with forward slashes,
+ *  exactly what POST /api/uploads returned; it is what the round reads back. */
+export interface ConsoleAttachment {
+  path: string
+  name?: string
+  mime?: string
+  bytes?: number
+}
+
+export interface ConsoleMessageRequest {
+  text: string
+  attachments?: ConsoleAttachment[]
+  idempotency_key?: string
+}
+
+/** One operator message opens one detached assistant round (docs/04 M4): the
+ *  POST answers 202 with the run id while the round still streams; the reply
+ *  and drafts arrive through that run's journal (/api/runs/{id}/events/stream)
+ *  — the conversation is the ledger, not the response body. */
+export interface ConsoleMessageResponse {
+  run_id: string
+}
+
+export interface UploadFilesResponse {
+  files: ConsoleAttachment[]
 }
 
 /** The API view of one send. It is not a ledger row: the record lives in IOA;

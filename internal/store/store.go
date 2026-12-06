@@ -230,7 +230,12 @@ func (s *Store) createIntentLocked(in model.Intent) (model.Intent, error) {
 	s.snapshotPremiseClaimsLocked(&in)
 	now := time.Now()
 	in.ID = s.uniqueIDLocked("in")
-	in.Status = model.StatusPending
+	// Everything that reaches the ledger without an explicit draft marker is a
+	// dispatchable intent. A draft arrives only from the console suggestion
+	// path (docs/04) and stays draft until store.AdoptIntent moves it.
+	if in.Status != model.StatusDraft {
+		in.Status = model.StatusPending
+	}
 	in.CreatedAt, in.UpdatedAt = now, now
 	in = detachIntent(in)
 	s.db.Intents = append(s.db.Intents, in)

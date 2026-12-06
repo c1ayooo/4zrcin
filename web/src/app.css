@@ -550,6 +550,19 @@
   }
 
   /*
+   * Selected-row marker: the 2px inset brand edge `ListRow` uses for its active
+   * state, also as a utility for the hand-rolled list rows (runs, evidence,
+   * traffic, vulns, graph list…) so the marker cannot drift into other widths
+   * or colours. The `-info` twin marks a selection in an info-scoped column.
+   */
+  .zrcin-selected {
+    box-shadow: inset 2px 0 0 var(--primary);
+  }
+  .zrcin-selected-info {
+    box-shadow: inset 2px 0 0 var(--info);
+  }
+
+  /*
    * A scroll region whose content can grow while the operator reads it (search
    * results, an expanding legend): reserve the gutter so the content does not
    * jump a scrollbar-width sideways when the scrollbar appears, and keep a

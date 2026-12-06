@@ -420,7 +420,7 @@ export function Reports({
                   'flex flex-wrap items-start gap-x-3 gap-y-2 px-2.5 py-2.5 transition-colors ' +
                   (index >= 6 ? '[contain-intrinsic-size:auto_6rem] [content-visibility:auto] ' : '') +
                   (openedID === r.id
-                    ? 'bg-primary/[0.09] shadow-[inset_2px_0_0_var(--primary)]'
+                    ? 'bg-primary/[0.09] zrcin-selected'
                     : 'hover:bg-surface-2')
                 }
               >

@@ -247,9 +247,9 @@ export function GraphListView({
                 onMouseEnter={() => setActive(index)}
                 className={`flex h-9 cursor-pointer items-center gap-2 rounded-md px-2.5 text-[12px] transition-colors [contain-intrinsic-size:2.25rem] [content-visibility:auto] ${
                   isSelected
-                    ? 'bg-primary/[0.09] text-ink shadow-[inset_2px_0_0_var(--primary)]'
+                    ? 'bg-primary/[0.09] text-ink zrcin-selected'
                     : isActiveMatch
-                      ? 'bg-info/[0.10] text-ink shadow-[inset_2px_0_0_var(--info)]'
+                      ? 'bg-info/[0.10] text-ink zrcin-selected-info'
                       : isActive
                         ? 'bg-surface-2 text-ink'
                         : 'text-ink-2 hover:bg-surface-2/70 hover:text-ink'

@@ -29,6 +29,9 @@ import type {
   DocumentsResponse,
   DirectiveRequest,
   DirectiveResponse,
+  ConsoleMessageRequest,
+  ConsoleMessageResponse,
+  UploadFilesResponse,
   Evidence,
   Event,
   Fact,
@@ -624,6 +627,28 @@ export const api = {
   // versioned instruction, not a message).
   directive: (body: DirectiveRequest) =>
     post<DirectiveResponse>(`${pbase()}/api/directives`, body),
+
+  // ---- console assistant round (docs/04) ----
+  // Adoption is the operator's confirm on a draft: the only exit from draft,
+  // recorded with the operator identity. Non-draft is 409 intent_not_draft.
+  adoptIntent: (id: string) =>
+    post<{ intent: Intent }>(`${pbase()}/api/intents/${encodeURIComponent(id)}/adopt`).then((r) => r.intent),
+  // One operator message → one assistant round (Purpose:"console" run). The
+  // reply streams from that run's journal via runEventsStreamURL.
+  consoleMessage: (body: ConsoleMessageRequest, options?: RequestOptions) =>
+    post<ConsoleMessageResponse>(`${pbase()}/api/console/messages`, body, options),
+  // Multipart attachment upload. Files land in cases/_console/uploads; the
+  // returned paths are case-root relative and go back as round attachments.
+  uploadAttachments: (files: File[], options?: RequestOptions) => {
+    const form = new FormData()
+    for (const f of files) form.append('files', f, f.name)
+    return request<UploadFilesResponse>(`${pbase()}/api/uploads`, { method: 'POST', body: form }, false, options)
+  },
+  // SSE tail of a run journal. The server sends `append` frames whose SSE `id`
+  // is the journal line number, so EventSource's native Last-Event-ID replay
+  // resumes without loss or duplication.
+  runEventsStreamURL: (runID: string) =>
+    `${pbase()}/api/runs/${encodeURIComponent(runID)}/events/stream`,
 
   // Operator instructions: versioned guidance injected into every later
   // dispatch. The list returns active rows unless state=all (the console asks

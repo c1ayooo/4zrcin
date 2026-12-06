@@ -1,0 +1,433 @@
+package api
+
+// The console assistant round (docs/04).
+//
+// The commander session runs in assistant mode: the operator's message opens
+// a detached model round (M4) whose reply streams into a run journal as
+// message_delta events while the model generates, so the conversation is the
+// ledger — the same journal every other surface reads. Suggestions are
+// created as draft intents; adopting one is the operator's separate, explicit
+// action (adoptIntent). Nothing here dispatches, and nothing here writes facts.
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/c1ayooo/4zrcin/internal/aopexec"
+	"github.com/c1ayooo/4zrcin/internal/collab"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/modelclient"
+)
+
+// ModelClient builds the one-shot client for a console round. nil (tests, no
+// settings) makes the endpoint answer 503 model_not_configured instead of
+// pretending to think.
+// Set by the hub from instance settings; see cmd/zrcin/hub.go.
+
+type consoleAttachment struct {
+	// Path is case-root relative, forward slashes, as returned by
+	// POST /api/uploads. Anything outside the case root is refused.
+	Path  string `json:"path"`
+	Name  string `json:"name,omitempty"`
+	MIME  string `json:"mime,omitempty"`
+	Bytes int64  `json:"bytes,omitempty"`
+}
+
+type consoleMessageRequest struct {
+	Text           string              `json:"text"`
+	Attachments    []consoleAttachment `json:"attachments,omitempty"`
+	IdempotencyKey string              `json:"idempotency_key,omitempty"`
+}
+
+type consoleDraftSource struct {
+	Kind string `json:"kind"` // fact | evidence | doc | thread
+	Ref  string `json:"ref"`
+}
+
+// consoleDraftSchema is the structured part of the assistant's reply. A draft
+// without acceptance criteria or sources is not a suggestion the operator can
+// act on, so the whole drafts payload is refused (reply still renders) rather
+// than silently repaired.
+type consoleDraftSchema struct {
+	Title      string               `json:"title"`
+	Goal       string               `json:"goal,omitempty"`
+	Acceptance []string             `json:"acceptance"`
+	Sources    []consoleDraftSource `json:"sources"`
+}
+
+type consoleReplySchema struct {
+	Reply  string               `json:"reply"`
+	Drafts []consoleDraftSchema `json:"drafts,omitempty"`
+}
+
+func (s *Server) adoptIntent(w http.ResponseWriter, r *http.Request) {
+	in, err := s.Store.AdoptIntent(r.PathValue("id"), collab.OperatorID)
+	if err != nil {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "code": "intent_not_draft"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"intent": in})
+}
+
+func (s *Server) consoleMessage(w http.ResponseWriter, r *http.Request) {
+	var req consoleMessageRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeErr(w, 400, "请求体不是合法 JSON："+err.Error())
+		return
+	}
+	if strings.TrimSpace(req.Text) == "" {
+		writeErr(w, 400, "消息内容不能为空")
+		return
+	}
+	client, err := s.newRoundClient()
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error(), "code": "model_not_configured"})
+		return
+	}
+	attBlock, err := s.attachmentPromptBlock(req.Attachments)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error(), "code": "attachment_invalid"})
+		return
+	}
+
+	// The round is an ordinary run: same journal, same stream, same usage
+	// accounting. Purpose "console" keeps it out of dispatch grouping without
+	// hiding it from the events endpoints.
+	run, err := s.Store.AddRun(model.Run{Node: "local", Purpose: "console", ContextWindow: s.ModelContext()})
+	if err != nil {
+		writeErr(w, 500, "创建助手回合失败："+err.Error())
+		return
+	}
+	logPath := filepath.Join(s.DataDir, "runs", run.ID+".jsonl")
+	if err := os.MkdirAll(filepath.Dir(logPath), 0o755); err != nil {
+		writeErr(w, 500, "创建回合日志失败："+err.Error())
+		return
+	}
+	j, err := s.openJournal(run.ID, logPath)
+	if err != nil {
+		writeErr(w, 500, "打开回合日志失败："+err.Error())
+		return
+	}
+
+	appendLine := func(v map[string]any) {
+		_ = j.append(v)
+	}
+	appendLine(map[string]any{
+		"kind":           "input",
+		"prompt_section": "console_round",
+		"text":           req.Text + attBlock,
+	})
+
+	// The round runs detached (docs/04 M4): the reply streams into the journal
+	// as the model generates it, and the run's SSE stream carries every delta
+	// live. The POST answers with the run id immediately — the reply, model
+	// failures and draft registrations are journal events, not response
+	// fields, so the conversation stays the ledger.
+	userPrompt := s.consoleRoundPrompt(req.Text, attBlock)
+	go s.runConsoleRound(run.ID, j, client, userPrompt)
+
+	writeJSON(w, http.StatusAccepted, map[string]any{"run_id": run.ID})
+}
+
+// runConsoleRound is the detached body of one console assistant round. It
+// owns the journal from here on: every outcome — reply, failure, drafts —
+// lands in it, and closing it is this function's last act.
+func (s *Server) runConsoleRound(runID string, j *runJournal, client *modelclient.Client, userPrompt string) {
+	defer s.closeJournal(runID)
+	appendLine := func(v map[string]any) {
+		_ = j.append(v)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
+	defer cancel()
+	scanner := newReplyStreamScanner()
+	result, err := client.ChatStream(ctx, []modelclient.Message{
+		{Role: "system", Content: consoleSystemPrompt},
+		{Role: "user", Content: userPrompt},
+	}, func(chunk string) {
+		if text := scanner.feed(chunk); text != "" {
+			appendLine(map[string]any{"kind": "message_delta", "text": text})
+		}
+	})
+	if err != nil {
+		appendLine(map[string]any{"kind": "error", "text": "模型调用失败：" + err.Error()})
+		if _, updateErr := s.Store.UpdateRun(runID, func(m *model.Run) { m.Status = model.RunFailed }); updateErr != nil {
+			appendLine(map[string]any{"kind": "warning", "text": "回合状态登记失败：" + updateErr.Error()})
+		}
+		return
+	}
+
+	reply, drafts, draftErr := parseConsoleReply(result.Content)
+	// The final message consolidates what the deltas streamed; parseConsoleReply
+	// is the authority for what the assistant said.
+	appendLine(map[string]any{"kind": "message", "role": "assistant", "text": reply})
+	if draftErr != nil {
+		appendLine(map[string]any{"kind": "warning", "text": "意图建议未采纳：助手输出不符合草案结构（" + draftErr.Error() + "）"})
+	}
+	created := make([]model.Intent, 0, len(drafts))
+	var draftIDs []string
+	for _, d := range drafts {
+		in, err := s.Store.CreateIntent(d.toIntent())
+		if err != nil {
+			appendLine(map[string]any{"kind": "warning", "text": "草案登记失败：" + d.Title + "：" + err.Error()})
+			continue
+		}
+		created = append(created, in)
+		draftIDs = append(draftIDs, in.ID)
+	}
+	if len(draftIDs) > 0 {
+		appendLine(map[string]any{"kind": "console_drafts", "intent_ids": draftIDs})
+	}
+	// A stream that reported no usage leaves no usage event: recording zeros
+	// would invent accounting the provider never stated.
+	if result.Usage.TotalTokens > 0 {
+		appendLine(map[string]any{
+			"kind":          "usage",
+			"input_tokens":  result.Usage.PromptTokens,
+			"output_tokens": result.Usage.CompletionTokens,
+			"total_tokens":  result.Usage.TotalTokens,
+		})
+	}
+	if _, err := s.Store.UpdateRun(runID, func(m *model.Run) {
+		m.Status = model.RunDone
+		m.EndedAt = func() *time.Time { t := time.Now(); return &t }()
+	}); err != nil {
+		appendLine(map[string]any{"kind": "warning", "text": "回合收尾失败：" + err.Error()})
+	}
+}
+
+// toIntent turns a schema draft into a draft intent. Fact-kind sources mount
+// as premise facts; doc/thread sources ride in the description, because the
+// ledger's fact graph only knows facts.
+func (d consoleDraftSchema) toIntent() model.Intent {
+	in := model.Intent{
+		Title:       strings.TrimSpace(d.Title),
+		Description: strings.TrimSpace(d.Goal),
+		Status:      model.StatusDraft,
+		CreatedBy:   collab.OperatorID + "_assistant",
+	}
+	var facts []string
+	var docLines []string
+	for _, src := range d.Sources {
+		ref := strings.TrimSpace(src.Ref)
+		if ref == "" {
+			continue
+		}
+		if src.Kind == "fact" {
+			facts = append(facts, ref)
+			continue
+		}
+		docLines = append(docLines, src.Kind+": "+ref)
+	}
+	in.FromFactIDs = facts
+	if len(docLines) > 0 {
+		in.Description = strings.TrimSpace(in.Description + "\n来源：" + strings.Join(docLines, "；"))
+	}
+	if len(d.Acceptance) > 0 {
+		in.Description = strings.TrimSpace(in.Description + "\n验收标准：\n- " + strings.Join(d.Acceptance, "\n- "))
+	}
+	return in
+}
+
+func (s *Server) newRoundClient() (*modelclient.Client, error) {
+	if s.ModelClient == nil {
+		return nil, fmt.Errorf("模型未配置")
+	}
+	return s.ModelClient()
+}
+
+// attachmentPromptBlock validates upload paths and inlines readable content.
+// Text attachments ride in the prompt (bounded); binaries are named only —
+// the assistant may cite the path, it may not pretend to have seen the bytes.
+func (s *Server) attachmentPromptBlock(atts []consoleAttachment) (string, error) {
+	if len(atts) == 0 {
+		return "", nil
+	}
+	var b strings.Builder
+	b.WriteString("\n\n## 操作员附件\n")
+	for _, a := range atts {
+		clean := filepath.Clean(a.Path)
+		if !filepath.IsLocal(clean) || strings.HasPrefix(clean, "..") {
+			return "", fmt.Errorf("附件路径 %q 必须是案例目录内的相对路径", a.Path)
+		}
+		abs := filepath.Join(s.CaseRoot, filepath.FromSlash(clean))
+		root := filepath.Clean(s.CaseRoot)
+		if abs != root && !strings.HasPrefix(abs, root+string(os.PathSeparator)) {
+			return "", fmt.Errorf("附件 %q 超出案例目录", a.Path)
+		}
+		info, err := os.Stat(abs)
+		if err != nil {
+			return "", fmt.Errorf("附件 %q 不存在", a.Path)
+		}
+		if info.Size() > aopexec.MaxMediaBytes {
+			return "", fmt.Errorf("附件 %q 超过单文件大小上限", a.Path)
+		}
+		name := a.Name
+		if name == "" {
+			name = filepath.Base(clean)
+		}
+		if isTextAttachment(a.MIME, clean) {
+			data, err := os.ReadFile(abs)
+			if err != nil {
+				return "", fmt.Errorf("读取附件 %q 失败：%w", a.Path, err)
+			}
+			text := string(data)
+			const maxInline = 256 * 1024
+			if len(text) > maxInline {
+				text = text[:maxInline] + "\n…（超过 256KiB，已截断）"
+			}
+			fmt.Fprintf(&b, "\n### %s\n```text\n%s\n```\n", name, text)
+		} else {
+			fmt.Fprintf(&b, "\n- %s（%s，%d 字节；二进制内容未读取，只能按路径引用）\n", name, mimeOrUnknown(a.MIME), info.Size())
+		}
+	}
+	return b.String(), nil
+}
+
+func isTextAttachment(mime, path string) bool {
+	m := strings.ToLower(mime)
+	if strings.HasPrefix(m, "text/") ||
+		strings.Contains(m, "json") || strings.Contains(m, "yaml") || strings.Contains(m, "xml") {
+		return true
+	}
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".json", ".yaml", ".yml", ".txt", ".md", ".log", ".csv", ".xml", ".html", ".conf", ".ini", ".toml":
+		return true
+	}
+	return false
+}
+
+func mimeOrUnknown(m string) string {
+	if strings.TrimSpace(m) == "" {
+		return "mime 未知"
+	}
+	return m
+}
+
+// parseConsoleReply extracts the structured payload. The model may wrap the
+// JSON in prose or fences; a payload that cannot be parsed, or whose drafts
+// lack acceptance/sources, degrades to a plain reply with no suggestions —
+// the operator still sees what the assistant said, nothing is invented.
+func parseConsoleReply(content string) (string, []consoleDraftSchema, error) {
+	text := strings.TrimSpace(content)
+	text = strings.TrimPrefix(text, "```json")
+	text = strings.TrimPrefix(text, "```")
+	text = strings.TrimSuffix(text, "```")
+	text = strings.TrimSpace(text)
+	var parsed consoleReplySchema
+	if err := json.Unmarshal([]byte(text), &parsed); err != nil {
+		return strings.TrimSpace(content), nil, fmt.Errorf("输出不是 JSON：%v", err)
+	}
+	if parsed.Reply == "" && len(parsed.Drafts) == 0 {
+		return strings.TrimSpace(content), nil, fmt.Errorf("JSON 里没有 reply 与 drafts")
+	}
+	for _, d := range parsed.Drafts {
+		if strings.TrimSpace(d.Title) == "" || len(d.Acceptance) == 0 || len(d.Sources) == 0 {
+			return parsed.Reply, nil, fmt.Errorf("草案 %q 缺少验收标准或来源引用", d.Title)
+		}
+	}
+	return parsed.Reply, parsed.Drafts, nil
+}
+
+// consoleRoundPrompt assembles the round input: the three project documents
+// verbatim (same source the commander uses), the ledger digest, the operator's
+// cited intents, the operator message, and the attachment block.
+func (s *Server) consoleRoundPrompt(text, attBlock string) string {
+	var b strings.Builder
+	b.WriteString(s.CommanderDocs())
+	b.WriteString("## 账本摘要\n")
+	b.WriteString(s.consoleLedgerDigest())
+	if ids := citedIntentIDs(text, 8); len(ids) > 0 {
+		b.WriteString("\n## 操作员引用的意图\n")
+		var missing []string
+		for _, id := range ids {
+			in, ok := s.Store.GetIntent(id)
+			if !ok {
+				missing = append(missing, "@"+id)
+				continue
+			}
+			desc := []rune(strings.TrimSpace(in.Description))
+			if len(desc) > 1500 {
+				desc = append(desc[:1500], []rune("…（截断）")...)
+			}
+			fmt.Fprintf(&b, "\n### @%s（%s）%s\n%s\n", in.ID, in.Status, in.Title, string(desc))
+		}
+		if len(missing) > 0 {
+			fmt.Fprintf(&b, "\n以下引用在账本中不存在：%s。不要把它们当作已核实的意图使用。\n", strings.Join(missing, "、"))
+		}
+	}
+	b.WriteString("\n## 操作员消息\n")
+	b.WriteString(text)
+	if attBlock != "" {
+		b.WriteString("\n" + attBlock)
+	}
+	return b.String()
+}
+
+// intentMentionRe matches the @in_xxx citation tokens the console composer
+// inserts; inside a JSON string these stay plain text, so a regex over the
+// operator message is enough.
+var intentMentionRe = regexp.MustCompile(`@(in_[A-Za-z0-9]+)`)
+
+// citedIntentIDs returns the cited intent ids in order of first appearance,
+// deduplicated, at most max.
+func citedIntentIDs(text string, max int) []string {
+	seen := map[string]bool{}
+	var ids []string
+	for _, m := range intentMentionRe.FindAllStringSubmatch(text, -1) {
+		if !seen[m[1]] {
+			seen[m[1]] = true
+			ids = append(ids, m[1])
+			if len(ids) >= max {
+				break
+			}
+		}
+	}
+	return ids
+}
+
+// consoleLedgerDigest is a bounded view of the ledger: intents with status and
+// stopped reasons, newest first. It is a summary for orientation, never a
+// substitute for the ledger itself — the assistant cites ids, the console
+// resolves them from the real endpoints.
+func (s *Server) consoleLedgerDigest() string {
+	intents := s.Store.ListIntents()
+	const maxListed = 50
+	var b strings.Builder
+	for i, in := range intents {
+		if i >= maxListed {
+			fmt.Fprintf(&b, "…（其余 %d 条意图略）\n", len(intents)-maxListed)
+			break
+		}
+		line := fmt.Sprintf("- %s（%s）%s", in.ID, in.Status, in.Title)
+		if in.StoppedReason != "" {
+			line += "｜上次停止：" + in.StoppedReason
+		}
+		b.WriteString(line + "\n")
+	}
+	if len(intents) == 0 {
+		b.WriteString("（账本还没有意图）\n")
+	}
+	return b.String()
+}
+
+// consoleSystemPrompt is the assistant-mode contract: a staff officer, not a
+// gate. It gives judgment with sources, says what it does not know, and never
+// claims to have dispatched anything.
+const consoleSystemPrompt = `你是项目现场的指挥官助手（助手模式）。你只做判断与建议：给判断、给出处、说不知道。
+你读取的文档与账本摘要是判断材料；不要把摘要当成完整账本，引用时给出可以核对的 id。
+你没有被授权执行任何动作：不能派发、不能改账本、不能调用工具。你产出的"意图建议"只是草案，操作员确认后才会进入待派发队列。
+输出是严格 JSON，一个对象，无代码块外其他文本：
+{"reply":"面向操作员的回复（自然语言）","drafts":[{"title":"一句话标题","goal":"这一步要做什么","acceptance":["怎样算完成，逐条"],"sources":[{"kind":"fact|evidence|doc|thread","ref":"可核对的引用 id 或文档名"}]}]}
+规则：
+- reply 必须有；drafts 可以为空数组。
+- 每个 draft 必须有 acceptance 与 sources；没有把握就不要输出该 draft，宁可只给判断。
+- kind=fact 的 ref 必须来自账本摘要里出现过的意图或事实 id；不确定就标 thread 并说明依据。
+- 不编造结论，不复述无法核对的细节。`

@@ -1,11 +1,3 @@
 export { cn } from './utils'
 export { ThemeProvider } from './ThemeProvider'
-export {
-  getTokens,
-  tokensToCSS,
-  useTheme,
-  ThemeContext,
-  type Theme,
-  type ThemeTokens,
-  type ThemeContextValue,
-} from './tokens'
+export { useTheme, ThemeContext, type Theme, type ThemeContextValue } from './tokens'

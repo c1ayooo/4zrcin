@@ -36,6 +36,7 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/kb"
 	"github.com/c1ayooo/4zrcin/internal/llmroute"
 	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/modelclient"
 	"github.com/c1ayooo/4zrcin/internal/node"
 	"github.com/c1ayooo/4zrcin/internal/notify"
 	"github.com/c1ayooo/4zrcin/internal/project"
@@ -432,6 +433,16 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 	srv.Collab = h.cfg.Collab
 	if h.settings != nil {
 		srv.ModelSettings = func() (string, string, int) { m := h.settings.Effective(); return m.Provider, m.Model, m.ContextWindow }
+		// The console assistant round (docs/04) calls the configured model
+		// directly, one detached streaming round per operator message. nil
+		// (tests, no settings) makes the endpoint answer 503 model_not_configured.
+		srv.ModelClient = func() (*modelclient.Client, error) {
+			m := h.settings.Effective()
+			if m.BaseURL == "" || m.APIKey == "" || m.Model == "" {
+				return nil, fmt.Errorf("模型未配置：缺少 BaseURL / APIKey / Model")
+			}
+			return modelclient.NewWithProvider(m.BaseURL, m.APIKey, m.Model, m.Provider)
+		}
 	}
 	// The account-chain manager answers gateway failures before the historic
 	// pause path: a handled failure means the chain is switching accounts; an

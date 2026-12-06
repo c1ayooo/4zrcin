@@ -17,7 +17,7 @@ const read = (rel: string) =>
 test('the board is polled once, in the shell', async () => {
   const app = await read('App.tsx')
   assert.match(app, /usePoll\(api\.board,/, 'App.tsx must own the board poll')
-  for (const page of ['views/ProjectState.tsx', 'views/Messages.tsx', 'views/Overview.tsx']) {
+  for (const page of ['views/Overview.tsx', 'console/ConsoleView.tsx']) {
     const source = await read(page)
     assert.doesNotMatch(source, /api\.board\b/, `${page} must render the shell's board, not poll it`)
   }
@@ -37,14 +37,6 @@ test('the pages that used to poll receive the shell state as props', async () =>
   // Forwarding, not copying: the same AsyncState object reaches every page.
   assert.match(shell, /<Overview[\s\S]{0,400}?inbox=\{inbox\}/)
   assert.match(shell, /<Access inbox=\{inbox\} \/>/)
-  assert.match(shell, /<StateCenter[\s\S]{0,400}?boardState=\{boardState\}/)
-  // 通信 is a merged group now: the shell forwards the board to the container,
-  // which forwards the same state to the conversation tab.
-  assert.match(shell, /<MessagesView[\s\S]{0,400}?boardState=\{boardState\}/)
-  const messages = await read('views/MessagesView.tsx')
-  assert.match(messages, /<Messages[\s\S]{0,200}?boardState=\{boardState\}/)
-  const center = await read('views/StateCenter.tsx')
-  assert.match(center, /<ProjectState[\s\S]{0,200}?boardState=\{boardState\}/)
   // A manual refresh covers the inbox too, so 刷新 on any page cannot leave the
   // badge on an older read than the card next to it.
   assert.match(shell, /function refresh\(\)[\s\S]{0,400}?inbox\.reload\(\)/)

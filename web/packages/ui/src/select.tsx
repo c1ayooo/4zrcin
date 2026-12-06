@@ -14,7 +14,7 @@ const SelectTrigger = React.forwardRef<
   <SelectPrimitive.Trigger
     ref={ref}
     className={cn(
-      'flex h-9 w-full items-center justify-between rounded-md border border-input bg-surface-2/50 px-2.5 py-1.5 text-ui text-ink ring-offset-background placeholder:text-ink-3 transition-colors hover:border-ink-3/40 focus:border-ring/60 focus:outline-none focus:ring-2 focus:ring-ring/35 focus:ring-offset-0 disabled:cursor-not-allowed disabled:opacity-40 [&>span]:line-clamp-1',
+      'flex h-[var(--zrcin-control,36px)] w-full items-center justify-between rounded-md border border-input bg-surface-2/50 px-2.5 py-1.5 text-ui text-ink ring-offset-background placeholder:text-ink-3 transition-colors hover:border-ink-3/40 focus-visible:border-ring/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-0 disabled:cursor-not-allowed disabled:opacity-40 [&>span]:line-clamp-1',
       className
     )}
     {...props}
@@ -121,7 +121,7 @@ const SelectSeparator = React.forwardRef<
   React.ElementRef<typeof SelectPrimitive.Separator>,
   React.ComponentPropsWithoutRef<typeof SelectPrimitive.Separator>
 >(({ className, ...props }, ref) => (
-  <SelectPrimitive.Separator ref={ref} className={cn('-mx-1 my-1 h-px bg-muted', className)} {...props} />
+  <SelectPrimitive.Separator ref={ref} className={cn('-mx-1 my-1 h-px bg-hairline', className)} {...props} />
 ))
 SelectSeparator.displayName = SelectPrimitive.Separator.displayName
 

@@ -113,13 +113,13 @@ export function Overview({
   /** Cross-page link: open the run that owns this approval and point its event
    *  stream at the exact call. Optional — without it the row stays read-only. */
   onLocateGuardrail?: (target: { callID: string; sessionID: string }) => void
-  /** Cross-page link: open one direction's own detail (`?view=state&intent=`). */
+  /** Cross-page link: open one direction's own detail (`?view=runs&intent=`). */
   onOpenIntent?: (intentID: string) => void
   /** Cross-page link: open one run's event stream (`?view=runs&run=`). */
   onOpenRun?: (runID: string) => void
   /** Cross-page link: open one authorization request (`?view=access&id=`). */
   onOpenAuthorization?: (requestID: string) => void
-  /** Cross-page link: open one goal's receipt (`?view=state&goal=`). */
+  /** Cross-page link: open one goal's receipt (`?view=runs&goal=`). */
   onOpenGoal?: (goalID: string) => void
   /** Bumped by the shell after "追加目标并继续" succeeds: the goals poll reloads
    *  immediately instead of waiting for its next period. */

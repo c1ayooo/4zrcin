@@ -110,7 +110,7 @@ export function Traffic() {
                         className={cn(
                           'block w-full px-2.5 py-2.5 text-left transition-colors',
                           active
-                            ? 'bg-primary/[0.09] shadow-[inset_2px_0_0_var(--primary)]'
+                            ? 'bg-primary/[0.09] zrcin-selected'
                             : 'hover:bg-surface-2',
                         )}
                       >

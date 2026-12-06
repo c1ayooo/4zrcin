@@ -56,6 +56,11 @@ func SeverityRank(sev string) int {
 // not a state either: the intent returns to pending with the failure recorded
 // on StoppedReason, and only parked and done end a direction.
 const (
+	// StatusDraft is a suggestion, not a work item: the console assistant writes
+	// intent drafts and the operator adopts them one by one (docs/04). A draft
+	// is invisible to dispatch (store.StartIntentRun refuses it) and never
+	// settles; adopting is the only way out, and it records who did it.
+	StatusDraft = "draft"
 	StatusPending = "pending"
 	StatusRunning = "running"
 	// StatusWaiting is a business state: the direction's current turn yielded
@@ -244,6 +249,10 @@ type Intent struct {
 	Profile string `json:"profile,omitempty"`
 	// CreatedBy records the participant that registered the intent.
 	CreatedBy string `json:"created_by_participant_id,omitempty"`
+	// AdoptedBy/AdoptedAt record the operator that moved a console draft into
+	// the dispatchable queue (docs/04). Empty on intents that never were drafts.
+	AdoptedBy string     `json:"adopted_by,omitempty"`
+	AdoptedAt *time.Time `json:"adopted_at,omitempty"`
 	// Wait is set while the direction is waiting for children. It is business
 	// state, not a sleep: the run ends, the slot is released, and a result event
 	// (or the deadline) moves the direction back to pending.

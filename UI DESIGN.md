@@ -1,0 +1,355 @@
+# UI DESIGN.md
+
+> **根据当前仓库反向整理**。本文档不是来自原始设计稿的官方规范，而是对 `web/` 前端现状（截至 2026-12 审计）的规则提取、冲突登记与判断依据。规则分四级标注：`[已确认]`（可直接用于新增代码）、`[合法变体]`（差异由场景决定）、`[历史冲突]`（同语义多实现，待裁决/迁移）、`[待确认]`（证据不足）。每条附仓库相对路径证据。与 `AGENTS.md` 冲突时以 `AGENTS.md` 为准；本文档只描述 UI 现状与判断依据，不涉及授权边界与审批机制。
+
+---
+
+## 1. 文档目的、适用范围与维护方式
+
+- **目的**：为 `web/` 控制台（React 18 + Tailwind v4）的新增页面、组件与维护工作提供统一判断依据，覆盖颜色、字体、布局、组件、状态、响应式、动效与技术约束。
+- **适用范围**：`web/src/**`（应用层）与 `web/packages/ui`、`web/packages/theme`（组件库/主题包）。不适用于 Go 控制面、harness 宿主与 `docs/` 文档。
+- **维护方式**：
+  - UI 行为变更合入时，同步更新本文档对应章节（新增/退役规则都要动）。
+  - **只写当前实现**（对齐 AGENTS.md）：退役的组件、token 与规则从正文删除，不留历史描述；历史状态只保留在 §14 的冲突登记中，裁决完成后即移出。
+  - 裁决一条 `[历史冲突]` 后，将其移入对应 `[已确认]` 章节，并在 §14 登记迁移完成情况。
+  - `[已确认]` 规则必须持续附有效证据路径；证据所指代码被删除或重写时，规则降级为 `[待确认]`。每条规则都应能指出它防住的现状失败；指不出就不加，已有的删。
+- **术语固定**（正文、代码与沟通按这套词，不另造说法）：
+  - rail = `ConsoleRail`（左侧导航栏）；页头 = `Page` 的 header；面板 = `Panel`；弹窗 = `Dialog`；抽屉 = `Sheet`（侧滑形态）；浮层 = `Popover` / `DropdownMenu` / `ContextMenu` / `Tooltip` 一类非模态层。
+  - 语义色 = success / warning / caution / info / review / ai / stopped 七色；ink = `--ink-1/2/3` 三级文本色；token 真值 = `web/src/app.css` 的 `:root` / `.dark` / `@theme inline`。
+- **本次审计范围**：
+  - 全量通读：`web/src/app.css`、`web/packages/theme/src/*`、`web/packages/ui/src/*`（34 个组件文件）、`web/src/main.tsx`、`web/src/App.tsx`、`web/index.html`、`web/prototype/console.html`。
+  - 重点审计：外壳与骨架（`GlobalShell.tsx`、`GraphView.tsx`、`ConsoleRail.tsx`、`SideNav.tsx`、`Page.tsx`、`PageSkeleton.tsx`、`TabBar.tsx`）、代表页面（`Overview.tsx`、`Projects.tsx`、`Runs.tsx`、`Settings.tsx`、`Messages.tsx`、`Access.tsx`）、图谱画布（`src/graph/*`、`components/graph/*`）、弹窗组件、`lib/access.ts`、`lib/navigation.ts`。
+  - 统计性扫描：断点/容器查询、硬编码颜色、arbitrary values、z-index、动效类、弹窗实现。
+  - **未覆盖**：`views/` 其余页面（Fleet、Knowledge、Vulns、Rules、Notifications、Evidence、Traffic、Assets、Reports、Decisions、Memory、Nodes、Terminal、Toolbox、Workers 等）仅做了加载/空态与硬编码的模式级扫描，未逐页通读；`web/tests/` 未审；Go 端渲染的模板（若有）未审。
+
+## 2. 产品界面特征与设计优先级
+
+- `web/src/app.css:18-37` 明文定义产品气质与预算，以下为可直接执行的结构性结论：
+  - `[已确认]` 控制台是**安全运营面板（security operations surface）**：深色主题是产品默认脸面，浅色主题是可切换的备用主题（`app.css:18`；`web/packages/theme/src/ThemeProvider.tsx:11` 默认 `'dark'`；`web/index.html` 根元素固定 `class="dark"`）。
+  - `[已确认]` **60-30-10 颜色预算**：60% 画布 `--background`，30% 容器/surface + 细线，10% 品牌强调色 `--primary`（仅用于 CTA 与激活标记）（`app.css:23-27`）。
+  - `[已确认]` **语义色是判定结果，不是装饰**：success/warning/caution/info/review/ai/stopped 只以小面积 tint（约 /10~/12 底）+ 1px 同色边框出现，不做大面积填充（`app.css:27-32`）。
+  - `[已确认]` **信息密度优先于留白**：全站正文基准 14px、控件高度 36px 级、页面无入场动画，为高密度实时阅读服务（`app.css:204-238`、`app.css:570-588`）。
+  - `[已确认]` **层级来自 ink + 字重 + 字号，不靠单一灰**（`app.css:34-36`）；卡片分离靠 tint + hairline 边框，不靠堆叠阴影（`app.css:99-103`）。
+
+## 3. 已确认的设计原则、非目标和禁止项
+
+- `[已确认]` **动效预算为零（图谱画布除外）**：页面 body、panel、行、卡片、通知原地出现，不做入场淡入/错峰上浮/扫描线/呼吸光晕。保留的动效只有：进行中状态的反馈（spinner、pulse、进度条）与图谱画布自身的模拟动效（`app.css:570-588`；`web/src/components/PageSkeleton.tsx:5-17`；`web/src/lib/navigation.ts:10-27`）。
+- `[已确认]` **导航瞬时完成**：不使用 View Transitions，页面切换是同步 `navigate()`（`web/src/lib/navigation.ts:10-33`）。
+- `[已确认]` **窗口本身永不滚动**：`html/body/#root` 为 `overflow:hidden` + `overscroll-behavior:none`，滚动区域全部在页面/面板内部，且增长型滚动区用 `.zrcin-scroll`（stable gutter + contain）（`app.css:267-293`、`app.css:552-561`）。
+- `[已确认]` **键盘可见环全局统一**：`focus-visible` 走 `app.css:305-308` 的全局 outline（2px、ring 色 70% 透明、offset 2px）；组件内不需要重复写 outline，只有当组件改用 Radix ring 写法时才自管（现状见 §14 冲突 6）。
+- `[已确认]` **文字最小 11px**：正文不低于 12px；11px 仅用于 mono meta（ID、计数）与 badge；任何渲染不得小于 11px（`app.css:204-208`）。现状违规登记见 §14 冲突 4。
+- `[已确认]` **非目标**：不做营销页/插画体系；不引入第二套图标库；不做路由库（URL 即状态，见 §12）；不做页面级权限门（见 §8.5）。
+- `[已确认]` **禁止项**（可搜索验证）：
+  - 禁止在 TSX 中写 hex/rgb 颜色字面量——唯一合法位置是画布/终端的颜色兜底（§11.4）。
+  - 禁止新增入场动画 keyframe 到 `app.css`；禁止裸 `animate-*`（必须 `motion-safe:` 前缀）。
+  - 禁止绕过 `@cyber/ui` 自写弹窗/菜单原语（现状零违例，见 §7.4）。
+  - 禁止为单个页面新增语义重复的颜色/间距/圆角值。
+
+## 4. 页面骨架、内容容器与信息层级
+
+### 4.1 应用外壳
+
+- `[已确认]` 无路由库，URL 是唯一状态源：`/p/<id>/` 进项目壳（`GraphView`），否则 `/g/` 进全局壳（`GlobalShell`）；视图切换 = `?view=` / `?tab=` 参数，导航走 `history.pushState` + 自定义事件 `zrcin:navigate`，React 用 `useSyncExternalStore` 订阅（`web/src/App.tsx:60-68`；`web/src/lib/navigation.ts:28-33`；`web/src/lib/hooks.ts:16-19`；`web/src/lib/api.ts:220-223`）。
+- `[已确认]` 两个外壳同构：`flex h-full flex-col lg:flex-row`，左侧 `ConsoleRail`，右侧内容列（`web/src/views/GlobalShell.tsx:103-189`；`web/src/views/GraphView.tsx:908-1039`）。
+- `[已确认]` `ConsoleRail` 双形态（`web/src/components/ConsoleRail.tsx:24-68`）：
+  - 桌面 `≥1024px`：`<aside>` 宽 216px，`xl` 起 228px；
+  - 移动 `<1024px`：52px 顶栏 + `Sheet side="left"` 抽屉（宽 280px，最大 85vw），点击导航项/视图变宽自动关闭。
+  - rail 内容自上而下：Brand → 标题 → context（项目壳）→ 导航项 → footer（`mt-auto`）。
+- `[已确认]` 全局壳导航是扁平 7 项（态势/项目/世界知识/漏洞库/规则库/通知中心/设置，`GlobalShell.tsx:28-36`）；项目壳导航 13 项分 3 组（项目现场/发现与证据/指挥与运行，`GraphView.tsx:130-152`），5 个合并页通过 `?tab=` 二级切换（`GraphView.tsx:154-174`）。
+- `[已确认]` 页面 chunk 一律 `lazy` 加载，`Suspense` fallback 为 `PageSkeleton`，hover/focus 预取（`GlobalShell.tsx:43-66,120-163`）。
+
+### 4.2 Page 契约
+
+- `[已确认]` 所有页面头部走 `Page` 组件（`web/src/components/Page.tsx:52-145`）：
+  - 提供 全站唯一 `<main id="zrcin-main" tabIndex={-1}>` landmark，skip link 指向它（`main.tsx:37-57`；`ConsoleRail.tsx:8-14`）。
+  - 头部一行可换行：eyebrow（11px，项目名或"全局控制台"）+ `/` + `<h1>`（20px/600，2200px+ 24px）+ status；副标题单独一行（12.5px ink-2，`max-w-[760px]`）；右侧 meta（11px）→ controls → actions。
+  - `scroll` 默认 `true`：Page body 承担滚动并按 URL 记忆阅读位置（`useScrollMemory`，`web/src/lib/view-memory.ts:85-98`）；`scroll={false}` 时页面自管滚动（现状使用者：Overview、Runs、Messages、GraphPanel 等，见 `views/*.tsx`）。
+  - `chrome.error`（项目级错误）渲染在 header 下方，destructive Callout（`Page.tsx:125-129`）。
+- `[已确认]` **页面左右留白统一**：`pageGutter = 'px-3.5 sm:px-6 lg:px-8 min-[2200px]:px-10'`（`Page.tsx:30`）。
+- `[已确认]` `Panel` 是唯一卡片配方：`section.zrcin-panel`（card 底 + hairline 边 + 1px 阴影）+ 可选 `zrcin-panel-header`（surface-2 42% 混色条）+ `p-4` body（`Page.tsx:156-181`；`app.css:379-394`）。
+- `[合法变体]` **页面最大宽度逐页设定**（信息密度不同）：Overview 1680px、Projects/Fleet 1440px、Messages 96rem、Settings 104rem、Access 1200px（`views/Overview.tsx:200-237`、`views/Projects.tsx:208-298`、`views/Settings.tsx:72-114` 等）。新页面按内容密度自选一个相近值，不必对齐到单一数字。
+- `[合法变体]` `GraphPanel` 是唯一矮 header 页：`headerClassName="min-h-10 gap-y-1 py-1.5"`，把高度让给画布（`web/src/components/graph/GraphPanel.tsx:654-760`）。
+
+### 4.3 信息层级（文字角色）
+
+- `[已确认]` 文字角色由 `app.css:499-535` 的工具类承担：`.zrcin-eyebrow`（11px/500/0.08em/ink-3）、`.zrcin-section-title`（14px/600/ink-1）、`.zrcin-subtitle`（12.5px/ink-2）、`.zrcin-stat`（mono 26px/600）。
+- `[已确认]` 数字列必须用 `.zrcin-nums`（tabular-nums），mono 场景用 `.zrcin-mono`（`app.css:488-497`）。
+- `[已确认]` 长证据名/工具输出必须 `.zrcin-break`（overflow-wrap anywhere），不得撑宽布局（`app.css:539-543`）。
+
+## 5. 颜色、字体、间距、尺寸、圆角、边框、阴影 Token
+
+### 5.1 Token 唯一真值
+
+- `[已确认]` **`web/src/app.css` 的 `:root` / `.dark` + `@theme inline` 是唯一生效的 token 真值**。`@cyber/theme` 包内另有三代未生效的调色板（见 §14 冲突 1），`web/prototype/console.html:6-37` 的 token 与 app.css 保持一致，佐证 app.css 权威地位。
+- `[已确认]` Tailwind v4 语义类直接可用：`bg-background`、`bg-surface-1/2/3`、`bg-card`、`bg-popover`、`text-ink`、`text-ink-2`、`text-ink-3`、`text-primary`、`bg-primary-solid`、`bg-destructive`、`border-border`、`border-hairline`、`border-input`、`text-success/warning/caution/info/review/ai/stopped` 等（`app.css:152-197`）。
+
+### 5.2 颜色
+
+- `[已确认]` 品牌色（vermillion）：
+  - 深色：accent ink / 2px 标记 / focus ring 用 `--primary: #f2554d`；CTA 实心用 `--primary-solid: #c93430`（白字 AA 4.9:1）、hover `#d63a35`（`app.css:110-116`）。
+  - 浅色：`--primary: #c92a2a`，solid/hover `#c92a2a`/`#b32525`（`app.css:53-58`）。
+- `[已确认]` 文本只用四级 ink：`--ink-1`（主文）、`--ink-2`（次文）、`--ink-3`（caption/eyebrow/占位）、`--ink-disabled` 场景由 opacity 表达（`app.css:75-79`、`133-135`）。
+- `[已确认]` 语义色集合：success / warning / caution / info / review / ai / stopped。其中 `review`（teal）= 独立复核进行中；`stopped`（rose）= 显式停止，不是失败（`app.css:27-32`）。派生半透明一律 `color-mix(in oklab, <token> N%, transparent)`。
+- `[已确认]` 画布状态色映射：意图 running/pending/waiting/done/parked/stopped 与事实类型（vuln/cred/host/service/loot/artifact/note）各有独立色（`web/src/graph/palette.ts:49-98`）。
+- `[合法变体]` 选中态高亮三种形态按控件语义区分：导航当前页 = `aria-current` + 左侧 3px primary 条（`app.css:360-372`）；列表行选中 = `bg-primary/[0.09]` + 左侧 inset 2px primary（`web/packages/ui/src/list-row.tsx:28`）；tab 选中 = `bg-surface-3` + `shadow-soft`，**不用强调色**以保持 CTA 唯一强调（`web/src/components/TabBar.tsx:94-99`）。三类不可互换。
+
+### 5.3 字体
+
+- `[已确认]` 字体族：sans = `Inter, MiSans, PingFang SC, Microsoft YaHei, Noto Sans SC, system-ui…`；mono = `JetBrains Mono, Cascadia Code, SFMono-Regular, Menlo, Consolas…`（`app.css:231-233`）。未加载任何 web 字体（`web/index.html` 无 font 链接），依赖本机安装，回退系统字体。
+- `[已确认]` 字号 ramp（`app.css:209-229`）：
+
+  | 角色 | Token | 值/行高 | 用途 |
+  |---|---|---|---|
+  | eyebrow | `text-eyebrow` / `.zrcin-eyebrow` | 11/16, 0.08em | 眉题、meta |
+  | caption | `text-caption` | 12/18 | 说明行 |
+  | ui | `text-ui` | 13/20 | 控件文字 |
+  | body | `text-body`（body 基准 14px） | 14/22 | 正文 |
+  | body-lg / h4 | 15px | 24/22 | 强调正文 |
+  | h3 | `text-h3` | 17/25 | 弹窗标题 |
+  | h2 | `text-h2` | 20/28 | 页面标题 |
+  | h1 | `text-h1` | 24/32 | 大标题（2200px+ 页头） |
+  | stat | `text-stat` | 26/1.1 | 指标值 |
+
+- `[历史冲突]` ramp 与裸 px 并存：`text-[11px]` 出现约 680 次、`text-[12px]` 约 355 次、`text-[13px]` 约 45 次，而 `text-ui` 仅 9 次、`text-caption` 40 次（统计扫描 `web/src/views/**`、`web/src/components/**`）。**推荐**：新代码一律用 ramp token 与 `.zrcin-*` 工具类；存量暂不批量改写，随触碰逐文件迁移（迁移建议见 §14）。
+
+### 5.4 尺寸、圆角、边框、阴影、层级
+
+- `[已确认]` 控件高度 token（`app.css:639-650`）：`--zrcin-control` 默认 36px，≥1440px 38px，≥2200px 40px；`--zrcin-control-sm` 32/34/36px。**全部**基础控件读该 token：Button `default/sm/icon/icon-sm` 与 `xs/lg/icon-xs`（后者为 `calc(var(--zrcin-control) ± Npx)`，`button.tsx:23-34`）、Input/Select/TabsList/ThemeToggle（`input.tsx`、`select.tsx`、`tabs.tsx`、`theme-toggle.tsx`）。禁止再引入硬编码控件高度。
+- `[已确认]` 圆角（`app.css:39,199-202`）：`--radius: 0.5rem`；`rounded`=4、`rounded-sm`=6、`rounded-md`=8、`rounded-lg`=10、`rounded-xl`=14。语义分层：交互控件 `md`、面板/弹窗/卡片 `xl`、菜单/浮层/列表行 `lg`、菜单项/tooltip `md`、checkbox/badge `rounded`。`rounded-full` 仅用于 Chip/圆点/滚动条。
+- `[已确认]` 边框三档：`--border`（强）、`--hairline`（弱，卡片与浮层默认）、`--input`（表单控件描边）（`app.css:70-72`）。浮层（Dialog/Sheet/Dropdown/Popover/Tooltip/Tabs 容器）一律 `border-hairline`；菜单分隔线统一 `bg-hairline`（`separator.tsx`、`dropdown-menu.tsx`、`context-menu.tsx`、`select.tsx` 的 Separator）。
+- `[已确认]` 阴影三档 token：`--shadow-soft`（卡片）、`--shadow-lifted`（tooltip）、`--shadow-elevated`（弹窗/浮层）（`app.css:236-238`）。卡片层级靠 tint + hairline，不靠阴影堆叠。列表行选中标记统一用 `.zrcin-selected`（2px inset 品牌色）与 `.zrcin-selected-info`（info 版）工具类，不再手写 `shadow-[inset_2px_0_0_var(--primary)]`（`app.css` utilities 层；`list-row.tsx:28` 与全部手写选中行已换用）。
+- `[历史冲突]` 实际阴影仍有 6 档：token 三档之外还有 `shadow-lg`（dropdown 子菜单 `dropdown-menu.tsx`）、`shadow-md`（ContextMenu `context-menu.tsx`）、`shadow-sm`（FileDrop 外框、Switch thumb）。候选：全部收敛到 token 三档；优先级待定（视觉影响小）。
+- `[已确认]` z-index 现状散落（z-10 表头/列表 overlay、z-20 图 dock、z-30 hover 卡、z-50 OperatorAlerts 与 Radix 弹窗、z-[60] 时间轴 tooltip、z-[90] WelcomeTransition，见 `GraphToolbar.tsx:212`、`OperatorAlerts.tsx:84`、`FleetTimeline.tsx:209`、`WelcomeTransition.tsx:142`）但无层级表。**约定**：Radix 弹窗体系（z-50）之上不再新增同级覆盖；页面内局部叠放优先复用 z-10/z-20/z-30。`[待确认]` 是否引入 `--z-*` token 层级表（§14 待确认 5）。
+- `[已确认]` 滚动条：全局 `::-webkit-scrollbar` 10px + ink-3 30% 混色 thumb（`app.css:315-332`）；`ScrollArea` 组件内另有同视觉的实现（`web/packages/ui/src/scroll-area.tsx:32-38`）。两者视觉一致，新增滚动区二选一即可，不必两者都加。
+- `[已确认]` 间距无独立 spacing token（用 Tailwind 默认刻度）；面板 body 统一 `p-4`，弹窗 `p-6`，控件内边距跟随各组件 size（现状即规范）。
+
+## 6. 公共组件目录、变体、状态、使用边界和复用规则
+
+组件库 `web/packages/ui/src/`，统一从 `@cyber/ui` 导入（`index.ts` 导出 120+ 名称）。以下为核心组件契约；完整清单见 `web/packages/ui/src/index.ts`。
+
+### Button（`button.tsx`）
+
+- 何时使用：所有动作。变体：`default`(实心 CTA)、`destructive`、`outline`、`secondary`、`ghost`、`link`、`soft`，以及 `active` 布尔 props（`aria-pressed`）。尺寸：`default/sm/xs/lg/icon/icon-sm/icon-xs`。
+- 禁止：用 `soft`/`active` 之外的方式自造主色 tint 按钮；用 `outline` 当 CTA；每页多个 `default` CTA（代表现状：Projects 页只有"新建项目"一个实心 CTA，`views/Projects.tsx:223-232`）。
+- 状态：`focus-visible:ring-2 ring-ring/60 ring-offset-2`、`disabled:opacity-40`、active 下沉由全局 `scale: 0.985` 承担（`app.css:345-348`）。无内建 loading；按钮忙碌时由调用方放 `Spinner`（现状 16 个文件，如刷新图标 `motion-safe:animate-spin`）。
+
+### Input / Textarea / Select / Checkbox / Switch / Field（`input.tsx` 等）
+
+- 何时使用：表单一律用这些，字段包裹一律用 `Field`（label 12px ink-2，error/hint 11px 且互斥，`field.tsx:25-31`）。
+- 允许变体：Input/Textarea/Select 无 size 变体（高度统一读 `--zrcin-control`，见 §5.4）；Select/Checkbox/Switch 受控用法走 Radix data-state。
+- 禁止：绕过 `Field` 手写 label/错误文案结构；给 Input 写自定义 focus 环（用组件自带 `ring-ring/50`）。
+- 关键状态：hover `border-ink-3/40`；focus-visible `border-ring/60 + ring-ring/50`；disabled 统一 `opacity-40`（Input/Textarea 额外 `bg-muted` + `border-border`）。表单校验错误可见态由 `main.tsx:28-36` 的 `:user-invalid` / `[data-user-invalid]` 全局规则承担（写 `aria-invalid` 的同一更新里写 `data-user-invalid`）。
+- `[历史冲突]` Field 只渲染错误文字，不向子控件注入 `aria-invalid`/`aria-describedby`，控件自身也无 invalid 描边（`field.tsx:27-31`）；非法态视觉完全依赖全局规则被正确触发。
+
+### Dialog / Sheet / DropdownMenu / ContextMenu / Popover / Tooltip
+
+- `[已确认]` 弹窗体系零并行：`src/` 中所有弹窗走 `@cyber/ui`（9 个 `*Dialog.tsx` + 6 处非 Dialog 命名文件 + `ConfirmProvider`），无直接 Radix 导入、无 native `<dialog>` 渲染（`main.tsx:20-58` 的 native dialog CSS 是面向未来的渐进增强，当前无使用者）。侧滑一律 `Sheet`（移动导航 `ConsoleRail.tsx:54-65`、报告预览 `views/Reports.tsx`）。
+- 使用边界：模态表单/确认 → Dialog；右侧详情面板/移动导航 → Sheet；上下文操作 → ContextMenu；按钮挂菜单 → DropdownMenu；非模态富内容 → Popover；名词解释 → Tooltip。
+- 禁止：新写 overlay/backdrop/portal；在 Dialog 之外自实现 Esc/焦点圈定。
+- `[历史冲突]` Dialog 与 Sheet 成对漂移：遮罩 `bg-black/60+blur-[2px]` vs `bg-black/40+blur-sm`，背景 `bg-popover` vs `bg-surface-1`，Header 间距 `space-y-1.5` vs `space-y-2`（`dialog.tsx:18,42` vs `sheet.tsx:18,28`）。
+- `[已确认]` 全局确认走 `useConfirm()`（`confirm-dialog.tsx`），Provider 在 `main.tsx:104` 注入中文默认文案（确认/取消/关闭）。危险操作 `destructive: true`。已知实现缺陷：并发调用覆盖 resolver（§14 待确认 6）。
+
+### Chip / Badge / StatusIndicator / ResultLine / StatTile / Meter / Callout / EmptyState / Skeleton / Spinner
+
+- `[已确认]` 分工：
+  - `Chip`：可点的过滤标签（active `border-primary/35 bg-primary/12 text-primary`）。
+  - `Badge`：非交互标签，语义色变体 `success/warning/caution/info/primary/danger/muted/outline`。
+  - `StatusIndicator`/`StatusDot`：状态枚举一行（`idle/running/success/error/pending/warning/info/online`，running/pending 带 pulse）。
+  - `ResultLine`：带图标的单行结论（ok/!ok）。
+  - `StatTile`：纯文本指标（无外壳）；带外壳的指标块用 `Panel` + `.zrcin-stat`。
+  - `Meter`：进度/占比（`role=progressbar`）。
+  - `Callout`：通知/错误/提示块（tone：info/primary/success/warning/destructive/ai），`role=status`。
+  - `EmptyState`：空态（默认/`compact` 两档）。
+  - `Skeleton/SkeletonList/SkeletonCard`：数据加载占位；`Spinner`：按钮/局部忙碌。
+- `[已确认]` "成功"判定色 = `--success`（绿）：`StatusIndicator.success`、`Callout.success` 与 `ResultLine` ok 一律 `text-success`（`result-line.tsx`），不再使用品牌红表达通过。
+- `[历史冲突]` 语义色变体集合不齐：Badge 无 `ai`、Callout 有 `ai` 无 `caution`、StatusIndicator 无 `caution/ai`、StatTile 无 `info/ai`（各组件 variant 定义）。新组件需要 `ai`/`caution` 时优先给对应组件补 variant，而不是局部手写 tint。
+- `[已确认]` 列表行复用 `ListRow`（active = `bg-primary/[0.09]` + inset 2px primary 左标）；大列表选中行也可手写同一 inset 阴影（现状 9 处重复，见 §14 冲突 8），新代码优先 `ListRow`。
+
+### 复用规则
+
+- `[已确认]` 新建任何 UI 前先搜 `web/packages/ui/src/index.ts` 与 `web/src/components/`；同类结构（指标条、分栏页、骨架拼法）先找代表页面照抄结构：指标条 → `Overview/Fleet`；分栏页 → `Runs/Messages` + `WorkspaceSidebar`；列表+详情 → `Runs`。
+- `[已确认]` 业务组件目录 `web/src/components/`；页面私有子组件允许放 `views/` 同文件或 `components/graph/`（图谱域），不再新开平级目录。
+
+## 7. 表单、表格、导航、弹窗、反馈与危险操作规则
+
+- `[已确认]` **表单**：`Field` 包裹 + `Input/Textarea/Select`；校验错误用 `[data-user-invalid]`（与 `aria-invalid` 同步写，`main.tsx:28-36`）；只读配置态显示"配置由操作员直接写在 cyber.yaml"文案（`views/Settings.tsx:178,234`、`components/GuardrailPolicyCard.tsx:62`）。设置页大表单区用 `.zrcin-settings` 容器（控件高度对齐 token，`app.css:652-673`）。
+- `[合法变体]` **列表/表格**：无统一 Table 组件，现状用 `Panel` + 行元素；行 hover 用 `.zrcin-hover-row`（`app.css:545-550`），选中行样式见 §5.2。宽列在窄容器下的显隐用容器查询（图谱列表，`app.css:819-840`）。
+- `[已确认]` **导航**：rail 项 = `SideNav`（`aria-current="page"`，badge 数字 >0 才渲染，字符串 badge 表示未知态，`SideNav.tsx:53-70`）；页内 tab = `TabBar`（URL 驱动、roving tabIndex、`aria-orientation`，`TabBar.tsx:23-106`）；表单/面板内 tab = `Tabs`（Radix）。`[历史冲突]` `TabBar` 无 `aria-controls`，而 Settings 自建 `SettingsTabs` 有（`Settings.tsx:339-371`）。
+- `[已确认]` **弹窗**：见 §6 Dialog/Sheet。弹窗高度上限现状散落（`max-h-[90dvh]/[92dvh]/[85vh]/[88vh]`），新弹窗统一 `max-h-[90dvh]` 与 `max-w-lg/xl/2xl` 三档之一。
+- `[已确认]` **反馈**：操作结果用 `Callout`（tone 语义见 §6）；进行中用 `Spinner`/`motion-safe:animate-spin`；实时状态点用 `StatusIndicator`/pulse。
+- `[已确认]` **危险操作**：全局确认 `useConfirm({ destructive: true })`（如删除项目 `DeleteProjectDialog` 外的一切确认）；破坏性按钮 `Button variant="destructive"`；待执行的危险操作进度条用 `.zrcin-progress-indeterminate`（全站唯一 keyframe，`app.css:590-597`）。
+
+## 8. 加载、空数据、错误、成功、禁用和无权限状态
+
+### 8.1 加载
+
+- `[已确认]` 分工：页面 chunk 下载 = `PageSkeleton`（仅 3 处 Suspense fallback：`GlobalShell.tsx:163`、`GraphView.tsx:985,1003`）；数据首载 = 页面内 `Skeleton/SkeletonList/SkeletonCard`（34 个文件使用）；局部忙碌 = `Spinner`。首屏骨架只在 `firstLoad = loading && !data` 时出现，避免刷新闪骨架（代表：`views/Overview.tsx:280-292`）。
+- `[已确认]` `PageSkeleton` 形状对齐 Page（header 三线 + 指标卡 + 列表卡）且刻意静止无入场动画（`PageSkeleton.tsx:18-50`）。
+- `[历史冲突]` `Settings` 模型/账号 tab 无首屏骨架，直接渲染空值/禁用字段（`Settings.tsx:72-114`）；图谱画布用居中状态胶囊替代骨架（`GraphPanel.tsx:1018-1028`，属合法替代）。
+
+### 8.2 空数据
+
+- `[已确认]` 一律 `EmptyState`（icon + title + description + 可选 action）；侧栏/窄容器用 `compact`（30 个文件使用，代表 `views/Projects.tsx:285-296`、`views/Runs.tsx:413-434`）。空态区分"没有数据"与"无匹配结果"两种文案。
+
+### 8.3 错误
+
+- `[已确认]` 三级呈现：shell 级（项目索引失败 → destructive Callout + 重试，`GlobalShell.tsx:141-157`）；Page 级（`chrome.error` → header 下 destructive Callout，`Page.tsx:125-129`）；页面级（各列表/面板自己的 Callout + 重试）。部分失败保留上次成功数据并配 warning Callout（`Overview.tsx:272-276`）。
+- `[待确认]` 全仓无 ErrorBoundary（`grep` 无 `componentDidCatch`/`getDerivedStateFromError`），渲染异常会让子树空白（§14 待确认 7）。
+
+### 8.4 成功
+
+- `[已确认]` 成功判定色 = `--success`（绿）。`ResultLine` 的品牌色例外见 §6 冲突。
+
+### 8.5 禁用与无权限
+
+- `[已确认]` 无页面级权限门：所有导航项都渲染；能力级限制表现为"状态 badge + 解释文案 + 禁用按钮"（`lib/access.ts` + `components/BrowserOccupancy.tsx:28-111`、`views/Access.tsx:610-624`）。
+- `[已确认]` 401 → `redirectToLogin()` 跳 `/login`（`lib/api.ts:259-260`）；403 → 按错误码映射 destructive Callout 并说明只有操作员可执行（`lib/documents.ts:64-75`、`lib/operator-instructions.ts:93-160`、`components/IntentContextEditor.tsx:310`）。
+- `[已确认]` `lib/access.ts` 只管浏览器现场租约（`canOperateBrowser`），不是通用 RBAC；命名易误导，勿据名复用。
+
+## 9. 桌面、平板、手机端的响应式策略
+
+- `[已确认]` **断点体系**：
+  - viewport 断点（Tailwind 默认）：`sm` 640 gutter/换行、`md` 少量表格列、`lg` 1024 rail 折叠、`xl` header 右对齐与 rail 加宽、`2xl` 少量多列；`min-[2200px]` 用于 gutter/标题/控件尺寸放大（`Page.tsx:30,76-98`、`app.css:639-650`）。
+  - 页面容器查询：分栏页面统一在 `@3xl` 变两列（Runs `[minmax(240px,29%)_1fr]`、Messages `[248px_1fr]`、Knowledge/Playbooks flex-row，`views/Runs.tsx:348-349`、`views/Messages.tsx:144-155`），配 `WorkspaceSidebar` 做移动端 disclosure 折叠（`WorkspaceSidebar.tsx:17-33`）。
+- `[已确认]` **图谱是命名容器**：`.zrcin-graph-stage { container: graph / size }`，overlay 尺寸用 `cqi/cqb` + `env(safe-area-inset-*)`，不看 viewport（rail/dock 压缩画布时 viewport 查询失真，`app.css:675-716`）。新图谱 overlay 必须沿用该体系。
+- `[已确认]` **触摸目标**：`pointer: coarse` 下 dock 手柄 8px→24px（WCAG 2.5.8，`app.css:803-812`）；图谱命中区同理扩大（`GraphCanvas.tsx:462-472`）。
+- `[已确认]` **移动高度**：根节点 `100dvh` fallback（`app.css:259-265`）；移动端限高用 `dvh`（20 处），底部留白 `env(safe-area-inset-bottom)`（11 处，如 `Messages.tsx:155`）。
+- `[已确认]` **移动导航**：`<1024px` rail 变顶栏 + Sheet 抽屉（§4.1）；抽屉内保留焦点圈定与 Esc，`overscroll-contain` 防滚动链。
+- `[合法变体]` 矮视口降级：弹窗 `max-h-[90dvh]` 内滚、`GraphPanel` 矮 header（§4.2）。
+
+## 10. 主题规则
+
+- `[已确认]` 双主题：`dark`（默认、产品脸面）与 `light`（完整 token 集，`app.css:38-150` 两套值一一对应）。切换由 `ThemeProvider` 在 `documentElement` 上 toggle `.dark` 类 + `localStorage['aspect-theme']`（`ThemeProvider.tsx:42-46`）；`html` 的 `color-scheme` 跟随。
+- `[已确认]` 所有颜色必须成对定义于 `:root` 与 `.dark`；新增 token 必须同时给两个主题的值，并用完整颜色（不是 HSL 三元组，Tailwind v4 需要 `var(--x)` 自身可用，`app.css:18-22`）。
+- `[已确认]` 画布/终端取色模式：先 `getComputedStyle` 读 token，读不到用与 dark token 同值的 hex 兜底；主题切换靠 `MutationObserver` 监听根类变化重解析（`web/src/graph/palette.ts:37-43`、`web/src/graph/use-palette.ts`、`components/NodeTerminal.tsx:35-50`）。这是 canvas/xterm 消费 CSS 变量的唯一合法姿势。
+- `[合法变体]` 图谱 DOM 图例与画布共用同一 palette 对象保持同色（`components/graph/GraphLegend.tsx:24,95`）。
+- `[待确认]` `theme-color` meta 固定 `#0a0c10`，浅色主题下不跟随（`index.html`）；是否需要 JS 同步未决。
+- `[历史冲突]` 影子调色板见 §14 冲突 1。
+
+## 11. 内容、图标、图片、动效和无障碍要求
+
+### 11.1 图标
+
+- `[已确认]` 唯一图标库 `lucide-react`（63 个文件使用，版本 ^0.513.0，`web/package.json`）；常规 `size-4` 或 `h-3.5 w-3.5`，装饰性图标 `aria-hidden="true"`，纯图标按钮必须 `aria-label`。
+
+### 11.2 品牌资源
+
+- `[已确认]` 品牌图形仅两个资产：`web/public/zrcin-favicon.svg`、`web/public/zrcin-wordmark.svg`。字标用 `.zrcin-wordmark`（CSS mask + `var(--ink-1)` 单色着色，随主题变化，宽高比 443/265），通过 `Brand` 组件使用（`components/Brand.tsx:1-5`、`app.css:563-567`）。禁止把字标当 `<img>` 或多色引入。
+- `[已确认]` 无插画/照片资产体系；`public/` 仅上述两文件。
+
+### 11.3 动效
+
+- `[已确认]` 允许的动效仅有：`motion-safe:animate-spin`（忙碌）、`animate-pulse`（运行中/骨架）、`.zrcin-progress-indeterminate`（危险操作进度）、`transition-colors/-transform`（120ms 级反馈）、chevron 旋转、WelcomeTransition（见下）、图谱画布自身动效。
+- `[已确认]` **唯一入场动效例外**：登录后的 `WelcomeTransition`（2.4s、Web Animations API、任意输入跳过、单会话一次、reduced-motion 退化为淡入直切，`WelcomeTransition.tsx:1-16,113-126`）。新增例外需先在本文档登记。
+- `[已确认]` reduced-motion 策略：只停移动部件不停颜色反馈；无限循环动画全局压成 1 次（`app.css:606-630`）。
+
+### 11.4 颜色字面量的合法边界
+
+- `[已确认]` TSX/TS 中 hex/rgb 仅允许出现在：`graph/palette.ts`（画布兜底）、`NodeTerminal.tsx`（xterm 主题兜底与选区色）、`graph/render.ts` 的派生 color-mix。其余位置一律 token。现状无违例。
+
+### 11.5 无障碍
+
+- `[已确认]` 已落实：全局 focus-visible outline；skip link（`main.tsx:37-57`）；`Page` 的 main landmark + `aria-labelledby`；`TabBar` roving tabIndex；`ConsoleRail` 抽屉焦点圈定；`Meter` `role=progressbar`；`Spinner`/`Callout` 的 `role=status`；live region 42 处、`aria-busy` 56 处（统计扫描）。
+- `[待确认]` 未决项：`TabBar` 无 `aria-controls`（§7）；`Skeleton` 无 `aria-hidden`/`aria-busy`；`ToggleGroup` item 无选中 aria；`Field` 不注入 `aria-describedby`；`Callout` 关闭按钮 aria-label 写死英文 `"Dismiss"`（`callout.tsx:55-62`）。是否补齐待裁决，但新组件不得复制这些缺口。
+
+## 12. 技术实现约束
+
+- `[已确认]` 技术栈：React 18.3 + TypeScript + Vite 6 + Tailwind CSS **v4**（`@tailwindcss/vite`，`@import "tailwindcss"` + `@theme inline`）+ Radix primitives + `lucide-react` + CVA + `clsx/tailwind-merge`。pnpm workspace：`@zrcin/web`、`@cyber/ui`、`@cyber/theme`（`web/package.json`、`pnpm-workspace.yaml`）。
+- `[已确认]` 样式方案：**Tailwind 工具类 + `app.css` 的 `@layer utilities` 自定义类（`.zrcin-*`）**，无 CSS-in-JS、无 CSS Modules。图谱 overlay 的布局契约写在 `app.css` 无分层区（`app.css:675-686` 注释说明优先级理由）。
+- `[已确认]` Tailwind 扫描源需显式指向组件库：`@source "../packages/ui/src/**/*"`（`app.css:9-10`），新增包源码目录时要补 `@source`。
+- `[已确认]` `cn()`（`theme/src/utils.ts`）用 `extendTailwindMerge` 登记了 v4 自定义类组（ramp 字号 `text-ui` 等 → font-size，`text-ink-*` → text-color），调用方 className 覆盖按组生效；契约测试 `web/tests/cn-merge.test.ts` 锁定该行为。新增自定义主题类名时必须同步登记。
+- `[已确认]` workspace 包以**源码方式**被消费：`vite.config.ts` 的 alias 把 `@cyber/ui`/`@cyber/theme` 指到各自 `src/`，无 dist 构建；改包源码即时生效，但包级 `typecheck`/`build` 脚本依赖 `dist` 类型（见 §14 待确认 10）。
+- `[已确认]` 禁止新增的重复能力：路由库、第二弹窗体系、第二图标库、CSS-in-JS、自写 menu/overlay 原语、绕过 `Page` 的页面头、绕过 `ConsoleRail` 的侧栏。
+- `[已确认]` 构建/测试：`pnpm build`（vite）、`pnpm typecheck`（tsc --noEmit）、`pnpm test`（node --test，`web/tests/`）。UI 行为修复按 AGENTS.md 配复现测试。
+
+## 13. 新页面开发流程与验收清单
+
+### 流程
+
+以下顺序是现场判断的取材依据，不是强制步骤；无论走哪条路径，产出都必须满足本节末尾的验收清单。
+
+1. 读本文档与代表页面（结构最近者：列表页看 `Projects/Runs`，分栏页看 `Runs/Messages`，仪表页看 `Overview`，设置页看 `Settings`）。
+2. 用 `Page` + `pageGutter` + `Panel` 搭骨架；定 `title/subtitle/actions` 与 `scroll` 归属；选页面最大宽度（§4.2）。
+3. 数据层：`firstLoad` 骨架（SkeletonList/SkeletonCard）、EmptyState、错误 Callout + 重试（§8）。
+4. 交互：动作按钮（§6 Button）、危险操作 `useConfirm`（§7）、弹窗走 `Dialog/Sheet`（§7）。
+5. 样式只用 §5 token 与 `.zrcin-*` 类；文字角色用 ramp；数字用 `.zrcin-nums`。
+6. 响应式：先容器查询（`@container`/`@3xl`）后 viewport 断点；分栏页配 `WorkspaceSidebar`。
+7. 有画布类内容才允许 hex（§11.4 模式）。
+
+### 验收清单（均可搜索/操作/截图验证）
+
+- [ ] 无 hex/rgb 字面量（`grep -rn "#[0-9a-fA-F]\{6\}" web/src/views web/src/components` 命中仅限 palette/终端）。
+- [ ] 无裸 `animate-*`（全部 `motion-safe:`）；无新增入场动画。
+- [ ] 文字 ≥11px；新代码字号只用 ramp token 或 `.zrcin-*` 类。
+- [ ] 弹窗来自 `@cyber/ui`；确认框走 `useConfirm`；危险操作 destructive。
+- [ ] 首屏有骨架、空态有 `EmptyState`、错误有 Callout + 重试路径。
+- [ ] 键盘路径：Tab 可达全部交互、`focus-visible` 可见、Esc 关弹窗/抽屉、skip link 生效。
+- [ ] 视口截图：1280px 与 390px 两档检查 gutter、rail 折叠、两列折叠、无横向溢出。
+- [ ] 导航/滚动：URL 变化驱动视图、滚动位置按 URL 记忆、窗口本体不滚。
+- [ ] 主题切换后（dark↔light）无失色区域；含画布则两主题各截一图。
+- [ ] 更新本文档：新增 token/变体/例外已登记。
+
+## 14. 历史冲突、待确认项和建议迁移顺序
+
+### 历史冲突
+
+**已裁决落地（2026-12-05 第一批，正文已更新为 `[已确认]`）**：
+
+1. ~~`@cyber/theme` 三代失效调色板~~ → 已删除：`globals.css` 与 `tailwind-preset.ts` 移除，`tokens.ts` 收敛为 `Theme`/`ThemeContext`/`useTheme`，包 exports 只剩入口（`theme/package.json`、`theme/src/*`）。
+2. ~~控件高度两套体系~~ → 全部基础控件读 `--zrcin-control`，Button 特殊尺寸用 `calc(± Npx)`（§5.4）。
+3. ~~disabled 两档 + focus 四种写法~~ → disabled 统一 `opacity-40`；focus 落地两分法：Radix 菜单/列表项保留 `focus:bg-*` 高亮，其余 `focus-visible` ring，透明度收敛为 `/50`（Input/Textarea/Select/Tabs）与 `/60`（Button）。
+4. ~~分隔线三色~~ → 全部 `bg-hairline`（`separator.tsx`、`dropdown-menu.tsx`、`context-menu.tsx`、`select.tsx`）。
+5. ~~"成功"色分裂~~ → `ResultLine` ok 改用 `text-success`（`result-line.tsx`）。
+6. ~~选中行 inset 阴影重复~~ → `.zrcin-selected` / `.zrcin-selected-info` 工具类，12 处手写全部换用（含 `console/ConsoleView.tsx`）。
+7. ~~Boot 骨架尺寸漂移~~ → 对齐真实 shell（rail `216/228px`、移动条 `52px`，`App.tsx` Boot）。
+8. ~~`cn()` 未适配 v4 自定义 token~~ → `extendTailwindMerge` 登记 + 复现测试 `web/tests/cn-merge.test.ts`。
+
+**未裁决（保留现状）**：
+
+- **字号 ramp vs 裸 px**（§5.3）：1000+ 处 arbitrary 字号。约定：新代码一律 ramp/`.zrcin-*` 类，存量随触碰迁移，不做一次性改写。
+- **低于 11px 的文字**（`text-[9px]/[10px]/[10.5px]`，代表 `components/graph/GraphLegend.tsx`、`components/SideNav.tsx`）：违反 `app.css:204-208` 下限。候选：① 提到 11px（影响图谱 legend 密度）；② 修订规则为"画布辅助标注豁免"。需人工裁决。
+- **Dialog/Sheet 成对漂移**（§6）：候选 ① Sheet 遮罩向 Dialog 对齐（`/60+blur-[2px]`）；② 保持现状并注释差异是侧滑轻量化的有意设计。影响小，优先级低。
+- **阴影 6 档**（§5.4）：token 三档之外仍有 `shadow-lg/md/sm` 散落，候选收敛到 token 三档，优先级待定。
+- **语义色变体集合不齐**（Badge/Callout/StatusIndicator/StatTile 各缺不同成员，§6）：推荐按"Badge 补 `ai`、Callout 补 `caution`、StatusIndicator 补 `caution/ai`"补齐，先补有真实需求的。
+
+### 待确认项
+
+1. **浅色主题的产品地位**：token 完整、可切换，但 `html` 默认 `color-scheme: dark`、`index.html` 固定 `class="dark"`、`theme-color` 固定暗色、浅色 `.zrcin-panel` 阴影是字面量（`app.css:383`）。浅色是否是一等公民需要产品确认。
+2. **`WelcomeTransition.tsx:14` 注释引用"UI 规范 §11.3"**，仓库内不存在该文档（本文档 §11.3 为本次新整理）。需确认该注释指向的历史文档是否应并入本文档。
+3. **是否引入 web 字体**（Inter/JetBrains Mono 目前依赖本机安装，`index.html` 无字体加载）：涉及许可与包体，需决策。
+4. **`GraphView.tsx:126-129` 注释"six of them are merged pages"与实际 5 个 GROUP_IDS 漂移**：属注释过时，修注释即可，但需确认是否有第 6 个合并页计划。
+5. **z-index 层级表**：现状功能可解释但无 token（§5.4），是否引入 `--z-*` 待定。
+6. **`ConfirmProvider` 并发 resolver 覆盖**：第二次 confirm 会让第一次 Promise 永不结算（`confirm-dialog.tsx:52-58`）；修复方案（队列化或拒绝）待定。
+7. **缺 ErrorBoundary**：渲染异常直接白屏子树（§8.3）；是否在 shell/page 两级加边界待定。
+8. **`Settings` 模型/账号 tab 无首屏骨架**：补骨架还是有意为之（避免表单闪动）待定。
+9. **无障碍缺口清单**（§11.5 列出的 5 项）修复优先级待定。
+10. **`@cyber/ui` 包级 `typecheck` 失败**：两包 exports 指向从未构建的 `dist` 类型（`packages/*/package.json`），而 vite 以源码 alias 消费（§12），`pnpm typecheck` 在包目录下报 `Cannot find module '@cyber/theme'`（HEAD 上即如此，非本批引入）。候选：① tsconfig 加 paths 映射到 `../theme/src`；② 移除包级 typecheck/dist 出口，明确"仅源码消费"。
+
+## 15. 本次审计证据索引
+
+> 注：审计完成后工作树中有一个进行中的控制台统一重构（`views/Runs|Messages|Workers|StateCenter|RunCenter|ExternalActions|ProjectState|MessagesView` 并入 `web/src/console/ConsoleView.tsx`）。下表中相应页面路径以该重构完成后的实际文件为准。
+
+| 主题 | 证据位置 |
+|---|---|
+| Token 真值与色板 | `web/src/app.css`（38-197 色板、199-238 圆角/字号/阴影、241-333 基础层、335-668 utilities、675-999 图谱容器） |
+| 影子调色板 | 已于 2026-12-05 删除（`theme/src/globals.css`、`tailwind-preset.ts`；历史证据见 git 记录）。现行真值 `web/src/app.css` |
+| 组件库全量 | `web/packages/ui/src/*`（button/input/select/checkbox/switch/field/chip/badge/card/callout/dialog/sheet/dropdown-menu/context-menu/popover/tabs/tooltip/collapsible/disclosure-card/empty-state/spinner/skeleton/status-indicator/stat-tile/list-row/result-line/meter/separator/file-drop/toggle-group/scroll-area/theme-toggle/confirm-dialog） |
+| 外壳与骨架 | `web/src/App.tsx`、`views/GlobalShell.tsx`、`views/GraphView.tsx`、`components/ConsoleRail.tsx`、`components/SideNav.tsx`、`components/Page.tsx`、`components/PageSkeleton.tsx`、`components/TabBar.tsx`、`components/WorkspaceSidebar.tsx`、`components/Brand.tsx` |
+| 导航与状态库 | `web/src/lib/navigation.ts`、`lib/hooks.ts`、`lib/api.ts`、`lib/view-memory.ts`、`lib/access.ts`、`lib/context.ts`、`lib/documents.ts`、`lib/operator-instructions.ts` |
+| 代表页面 | `views/Overview.tsx`、`views/Projects.tsx`、`views/Runs.tsx`、`views/Messages.tsx`、`views/Settings.tsx`、`views/Access.tsx` |
+| 画布与终端 | `web/src/graph/palette.ts`、`graph/use-palette.ts`、`graph/render.ts`、`components/NodeTerminal.tsx`、`components/graph/GraphPanel.tsx`、`GraphLegend.tsx`、`GraphCanvas.tsx` |
+| 动效与无障碍 | `app.css:570-630`、`main.tsx:20-58`、`components/WelcomeTransition.tsx`、`components/OperatorAlerts.tsx` |
+| 资源 | `web/index.html`、`web/public/zrcin-favicon.svg`、`web/public/zrcin-wordmark.svg` |
+| 佐证 | `web/prototype/console.html`（token 与 app.css 一致）、`web/package.json`、`pnpm-workspace.yaml` |
+
+---
+
+## AI 后续执行约定
+
+本节按 `AGENTS.md` 的协作底线执行：AI 编程助手是决策者，本文档提供的是事实、证据与停手线，不是逐步指令，也不设准入闸门。规则约束的是结果（可搜索验证的清单），不规定路径。
+
+1. 开始 UI 任务前先阅读本文档。`[已确认]` 规则是已验证的现场事实，优先取用；与现场冲突时可换路，但结果必须仍满足 §13 验收清单。
+2. 新建组件前先搜索现有能力（`web/packages/ui/src/index.ts` 的导出、`web/src/components/` 的既有组件、代表页面的同类结构）：有现成就复用或扩展现有 variant，不重复造轮子；同类情况用同一套规则处理，不为单次情况追加特判样式或局部兜底。
+3. 遇到 `[历史冲突]` 或 `[待确认]` 时不上报猜测的结论：列出证据位置与候选方案，由人裁决；裁决落地时优先修数据结构与契约（token、variant、组件 API，让非法状态无法表达），而不是为单个页面打补丁。
+4. 例外登记是计划与痕迹：新需求确实需要偏离规则时，写明原因与影响范围并同步更新本文档（例外必须登记在 §3 / §11.3），偏离本身不经过额外批准手续，但要可追溯、可验证。
+5. 完成后按 §13 验收清单自检（视口、状态、键盘路径、一致性搜索），在汇报中附清单结果；UI 行为修复按 `AGENTS.md` 配一条复现测试。

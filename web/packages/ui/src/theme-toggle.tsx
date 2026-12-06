@@ -20,7 +20,13 @@ export function ThemeToggle({
   toDarkLabel = 'Switch to dark theme',
 }: ThemeToggleProps) {
   const iconSize = size === 'sm' ? 'h-3.5 w-3.5' : 'h-4 w-4'
-  const btnSize = size === 'sm' ? 'h-7 w-7' : 'h-9 w-9'
+  // Token-based instead of the old hardcoded h-9/h-7: a hardcoded size overrode
+  // the Button `icon` height and shrank again exactly on the wide viewports
+  // where `--zrcin-control` grows.
+  const btnSize =
+    size === 'sm'
+      ? 'h-[calc(var(--zrcin-control,36px)-8px)] w-[calc(var(--zrcin-control,36px)-8px)]'
+      : 'h-[var(--zrcin-control,36px)] w-[var(--zrcin-control,36px)]'
 
   return (
     <Button

@@ -24,10 +24,8 @@ import {
   BrainCircuit,
   Bug,
   FileText,
-  Gauge,
   Globe,
   LayoutDashboard,
-  MessagesSquare,
   Paperclip,
   Pause,
   Play,
@@ -64,8 +62,6 @@ import { SideNav } from '@/components/SideNav'
 import type { CommanderTab } from '@/views/CommanderView'
 import type { EvidenceTab } from '@/views/EvidenceHub'
 import type { RuntimeTab } from '@/views/ExecutionEnv'
-import type { RunTab } from '@/views/RunCenter'
-import type { StateTab } from '@/views/StateCenter'
 import { api, gotoProject } from '@/lib/api'
 import { projectCloseoutGoal, projectPauseState } from '@/lib/project-controls'
 import { inboxBadge } from '@/lib/inbox-summary'
@@ -87,10 +83,8 @@ import { readViewMemory, writeViewMemory } from '@/lib/view-memory'
 const PANEL_LOADERS = {
   overview: () => import('@/views/Overview').then((m) => ({ default: m.Overview })),
   graph: () => import('@/components/graph/GraphPanel').then((m) => ({ default: m.GraphPanel })),
-  state: () => import('@/views/StateCenter').then((m) => ({ default: m.StateCenter })),
   docs: () => import('@/views/Documents').then((m) => ({ default: m.Documents })),
-  messages: () => import('@/views/MessagesView').then((m) => ({ default: m.MessagesView })),
-  runs: () => import('@/views/RunCenter').then((m) => ({ default: m.RunCenter })),
+  runs: () => import('@/console/ConsoleView').then((m) => ({ default: m.ConsoleView })),
   access: () => import('@/views/Access').then((m) => ({ default: m.Access })),
   evidence: () => import('@/views/EvidenceHub').then((m) => ({ default: m.EvidenceHub })),
   vulns: () => import('@/views/Vulns').then((m) => ({ default: m.Vulns })),
@@ -111,10 +105,8 @@ for (const id of Object.keys(PANEL_LOADERS) as PanelID[]) {
 
 const Overview = lazy(PANEL_LOADERS.overview)
 const GraphPanel = lazy(PANEL_LOADERS.graph)
-const StateCenter = lazy(PANEL_LOADERS.state)
 const Documents = lazy(PANEL_LOADERS.docs)
-const MessagesView = lazy(PANEL_LOADERS.messages)
-const RunCenter = lazy(PANEL_LOADERS.runs)
+const ConsoleView = lazy(PANEL_LOADERS.runs)
 const Access = lazy(PANEL_LOADERS.access)
 const EvidenceHub = lazy(PANEL_LOADERS.evidence)
 const Vulns = lazy(PANEL_LOADERS.vulns)
@@ -124,15 +116,14 @@ const CommanderView = lazy(PANEL_LOADERS.commander)
 const ExecutionEnv = lazy(PANEL_LOADERS.runtime)
 
 // ---------------------------------------------------------------------------
-// Navigation model (docs/34 §1.1). 13 rail items in 3 groups; six of them are
-// merged pages whose tabs live in `?tab=`.
+// Navigation model (docs/34 §1.1, converged by docs/04 M3: 11 rail items in 3
+// groups; the 运行 page is the console conversation surface, and 状态/通信
+// merged into it). Three of them are merged pages whose tabs live in `?tab=`.
 // ---------------------------------------------------------------------------
 const NAV = [
   { id: 'overview', label: '概览', icon: LayoutDashboard },
   { id: 'graph', label: '图谱', icon: Waypoints },
-  { id: 'state', label: '状态', icon: Gauge },
   { id: 'docs', label: '项目文档', icon: ScrollText },
-  { id: 'messages', label: '通信', icon: MessagesSquare },
   { id: 'runs', label: '运行', icon: Activity },
   { id: 'access', label: '访问与交接', icon: ShieldCheck },
   { id: 'evidence', label: '证据', icon: Paperclip },
@@ -146,31 +137,27 @@ const NAV = [
 type ViewID = (typeof NAV)[number]['id']
 
 const NAV_GROUPS: { label: string; items: readonly ViewID[] }[] = [
-  { label: '项目现场', items: ['overview', 'graph', 'state', 'docs', 'messages', 'runs', 'access'] },
+  { label: '项目现场', items: ['overview', 'graph', 'docs', 'runs', 'access'] },
   { label: '发现与证据', items: ['evidence', 'vulns', 'playbooks', 'reports'] },
   { label: '指挥与运行', items: ['commander', 'runtime'] },
 ]
 
-const GROUP_IDS = ['runs', 'runtime', 'commander', 'evidence', 'state'] as const
+const GROUP_IDS = ['runtime', 'commander', 'evidence'] as const
 type GroupID = (typeof GROUP_IDS)[number]
 
 // The tab unions come from the containers T2 owns: importing them (type-only,
 // erased at build time) makes a renamed tab a compile error here instead of a
 // dead link at runtime.
-type TabID = RunTab | RuntimeTab | CommanderTab | EvidenceTab | StateTab
+type TabID = RuntimeTab | CommanderTab | EvidenceTab
 
-const RUN_TABS = ['runs', 'workers', 'actions'] as const satisfies readonly RunTab[]
 const RUNTIME_TABS = ['nodes', 'terminal', 'repl', 'toolbox'] as const satisfies readonly RuntimeTab[]
 const COMMANDER_TABS = ['decisions', 'memory'] as const satisfies readonly CommanderTab[]
 const EVIDENCE_TABS = ['evidence', 'traffic', 'assets'] as const satisfies readonly EvidenceTab[]
-const STATE_TABS = ['state', 'focus'] as const satisfies readonly StateTab[]
 
 const GROUP_TABS: Record<GroupID, { tabs: readonly TabID[]; default: TabID }> = {
-  runs: { tabs: RUN_TABS, default: 'runs' },
   runtime: { tabs: RUNTIME_TABS, default: 'nodes' },
   commander: { tabs: COMMANDER_TABS, default: 'decisions' },
   evidence: { tabs: EVIDENCE_TABS, default: 'evidence' },
-  state: { tabs: STATE_TABS, default: 'state' },
 }
 
 // Old `?view=` ids → merged group + tab (docs/34 §1.1). Plain pages map to
@@ -178,14 +165,15 @@ const GROUP_TABS: Record<GroupID, { tabs: readonly TabID[]; default: TabID }> = 
 const VIEW_ALIASES: Record<string, { view: ViewID; tab?: TabID }> = {
   overview: { view: 'overview' },
   graph: { view: 'graph' },
-  state: { view: 'state' },
+  // 状态/通信 retired into the console conversation surface (docs/04 M3).
+  state: { view: 'runs' },
+  focus: { view: 'runs' },
+  messages: { view: 'runs' },
+  inbox: { view: 'runs' },
   docs: { view: 'docs' },
-  focus: { view: 'state', tab: 'focus' },
-  messages: { view: 'messages' },
-  inbox: { view: 'messages' },
   runs: { view: 'runs' },
-  workers: { view: 'runs', tab: 'workers' },
-  actions: { view: 'runs', tab: 'actions' },
+  workers: { view: 'runs' },
+  actions: { view: 'runs' },
   access: { view: 'access' },
   evidence: { view: 'evidence' },
   traffic: { view: 'evidence', tab: 'traffic' },
@@ -217,7 +205,7 @@ type RecordKey = (typeof RECORD_KEYS)[number]
 const RECORD_OWNERS: Record<RecordKey, ViewID> = {
   run: 'runs',
   run_group: 'runs',
-  intent: 'state',
+  intent: 'runs',
   vuln: 'vulns',
   // One exact call to point at, and the session that owns it when the run id is
   // not known yet (an approval names its session, not its run).
@@ -225,15 +213,15 @@ const RECORD_OWNERS: Record<RecordKey, ViewID> = {
   session: 'runs',
   // One authorization request, opened on the page that owns access decisions.
   id: 'access',
-  // One goal's receipt, opened on the 状态 page.
-  goal: 'state',
+  // One goal's receipt, opened on the console (its rounds carry the goals).
+  goal: 'runs',
   // One fact's claim version, reviews and original evidence, opened on the map.
   fact: 'graph',
   // One report's preview sheet, opened on the 报告 page. It is the return point
   // of the trace: leaving a report for its fact keeps this param on the history
   // entry, so Back reopens the same report instead of the bare list.
   report: 'reports',
-  participant: 'messages',
+  participant: 'runs',
 }
 
 /** `#new` opens the create-intent dialog; it is not a node selection. */
@@ -296,14 +284,6 @@ interface ViewRoute {
   canonical: string
 }
 
-/** A record param already names the tab that renders it: `?view=runs&run=…`
- *  must open 运行记录 even when another tab of that group was visited last. */
-function recordTab(view: ViewID, params: URLSearchParams): TabID | undefined {
-  if (view === 'runs' && (params.get('run') || params.get('run_group'))) return 'runs'
-  if (view === 'state' && (params.get('intent') || params.get('goal'))) return 'state'
-  return undefined
-}
-
 /** Resolve the URL into the view the shell renders (alias + memory aware). */
 function resolveRoute(location: URL, scope: string): ViewRoute {
   const params = new URLSearchParams(location.search)
@@ -313,12 +293,10 @@ function resolveRoute(location: URL, scope: string): ViewRoute {
   const base = resolveView(raw) ?? { view: 'overview' as ViewID }
   const resolved = base.view
   // Explicit `?tab=` (or the alias's own tab) beats memory; memory beats the
-  // group's default (docs/34 §1.1). A deep-linked record implies its own tab
-  // before memory does, so `?view=runs&run=<id>` never lands on another tab.
+  // group's default (docs/34 §1.1).
   const tab: TabID | '' = isGroup(resolved)
     ? (validTab(resolved, base.tab) ??
       validTab(resolved, params.get('tab')) ??
-      recordTab(resolved, params) ??
       validTab(resolved, readViewMemory<ViewMemory>(scope, resolved)?.tab) ??
       GROUP_TABS[resolved].default)
     : ''
@@ -568,20 +546,20 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
     openView(view, { tab: next })
   }
 
-  /** Cross-page link: one direction on the state page (`?intent=`). */
+  /** Cross-page link: one direction on the console (`?intent=`). */
   function openIntent(intentID: string) {
-    openView('state', { tab: 'state', params: { intent: intentID } })
+    openView('runs', { params: { intent: intentID } })
   }
 
   /** Cross-page link: one run in the run ledger (`?run=`). */
   function openRun(runID: string) {
     // A specific run pins the history row; a remembered group key would point at
     // another group, so clear it explicitly.
-    openView('runs', { tab: 'runs', params: { run: runID, run_group: undefined } })
+    openView('runs', { params: { run: runID, run_group: undefined } })
   }
 
   function openParticipantConversation(participantID: string) {
-    openView('messages', { params: { participant: participantID } })
+    openView('runs', { params: { participant: participantID } })
   }
 
   /** Cross-page link: one authorization request on the access page (`?id=`). */
@@ -589,9 +567,9 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
     openView('access', { params: { id: requestID } })
   }
 
-  /** Cross-page link: one goal's receipt on the 状态 page (`?goal=`). */
+  /** Cross-page link: one goal's receipt on the console (`?goal=`). */
   function openGoal(goalID: string) {
-    openView('state', { tab: 'state', params: { goal: goalID } })
+    openView('runs', { params: { goal: goalID } })
   }
 
   /** Cross-page link: one fact's claim version, reviews and evidence (`?fact=`). */
@@ -688,45 +666,17 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
         onOpenGoal={openGoal}
         onLocateGuardrail={(target) =>
           // The run id is unknown at the click: an approval names its session.
-          // The runs panel resolves it and reports when the call is not there.
-          openView('runs', { tab: 'runs', params: { run: undefined, session: target.sessionID, call: target.callID } })
+          // The console resolves it and reports when the call is not there.
+          openView('runs', { params: { run: undefined, session: target.sessionID, call: target.callID } })
         }
         refreshGoalsSeq={goalRefreshSeq}
-      />
-    ) : view === 'state' ? (
-      <StateCenter
-        tab={tab as StateTab}
-        onTab={selectTab}
-        onNavigate={selectView}
-        boardState={boardState}
-        // ProjectState's 图谱 entry opens the direction on the map (docs/34
-        // §1.2 contract: "ProjectState: 图谱"), unlike RunCenter's 状态 entry.
-        onOpenIntent={(id) => openGraphNode(`s:${id}`)}
-        onOpenRun={openRun}
-        // A fact is a record with an address now (`?fact=`), not a hash-only
-        // affordance: the report/premise links and this page all use one form.
-        onOpenFact={openFact}
       />
     ) : view === 'evidence' ? (
       <EvidenceHub tab={tab as EvidenceTab} onTab={selectTab} />
     ) : view === 'vulns' ? (
       <Vulns lockedProject={current} />
     ) : view === 'runs' ? (
-      <RunCenter
-        tab={tab as RunTab}
-        onTab={selectTab}
-        onOpenIntent={openIntent}
-        onOpenGraphIntent={(id) => openGraphNode(`s:${id}`)}
-        onOpenRun={openRun}
-      />
-    ) : view === 'messages' ? (
-      <MessagesView
-        key={current}
-        boardState={boardState}
-        participantID={route.params.get('participant')}
-        onClearParticipant={() => openView('messages', { params: { participant: undefined } })}
-        onOpenIntent={id => openGraphNode(`s:${id}`)}
-      />
+      <ConsoleView key={current} participantID={route.params.get('participant') ?? undefined} />
     ) : view === 'docs' ? (
       <Documents />
     ) : view === 'access' ? (

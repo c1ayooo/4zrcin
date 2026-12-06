@@ -119,7 +119,7 @@ export function EvidenceView() {
                     'group flex items-start gap-2 px-2.5 py-2.5 transition-colors',
                     index >= 8 && '[contain-intrinsic-size:auto_5rem] [content-visibility:auto]',
                     active
-                      ? 'bg-primary/[0.09] shadow-[inset_2px_0_0_var(--primary)]'
+                      ? 'bg-primary/[0.09] zrcin-selected'
                       : 'hover:bg-surface-2 focus-within:bg-surface-2',
                   )}
                 >

@@ -3,7 +3,7 @@ import { AlertCircle, CheckCircle } from 'lucide-react'
 import { cn } from '@cyber/theme'
 
 export interface ResultLineProps {
-  /** `true` → success (check glyph + primary tint); `false` → failure (alert + destructive). */
+  /** `true` → success (check glyph + success tint); `false` → failure (alert + destructive). */
   ok: boolean
   /** Full text revealed on hover when the line truncates (native `title`). */
   title?: string
@@ -15,8 +15,9 @@ export interface ResultLineProps {
  * A one-line inline probe / check result: leading status glyph + tinted,
  * optionally-truncating text. For connection-test / health-probe rows where a
  * `Badge` pill is too rigid and a `Callout` block is too heavy. Success reads
- * `primary` (the deck's "ok" tint), not a green success — matching the existing
- * probe rows it collapses.
+ * `--success` (green) like every other verdict in the UI: `StatusIndicator`
+ * and `Callout` already use it, and the old brand-red "ok" tint made a passing
+ * probe look like the destructive colour.
  */
 export function ResultLine({ ok, title, className, children }: ResultLineProps) {
   const Icon = ok ? CheckCircle : AlertCircle
@@ -24,7 +25,7 @@ export function ResultLine({ ok, title, className, children }: ResultLineProps) 
     <span
       className={cn(
         'flex min-w-0 items-center gap-1.5 text-xs',
-        ok ? 'text-primary' : 'text-destructive',
+        ok ? 'text-success' : 'text-destructive',
         className,
       )}
     >

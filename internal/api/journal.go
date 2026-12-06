@@ -240,10 +240,14 @@ type runJournal struct {
 	// redact is applied to the encoded line before it is written. Nil is a bare
 	// test journal without a secret provider.
 	redact func([]byte) []byte
+	// onAppend fires after one line hits the file. The SSE events stream
+	// (events_stream.go) uses it to wake its readers; nil on the dead-process
+	// catch-up path, where nobody is watching yet.
+	onAppend func()
 }
 
-func newRunJournal(f *os.File, redact func([]byte) []byte) *runJournal {
-	return &runJournal{f: f, redact: redact}
+func newRunJournal(f *os.File, redact func([]byte) []byte, onAppend func()) *runJournal {
+	return &runJournal{f: f, redact: redact, onAppend: onAppend}
 }
 
 // append encodes one JSON line. Holding mu across Encode is what makes a
@@ -270,6 +274,9 @@ func (j *runJournal) append(v any) error {
 	}
 	line = append(line, '\n')
 	_, err = j.f.Write(line)
+	if err == nil && j.onAppend != nil {
+		j.onAppend()
+	}
 	return err
 }
 
@@ -438,7 +445,7 @@ func (s *Server) appendJournalOnDisk(runID string, v any) error {
 	if err != nil {
 		return err
 	}
-	j := newRunJournal(f, s.redactJSONLine)
+	j := newRunJournal(f, s.redactJSONLine, func() { s.notifyRunAppend(runID) })
 	err = j.append(v)
 	if closeErr := j.close(); err == nil {
 		err = closeErr
@@ -453,7 +460,7 @@ func (s *Server) openJournal(runID, logPath string) (*runJournal, error) {
 	if err != nil {
 		return nil, err
 	}
-	j := newRunJournal(f, s.redactJSONLine)
+	j := newRunJournal(f, s.redactJSONLine, func() { s.notifyRunAppend(runID) })
 	s.journalsMu.Lock()
 	if s.journals == nil {
 		// Lazy init keeps bare test servers (Server literals without New) and

@@ -380,7 +380,7 @@ export function GraphFilters({
                   className={cn(
                     'flex h-7 cursor-pointer items-center gap-1.5 rounded px-1.5 text-[12px] transition-colors',
                     index === active
-                      ? 'bg-surface-2 text-ink shadow-[inset_2px_0_0_var(--primary)]'
+                      ? 'bg-surface-2 text-ink zrcin-selected'
                       : 'text-ink-2 hover:bg-surface-2/70 hover:text-ink',
                   )}
                 >
@@ -482,7 +482,7 @@ export function GraphFilters({
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <select
-            className="h-8 min-w-0 flex-1 rounded-md border border-hairline bg-surface-2/50 px-2 text-[12px] text-ink-2 outline-none transition-colors hover:border-ink-3/40 focus-visible:border-ring/60 focus-visible:ring-2 focus-visible:ring-ring/35"
+            className="h-8 min-w-0 flex-1 rounded-md border border-hairline bg-surface-2/50 px-2 text-[12px] text-ink-2 outline-none transition-colors hover:border-ink-3/40 focus-visible:border-ring/60 focus-visible:ring-2 focus-visible:ring-ring/50"
             value={searchMode}
             aria-label="检索模式"
             onChange={(e) => {
@@ -527,7 +527,7 @@ export function GraphFilters({
             <div className="flex items-center gap-2">
               <span className="shrink-0 text-[11px] text-ink-3">时间</span>
               <select
-                className="h-7 min-w-0 flex-1 rounded-md border border-hairline bg-surface-2/50 px-1.5 text-[11px] text-ink-2 outline-none transition-colors hover:border-ink-3/40 focus-visible:border-ring/60 focus-visible:ring-2 focus-visible:ring-ring/35"
+                className="h-7 min-w-0 flex-1 rounded-md border border-hairline bg-surface-2/50 px-1.5 text-[11px] text-ink-2 outline-none transition-colors hover:border-ink-3/40 focus-visible:border-ring/60 focus-visible:ring-2 focus-visible:ring-ring/50"
                 value={filters.timeRange}
                 aria-label="时间范围（按事实创建时间）"
                 title="只按事实创建时间过滤；没有时间戳的事实视为「时间未知」而保留"

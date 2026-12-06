@@ -56,9 +56,9 @@ func (s *Store) EditIntentPlan(id string, expected uint64, by string, edit Inten
 	if !ok {
 		return model.Intent{}, ErrIntentEditNotFound
 	}
-	if in.Status != model.StatusPending || in.RunID != "" || in.Attempts != 0 {
-		reason := "当前状态 " + in.Status + "；只允许尚未派发的 pending 意图"
-		if in.Status == model.StatusPending {
+	if (in.Status != model.StatusPending && in.Status != model.StatusDraft) || in.RunID != "" || in.Attempts != 0 {
+		reason := "当前状态 " + in.Status + "；只允许尚未派发的 pending 或 draft 意图"
+		if in.Status == model.StatusPending || in.Status == model.StatusDraft {
 			reason = "已有运行记录；只允许尚未派发的意图"
 		}
 		return detachIntent(*in), fmt.Errorf("%w：%s", ErrIntentNotEditable, reason)
