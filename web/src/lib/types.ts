@@ -2814,6 +2814,101 @@ export interface DocumentSaveResponse {
   updated_at: string
 }
 
+// ---------------------------------------------------------------------------
+// 范围围栏（docs/upstream-backlog.md #12）：项目范围规则表、每项目出口代理、
+// 实例红线。字段名即节点的解析 schema（harness fork 的 Go 类型），不改名。
+// ---------------------------------------------------------------------------
+
+export type ScopeAction = 'record' | 'review' | 'block'
+
+export interface ScopeRuleRow {
+  id: string
+  action: ScopeAction | string
+  /** "*" 或用 | 连接的 HTTP 动词。 */
+  method: string
+  /** "*"、域名（含子域树）或 CIDR 网段。 */
+  host: string
+  /** URL 路径前缀；空即 /。 */
+  path_prefix: string
+}
+
+export interface ScopeCommandRule {
+  id: string
+  action: ScopeAction | string
+  /** "*"、域名、IP 或 CIDR 网段。 */
+  target: string
+  /** 命令正则；"*" 匹配全部。 */
+  content: string
+  desc?: string
+}
+
+export interface ScopeRulesSet {
+  enabled: boolean
+  default_action: ScopeAction | string
+  /** 影子模式：照常打分回传，一律放行。 */
+  shadow: boolean
+  rules: ScopeRuleRow[]
+  command?: {
+    enabled: boolean
+    default_action: ScopeAction | string
+    rules: ScopeCommandRule[]
+  }
+}
+
+export interface ScopeRulesView {
+  configured: boolean
+  revision: number
+  updated_at?: string
+  updated_by?: string
+  set?: ScopeRulesSet | null
+}
+
+export interface EgressProxyView {
+  configured: boolean
+  revision: number
+  enabled: boolean
+  /** 掩码后的地址：凭据替换为 ***，带 *** 保存沿用已存凭据。 */
+  url?: string
+  updated_at?: string
+  updated_by?: string
+}
+
+export interface FenceCommand {
+  id: string
+  /** 命令正则。 */
+  pattern: string
+  desc?: string
+  /** deny | review */
+  action: string
+}
+
+export interface FenceDomain {
+  id: string
+  /** 域名（含子域树）或 CIDR 网段；放行名单禁 * 与 /0。 */
+  host: string
+}
+
+export interface FenceConfig {
+  enabled_commands: boolean
+  commands?: FenceCommand[]
+  enabled_domains: boolean
+  domains?: FenceDomain[]
+  enabled_allow_domains: boolean
+  allow_domains?: FenceDomain[]
+}
+
+export interface RedlinesView {
+  configured: boolean
+  fence?: FenceConfig | null
+}
+
+/** 写入被整份拒绝时服务端逐字段返回的错误。field 是行内路径
+ *  （如 rules[3].host），界面按它把消息放回出错的那一行。 */
+export interface FieldError {
+  field: string
+  message: string
+}
+
 export interface LlmRouteKey {
   id: string
   connection_id: string

@@ -3,6 +3,7 @@ import { Cable, Check, Eye, EyeOff, FolderCog, KeyRound, Plus, Trash2, TriangleA
 import { Badge, Button, Callout, Checkbox, EmptyState, Input, Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue, Skeleton, SkeletonList, Spinner, Textarea, useConfirm } from '@cyber/ui'
 import { Page, Panel } from '@/components/Page'
 import { GuardrailPolicyCard } from '@/components/GuardrailPolicyCard'
+import { RedlinesPanel } from '@/components/RedlinesPanel'
 import { ProjectSettingsCard } from '@/components/ProjectSettingsCard'
 import { RouteChainCard } from '@/components/RouteChainCard'
 import { ApiError, api } from '@/lib/api'
@@ -100,6 +101,7 @@ export function SettingsPage() {
       <RuntimeConcurrencyPanel runtime={runtime} />
       <TrafficRetentionPanel settings={settings} />
       {settings.data && <ObservabilityPanel settings={settings} />}
+      <RedlinesPanel />
       {settings.data?.guardrail && <GuardrailPolicyCard
        guardrail={settings.data.guardrail}
        onSaved={settings.data.guardrail_editable ? settings.setData : undefined}

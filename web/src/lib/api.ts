@@ -27,6 +27,8 @@ import type {
   DocumentKind,
   DocumentSaveResponse,
   DocumentsResponse,
+  EgressProxyView,
+  FenceConfig,
   DirectiveRequest,
   DirectiveResponse,
   ConsoleMessageRequest,
@@ -74,6 +76,9 @@ import type {
   RuleSourceSyncResponse,
   RuleUploadReport,
   RulesListing,
+  RedlinesView,
+  ScopeRulesSet,
+  ScopeRulesView,
   RulesStatus,
   ProjectExportResult,
   ProjectImportResult,
@@ -728,6 +733,20 @@ export const api = {
     get<DocumentHistoryResponse>(`${pbase()}/api/documents/${kind}/history${queryString({ limit })}`),
   saveDocument: (kind: DocumentKind, body: { text: string; revision: number; goal_id?: string }) =>
     put<DocumentSaveResponse>(`${pbase()}/api/documents/${kind}`, body),
+
+  // 范围围栏：项目范围规则表与每项目出口代理。保存都带回它读到的 revision
+  //（服务器 409 document_conflict）；写入被整份拒绝时 400 的 body 带
+  // errors: FieldError[]，field 指到出错的那一行。
+  scopeRules: () => get<ScopeRulesView>(`${pbase()}/api/scope-rules`),
+  saveScopeRules: (body: { revision: number; set: ScopeRulesSet }) =>
+    put<DocumentSaveResponse>(`${pbase()}/api/scope-rules`, body),
+  egressProxy: () => get<EgressProxyView>(`${pbase()}/api/egress-proxy`),
+  saveEgressProxy: (body: { revision: number; enabled: boolean; url: string }) =>
+    put<DocumentSaveResponse>(`${pbase()}/api/egress-proxy`, body),
+
+  // 实例红线（设置页）：GET 返回 {configured, fence?}，PUT 收整份红线配置。
+  redlines: () => get<RedlinesView>('/api/settings/redlines'),
+  saveRedlines: (fence: FenceConfig) => put<RedlinesView>('/api/settings/redlines', fence),
 
   // Stop / park a direction. Reason is mandatory on both sides: an unexplained
   // park loses work, so an empty reason never reaches the wire. For a running
