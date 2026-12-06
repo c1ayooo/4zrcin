@@ -49,10 +49,9 @@ func TestNodeJoinSeparateCaseCarriesEvidenceFlag(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &note); err != nil {
 		t.Fatalf("join note: %v", err)
 	}
-	// The note states the operator-visible truth: evidence return covers shell
-	// writes today (the upstream write/edit relay defect), and the node id must
-	// be hex.
-	for _, fact := range []string{"--evidence", "shell", "write/edit", "十六进制"} {
+	// The note states what the operator needs: what --evidence does and that
+	// the node id must be hex.
+	for _, fact := range []string{"--evidence", "回传控制面", "十六进制"} {
 		if !bytes.Contains([]byte(note.Note), []byte(fact)) {
 			t.Fatalf("the separate-case note must mention %q: %q", fact, note.Note)
 		}
