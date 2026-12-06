@@ -165,6 +165,11 @@ func (v *Verifier) Start(ctx context.Context, factID string, onDone func()) erro
 	if !v.CanReview(f) {
 		return fmt.Errorf("只复核未撤回的 vuln/cred 断言，且同一断言同时只跑一轮")
 	}
+	// The refusal must answer synchronously: a queued-then-dropped review
+	// would leave the operator waiting on nothing.
+	if nodeID := executor.ResolveNode(v.Exec, v.nodeFor(f)); !executor.NodeSharesCase(v.Exec, nodeID) {
+		return &executor.SeparateCaseErr{Node: nodeID}
+	}
 	if !v.claim(factID) {
 		return fmt.Errorf("%w: %s", ErrBusy, factID)
 	}
@@ -180,18 +185,31 @@ func (v *Verifier) Start(ctx context.Context, factID string, onDone func()) erro
 	return nil
 }
 
-func (v *Verifier) runClaimed(ctx context.Context, f model.Fact, factID string) (model.Review, error) {
+// nodeFor resolves the review's node: the configured override, else where the
+// finding was seen (NodeFor), else empty for the executor default.
+func (v *Verifier) nodeFor(f model.Fact) string {
 	nodeID := strings.TrimSpace(v.Node)
 	if v.NodeFor != nil {
 		if n := strings.TrimSpace(v.NodeFor(f)); n != "" {
 			nodeID = n
 		}
 	}
+	return nodeID
+}
+
+func (v *Verifier) runClaimed(ctx context.Context, f model.Fact, factID string) (model.Review, error) {
+	nodeID := v.nodeFor(f)
 	if nodeID != "" && !executor.HasNode(v.Exec, nodeID) {
 		return model.Review{}, fmt.Errorf("复核节点 %s 已不在 nodes.json 里：结论只在那个网络位置可复现", nodeID)
 	}
 	if nodeID == "" {
 		nodeID = executor.ResolveNode(v.Exec, "")
+	}
+	// The reviewer re-proves a finding by reading its original evidence; a node
+	// without the shared case directory has nothing to read. Refused here the
+	// batch path (verify-pending runs Run) also skips creating a run row.
+	if !executor.NodeSharesCase(v.Exec, nodeID) {
+		return model.Review{}, &executor.SeparateCaseErr{Node: nodeID}
 	}
 	queuedAt := time.Now()
 	run, err := v.Store.AddRun(model.Run{IntentID: f.IntentID, Node: nodeID, Purpose: "verifier", QueuedAt: &queuedAt})

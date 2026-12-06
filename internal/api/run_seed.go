@@ -22,25 +22,7 @@ import (
 	"google.golang.org/protobuf/types/known/anypb"
 
 	"github.com/chainreactors/cyber/aop/payloads"
-
-	"github.com/c1ayooo/4zrcin/internal/executor"
 )
-
-// nodeSharesCase resolves the dispatch's node and reads its declaration.
-// Anything unresolvable keeps the historical reading: shared.
-func nodeSharesCase(ex executor.Executor, requested string) bool {
-	aware, ok := ex.(executor.NodeAware)
-	if !ok {
-		return true
-	}
-	id := aware.ResolveNode(requested)
-	for _, info := range aware.Nodes() {
-		if info.ID == id {
-			return info.SharedCase == nil || *info.SharedCase
-		}
-	}
-	return true
-}
 
 // seedCaseInputs packs the files this turn's executor reads at its start into
 // one CaseSeed extension. resume narrows the manifest to the files the control

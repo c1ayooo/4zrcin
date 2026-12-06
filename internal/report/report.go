@@ -233,6 +233,11 @@ func (g *Generator) prepareRun() (model.Run, error) {
 	if nodeID == "" {
 		nodeID = executor.ResolveNode(g.Exec, "")
 	}
+	// A node without a shared case directory carries no filesystem the report
+	// could read; refuse before the run row exists, not after a fake success.
+	if !executor.NodeSharesCase(g.Exec, nodeID) {
+		return model.Run{}, &executor.SeparateCaseErr{Node: nodeID}
+	}
 
 	// The run row comes before the freeze because PreparePurposeInput validates
 	// the run under the store lock and records the frozen instruction versions on

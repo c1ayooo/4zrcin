@@ -314,6 +314,12 @@ func (s *Server) StartCommander(ctx context.Context, prompt string, resume bool)
 			return executor.Result{}, nil, err
 		}
 	}
+	// The commander's round has no per-turn input seeding: on a node without a
+	// shared case directory it would work in an empty directory. The refusal
+	// lands in the decision log as the round's failure reason.
+	if !executor.NodeSharesCase(s.Exec, node) {
+		return executor.Result{}, nil, &executor.SeparateCaseErr{Node: node}
+	}
 	workDir := s.CommanderDir()
 	if err := os.MkdirAll(filepath.Join(workDir, ".zrcin"), 0o755); err != nil {
 		return executor.Result{}, nil, err

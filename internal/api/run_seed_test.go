@@ -158,7 +158,7 @@ func TestNodeSharesCaseResolution(t *testing.T) {
 		{"ghost", true},
 	}
 	for _, c := range cases {
-		if got := nodeSharesCase(ex, c.requested); got != c.shared {
+		if got := executor.NodeSharesCase(ex, c.requested); got != c.shared {
 			t.Fatalf("nodeSharesCase(%q) = %v, want %v", c.requested, got, c.shared)
 		}
 	}

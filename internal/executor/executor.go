@@ -397,6 +397,34 @@ func CanResume(ex Executor, node, workDir string) bool {
 	return false
 }
 
+// NodeSharesCase resolves the requested node and reads its declaration: true
+// when the node sees the control plane's case directory at the same path.
+// Unresolvable executors and unknown nodes keep the historical reading
+// (shared), so a caller that cannot know falls back to today's behavior
+// instead of refusing work.
+func NodeSharesCase(ex Executor, requested string) bool {
+	aware, ok := ex.(NodeAware)
+	if !ok {
+		return true
+	}
+	id := aware.ResolveNode(requested)
+	for _, info := range aware.Nodes() {
+		if info.ID == id {
+			return info.SharedCase == nil || *info.SharedCase
+		}
+	}
+	return true
+}
+
+// SeparateCaseErr is the refusal a non-intent run hits on a node declared
+// without a shared case directory. Those nodes carry no filesystem the run
+// could read: only intent dispatch seeds their inputs today.
+type SeparateCaseErr struct{ Node string }
+
+func (e *SeparateCaseErr) Error() string {
+	return "节点 " + e.Node + " 声明了不共享目录：这类节点目前只支持意图执行（输入随回合播种）；复核、报告与指挥官需要案例目录，请换共享目录的节点"
+}
+
 // IsCompactionState reports whether a status payload from the legacy
 // stream-json audit path is about context compaction. The AOP path no longer
 // uses it: it reads the typed cyber.agent.CompactDetail on the status event, so
