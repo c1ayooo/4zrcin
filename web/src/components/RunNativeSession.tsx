@@ -217,10 +217,10 @@ function SessionHistory({ runID, sessionID }: { runID: string; sessionID?: strin
                   <div className="flex flex-wrap items-baseline gap-x-2">
                     <Badge size="sm" variant="muted">{summary.kind}</Badge>
                     {summary.state && <span className="font-mono text-[11px] text-info">{summary.state}</span>}
-                    <span className="zrcin-nums ml-auto font-mono text-[10px] text-ink-3" title="宿主游标">{item.cursor}</span>
+                    <span className="zrcin-nums ml-auto font-mono text-[11px] text-ink-3" title="宿主游标">{item.cursor}</span>
                   </div>
                   <p className="zrcin-break mt-0.5 font-mono text-[11px] leading-relaxed text-ink-2">{summary.text}</p>
-                  {summary.at && <p className="font-mono text-[10px] text-ink-3">{summary.at}</p>}
+                  {summary.at && <p className="font-mono text-[11px] text-ink-3">{summary.at}</p>}
                 </li>
               )
             })}

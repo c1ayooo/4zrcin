@@ -56,13 +56,13 @@ export const ProjectedMessage = memo(function ProjectedMessage({
     >
       <NodeAvatar />
       <div className="flex min-w-0 max-w-[min(90%,44rem)] flex-col items-start sm:max-w-[min(80%,44rem)]">
-        <div className="mb-1 flex w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[10.5px] leading-4 text-ink-3">
+        <div className="mb-1 flex w-full flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] leading-4 text-ink-3">
           <span className="min-w-0 max-w-[14rem] truncate font-medium text-ink-2" title={sender.node || undefined}>{sender.label}</span>
           {sender.claim && <span title={sender.claim}>{sender.claim}</span>}
           <span aria-hidden="true" className="shrink-0 text-ink-3/60">→</span>
           <span className="min-w-0 max-w-[10rem] truncate text-ink-2" title={view.to.hint}>{recipient}</span>
           {kindLabel && (
-            <span className="shrink-0 rounded border border-hairline px-1 text-[10px] leading-4" title={`消息语义：kind=${kind}`}>
+            <span className="shrink-0 rounded border border-hairline px-1 text-[11px] leading-4" title={`消息语义：kind=${kind}`}>
               {kindLabel}
             </span>
           )}

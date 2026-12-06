@@ -145,7 +145,7 @@ function Composer({ onSent, paused, runningExecutors, autoFocus = false, compact
     }
   }
 
-  const choiceClass = compact ? 'h-7 px-1.5 text-[10.5px]' : 'h-8 px-2 text-[11px]'
+  const choiceClass = compact ? 'h-7 px-1.5 text-[11px]' : 'h-8 px-2 text-[11px]'
   const sendFromKeyboard = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     // Safari dispatches the confirming Enter before `compositionend`, so
     // `isComposing` alone is not enough: keyCode 229 is the IME marker.
@@ -196,7 +196,7 @@ function Composer({ onSent, paused, runningExecutors, autoFocus = false, compact
   )
 
   const hintLine = (
-    <p id="composer-hint" className={compact ? 'text-[10.5px] leading-4 text-ink-3' : 'text-[11px] leading-4 text-ink-3'}>
+    <p id="composer-hint" className={compact ? 'text-[11px] leading-4 text-ink-3' : 'text-[11px] leading-4 text-ink-3'}>
       {hint()}
     </p>
   )
@@ -246,10 +246,10 @@ function Composer({ onSent, paused, runningExecutors, autoFocus = false, compact
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <div className="flex items-center gap-1.5">
-            <span className="text-[10px] text-ink-3">对象</span>
+            <span className="text-[11px] text-ink-3">对象</span>
             {targetPicker}
           </div>
-          <span className="zrcin-nums ml-auto font-mono text-[10px] text-ink-3">{text.trim().length}/4000</span>
+          <span className="zrcin-nums ml-auto font-mono text-[11px] text-ink-3">{text.trim().length}/4000</span>
         </div>
         {directionPicker}
         {hintLine}
@@ -262,7 +262,7 @@ function Composer({ onSent, paused, runningExecutors, autoFocus = false, compact
     <div className="shrink-0 space-y-2 p-3" data-directive-composer>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[10.5px] text-ink-3">对象</span>
+          <span className="text-[11px] text-ink-3">对象</span>
           {targetPicker}
         </div>
         <span className="text-[11px] text-ink-3">给指挥官的会进入它下一轮；给意图的只到那个意图</span>

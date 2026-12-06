@@ -15,6 +15,7 @@ import {
   Send,
   ShieldCheck,
   ShieldX,
+  TriangleAlert,
   X,
 } from 'lucide-react'
 import {
@@ -763,7 +764,8 @@ function NodeWorkspace({
           {(node.warnings?.length ?? 0) > 0 && (
             <details className="group rounded-lg border border-warning/25 bg-warning/[0.07] px-2.5 py-2">
               <summary className="flex cursor-pointer select-none items-center gap-1.5 text-[12px] font-medium text-warning">
-                ⚠ 告警（{node.warnings!.length}）
+                <TriangleAlert className="size-3 shrink-0" aria-hidden="true" />
+                告警（{node.warnings!.length}）
                 <span className="ml-auto text-[11px] font-normal text-ink-3 group-open:hidden">展开</span>
                 <span className="ml-auto hidden text-[11px] font-normal text-ink-3 group-open:inline">收起</span>
               </summary>

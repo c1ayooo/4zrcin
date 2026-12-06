@@ -16,7 +16,7 @@ const sizeMap = {
 export function Spinner({ size = 'md', className, label }: SpinnerProps) {
   return (
     <div className="flex items-center justify-center gap-2" role="status">
-      <Loader2 className={cn('animate-spin text-primary', sizeMap[size], className)} />
+      <Loader2 className={cn('motion-safe:animate-spin text-primary', sizeMap[size], className)} />
       {label && <span className="text-ui text-ink-2">{label}</span>}
       <span className="sr-only">{label || 'Loading...'}</span>
     </div>

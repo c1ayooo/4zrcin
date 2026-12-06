@@ -48,7 +48,7 @@ export function TokenBreakdownCard({
           <div key={entry.key} className="min-w-0 rounded-lg border border-hairline bg-surface-2/30 px-3 py-2">
             <div className="truncate text-[11px] leading-4 text-ink-3" title={entry.label}>{entry.label}</div>
             <div className="zrcin-nums font-mono text-[16px] font-semibold leading-6 text-ink">{entry.text}</div>
-            {entry.detail && <div className="zrcin-nums truncate font-mono text-[10px] leading-4 text-ink-3" title={entry.detail}>{entry.detail}</div>}
+            {entry.detail && <div className="zrcin-nums truncate font-mono text-[11px] leading-4 text-ink-3" title={entry.detail}>{entry.detail}</div>}
           </div>
         ))}
       </div>

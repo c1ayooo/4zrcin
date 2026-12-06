@@ -316,7 +316,7 @@ export function GraphFilters({
           onClick={() => setShowOptions(open => !open)}
         >
           <ListFilter aria-hidden="true" className="size-4" />
-          {activeFilters > 0 && <span className="absolute right-0.5 top-0.5 text-[9px] leading-none" aria-hidden="true">{activeFilters}</span>}
+          {activeFilters > 0 && <span className="absolute right-0.5 top-0.5 text-[11px] leading-none" aria-hidden="true">{activeFilters}</span>}
         </Button>
       </div>
 
@@ -384,7 +384,7 @@ export function GraphFilters({
                       : 'text-ink-2 hover:bg-surface-2/70 hover:text-ink',
                   )}
                 >
-                  <span className="shrink-0 rounded bg-surface-2/80 px-1 text-[10px] leading-4 text-ink-3">
+                  <span className="shrink-0 rounded bg-surface-2/80 px-1 text-[11px] leading-4 text-ink-3">
                     {searchHitKind(hit.node)}
                   </span>
                   <span className="min-w-0 flex-1 truncate">
@@ -401,17 +401,17 @@ export function GraphFilters({
                   {hit.field !== 'label' ? (
                     // Say why a row with no visible query text is here: a
                     // description or id hit would otherwise look unrelated.
-                    <span className="shrink-0 text-[10px] text-ink-3">
+                    <span className="shrink-0 text-[11px] text-ink-3">
                       {hit.field === 'sub' ? '描述' : 'ID'}
                     </span>
                   ) : hit.node.status ? (
-                    <span className="shrink-0 text-[10px] text-ink-3">{statusLabel(hit.node.status)}</span>
+                    <span className="shrink-0 text-[11px] text-ink-3">{statusLabel(hit.node.status)}</span>
                   ) : null}
                 </div>
               )
             })}
           </div>
-          <div className="mt-1 flex items-center justify-between gap-2 text-[10px] text-ink-3">
+          <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-ink-3">
             <span className="truncate">↑↓ 选择 · Enter 定位 · ⇧Enter 上一个</span>
             {hits.length > VISIBLE_HITS && (
               <span className="zrcin-nums shrink-0 font-mono">

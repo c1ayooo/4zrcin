@@ -263,11 +263,11 @@ export function Access({ inbox }: {
                     {focusedRequest.action || '目标未达成，没有在办意图'}
                   </span>
                   {focusedRequest.generic && (
-                    <span className="rounded border border-hairline px-1.5 py-0.5 text-[10px] text-ink-3">通用请求</span>
+                    <span className="rounded border border-hairline px-1.5 py-0.5 text-[11px] text-ink-3">通用请求</span>
                   )}
                   <StatusIndicator compact status="warning" label={focusedOverlap?.statusLabel ?? '状态未记录'} />
                   {focusedOverlap?.bodyState && !focusedOverlap.contradicts && (
-                    <span className="text-[10px] text-ink-3">正文自带 {focusedOverlap.bodyState}</span>
+                    <span className="text-[11px] text-ink-3">正文自带 {focusedOverlap.bodyState}</span>
                   )}
                 </div>
                 {/* Two rows from the ledger disagree with themselves; showing one

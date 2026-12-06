@@ -106,8 +106,8 @@ test('nothing in the frame animates into place', async () => {
 
 test('the loading signal is the design system skeleton, and only that', async () => {
   const root = await renderSkeleton()
-  const pulse = findAll(root, (node) => hasClass(node, 'animate-pulse'))
-  assert.ok(pulse.length >= 4, 'the placeholder blocks are cyber-ui Skeletons')
+  const pulse = findAll(root, (node) => hasClass(node, 'motion-safe:animate-pulse'))
+  assert.ok(pulse.length >= 4, 'the placeholder blocks are cyber-ui Skeletons (motion-safe prefixed)')
   // A pulsing block is a loading affordance, not an entrance: none of them is
   // also carrying a motion class.
   for (const block of pulse) {
@@ -121,9 +121,9 @@ test('the header, three metric cards and five-row list card keep their geometry'
   const header = findAll(root, (node) => hasClass(node, 'zrcin-page-header'))[0]
   assert.ok(header, 'the header strip keeps its zrcin-page-header chrome')
   assert.ok(hasClass(header, 'shrink-0'), 'header stays a fixed-height strip')
-  const headerSkeletons = findAll(header, (node) => hasClass(node, 'animate-pulse'))
+  const headerSkeletons = findAll(header, (node) => hasClass(node, 'motion-safe:animate-pulse'))
   assert.deepEqual(
-    headerSkeletons.map((node) => classNames(node).filter((token) => !token.startsWith('bg-') && token !== 'animate-pulse' && token !== 'rounded-md')),
+    headerSkeletons.map((node) => classNames(node).filter((token) => !token.startsWith('bg-') && token !== 'motion-safe:animate-pulse' && token !== 'rounded-md')),
     [
       ['h-3', 'w-24'],
       ['h-7', 'w-28'],
@@ -144,7 +144,7 @@ test('the header, three metric cards and five-row list card keep their geometry'
   const cards = elementChildren(grid)
   assert.equal(cards.length, 3, 'three metric cards')
   for (const card of cards) {
-    const skeletons = findAll(card, (node) => hasClass(node, 'animate-pulse'))
+    const skeletons = findAll(card, (node) => hasClass(node, 'motion-safe:animate-pulse'))
     assert.equal(skeletons.length, 1, 'one placeholder per metric card')
     assert.ok(hasClass(skeletons[0], 'h-20'), 'metric card keeps its 5rem height')
     assert.ok(hasClass(skeletons[0], 'rounded-xl'), 'metric card keeps its radius')

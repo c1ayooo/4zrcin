@@ -30,7 +30,7 @@ test('the rail and compact header expose the shared wordmark at their intended w
   }))
   assert.equal((html.match(/role="img" aria-label="4zrcin"/g) ?? []).length, 2)
   assert.match(html, /class="zrcin-wordmark[^"]*" role="img" aria-label="4zrcin" style="width:104px"/)
-  assert.match(html, /class="zrcin-wordmark[^"]*" role="img" aria-label="4zrcin" style="width:120px"/)
+  assert.match(html, /class="zrcin-wordmark[^"]*" role="img" aria-label="4zrcin" style="width:84px"/)
 
   // The login and console previously had separate drawings that could drift.
   const css = readFileSync(new URL('../src/app.css', import.meta.url), 'utf8')

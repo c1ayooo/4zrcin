@@ -1,7 +1,30 @@
-import { useEffect, useState, type ReactNode } from 'react'
-import { Menu } from 'lucide-react'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { Button, Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@cyber/ui'
+import { cn } from '@cyber/theme'
 import { Brand } from './Brand'
+
+/** Desktop rail collapse state. The shells' nav pieces (group labels, items)
+ *  read it to drop their labels; the drawer never collapses. */
+export const RailCollapsedContext = createContext(false)
+
+const COLLAPSE_KEY = 'zrcin-rail-collapsed'
+
+function readCollapsed(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.localStorage.getItem(COLLAPSE_KEY) === '1'
+  } catch {
+    return false
+  }
+}
+
+function writeCollapsed(value: boolean) {
+  try {
+    window.localStorage.setItem(COLLAPSE_KEY, value ? '1' : '0')
+  } catch {
+    // Preference persistence is best-effort; the toggle still works.
+  }
+}
 
 /** The shell's first tab stop: jump past the rail and its repeated navigation
  *  into the page's <main> landmark (Page renders it with `tabIndex={-1}`). */
@@ -13,6 +36,32 @@ function SkipLink() {
   )
 }
 
+function CollapseToggle({ collapsed, onToggle }: { collapsed: boolean; onToggle: () => void }) {
+  const label = collapsed ? '展开导航栏' : '收起导航栏'
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      aria-label={label}
+      title={label}
+      className="flex h-8 w-8 flex-none items-center justify-center rounded-lg text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+    >
+      {collapsed ? (
+        <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+      ) : (
+        <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+      )}
+    </button>
+  )
+}
+
+/** Group heading inside the shell's nav; collapses away with the rail. */
+export function RailGroupLabel({ children }: { children: ReactNode }) {
+  const collapsed = useContext(RailCollapsedContext)
+  if (collapsed) return null
+  return <div className="zrcin-eyebrow mb-2 px-3">{children}</div>
+}
+
 /** Both workspaces share the same rail; on small screens it becomes a modal
  * drawer so the operator can still use the page at its full width.
  *
@@ -20,7 +69,10 @@ function SkipLink() {
  * semantics (focus containment, inert background, Esc/dismiss, focus return to
  * the trigger). What this shell adds is the landmark structure — skip link,
  * header for the compact bar, labelled aside for the rail — and scroll
- * containment so a gesture inside the open drawer cannot chain to the page. */
+ * containment so a gesture inside the open drawer cannot chain to the page.
+ *
+ * The desktop rail can collapse to a 56px icon strip; the preference survives
+ * reloads in localStorage and is shared by both shells. */
 export function ConsoleRail({ title, active, context, children, footer }: {
   title: string
   active: string
@@ -29,6 +81,11 @@ export function ConsoleRail({ title, active, context, children, footer }: {
   footer: ReactNode
 }) {
   const [open, setOpen] = useState(false)
+  const [collapsed, setCollapsed] = useState(readCollapsed)
+  const toggleCollapsed = () => setCollapsed((v) => {
+    writeCollapsed(!v)
+    return !v
+  })
   useEffect(() => { setOpen(false) }, [active])
   useEffect(() => {
     // Guarded: tests and restricted embeds can render the shell without
@@ -42,7 +99,7 @@ export function ConsoleRail({ title, active, context, children, footer }: {
   }, [])
   const contents = <>
     <div className="zrcin-rail-brand shrink-0 px-5 pb-4 pt-6">
-      <Brand />
+      <Brand width={84} />
     </div>
     <div className="mx-3 mb-2 border-t border-hairline px-2.5 pt-3 text-caption font-medium text-ink-3">{title}</div>
     {context && <div className="mx-3 mb-3 shrink-0">{context}</div>}
@@ -64,6 +121,21 @@ export function ConsoleRail({ title, active, context, children, footer }: {
         </SheetContent>
       </Sheet>
     </header>
-    <aside aria-label={`${title}导航`} className="zrcin-rail hidden w-[216px] shrink-0 flex-col border-r border-hairline lg:flex xl:w-[228px]" style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}>{contents}</aside>
+    <aside
+      aria-label={`${title}导航`}
+      className={cn('zrcin-rail hidden shrink-0 flex-col border-r border-hairline lg:flex', collapsed ? 'w-14' : 'w-[216px] xl:w-[228px]')}
+      style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
+    >
+      <div className={cn('flex shrink-0 items-center pb-4 pt-6', collapsed ? 'justify-center px-1' : 'justify-between px-4')}>
+        {!collapsed && <Brand width={84} />}
+        <CollapseToggle collapsed={collapsed} onToggle={toggleCollapsed} />
+      </div>
+      {!collapsed && <div className="mx-3 mb-2 border-t border-hairline px-2.5 pt-3 text-caption font-medium text-ink-3">{title}</div>}
+      {!collapsed && context && <div className="mx-3 mb-3 shrink-0">{context}</div>}
+      <RailCollapsedContext.Provider value={collapsed}>
+        <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+      </RailCollapsedContext.Provider>
+      {!collapsed && <div className="m-3 mt-auto shrink-0 border-t border-hairline pt-3">{footer}</div>}
+    </aside>
   </>
 }

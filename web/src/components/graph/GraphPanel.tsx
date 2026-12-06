@@ -916,7 +916,7 @@ export function GraphPanel({
               {openGoals.length > 2 && (
                 <button
                   type="button"
-                  className="mt-0.5 rounded text-left text-[10px] text-ink-3 transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                  className="mt-0.5 rounded text-left text-[11px] text-ink-3 transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                   onClick={() => onNavigate('runs')}
                   title="打开运行页查看全部未达成目标"
                 >

@@ -3,7 +3,7 @@ import { cn } from '@cyber/theme'
 function Skeleton({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      className={cn('animate-pulse rounded-md bg-surface-3/70', className)}
+      className={cn('motion-safe:animate-pulse rounded-md bg-surface-3/70', className)}
       {...props}
     />
   )

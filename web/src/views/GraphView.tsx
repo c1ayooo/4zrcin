@@ -50,7 +50,7 @@ import {
   useConfirm,
 } from '@cyber/ui'
 import { BoardCounters } from '@/components/BoardCounters'
-import { ConsoleRail } from '@/components/ConsoleRail'
+import { ConsoleRail, RailGroupLabel } from '@/components/ConsoleRail'
 import { FreshnessPill } from '@/components/FreshnessPill'
 import { LlmRouteSwitcher } from '@/components/LlmRouteSwitcher'
 import { AppendGoalDialog } from '@/components/AppendGoalDialog'
@@ -898,7 +898,7 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
         <nav aria-label="项目导航" className="min-h-0 flex-1 space-y-5 overflow-y-auto px-3 pb-4">
           {NAV_GROUPS.map((group) => (
             <div key={group.label}>
-              <div className="zrcin-eyebrow mb-2 px-3">{group.label}</div>
+              <RailGroupLabel>{group.label}</RailGroupLabel>
               <div className="space-y-0.5">
                 {group.items.map((id) => {
                   const item = NAV.find((entry) => entry.id === id)!

@@ -136,7 +136,7 @@ export function OperatorInboxCard({
   // waiting for hours needs to say at a glance.
   const timeChip = (at: string) =>
     at ? (
-      <span className="ml-auto shrink-0 font-mono zrcin-nums text-[10.5px] text-ink-3" title="待处理行按这个时间倒序混排">
+      <span className="ml-auto shrink-0 font-mono zrcin-nums text-[11px] text-ink-3" title="待处理行按这个时间倒序混排">
         {fmtTime(at)}
         <span className="px-1" aria-hidden="true">·</span>
         {fmtAgo(at)}
@@ -159,7 +159,7 @@ export function OperatorInboxCard({
               {req.action || '目标未达成，没有在办意图'}
             </button>
             {req.generic && (
-              <span className="rounded border border-hairline px-1.5 py-0.5 text-[10px] text-ink-3">通用请求</span>
+              <span className="rounded border border-hairline px-1.5 py-0.5 text-[11px] text-ink-3">通用请求</span>
             )}
             {timeChip(row.at)}
           </div>
