@@ -154,10 +154,10 @@ export function CreateIntentDialog({
           </Field>
           {availableSkills.length > 0 && (
             <fieldset className="space-y-1.5">
-              <legend className="text-[12px] font-medium leading-4 text-ink-2">技能（可选）</legend>
+              <legend className="text-caption font-medium text-ink-2">技能（可选）</legend>
               <div className="max-h-40 space-y-1 overflow-y-auto overscroll-contain pr-1 zrcin-scroll">
                 {availableSkills.map((skill) => (
-                  <label key={skill.name} className="flex cursor-pointer items-start gap-2 rounded-lg border border-hairline bg-surface-2/30 px-2.5 py-1.5 text-[12px] text-ink-2 hover:border-ink-3/40">
+                  <label key={skill.name} className="flex cursor-pointer items-start gap-2 rounded-lg border border-hairline bg-surface-2/30 px-2.5 py-1.5 text-caption text-ink-2 hover:border-ink-3/40">
                     <Checkbox
                       aria-label={`携带技能 ${skill.name}`}
                       className="mt-0.5"
@@ -165,13 +165,13 @@ export function CreateIntentDialog({
                       onCheckedChange={(on) => toggleSkill(skill.name, on === true)}
                     />
                     <span className="min-w-0">
-                      <span className="block truncate font-mono text-[11px] text-ink-1">{skill.name}</span>
-                      {skill.description && <span className="zrcin-break block text-[11px] leading-4 text-ink-3">{skill.description}</span>}
+                      <span className="block truncate font-mono text-caption text-ink-1">{skill.name}</span>
+                      {skill.description && <span className="zrcin-break block text-caption text-ink-3">{skill.description}</span>}
                     </span>
                   </label>
                 ))}
               </div>
-              <span className="block text-[11px] leading-4 text-ink-3">选中的技能整目录交给这一步的执行者；留空不带。</span>
+              <span className="block text-caption text-ink-3">选中的技能整目录交给这一步的执行者；留空不带。</span>
             </fieldset>
           )}
           {checking ? <p role="status" className="text-xs text-ink-3">正在检查执行节点…</p> : dependencyError ? (
