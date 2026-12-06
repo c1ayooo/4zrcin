@@ -17,6 +17,7 @@ package api
 import (
 	"fmt"
 	"log"
+	"net/url"
 	"strings"
 
 	"github.com/chainreactors/cyber/aop/payloads"
@@ -110,8 +111,8 @@ type honeypotView struct {
 }
 
 // honeypotHits maps the ledger's honeypot notes into badge views keyed by
-// exact target ("ip:port") and by host. The join is on structured fields only
-// (the note's tag and entity ref), never on title text.
+// exact target ("host:port") and by host. The join is on structured fields
+// only (the note's tag and entity ref), never on title text.
 func (s *Server) honeypotHits() (byTarget, byHost map[string]honeypotView) {
 	byTarget = map[string]honeypotView{}
 	byHost = map[string]honeypotView{}
@@ -130,12 +131,53 @@ func (s *Server) honeypotHits() (byTarget, byHost map[string]honeypotView) {
 			continue
 		}
 		view := honeypotView{Target: f.EntityRef, NoteID: f.ID, Summary: f.Summary}
-		byTarget[f.EntityRef] = view
-		if host, _, ok := splitService(f.EntityRef); ok {
-			byHost[host] = view
-		} else {
-			byHost[f.EntityRef] = view
+		for _, key := range honeypotKeys(f.EntityRef) {
+			if key.hostPort != "" {
+				byTarget[key.hostPort] = view
+			}
+			if key.host != "" {
+				byHost[key.host] = view
+			}
 		}
 	}
 	return byTarget, byHost
+}
+
+// honeypotKey is one badge lookup key: the exact host:port for a service row
+// and the bare host for a host row.
+type honeypotKey struct {
+	hostPort string
+	host     string
+}
+
+// honeypotKeys derives the badge lookup keys from one note's structured
+// target. A captured flow's target is a full URL — it parses to host and
+// port (an explicit port, or the scheme's default), spelled the way
+// splitService spells service facts, so the badge joins the host and port
+// rows the assets page renders. A scan artifact's target is ip:port as
+// written, which keeps its current keys.
+func honeypotKeys(entityRef string) []honeypotKey {
+	if strings.Contains(entityRef, "://") {
+		u, err := url.Parse(entityRef)
+		if err != nil || u.Hostname() == "" {
+			return nil
+		}
+		host := u.Hostname()
+		port := u.Port()
+		if port == "" {
+			switch u.Scheme {
+			case "https":
+				port = "443"
+			case "http":
+				port = "80"
+			default:
+				return nil
+			}
+		}
+		return []honeypotKey{{hostPort: host + ":" + port, host: host}}
+	}
+	if host, _, ok := splitService(entityRef); ok {
+		return []honeypotKey{{hostPort: entityRef, host: host}}
+	}
+	return []honeypotKey{{host: entityRef}}
 }

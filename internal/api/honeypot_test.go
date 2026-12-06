@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"sort"
 	"strings"
 	"testing"
 
@@ -169,4 +170,77 @@ func containsAll(s string, wants ...string) bool {
 		}
 	}
 	return true
+}
+
+// 资产页的蜜罐标记按结构化的主机与端口连接：扫描产物那一路的 EntityRef
+// 是 ip:port，捕获流量那一路是完整 URL（http://host:port/path）——两种都
+// 要解析出 host:port 与 host 两个键；无端口的 URL 取 scheme 默认端口。
+// 缺陷现场：URL 形式的键按最后一个冒号切分，host 变成 "http://127.0.0.1"，
+// 执行者发出的 HTTP 请求产生的命中永远挂不到资产页。
+func TestHoneypotBadgeKeysAcceptURLTargets(t *testing.T) {
+	s, p := newBindingServer(t)
+	addHit := func(entityRef string) {
+		if _, err := p.Store.AddFact(model.Fact{
+			IntentID: "in_x", Kind: "note", Title: "蜜罐命中：" + entityRef + "（X）",
+			Summary: "命中", DeclaredConfidence: "observed", Origin: model.OriginDerived,
+			EntityRef: entityRef, Tags: []string{"honeypot"},
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	addHit("10.0.0.5:8080")                   // 扫描产物：ip:port
+	addHit("http://127.0.0.1:18080/tw-honey") // 捕获流量：完整 URL
+	addHit("http://10.0.0.5/")                // 无端口：scheme 默认 80
+
+	byTarget, byHost := s.honeypotHits()
+	for _, want := range []string{"10.0.0.5:8080", "127.0.0.1:18080", "10.0.0.5:80"} {
+		if _, ok := byTarget[want]; !ok {
+			t.Fatalf("byTarget 缺少 %q：有 %v", want, keys(byTarget))
+		}
+	}
+	for _, want := range []string{"10.0.0.5", "127.0.0.1"} {
+		if _, ok := byHost[want]; !ok {
+			t.Fatalf("byHost 缺少 %q：有 %v", want, keys(byHost))
+		}
+	}
+
+	// 缺陷现场端到端：service 事实 127.0.0.1:18080 的端口行带蜜罐标记。
+	if _, err := p.Store.AddFact(model.Fact{IntentID: "in_x", Kind: "service", Title: "127.0.0.1:18080", Summary: "http"}); err != nil {
+		t.Fatal(err)
+	}
+	w := call(t, s, "GET", "/api/assets", nil)
+	var body struct {
+		Hosts []struct {
+			Host  string `json:"host"`
+			Ports []struct {
+				Port     string `json:"port"`
+				Honeypot *struct {
+					Target string `json:"target"`
+				} `json:"honeypot"`
+			} `json:"ports"`
+		} `json:"hosts"`
+	}
+	if err := json.NewDecoder(w.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	badged := false
+	for _, h := range body.Hosts {
+		for _, port := range h.Ports {
+			if port.Port == "18080" && port.Honeypot != nil && port.Honeypot.Target == "http://127.0.0.1:18080/tw-honey" {
+				badged = true
+			}
+		}
+	}
+	if !badged {
+		t.Fatalf("service 端口行没有挂上 URL 形式的蜜罐标记：%s", w.Body.String())
+	}
+}
+
+func keys[V any](m map[string]V) []string {
+	out := make([]string, 0, len(m))
+	for k := range m {
+		out = append(out, k)
+	}
+	sort.Strings(out)
+	return out
 }
