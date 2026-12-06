@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+
+	"google.golang.org/protobuf/types/known/anypb"
 	"log"
 	"os"
 	"path/filepath"
@@ -499,14 +501,25 @@ func (s *Server) StartCommander(ctx context.Context, prompt string, resume bool)
 	// model_stall cause; the round is canceled and held for the next decision.
 	stall := s.newRunStallDetector()
 	res, runErr := executor.Result{}, ctx.Err()
+	// The commander round is a harness session on the project's node, so the
+	// operator's fence holds here too. A construction failure settles the row
+	// below as a failed round instead of dispatching unfenced.
+	var fenceExts []*anypb.Any
+	if runErr == nil {
+		fenceExts, runErr = s.fenceTurnExtensions()
+		if runErr != nil {
+			runErr = fmt.Errorf("范围围栏配置无效：%w", runErr)
+		}
+	}
 	if runErr == nil {
 		s.appendEventLogged(run.ID, "input", map[string]any{"kind": "input", "at": time.Now(), "text": prompt, "prompt_section": "commander_round"})
 		res, runErr = s.Exec.Run(ctx, executor.Request{
-			Prompt:  prompt,
-			WorkDir: workDir,
-			Node:    node,
-			Purpose: "commander",
-			Resume:  resume,
+			Prompt:     prompt,
+			WorkDir:    workDir,
+			Node:       node,
+			Purpose:    "commander",
+			Resume:     resume,
+			Extensions: fenceExts,
 		}, func(ev executor.Event) {
 			if err := s.appendRunEvent(run.ID, ev); err != nil {
 				log.Printf("commander run %s: 写事件失败：%v", run.ID, err)

@@ -250,6 +250,12 @@ type Server struct {
 	// ModelSettings supplies the single model gateway identity for run records.
 	settingsMu    sync.RWMutex
 	ModelSettings func() (provider, model string, contextWindow int)
+	// FenceExtensions builds the fence extensions (project scope rules,
+	// instance red lines, egress binding) one harness turn carries. The hub
+	// points it at the saved configs; nil (tests, minimal builds) means no
+	// fence rides the turn. A returned error fails the dispatch: a table the
+	// node would refuse must never become a silently unfenced turn.
+	FenceExtensions func() ([]*anypb.Any, error)
 	// RouteFailure offers a gateway failure to the LLM account-chain manager
 	// (cmd/zrcin/llm_route.go). handled=true: the shell neither pauses nor
 	// replays; the manager is switching accounts. handled=false with a reason:
@@ -736,7 +742,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/shells/{id}", s.updateShell)
 	mux.HandleFunc("DELETE /api/shells/{id}", s.forgetShell)
 	mux.HandleFunc("POST /api/shells/{id}/op", s.runShellOp)
-	// The scan-job ledger (upstream-backlog 11): the operator submits scans to
+	// The scan-job ledger: the operator submits scans to
 	// the Hub directly; the ledger row written before each submission scopes
 	// the list to this project.
 	mux.HandleFunc("GET /api/scans", s.listScanJobs)
@@ -2267,6 +2273,15 @@ var writeBriefArchivePath = func(s *Server, runID, rel, digest string, size int)
 	return err
 }
 
+// fenceTurnExtensions asks the hub's fence closure for this turn's extensions.
+// A nil closure (minimal builds, tests without the fence) rides nothing.
+func (s *Server) fenceTurnExtensions() ([]*anypb.Any, error) {
+	if s.FenceExtensions == nil {
+		return nil, nil
+	}
+	return s.FenceExtensions()
+}
+
 func (s *Server) dispatch(base context.Context, in model.Intent, runID, nodeID string, resume bool, prompt string, keepPrompt bool) {
 	// Freeze the route key this run actually starts on: a queued switch may
 	// land later, but the failure belongs to the applied key, never to a
@@ -2556,6 +2571,15 @@ func (s *Server) dispatch(base context.Context, in model.Intent, runID, nodeID s
 			turnExtensions = append(turnExtensions, seed)
 		}
 	}
+	// The fence rides every intent turn (scope rules, red lines, egress).
+	// Construction failing means the saved table itself is unusable; dispatch
+	// fails with the field named rather than running the turn unfenced.
+	fenceExts, fenceErr := s.fenceTurnExtensions()
+	if fenceErr != nil {
+		s.finish(runID, in.ID, model.RunFailed, "范围围栏配置无效："+fenceErr.Error(), executor.Result{}, 0)
+		return
+	}
+	turnExtensions = append(turnExtensions, fenceExts...)
 	res, runErr := s.Exec.Run(ctx, executor.Request{
 		IntentID:   in.ID,
 		Prompt:     prompt,

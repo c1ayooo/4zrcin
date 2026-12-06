@@ -45,11 +45,13 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/rules"
 	"github.com/c1ayooo/4zrcin/internal/rulesource"
 	"github.com/c1ayooo/4zrcin/internal/rulesync"
+	"github.com/c1ayooo/4zrcin/internal/scope"
 	"github.com/c1ayooo/4zrcin/internal/settings"
 	"github.com/c1ayooo/4zrcin/internal/store"
 	"github.com/c1ayooo/4zrcin/internal/verifier"
 	"github.com/c1ayooo/4zrcin/internal/vulnlib"
 	"github.com/c1ayooo/4zrcin/internal/web"
+	"google.golang.org/protobuf/types/known/anypb"
 )
 
 type hubConfig struct {
@@ -628,6 +630,34 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 		h.recordVuln(p, f, uris)
 	})
 	h.backfill(p)
+
+	// The fence rides every harness turn this project发起：意图、复核、指挥官
+	// 轮与报告。三份配置在保存时已各自校验过；这里再经 TurnExtensions 校验
+	// 一次，手改坏的账本让派发以逐字段错误失败，而不是静默裸跑。
+	fenceExts := func() ([]*anypb.Any, error) {
+		in := scope.TurnInput{}
+		if row, ok := p.Store.ScopeRules(); ok {
+			set := row.Set
+			in.ScopeRules = &set
+		}
+		if e, ok := p.Store.EgressProxy(); ok {
+			cfg := e.Config
+			in.Egress = &cfg
+		}
+		if h.settings != nil {
+			if fence, ok := h.settings.Fence(); ok {
+				in.Fence = &fence
+			}
+		}
+		return scope.TurnExtensions(in)
+	}
+	srv.FenceExtensions = fenceExts
+	if srv.Verifier != nil {
+		srv.Verifier.FenceExtensions = fenceExts
+	}
+	if srv.Reports != nil {
+		srv.Reports.FenceExtensions = fenceExts
+	}
 
 	mux := http.NewServeMux()
 	srv.Register(mux)

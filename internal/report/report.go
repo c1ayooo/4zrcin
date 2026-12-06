@@ -25,6 +25,7 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/model"
 	"github.com/c1ayooo/4zrcin/internal/skills"
 	"github.com/c1ayooo/4zrcin/internal/store"
+	"google.golang.org/protobuf/types/known/anypb"
 )
 
 // Layout inside <caseRoot>/reports/<id>/.
@@ -131,6 +132,12 @@ type Generator struct {
 	// no `runs/<id>.jsonl`. The control plane supplies it so the writing pass is
 	// auditable from the console like any other run.
 	Log func(runID string) (func(executor.Event), func())
+	// FenceExtensions builds the fence extensions (scope rules, red lines,
+	// egress) the writing pass carries. A report run is this project's harness
+	// session on the project's node, so the operator's fence holds here too.
+	// Optional (nil): nothing rides. A returned error fails the run with the
+	// field named.
+	FenceExtensions func() ([]*anypb.Any, error)
 
 	mu      sync.Mutex
 	running bool
@@ -352,12 +359,24 @@ func (g *Generator) generate(ctx context.Context, run model.Run) (Meta, error) {
 		if bodyErr != nil {
 			runErr = fmt.Errorf("读取报告体例：%w", bodyErr)
 		} else {
-			res, runErr = g.Exec.Run(ctx, executor.Request{
-				Prompt:  body + "\n\n" + BuildPrompt(len(facts), scope),
-				WorkDir: dir,
-				Node:    run.Node,
-				Purpose: "report",
-			}, observe)
+			// The fence rides the writing pass like any other turn; a
+			// construction failure fails the run instead of writing unfenced.
+			var fence []*anypb.Any
+			if g.FenceExtensions != nil {
+				fence, runErr = g.FenceExtensions()
+				if runErr != nil {
+					runErr = fmt.Errorf("范围围栏配置无效：%w", runErr)
+				}
+			}
+			if runErr == nil {
+				res, runErr = g.Exec.Run(ctx, executor.Request{
+					Prompt:     body + "\n\n" + BuildPrompt(len(facts), scope),
+					WorkDir:    dir,
+					Node:       run.Node,
+					Purpose:    "report",
+					Extensions: fence,
+				}, observe)
+			}
 		}
 	}
 

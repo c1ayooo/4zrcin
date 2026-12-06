@@ -24,6 +24,7 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/model"
 	"github.com/c1ayooo/4zrcin/internal/skills"
 	"github.com/c1ayooo/4zrcin/internal/store"
+	"google.golang.org/protobuf/types/known/anypb"
 )
 
 // VerdictPath is where a verifier run writes its conclusion, relative to its
@@ -74,6 +75,12 @@ type Verifier struct {
 	// control plane supplies it so a review is auditable like any other run
 	// (D138).
 	Log func(runID string) (func(executor.Event), func())
+	// FenceExtensions builds the fence extensions (scope rules, red lines,
+	// egress) the review's turns carry. A review runs against the target the
+	// finding names, so the operator's fence holds here exactly like on the
+	// dispatch that produced the finding. Optional (nil): nothing rides.
+	// A returned error fails the review with the field named.
+	FenceExtensions func() ([]*anypb.Any, error)
 	// NoteInjected records one injected prompt section in the review run's
 	// journal. It is separate from Log because the event shape (prompt_section
 	// plus bytes, never the text) belongs to the control plane, which already
@@ -337,14 +344,27 @@ func (v *Verifier) runClaimed(ctx context.Context, f model.Fact, factID string) 
 		if stageErr != nil {
 			runErr = fmt.Errorf("准备技能失败：%w", stageErr)
 		} else {
-			res, runErr = v.Exec.Run(ctx, executor.Request{
-				IntentID: f.IntentID,
-				Prompt:   prompt,
-				WorkDir:  workDir,
-				Node:     nodeID,
-				Purpose:  "verifier",
-				Skills:   stagedSkills,
-			}, observe)
+			// The fence rides every review turn (scope rules, red lines,
+			// egress). A construction failure fails the review with the field
+			// named — never an unfenced re-proof of the finding.
+			var fence []*anypb.Any
+			if v.FenceExtensions != nil {
+				fence, runErr = v.FenceExtensions()
+				if runErr != nil {
+					runErr = fmt.Errorf("范围围栏配置无效：%w", runErr)
+				}
+			}
+			if runErr == nil {
+				res, runErr = v.Exec.Run(ctx, executor.Request{
+					IntentID:   f.IntentID,
+					Prompt:     prompt,
+					WorkDir:    workDir,
+					Node:       nodeID,
+					Purpose:    "verifier",
+					Skills:     stagedSkills,
+					Extensions: fence,
+				}, observe)
+			}
 		}
 	}
 
