@@ -822,6 +822,10 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/runs/{id}/output", s.runOutput)
 	mux.HandleFunc("GET /api/runs/{id}/history", s.runHistory)
 	mux.HandleFunc("GET /api/runs/{id}/commands", s.runCommands)
+	// Native subagents of a run's harness session: the list follows the
+	// run-scoped reads; stopping one is operator-only (subagentops.go).
+	mux.HandleFunc("GET /api/runs/{id}/subagents", s.runSubagents)
+	mux.HandleFunc("POST /api/runs/{id}/subagents/{sid}/stop", s.runSubagentStop)
 	mux.HandleFunc("GET /api/runs/{id}/media/{name}", s.runMedia)
 	mux.HandleFunc("GET /api/facts/{id}", s.getFact)
 	mux.HandleFunc("GET /api/playbooks", s.listPlaybooks)
