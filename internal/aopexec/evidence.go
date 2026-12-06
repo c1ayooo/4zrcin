@@ -84,15 +84,24 @@ func landEvidence(workDir string, artifact *payloads.Artifact) (identical bool, 
 	if artifact == nil || !artifact.Valid() {
 		return false, fmt.Errorf("证据边车缺少路径或内容（path=%q bytes=%d）", artifactPathOf(artifact), lenOf(artifact))
 	}
+	// The node's artifactsync fills the digest and the size on every sidecar
+	// it builds; a sidecar without them is malformed, and landing it would put
+	// bytes nobody can vouch for into the case directory.
+	if artifact.SHA256 == "" {
+		return false, fmt.Errorf("证据边车 %s 缺 SHA256 摘要：拒绝落盘", artifact.Path)
+	}
+	if artifact.Size <= 0 {
+		return false, fmt.Errorf("证据边车 %s 缺大小：拒绝落盘", artifact.Path)
+	}
 	target, err := caseFilePath(workDir, artifact.Path)
 	if err != nil {
 		return false, err
 	}
 	digest := digestOf(artifact)
-	if artifact.SHA256 != "" && !strings.EqualFold(artifact.SHA256, digest) {
+	if !strings.EqualFold(artifact.SHA256, digest) {
 		return false, fmt.Errorf("SHA256 不匹配：边车声明 %s，实际 %s", artifact.SHA256, digest)
 	}
-	if artifact.Size > 0 && artifact.Size != int64(len(artifact.Data)) {
+	if artifact.Size != int64(len(artifact.Data)) {
 		return false, fmt.Errorf("大小不匹配：边车声明 %d 字节，实际 %d 字节", artifact.Size, len(artifact.Data))
 	}
 	if existing, err := os.ReadFile(target); err == nil {

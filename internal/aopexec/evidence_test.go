@@ -146,7 +146,11 @@ func TestEvidenceIdenticalFileIsSkipped(t *testing.T) {
 	if err := os.WriteFile(path, []byte("same bytes"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	identical, err := landEvidence(work, &payloads.Artifact{Path: "notes.md", Data: []byte("same bytes")})
+	sum := sha256.Sum256([]byte("same bytes"))
+	identical, err := landEvidence(work, &payloads.Artifact{
+		Path: "notes.md", Size: int64(len("same bytes")), SHA256: hex.EncodeToString(sum[:]),
+		Data: []byte("same bytes"),
+	})
 	if err != nil {
 		t.Fatalf("landEvidence: %v", err)
 	}
@@ -198,9 +202,28 @@ func TestEvidencePathsAreConfinedToTheCase(t *testing.T) {
 // land.
 func TestEvidenceSizeMismatchIsRefused(t *testing.T) {
 	work := t.TempDir()
-	_, err := landEvidence(work, &payloads.Artifact{Path: "raw/x.bin", Size: 10, Data: []byte("abc")})
+	_, err := landEvidence(work, &payloads.Artifact{Path: "raw/x.bin", Size: 10, SHA256: "cafe", Data: []byte("abc")})
 	if err == nil || !strings.Contains(err.Error(), "10") {
 		t.Fatalf("size mismatch err = %v", err)
+	}
+}
+
+// The node's artifactsync fills the digest and the size on every sidecar it
+// builds; one without them is malformed. Landing it would put bytes nobody can
+// vouch for into the case directory, so both are refusals, not free passes.
+func TestEvidenceSidecarWithoutDigestOrSizeIsRefused(t *testing.T) {
+	work := t.TempDir()
+	if _, err := landEvidence(work, &payloads.Artifact{Path: "raw/undigested.txt", Data: []byte("bytes")}); err == nil || !strings.Contains(err.Error(), "SHA256") {
+		t.Fatalf("missing digest err = %v, want a refusal", err)
+	}
+	if _, err := landEvidence(work, &payloads.Artifact{Path: "raw/sized.txt", SHA256: "cafe", Data: []byte("bytes")}); err == nil || !strings.Contains(err.Error(), "缺大小") {
+		t.Fatalf("missing size err = %v, want a refusal", err)
+	}
+	if _, err := os.Stat(filepath.Join(work, "raw", "undigested.txt")); !os.IsNotExist(err) {
+		t.Fatalf("the undigested sidecar landed: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(work, "raw", "sized.txt")); !os.IsNotExist(err) {
+		t.Fatalf("the unsized sidecar landed: %v", err)
 	}
 }
 
