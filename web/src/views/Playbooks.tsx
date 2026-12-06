@@ -8,6 +8,9 @@ import {
   EmptyState,
   Input,
   Select,
+  Tabs,
+  TabsList,
+  TabsTrigger,
   SelectContent,
   SelectItem,
   SelectTrigger,
@@ -16,6 +19,7 @@ import {
   useConfirm,
 } from '@cyber/ui'
 import { Page } from '@/components/Page'
+import { JevLibrary } from '@/views/JevLibrary'
 import { api, projectID } from '@/lib/api'
 import { fmtTime } from '@/lib/format'
 import { useDebounced, useLoad } from '@/lib/hooks'
@@ -64,6 +68,7 @@ export function Playbooks() {
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const [archived, setArchived] = useState(false)
+  const [tab, setTab] = useState<'playbooks' | 'library'>('playbooks')
   const params = { q: query, status: status === 'all' ? '' : status, tag: tag ?? '', archived: archived ? 'only' : 'exclude' }
   const list = useLoad(() => api.playbooksPage(params), [query, status, tag, archived])
   const [extra, setExtra] = useState<Playbook[]>([])
@@ -201,11 +206,29 @@ export function Playbooks() {
   return (
     <Page
       title="战场知识"
-      subtitle={`${archived ? '归档' : '当前'}知识 · 已载 ${entries.length}/${list.data?.total ?? 0} 条 · 已确认 ${counts.confirmed ?? 0} · 候选 ${counts.candidate ?? 0}`}
+      subtitle={tab === 'library'
+        ? '节点上 JEV 沉淀的判断与反射，只读；发布与编译由执行者在运行中完成'
+        : `${archived ? '归档' : '当前'}知识 · 已载 ${entries.length}/${list.data?.total ?? 0} 条 · 已确认 ${counts.confirmed ?? 0} · 候选 ${counts.candidate ?? 0}`}
       scroll={false}
       className="@container"
     >
-      <div className="flex h-full min-h-0 flex-col overflow-y-auto overscroll-contain @3xl:flex-row @3xl:overflow-hidden">
+      <div className="flex h-full min-h-0 flex-col">
+        <div className="shrink-0 border-b border-hairline px-4 py-2 sm:px-5">
+          <Tabs value={tab} onValueChange={(value) => setTab(value as 'playbooks' | 'library')}>
+            <TabsList className="h-8">
+              <TabsTrigger value="playbooks" className="h-6 gap-1.5 px-2.5 text-[12px]">
+                打法知识 <span className="zrcin-nums font-mono text-[11px] text-ink-3">{entries.length}</span>
+              </TabsTrigger>
+              <TabsTrigger value="library" className="h-6 gap-1.5 px-2.5 text-[12px]">
+                经验库
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </div>
+        {tab === 'library' ? (
+          <JevLibrary />
+        ) : (
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain @3xl:flex-row @3xl:overflow-hidden">
         <aside className="flex h-[min(42vh,22rem)] min-h-[280px] w-full shrink-0 flex-col border-b border-hairline @3xl:h-auto @3xl:min-h-0 @3xl:w-[360px] @3xl:border-b-0 @3xl:border-r">
           {/* One toolbar: search + facet toggle + refresh, all h-8. */}
           <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-hairline p-3">
@@ -628,6 +651,8 @@ export function Playbooks() {
             </article>
           )}
         </section>
+        </div>
+        )}
       </div>
     </Page>
   )

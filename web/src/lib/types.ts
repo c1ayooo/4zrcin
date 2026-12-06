@@ -3154,3 +3154,43 @@ export interface ScanAssetImportResult {
   hosts: number
   facts: number
 }
+
+// ---- JEV 经验库（战场知识 → 经验库；节点上的 Claim 与 Reflex，只读）----
+
+export interface JevClaim {
+  id: string
+  type: string
+  context: string
+  options?: string[]
+  source_task_id?: string
+}
+
+export interface JevReflex {
+  id: string
+  when?: string
+  decide?: string
+  observe?: string
+  claim_ids?: string[]
+  archived: boolean
+  archive_reason?: string
+}
+
+/** 节点自己给的库视图：mode/status 是节点的配置判定，不是控制台的解读。 */
+export interface JevLibrary {
+  mode: string
+  status: string
+  revision?: string
+  learning?: string
+  claims: JevClaim[]
+  reflexes: JevReflex[]
+}
+
+export interface JevLibraryView {
+  state: 'available' | 'unavailable'
+  reason?: string
+  /** 路由用的会话：库在它所在节点的宿主上。 */
+  session_id?: string
+  checked_at: string
+  attempts?: number
+  library?: JevLibrary
+}

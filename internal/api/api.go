@@ -715,6 +715,9 @@ func (s *Server) Register(mux *http.ServeMux) {
 	// answers. Operator-only, and it never executes the tool here (guardrail.go).
 	mux.HandleFunc("GET /api/guardrail/pending", s.guardrailPending)
 	mux.HandleFunc("POST /api/guardrail/resolve", s.guardrailResolve)
+	// The node's JEV experience library, read-only; the session id routes to
+	// the node, it does not scope the library.
+	mux.HandleFunc("GET /api/jev/library", s.jevLibrary)
 	mux.HandleFunc("POST /api/operator-requests", s.createOperatorRequest)
 	mux.HandleFunc("PUT /api/operator-requests/{id}", s.updateOperatorRequest)
 	mux.HandleFunc("POST /api/operator-requests/{id}/resolve", s.resolveOperatorRequest)

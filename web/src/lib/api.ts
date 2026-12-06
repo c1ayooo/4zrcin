@@ -118,6 +118,7 @@ import type {
   ScanJob,
   ScanJobArtifact,
   ScanAssetImportResult,
+  JevLibraryView,
 } from './types'
 
 export interface ReadPage { next_cursor?: string; has_more: boolean; total: number; snapshot_version: {epoch: string; seq: number} }
@@ -1114,6 +1115,11 @@ export const api = {
   // 把拉回的 gogo 服务记录导入为资产（事实 + 证据）。
   importScanAssets: (id: string) =>
     post<ScanAssetImportResult>(`${pbase()}/api/scans/${encodeURIComponent(id)}/import`),
+
+  // 节点上的 JEV 经验库（只读投影）。session 为空时服务端用在跑会话路由；
+  // 节点没配 JEV 或会话不在节点上时 state=unavailable，reason 是节点的原话。
+  jevLibrary: (session = '', options?: RequestOptions) =>
+    get<JevLibraryView>(`${pbase()}/api/jev/library${queryString({ session })}`, options),
 
   assets: () => get<{ hosts: AssetHost[] }>(`${pbase()}/api/assets`).then((r) => r.hosts ?? []),
 
