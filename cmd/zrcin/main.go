@@ -492,6 +492,8 @@ func main() {
 	// 节点健康翻转 → node_unhealthy 事件（docs/notify.md）。回调里拿 hub 的引擎，
 	// 所以只能挂在 newHub 之后；恢复健康同样通知，让群里的人知道已恢复。
 	h.probe.OnFlip(func(nodeID string, online bool, detail string) {
+		// 恢复健康 → 规则镜像立即补齐（该节点停机期间记录的失败不再等下一次库变更）。
+		h.rulesNodeFlipped(nodeID, online)
 		if h.notifier == nil {
 			return
 		}

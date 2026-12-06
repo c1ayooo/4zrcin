@@ -121,9 +121,10 @@ type hub struct {
 	// when the library or the instance settings are unavailable.
 	ruleSource *rulesource.Manager
 	// rulesSync mirrors the instance rule library into full-engine nodes and
-	// keeps one result per node. the console has no remote nodes and assembles no
-	// delivery; the field stays so the status projection and the tests keep
-	// the old shape.
+	// keeps one result per node. nil when the instance has no registry or no
+	// library (tests, fleet-only starts): the status projection then reports
+	// every node as unreported, and the triggers in rules_sync_wiring.go stay
+	// unregistered.
 	rulesSync *rulesync.Delivery
 	vulns     *vulnlib.Library
 	// vulnQuarantine is the index this start moved aside because it could not be
@@ -218,6 +219,11 @@ func newHub(ctx context.Context, cfg hubConfig, mgr *project.Manager,
 		notifyStore:   notifyStore,
 		notifier:      notifier,
 	}
+	// The rule mirror (internal/rulesync): library writes push to every
+	// full-engine node, a node coming back online reconciles at once. nil
+	// without a registry or library; the local node is excluded there — it
+	// reads the library directory directly.
+	h.rulesSync = assembleRulesSync(ctx, cfg, lib)
 	// The remote rule source (docs/rules.md): the shell's own package, mounted
 	// at /api/rules/source. It writes through the rule library's validated
 	// batch, so the node's existing hot reload is the only consumer. The audit
