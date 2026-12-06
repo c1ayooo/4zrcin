@@ -1,6 +1,6 @@
 package settings
 
-// 观测导出（docs/upstream-backlog.md 第 6 项）的实例设置。
+// 观测导出的实例设置。
 //
 // harness 的 otelext.OptionsFromEnv 从宿主子进程的环境里读 OTLP 配置
 // （OTEL_EXPORTER_OTLP_ENDPOINT 及各信号端点、OTEL_EXPORTER_OTLP_PROTOCOL、

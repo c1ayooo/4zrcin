@@ -1,6 +1,6 @@
 package skills
 
-// 技能库的实例级管理面（docs/upstream-backlog.md 第 8 项）：意图的 skills 字段
+// 技能库的实例级管理面：意图的 skills 字段
 // 按目录名从 <数据目录>/skills/<名字>/SKILL.md 解析（Resolve），这里的安装、
 // 列表与删除围绕同一个目录约定。技能每次派发重新解析，没有热加载问题。
 //

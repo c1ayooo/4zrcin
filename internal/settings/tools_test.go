@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	cfg "github.com/chainreactors/cyber/pkg/config"
 	"github.com/chainreactors/cyber/pkg/assembly"
+	cfg "github.com/chainreactors/cyber/pkg/config"
 	"gopkg.in/yaml.v3"
 )
 

@@ -1,6 +1,6 @@
 package settings
 
-// 可选工具组（docs/upstream-backlog.md 第 7 项）：harness 的 agent.tools 决定
+// 可选工具组：harness 的 agent.tools 决定
 // 启用哪些可选能力组，留空（键不存在）= 全部启用。4zrcin 把这一项写进操作员
 // 的 cyber.yaml，运行时文档由 RuntimeConfig 原样带下去（agent 是共享段，Hub
 // 与 scan 都读到）。上游对名单外的名字静默忽略，所以保存前在这里拒绝，而不是

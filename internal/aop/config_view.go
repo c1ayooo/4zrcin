@@ -1,6 +1,6 @@
 package aop
 
-// Hub 配置服务的两个只读调用（docs/upstream-backlog.md 第 5 项的另一半）：
+// Hub 配置服务的两个只读调用：
 // GetConfig 回报宿主眼里的生效配置（provider、模型、base_url、key 是否已配，
 // 不含 key 本身），TestConnection 测外部依赖通不通（名字、是否通过、延迟、
 // 错误详情）。两者都走 ConfigService 的 Connect JSON；形状以

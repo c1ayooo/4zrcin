@@ -71,7 +71,7 @@ type File struct {
 	// sees it. nil = the defaults in rules_source.go.
 	RuleSource *RuleSource `json:"rule_source,omitempty"`
 	// OtelEnv is the OTLP export environment injected into the host child
-	// (docs/upstream-backlog.md 第 6 项). Console-owned like Runtime: the harness
+	// Console-owned like Runtime: the harness
 	// file never sees it. nil on a save keeps the stored pairs.
 	OtelEnv map[string]string `json:"otel_env,omitempty"`
 	// Fence is the instance red lines (internal/scope): the command/domain
