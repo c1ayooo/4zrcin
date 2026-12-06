@@ -38,6 +38,8 @@ import type {
   FleetResponse,
   Goal,
   GuardrailPending,
+  HubConfigView,
+  HubConnectionCheck,
   GuardrailResolveResult,
   ImportResult,
   IOAObservations,
@@ -397,6 +399,12 @@ export const api = {
   // success, so the login survives both changes.
   updateAccount: (body: { currentPassword: string; username?: string; newPassword?: string }) =>
     post<AccountUpdateResult>('/api/auth/account', body),
+  // Hub 实际生效的配置视图（引擎 protojson 原样转发）与外部依赖连通性。操作员
+  // 专属；503 host_unavailable 表示本机没有可拨号的宿主管理端点。
+  hubConfig: (options?: RequestOptions) =>
+    get<{ config: HubConfigView }>('/api/hub-config', options).then((r) => r.config),
+  testHubConnection: (options?: RequestOptions) =>
+    post<{ checks: HubConnectionCheck[] }>('/api/hub-config/test', {}, options).then((r) => r.checks ?? []),
   // One explicit connectivity check. Without a body it probes the saved
   // effective gateway; with a candidate document (the check-then-save flow)
   // it probes the draft instead — blanks resolve server-side from the stored

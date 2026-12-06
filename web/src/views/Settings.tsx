@@ -11,6 +11,8 @@ import {
   checkProbeSummary,
   concurrencyProblem,
   connectionProblems,
+  hubCheckLine,
+  hubConfigRows,
   mcpServersDraftText,
   optionalToolsPayload,
   optionalToolsProblem,
@@ -28,7 +30,7 @@ import {
   TRAFFIC_RETENTION_MIN_MIB,
   type ConnectionNumberField,
 } from '@/lib/settings'
-import type { EgressStatus, RuntimeSettings, SettingsCheck, SettingsView } from '@/lib/types'
+import type { EgressStatus, HubConnectionCheck, RuntimeSettings, SettingsCheck, SettingsView } from '@/lib/types'
 
 const SETTINGS_TABS = [
   { id: 'model', label: '模型连接', icon: Cable },
@@ -82,6 +84,7 @@ export function SettingsPage() {
      {/* 模型半区由账号链卡承载：无链时它是预填当前连接的起始表单，有链时
          托管连接与账号（服务端拒绝模型字段直改）。页头面板负责运行中切换。 */}
      <RouteChainCard route={route} settings={settings} />
+     <HubConfigPanel settings={settings} />
      <div className="grid items-start gap-4 @min-[70rem]:grid-cols-2">
       <ExtensionsPanel settings={settings} />
       {settings.data && <OptionalToolsPanel settings={settings} />}
@@ -709,6 +712,105 @@ export function TrafficRetentionPanel({ settings }: { settings: AsyncState<Setti
    {apply && <Callout tone={apply.tone}>{apply.text}</Callout>}
    {error && <Callout tone="destructive">{error}</Callout>}
    {settings.error && <Callout tone="warning">读取设置失败：{settings.error}</Callout>}
+  </div>
+ </Panel>
+}
+
+/**
+ * Hub 实际生效的配置: the running host's own configuration view next to the
+ * file's values, plus one 测试连接 for the host's external dependencies. This is
+ * the「我改了配置但节点没生效」answer: the hub view is the engine's own protojson
+ * relayed verbatim, so a drift between file and host is visible instead of
+ * guessed. Unreachable host is a state (info), a refused check is the host's
+ * verbatim error.
+ */
+function HubConfigPanel({ settings }: { settings: AsyncState<SettingsView> }) {
+ const view = useLoad(api.hubConfig, [])
+ const [checking, setChecking] = useState(false)
+ const [checks, setChecks] = useState<HubConnectionCheck[] | null>(null)
+ const [testError, setTestError] = useState('')
+ const uid = useId()
+ const file = settings.data
+ const rows = file ? hubConfigRows(file, view.data) : []
+ const mismatch = rows.some((row) => !row.match)
+ const hubUnavailable = !!view.error && /host_unavailable|宿主管理端点/.test(view.error)
+ async function test() {
+  if (checking) return
+  setChecking(true); setTestError('')
+  try {
+   setChecks(await api.testHubConnection())
+  } catch (e) {
+   setTestError(e instanceof Error ? e.message : String(e))
+  } finally {
+   setChecking(false)
+  }
+ }
+ return <Panel
+  title="Hub 实际生效的配置"
+  extra={<Badge variant="outline" size="sm">{view.loading && !view.data ? '读取中…' : view.data ? (view.data.loaded ? `已加载 · ${view.data.llm?.active?.model || '无模型'}` : '未加载') : '宿主不可达'}</Badge>}
+  bodyClassName="@container space-y-3"
+  data-testid="hub-config"
+ >
+  <p className="text-body text-ink-2">
+   左右对照文件里的值与运行中 Hub 眼里的生效值；排查「改了配置但节点没生效」从这里看起。
+  </p>
+  {view.error ? (
+   <Callout tone={hubUnavailable ? 'info' : 'destructive'}>
+    {hubUnavailable ? '本机没有运行中的宿主（或管理端点不可拨号），生效值暂不可读。' : `读取 Hub 配置失败：${view.error}`}
+   </Callout>
+  ) : view.loading && !view.data ? (
+   <Skeleton className="h-28 w-full rounded-xl" />
+  ) : view.data ? (
+   <div className="overflow-x-auto">
+    <table className="w-full min-w-[26rem] border-collapse text-ui">
+     <thead>
+      <tr className="text-left text-caption text-ink-3">
+       <th scope="col" className="py-1.5 pr-3 font-medium">字段</th>
+       <th scope="col" className="py-1.5 pr-3 font-medium">文件里的值</th>
+       <th scope="col" className="py-1.5 pr-3 font-medium">Hub 生效值</th>
+      </tr>
+     </thead>
+     <tbody>
+      {rows.map((row) => (
+       <tr key={row.field} className="border-t border-hairline">
+        <th scope="row" className="py-1.5 pr-3 text-left font-mono text-caption text-ink-2">{row.field}</th>
+        <td className="zrcin-break py-1.5 pr-3 text-ink-2">{row.file}</td>
+        <td className="zrcin-break py-1.5 pr-3">
+         <span className={row.match ? 'text-ink-2' : 'text-warning'}>{row.hub}</span>
+         {!row.match && <Badge size="sm" variant="warning" className="ml-2">不一致</Badge>}
+        </td>
+       </tr>
+      ))}
+     </tbody>
+    </table>
+   </div>
+  ) : null}
+  <div className="flex flex-wrap items-center gap-2">
+   <Button size="sm" variant="outline" onClick={() => void test()} disabled={checking || !view.data} aria-busy={checking}>
+    {checking ? <Spinner size="sm" className="h-3.5 w-3.5" /> : <Cable className="h-3.5 w-3.5" aria-hidden="true" />}
+    测试连接
+   </Button>
+   {mismatch && view.data && <span className="text-caption text-warning">文件与 Hub 生效值不一致：保存设置或重启宿主后核对。</span>}
+   <Button size="sm" variant="ghost" onClick={() => view.reload()} disabled={view.refreshing}>
+    刷新
+   </Button>
+  </div>
+  {checks && checks.length > 0 && (
+   <ul className="space-y-1.5" aria-label="连通性检查结果">
+    {checks.map((check) => (
+     <li key={check.name} className="flex items-start gap-2 rounded-lg border border-hairline px-3 py-1.5">
+      <span className="min-w-0 flex-1">
+       <span className="block font-mono text-caption text-ink-1">{check.name}</span>
+       <span className={`zrcin-break block text-caption ${check.ok ? 'text-success' : 'text-destructive'}`}>{hubCheckLine(check)}</span>
+      </span>
+      <Badge size="sm" variant={check.ok ? 'success' : 'danger'}>{check.ok ? '通过' : '失败'}</Badge>
+     </li>
+    ))}
+   </ul>
+  )}
+  {checks && checks.length === 0 && <Callout tone="info">宿主没有返回任何检查项。</Callout>}
+  <div aria-live="polite" className="space-y-2">
+   {testError && <Callout tone="destructive">测试请求失败：{testError}</Callout>}
   </div>
  </Panel>
 }

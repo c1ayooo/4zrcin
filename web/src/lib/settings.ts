@@ -1,4 +1,6 @@
 import type {
+  HubConfigView,
+  HubConnectionCheck,
   MCPServerConfig,
   OptionalToolInfo,
   ProjectInfo,
@@ -460,6 +462,69 @@ export function optionalToolsProblem(selected: string[], known: OptionalToolInfo
     if (!known.some((tool) => tool.name === name)) return `未知的工具组「${name}」`
   }
   return null
+}
+
+// ---- Hub 实际生效的配置（并排视图） ----
+//
+// 设置 → 模型连接把「文件里的值」和「Hub 实际生效的值」并排显示。行是纯函数
+// 产出的：一处定义两侧的对照与一致判定，面板只渲染。
+
+export interface HubConfigRow {
+  field: string
+  file: string
+  hub: string
+  /** 文件与 Hub 一致（同一键都未设置也算一致）。 */
+  match: boolean
+}
+
+function sideBySide(fileValue: string, hubValue: string): HubConfigRow['match'] {
+  return fileValue === hubValue
+}
+
+/** The four model-connection rows, file vs Hub, from the two read models. */
+export function hubConfigRows(
+  file: Pick<SettingsView, 'base_url' | 'model' | 'provider' | 'api_key_set'>,
+  hub?: HubConfigView,
+): HubConfigRow[] {
+  const active = hub?.llm?.active
+  const present = (value: string | undefined) => {
+    const text = (value ?? '').trim()
+    return text ? text : '未设置'
+  }
+  const rows: HubConfigRow[] = [
+    {
+      field: 'provider',
+      file: present(file.provider),
+      hub: present(active?.provider),
+      match: sideBySide((file.provider ?? '').trim(), (active?.provider ?? '').trim()),
+    },
+    {
+      field: 'model',
+      file: present(file.model),
+      hub: present(active?.model),
+      match: sideBySide((file.model ?? '').trim(), (active?.model ?? '').trim()),
+    },
+    {
+      field: 'base_url',
+      file: present(file.base_url),
+      hub: present(active?.baseUrl),
+      match: sideBySide((file.base_url ?? '').trim().replace(/\/+$/, ''), (active?.baseUrl ?? '').trim().replace(/\/+$/, '')),
+    },
+    {
+      field: 'api_key',
+      file: file.api_key_set ? '已配置' : '未配置',
+      hub: active?.apiKeyConfigured ? '已配置' : '未配置',
+      match: !!file.api_key_set === !!active?.apiKeyConfigured,
+    },
+  ]
+  return rows
+}
+
+/** One check as an operator sentence: name, verdict, latency or error. */
+export function hubCheckLine(check: HubConnectionCheck): string {
+  const latency = typeof check.latency_ms === 'number' && check.latency_ms >= 0 ? `${check.latency_ms}ms` : ''
+  if (check.ok) return `通${latency ? ` · ${latency}` : ''}${check.detail ? ` · ${check.detail}` : ''}`
+  return `不通${latency ? ` · ${latency}` : ''}${check.error ? ` · ${check.error}` : ''}`
 }
 
 // ---- 流量捕获保留上限（scan 节点范围，所有项目共享） ----

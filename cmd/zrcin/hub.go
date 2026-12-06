@@ -529,6 +529,8 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 	}
 	srv.Skills = h.cfg.Skills
 	srv.SkillsDir = h.cfg.SkillsDir
+	// Hub 配置视图拨同一条管理端点（设置 → 模型连接的「Hub 实际生效的值」）。
+	srv.HubConfigLink = h.settingsOnlineLink
 	if h.cfg.MaxEvidence > 0 {
 		srv.Ingest.MaxEvidence = h.cfg.MaxEvidence
 	}
@@ -1007,6 +1009,9 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/api/skills" || strings.HasPrefix(r.URL.Path, "/api/skills/"):
 		// 技能库的实例面：设置页与全局可用的列表（项目面同规则见 skills_api.go）。
 		api.ServeSkills(h.cfg.SkillsDir, w, r)
+	case r.URL.Path == "/api/hub-config" || r.URL.Path == "/api/hub-config/test":
+		// Hub 配置视图与连通性测试的实例面（设置 → 模型连接）。
+		api.ServeHubConfig(h.settingsOnlineLink, w, r)
 	case r.URL.Path == "/api/llm-route" || strings.HasPrefix(r.URL.Path, "/api/llm-route/"):
 		h.serveRoute(w, r)
 	case r.URL.Path == "/api/settings/guardrail":

@@ -2394,6 +2394,43 @@ export interface SkillUploadResult {
 }
 
 /**
+ * Hub 眼里的生效配置（GET /api/hub-config）：引擎 ConfigView 的 protojson 原样
+ * 转发，字段名跟随引擎（camelCase）。key 只报是否已配置，不回显本身。
+ */
+export interface HubConfigView {
+  path?: string
+  loaded: boolean
+  llm?: {
+    activeProfile?: string
+    active?: HubProviderView
+    providers?: HubProviderView[]
+  }
+}
+
+/** ConfigView.llm.active 的形状（LLMProviderView）。 */
+export interface HubProviderView {
+  id?: string
+  name?: string
+  provider?: string
+  baseUrl?: string
+  apiKeyConfigured?: boolean
+  model?: string
+  proxy?: string
+  maxTokens?: number
+  contextWindow?: number
+  timeout?: number
+}
+
+/** 测试连接的一项检查（POST /api/hub-config/test）。 */
+export interface HubConnectionCheck {
+  name: string
+  ok: boolean
+  latency_ms: number
+  detail?: string
+  error?: string
+}
+
+/**
  * The tool API gateway as the settings panel reads it. The document is the
  * masked YAML for the `gateway` section plus `cyberhub.proxy`: the harness's
  * secret fields read back as "***" and a save that posts the placeholder keeps

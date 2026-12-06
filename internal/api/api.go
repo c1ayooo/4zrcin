@@ -171,6 +171,10 @@ type Server struct {
 	// SkillsDir is where a dispatch resolves skill names from. It is
 	// instance-level, not project-level: house style is not an engagement.
 	SkillsDir string
+	// HubConfigLink dials the local host's management endpoint for the Hub
+	// configuration view and its connectivity test (hubconfig.go). nil answers
+	// 503 host_unavailable — the console renders a state, not a failure.
+	HubConfigLink HubConfigLink
 	// Say injects text into a live AOP session. The hub wires it to the host's
 	// embedded IOA server; nil means this instance has no say channel (audit
 	// only, or a harness without IOA).
@@ -757,6 +761,10 @@ func (s *Server) Register(mux *http.ServeMux) {
 	// 面的 /api/skills 由 hub mux 挂到同一个 ServeSkills。
 	mux.HandleFunc("/api/skills", s.skillsRoute)
 	mux.HandleFunc("/api/skills/{name}", s.skillsRoute)
+	// Hub 配置视图与连通性测试：操作员专属（hubconfig.go），实例面由 hub mux
+	// 挂到同一个 ServeHubConfig。
+	mux.HandleFunc("GET /api/hub-config", s.hubConfigRoute)
+	mux.HandleFunc("POST /api/hub-config/test", s.hubConfigRoute)
 	// Plan-text edits are pre-dispatch only: a direction with a run keeps the
 	// brief that run was dispatched with (intent_edit.go).
 	mux.HandleFunc("PATCH /api/intents/{id}", s.editIntent)
