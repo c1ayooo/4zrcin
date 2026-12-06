@@ -404,6 +404,29 @@ func (s *Store) UpdateIntentWhen(id string, allow func(model.Intent) bool, fn fu
 
 func (s *Store) AddFact(f model.Fact) (model.Fact, error) {
 	s.mu.Lock()
+	added := s.addFactLocked(f)
+	s.mu.Unlock()
+	if added.err == nil && added.hook != nil {
+		added.hook(added.fact, added.uris)
+	}
+	return added.fact, added.err
+}
+
+// addedFact is what addFactLocked hands back after the caller released the
+// lock: the landed row, the flush error, and the change hook with the
+// evidence URIs the row cites.
+type addedFact struct {
+	fact model.Fact
+	err  error
+	hook func(model.Fact, []string)
+	uris []string
+}
+
+// addFactLocked appends one fact as the first version of its assertion. It
+// must run under the store lock; the caller owns unlocking and firing the
+// change hook, so an atomic find-or-add (UpsertDerivedNote) can share this
+// normalization instead of keeping a second copy of it.
+func (s *Store) addFactLocked(f model.Fact) addedFact {
 	f = detachFact(f)
 	f.ID = s.uniqueIDLocked("f")
 	if f.CreatedAt.IsZero() {
@@ -432,13 +455,7 @@ func (s *Store) AddFact(f model.Fact) (model.Fact, error) {
 	err := s.flush("fact")
 	hook := s.onFact
 	uris := s.evidenceURIsLocked(f.EvidenceIDs)
-	s.mu.Unlock()
-
-	if err == nil && hook != nil {
-		hook(f, uris)
-	}
-
-	return detachFact(f), err
+	return addedFact{fact: detachFact(f), err: err, hook: hook, uris: uris}
 }
 
 // FindFact is gone: matching explicit observations by (intent, kind, title)
@@ -472,30 +489,12 @@ func (s *Store) UpsertDerivedNote(base model.Fact, fn func(*model.Fact)) (model.
 	}
 	if index < 0 {
 		// First hit for this pair: add under the same lock that searched.
-		f := detachFact(base)
-		f.ID = s.uniqueIDLocked("f")
-		if f.CreatedAt.IsZero() {
-			f.CreatedAt = time.Now()
-		}
-		if f.DeclaredConfidence != "inferred" {
-			f.DeclaredConfidence = "observed"
-		}
-		f.RetractedAt, f.RetractedBy, f.RetractedRunID = nil, "", ""
-		f.RetractionReason, f.RetractedClaimVersion = "", 0
-		if f.Origin == "" {
-			f.Origin = model.OriginHeuristic
-		}
-		f.ClaimVersion, f.ClaimHash = 1, claimHash(f)
-		s.db.Facts = append(s.db.Facts, f)
-		err := s.flush("fact")
-		hook := s.onFact
-		uris := s.evidenceURIsLocked(f.EvidenceIDs)
-		out := detachFact(f)
+		added := s.addFactLocked(base)
 		s.mu.Unlock()
-		if err == nil && hook != nil {
-			hook(out, uris)
+		if added.err == nil && added.hook != nil {
+			added.hook(added.fact, added.uris)
 		}
-		return out, false, err
+		return added.fact, false, added.err
 	}
 
 	// Refresh: rewrite the text, keep the origin. Claim edits start a new
