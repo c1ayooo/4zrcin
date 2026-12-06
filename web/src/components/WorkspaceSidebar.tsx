@@ -3,18 +3,22 @@ import { ChevronDown } from 'lucide-react'
 import { cn } from '@cyber/theme'
 import { Button } from '@cyber/ui'
 
-/** A side pane beside the main content, with a disclosure in single-column layouts. */
-export function WorkspaceSidebar({ label, summary, expanded, onToggle, children }: {
+/** A side pane beside the main content, with a disclosure in single-column layouts.
+ *  className lands on the root div — the row flex container's direct child — so
+ *  percentage widths (26% of the row) have a determinate basis here; inside the
+ *  children there is none. */
+export function WorkspaceSidebar({ label, summary, expanded, onToggle, className, children }: {
   label: string
   summary?: ReactNode
   expanded: boolean
   onToggle: () => void
+  className?: string
   children: ReactNode
 }) {
   const contentID = useId()
 
   return (
-    <div className="flex min-h-0 min-w-0 shrink-0 flex-col gap-2">
+    <div className={cn('flex min-h-0 min-w-0 shrink-0 flex-col gap-2', className)}>
       <Button
         size="sm"
         variant="outline"

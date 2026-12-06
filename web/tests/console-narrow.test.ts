@@ -61,10 +61,10 @@ after(async () => { await server?.close() })
 
 const read = (rel: string) => readFile(fileURLToPath(new URL(`../src/${rel}`, import.meta.url)), 'utf8')
 
-function mount(expanded: boolean, onToggle: () => void) {
+function mount(expanded: boolean, onToggle: () => void, className?: string) {
   return React.createElement(
     WorkspaceSidebar,
-    { label: '会话', summary: '7 条', expanded, onToggle },
+    { label: '会话', summary: '7 条', expanded, onToggle, className },
     React.createElement('div', { 'data-list': 'true' }, '列表内容'),
   )
 }
@@ -115,6 +115,13 @@ test('运行页装配：容器查询、默认收起、选中收起、芯片限�
   // 展开态是有限高度、自己滚动的列表；桌面恢复原宽度与右分隔线。
   assert.match(source, /h-\[min\(45vh,20rem\)\]/, '窄容器展开时有限高度')
   assert.match(source, /@3xl:h-full/, '桌面恢复撑满')
+  // 宽度落在行容器的直接子项（WorkspaceSidebar 根 div）上，26% 才以行宽为
+  // 基准；内层列表只留 w-full，不再带 @3xl:w-（见上方实测数字注释）。
+  assert.match(source, /<WorkspaceSidebar label="会话"[\s\S]*?expanded=\{listOpen\}[\s\S]*?className="@3xl:w-\[clamp\(240px,26%,300px\)\]">/)
+  const inner = source.match(/const sessionList = \([\s\S]{0,400}?<div className="([^"]+)"/)
+  assert.ok(inner, 'sessionList 内层 div 可定位')
+  assert.doesNotMatch(inner[1], /@3xl:w-/, '内层列表不再带宽度类（宽度在根 div 上）')
+  assert.match(inner[1], /w-full/)
   assert.match(source, /@3xl:w-\[clamp\(240px,26%,300px\)\]/)
   // 选中会话后收起：两处列表点击（指挥官入口 + 执行会话行）都走 selectSession。
   assert.match(source, /const selectSession = \(next: Selection\) => \{[\s\S]{0,120}?setSelected\(next\)[\s\S]{0,60}?setListOpen\(false\)/)
@@ -127,4 +134,23 @@ test('运行页装配：容器查询、默认收起、选中收起、芯片限�
   // 后 max-w-[280px] 横向溢出；文件名在芯片内截断，缩略图/大小/移除不被挤掉。
   assert.match(source, /max-w-\[min\(280px,100%\)\]/)
   assert.doesNotMatch(source, /max-w-\[280px\]/)
+})
+
+// 390/1280 实测的失败场景（并排实例量 getBoundingClientRect）：宽度类落在
+// WorkspaceSidebar 内层列表 div 上时，根 div（shrink-0、宽度 auto）由内容决定
+// 宽度，内层的 26% 没有确定基准按 auto 算，clamp 取到下限——1280 左栏 274→240、
+// 1920 300→240；且包裹层实际 200px，内层 240px 的列表溢出 40px 被右栏盖住
+// （搜索框占位符被裁，右栏左边缘 428 在左栏右边缘 468 之前）。宽度必须落在
+// 行向 flex 容器的直接子项（根 div）上，26% 才有基准。
+test('className 落在根 div 上：宽度类以行容器宽度为基准', async () => {
+  await act(async () => { renderer = create(mount(false, () => {}, '@3xl:w-[clamp(240px,26%,300px)] test-root-class')) })
+  // 根 div 是树的顶层 host 节点：带 test-root-class 的最外层节点就是它。
+  const root = renderer!.root.findAll((n) => n.type === 'div' && typeof (n.props as any).className === 'string' && (n.props as any).className.includes('test-root-class'))[0]
+  assert.ok(root, 'className 必须渲染在根 div 上')
+  assert.match(root.props.className, /@3xl:w-\[clamp\(240px,26%,300px\)\]/, '宽度类与内置类合并且都在根上')
+  assert.match(root.props.className, /shrink-0/, '内置的行向子项类保留')
+  // 窄容器行为不变：收起仍是 hidden 末段。
+  const contentID = renderer!.root.findByType('button').props['aria-controls']
+  const content = () => renderer!.root.findAll((n) => (n.props as any).id === contentID)[0]
+  assert.match(content().props.className, / hidden$/, '收起时列表内容仍隐藏')
 })

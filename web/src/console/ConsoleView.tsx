@@ -324,7 +324,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
   const sessionCount = groups.reduce((n, g) => n + g.runs.length, 0) + 1
   // 窄容器（<@3xl）展开时有限高度、自己滚动；≥@3xl 恢复桌面宽度与右分隔线。
   const sessionList = (
-    <div className="flex h-[min(45vh,20rem)] min-h-0 w-full flex-col border-b border-hairline bg-surface-2 @3xl:h-full @3xl:w-[clamp(240px,26%,300px)] @3xl:border-b-0 @3xl:border-r">
+    <div className="flex h-[min(45vh,20rem)] min-h-0 w-full flex-col border-b border-hairline bg-surface-2 @3xl:h-full @3xl:border-b-0 @3xl:border-r">
       <div className="px-3 pb-2 pt-2.5">
         <input
           value={sessionFilter}
@@ -470,7 +470,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
   return (
     <Page title="运行" scroll={false} className="@container">
       <div className="flex h-full min-h-0 flex-col @3xl:flex-row">
-        <WorkspaceSidebar label="会话" summary={`${sessionCount} 条`} expanded={listOpen} onToggle={() => setListOpen((v) => !v)}>
+        <WorkspaceSidebar label="会话" summary={`${sessionCount} 条`} expanded={listOpen} onToggle={() => setListOpen((v) => !v)} className="@3xl:w-[clamp(240px,26%,300px)]">
           {sessionList}
         </WorkspaceSidebar>
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
