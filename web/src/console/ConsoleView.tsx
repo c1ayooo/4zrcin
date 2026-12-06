@@ -5,6 +5,7 @@ import { useConsoleLocation, usePoll } from '@/lib/hooks'
 import { useSessionState } from '@/lib/session-state'
 import { MiniMarkdown } from '@/components/MiniMarkdown'
 import { Page } from '@/components/Page'
+import { WorkspaceSidebar } from '@/components/WorkspaceSidebar'
 import { summarizeIntentFacts, type IntentFactRow, type IntentFactsSummary } from '@/lib/intent-detail'
 import { shortAddress } from '@/lib/ioa'
 import type { ConsoleAttachment, Event, Intent, Run } from '@/lib/types'
@@ -57,6 +58,8 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
   const location = useConsoleLocation()
 
   const [selected, setSelected] = useSessionState<Selection>('console.selection', { kind: 'commander' })
+  // 窄容器（<@3xl）下会话列表是 disclosure：默认收起，点开看列表，选中即收。
+  const [listOpen, setListOpen] = useState(false)
   const [dismissed, setDismissed] = useState<Set<string>>(() => new Set())
   const [adoptedFlash, setAdoptedFlash] = useState<string>('')
   const [roundEvents, setRoundEvents] = useState<Record<string, Event[]>>({})
@@ -303,6 +306,11 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
   }
 
   // ---- left column ----
+  // 列表里选中会话：窄容器下同时收起 disclosure；桌面无感。
+  const selectSession = (next: Selection) => {
+    setSelected(next)
+    setListOpen(false)
+  }
   function filterGroups(list: typeof groups) {
     const q = sessionFilter.trim().toLowerCase()
     if (!q) return list
@@ -313,8 +321,10 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
         rs.some((r) => r.id.toLowerCase().includes(q) || (r.session_id ?? '').toLowerCase().includes(q)),
     )
   }
+  const sessionCount = groups.reduce((n, g) => n + g.runs.length, 0) + 1
+  // 窄容器（<@3xl）展开时有限高度、自己滚动；≥@3xl 恢复桌面宽度与右分隔线。
   const sessionList = (
-    <div className="flex w-[clamp(240px,26%,300px)] flex-none flex-col border-r border-hairline bg-surface-2">
+    <div className="flex h-[min(45vh,20rem)] min-h-0 w-full flex-col border-b border-hairline bg-surface-2 @3xl:h-full @3xl:w-[clamp(240px,26%,300px)] @3xl:border-b-0 @3xl:border-r">
       <div className="px-3 pb-2 pt-2.5">
         <input
           value={sessionFilter}
@@ -325,7 +335,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
         <button
-          onClick={() => setSelected({ kind: 'commander' })}
+          onClick={() => selectSession({ kind: 'commander' })}
           className={`mb-1 w-full rounded-md px-2.5 py-2 text-left transition-colors ${
             selected.kind === 'commander' ? 'bg-surface-3 zrcin-selected' : 'hover:bg-surface-3'
           }`}
@@ -358,7 +368,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
                   {intentRuns.map((r) => (
                     <button
                       key={r.id}
-                      onClick={() => setSelected({ kind: 'exec', runID: r.id })}
+                      onClick={() => selectSession({ kind: 'exec', runID: r.id })}
                       className={`w-full rounded-md px-2.5 py-1.5 text-left transition-colors ${
                         selected.kind === 'exec' && selected.runID === r.id
                           ? 'bg-surface-3 zrcin-selected'
@@ -458,10 +468,12 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
         : '尚无回合'
 
   return (
-    <Page title="运行" scroll={false}>
-      <div className="flex h-full min-h-0">
-        {sessionList}
-        <div className="relative flex min-w-0 flex-1 flex-col">
+    <Page title="运行" scroll={false} className="@container">
+      <div className="flex h-full min-h-0 flex-col @3xl:flex-row">
+        <WorkspaceSidebar label="会话" summary={`${sessionCount} 条`} expanded={listOpen} onToggle={() => setListOpen((v) => !v)}>
+          {sessionList}
+        </WorkspaceSidebar>
+        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="flex min-h-[44px] flex-none items-center gap-2.5 border-b border-hairline bg-card px-5 py-2.5">
             <h1 className="truncate text-[15px] font-semibold text-ink-1">
               {selected.kind === 'exec' ? selectedIntent?.title ?? selectedRun?.id ?? '执行会话' : '指挥官'}
@@ -1332,7 +1344,7 @@ function Composer({
       {attached.length > 0 && (
         <div className="mb-2 flex flex-wrap gap-1.5">
           {attached.map((f, i) => (
-            <span key={f.path} className="inline-flex max-w-[280px] items-center gap-1.5 rounded-full border border-[var(--border)] bg-surface-2 px-2.5 py-0.5 text-[11.5px] text-ink-2">
+            <span key={f.path} className="inline-flex max-w-[min(280px,100%)] items-center gap-1.5 rounded-full border border-[var(--border)] bg-surface-2 px-2.5 py-0.5 text-[11.5px] text-ink-2">
               {isImageAttachment(f.mime) && thumbs[f.path] && (
                 <img src={thumbs[f.path]} alt="" aria-hidden="true" className="h-6 w-6 flex-none rounded object-cover" />
               )}
