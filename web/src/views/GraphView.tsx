@@ -150,7 +150,7 @@ type GroupID = (typeof GROUP_IDS)[number]
 // dead link at runtime.
 type TabID = RuntimeTab | CommanderTab | EvidenceTab
 
-const RUNTIME_TABS = ['nodes', 'sessions', 'terminal', 'repl', 'toolbox'] as const satisfies readonly RuntimeTab[]
+const RUNTIME_TABS = ['nodes', 'sessions', 'terminal', 'repl', 'toolbox', 'scans'] as const satisfies readonly RuntimeTab[]
 const COMMANDER_TABS = ['decisions', 'memory'] as const satisfies readonly CommanderTab[]
 const EVIDENCE_TABS = ['evidence', 'traffic', 'assets'] as const satisfies readonly EvidenceTab[]
 

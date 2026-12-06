@@ -184,6 +184,11 @@ func visitKinds(db *DB, kinds map[string]bool, visit func(string, string, int, a
 			visit("shell", v.ID, i, v)
 		}
 	}
+	if allowed("scan_job") {
+		for i, v := range db.ScanJobs {
+			visit("scan_job", v.ID, i, v)
+		}
+	}
 }
 
 func fieldsChanged(before, after json.RawMessage) []string {

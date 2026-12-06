@@ -2944,3 +2944,56 @@ export interface NotifyDelivery {
   updated_at: string
   batch_id?: string
 }
+
+// ---- 扫描作业（执行环境 → 扫描作业，upstream-backlog 11）----
+// Hub 自己不认识项目；这里的行是本项目的提交记录，scan_id 是 Hub 侧 id。
+
+export type ScanJobStatus =
+  | 'submitting'
+  | 'rejected'
+  | 'queued'
+  | 'running'
+  | 'completed'
+  | 'failed'
+  | 'canceled'
+
+export interface ScanJob {
+  id: string
+  request_id: string
+  scan_id?: string
+  target: string
+  mode: string
+  verify?: boolean
+  sniper?: boolean
+  status: ScanJobStatus
+  progress?: string
+  error?: string
+  rejection_code?: string
+  submitted_at: string
+  updated_at: string
+}
+
+export interface ScanJobArtifact {
+  result_id: string
+  tool: string
+  kind: string
+  target: string
+  media_type?: string
+  size: number
+  emitted_at: string
+  loot?: {
+    priority?: string
+    description?: string
+    tags?: string[]
+    verification_status?: string
+  }
+}
+
+/** 资产导入（assets.Importer.Import）的回执：gogo 服务记录 → 事实 + 证据。 */
+export interface ScanAssetImportResult {
+  intent_id: string
+  evidence_id: string
+  records: number
+  hosts: number
+  facts: number
+}

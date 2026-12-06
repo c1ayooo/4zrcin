@@ -98,6 +98,12 @@ func appendRow(db *DB, kind string, raw []byte) error {
 			return err
 		}
 		db.Shells = append(db.Shells, v)
+	case "scan_job":
+		var v model.ScanJob
+		if err := json.Unmarshal(raw, &v); err != nil {
+			return err
+		}
+		db.ScanJobs = append(db.ScanJobs, v)
 	default:
 		return fmt.Errorf("unknown ledger row %s", kind)
 	}

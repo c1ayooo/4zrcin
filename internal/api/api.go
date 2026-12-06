@@ -736,6 +736,15 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/shells/{id}", s.updateShell)
 	mux.HandleFunc("DELETE /api/shells/{id}", s.forgetShell)
 	mux.HandleFunc("POST /api/shells/{id}/op", s.runShellOp)
+	// The scan-job ledger (upstream-backlog 11): the operator submits scans to
+	// the Hub directly; the ledger row written before each submission scopes
+	// the list to this project.
+	mux.HandleFunc("GET /api/scans", s.listScanJobs)
+	mux.HandleFunc("POST /api/scans", s.createScanJob)
+	mux.HandleFunc("POST /api/scans/{id}/cancel", s.cancelScanJob)
+	mux.HandleFunc("GET /api/scans/{id}/artifacts", s.listScanJobArtifacts)
+	mux.HandleFunc("POST /api/scans/{id}/artifacts", s.syncScanJobArtifacts)
+	mux.HandleFunc("POST /api/scans/{id}/import", s.importScanJobAssets)
 	// The remote-connection ledger (4zops): operator-registered SSH/database
 	// connections, operated on the connection's node, every operation recorded.
 	mux.HandleFunc("GET /api/ops/connections", s.listOpsConnections)

@@ -48,6 +48,11 @@ type DB struct {
 	// sealed). It is control state like the operator requests: board/report/
 	// review never read it, and it does not enter the content digest.
 	Shells []model.Shell `json:"shells,omitempty"`
+	// ScanJobs is the project's record of the scans it asked the Hub to run
+	// (the Hub itself does not know projects). Control state like Shells:
+	// board/report/review never read it, and it does not enter the content
+	// digest.
+	ScanJobs []model.ScanJob `json:"scan_jobs,omitempty"`
 	// Messages are participant-to-participant conversation. They share the
 	// atomic snapshot because idempotency and delivery state must survive a
 	// restart with the rest of the project, but they are not facts: board,

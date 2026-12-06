@@ -109,6 +109,9 @@ import type {
   VerifyPendingResult,
   VulnEntry,
   WorkersResponse,
+  ScanJob,
+  ScanJobArtifact,
+  ScanAssetImportResult,
 } from './types'
 
 export interface ReadPage { next_cursor?: string; has_more: boolean; total: number; snapshot_version: {epoch: string; seq: number} }
@@ -1051,6 +1054,30 @@ export const api = {
   httpFlowURL: (ref: string) =>
     `${pbase()}/api/traffic/flow${queryString({ ref, download: 1 })}`,
   importAssets: (path: string) => post<ImportResult>(`${pbase()}/api/assets/import`, { path }),
+
+  // ---- 扫描作业：操作员直接对 Hub 下发（upstream-backlog 11）。列表只出
+  // 本项目的提交记录；hub_error 表示 Hub 此刻读不到，行保持账本里的状态。----
+  scans: (options?: RequestOptions) =>
+    get<{ scans: ScanJob[]; hub_error?: string }>(`${pbase()}/api/scans`, options),
+  createScan: (body: { target: string; mode: string; verify?: boolean; sniper?: boolean }) =>
+    post<{ job: ScanJob }>(`${pbase()}/api/scans`, body),
+  cancelScan: (id: string) =>
+    post<{ job: ScanJob }>(`${pbase()}/api/scans/${encodeURIComponent(id)}/cancel`),
+  // 已拉回的产物（案例目录切片），不触 Hub。
+  scanArtifacts: (id: string, options?: RequestOptions) =>
+    get<{ artifacts: ScanJobArtifact[] }>(
+      `${pbase()}/api/scans/${encodeURIComponent(id)}/artifacts`,
+      options,
+    ),
+  // 拉一次 Hub 归档的新产物并返回全量视图。
+  pullScanArtifacts: (id: string) =>
+    post<{ artifacts: ScanJobArtifact[] }>(
+      `${pbase()}/api/scans/${encodeURIComponent(id)}/artifacts`,
+      {},
+    ),
+  // 把拉回的 gogo 服务记录导入为资产（事实 + 证据）。
+  importScanAssets: (id: string) =>
+    post<ScanAssetImportResult>(`${pbase()}/api/scans/${encodeURIComponent(id)}/import`),
 
   assets: () => get<{ hosts: AssetHost[] }>(`${pbase()}/api/assets`).then((r) => r.hosts ?? []),
 
