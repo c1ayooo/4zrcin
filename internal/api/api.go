@@ -718,6 +718,12 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/nodes", s.setNodes)
 	mux.HandleFunc("GET /api/nodes/join", s.nodeJoin)
 	mux.HandleFunc("GET /api/nodes/{id}/terminal", s.nodeTerminal)
+	// Hub admin face (hubadmin.go): roster, guarded delete, self-report and UI
+	// entry of this instance's own Hub. Operator-only: the Hub token is a shell.
+	mux.HandleFunc("GET /api/hub/sessions", s.hubSessions)
+	mux.HandleFunc("DELETE /api/hub/sessions/{id}", s.hubSessionDelete)
+	mux.HandleFunc("GET /api/hub/status", s.hubStatus)
+	mux.HandleFunc("GET /api/hub/app", s.hubApp)
 	// The webshell ledger is project control state (docs/webshell.md): the
 	// operator registers and operates shells; a session manages shells
 	// through the participant face.
