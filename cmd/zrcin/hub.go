@@ -1004,6 +1004,9 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, map[string]any{"version": buildVersion})
 	case r.URL.Path == "/api/settings":
 		h.serveSettings(w, r)
+	case r.URL.Path == "/api/skills" || strings.HasPrefix(r.URL.Path, "/api/skills/"):
+		// 技能库的实例面：设置页与全局可用的列表（项目面同规则见 skills_api.go）。
+		api.ServeSkills(h.cfg.SkillsDir, w, r)
 	case r.URL.Path == "/api/llm-route" || strings.HasPrefix(r.URL.Path, "/api/llm-route/"):
 		h.serveRoute(w, r)
 	case r.URL.Path == "/api/settings/guardrail":

@@ -753,6 +753,10 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/ops/connections/{id}/files/transfer", s.opsTransferWS)
 	mux.HandleFunc("GET /api/ops/actions", s.listOpsActions)
 	mux.HandleFunc("POST /api/intents", s.createIntent)
+	// 技能库：操作员专属的上传/列表/删除，规则只有一份（skills_api.go）。实例
+	// 面的 /api/skills 由 hub mux 挂到同一个 ServeSkills。
+	mux.HandleFunc("/api/skills", s.skillsRoute)
+	mux.HandleFunc("/api/skills/{name}", s.skillsRoute)
 	// Plan-text edits are pre-dispatch only: a direction with a run keeps the
 	// brief that run was dispatched with (intent_edit.go).
 	mux.HandleFunc("PATCH /api/intents/{id}", s.editIntent)

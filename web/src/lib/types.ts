@@ -2380,6 +2380,20 @@ export interface OptionalToolInfo {
 }
 
 /**
+ * 技能库条目：目录名（意图 skills 字段的取值）加 frontmatter 描述。手工放进
+ * skills/ 目录、没有 frontmatter 的技能描述为空。
+ */
+export interface SkillEntry {
+  name: string
+  description?: string
+}
+
+/** POST /api/skills 的应答：装好的条目。 */
+export interface SkillUploadResult {
+  skill: SkillEntry
+}
+
+/**
  * The tool API gateway as the settings panel reads it. The document is the
  * masked YAML for the `gateway` section plus `cyberhub.proxy`: the harness's
  * secret fields read back as "***" and a save that posts the placeholder keeps

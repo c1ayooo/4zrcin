@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import {
   Button,
+  Checkbox,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -34,10 +35,13 @@ export function CreateIntentDialog({
   const [title, setTitle] = useSessionState('intent.title', '')
   const [description, setDescription] = useSessionState('intent.description', '')
   const [evalText, setEvalText] = useSessionState('intent.eval', '')
+  const [skills, setSkills] = useSessionState<string[]>('intent.skills', [])
   const [busy, setBusy] = useState(false)
   const [nodeID,setNodeID]=useSessionState('intent.node','default')
   const [error, setError] = useState('')
   const nodes = useLoad(api.nodes, [open])
+  // 技能库在对话框打开时读一次：派发按目录名解析，列表来自实例技能库。
+  const library = useLoad(api.skills, [open])
   const bound = (nodes.data?.nodes ?? []).filter((n) => n.bound)
 
   const input = useRef<HTMLTextAreaElement>(null)
@@ -50,6 +54,10 @@ export function CreateIntentDialog({
   // server rejects a dispatch to an unbound node (nodes.go checkNode).
   const nodeReady = nodeID === 'default' || bound.some((n) => n.id === nodeID)
   const ready = !checking && !dependencyError && bound.length > 0 && nodeReady
+  // 已删掉的技能不再出现在列表里，选择里残留的旧名字在提交时过滤掉——派发端
+  // 对选中的技能逐个解析，缺一个会拒绝整轮。
+  const availableSkills = library.data ?? []
+  const selectedSkills = skills.filter((name) => availableSkills.some((s) => s.name === name))
 
   async function submit() {
     if (submitting.current || !ready) return
@@ -66,6 +74,7 @@ export function CreateIntentDialog({
         title: title.trim(),
         description: description.trim(),
         eval: evalText.trim() || undefined,
+        skills: selectedSkills.length > 0 ? selectedSkills : undefined,
         // Authorization and prohibitions live in the project brief + built-in
         // constraints; an intent does not carry its own scope document.
         node: nodeID==='default'?undefined:nodeID,
@@ -74,6 +83,7 @@ export function CreateIntentDialog({
       setTitle('')
       setDescription('')
       setEvalText('')
+      setSkills([])
       setNodeID('default')
       onOpenChange(false)
       onCreated(created.id)
@@ -83,6 +93,10 @@ export function CreateIntentDialog({
       submitting.current = false
       setBusy(false)
     }
+  }
+
+  function toggleSkill(name: string, on: boolean) {
+    setSkills(on ? [...selectedSkills, name] : selectedSkills.filter((n) => n !== name))
   }
 
   return (
@@ -138,6 +152,28 @@ export function CreateIntentDialog({
               className="text-[12px]"
             />
           </Field>
+          {availableSkills.length > 0 && (
+            <fieldset className="space-y-1.5">
+              <legend className="text-[12px] font-medium leading-4 text-ink-2">技能（可选）</legend>
+              <div className="max-h-40 space-y-1 overflow-y-auto overscroll-contain pr-1 zrcin-scroll">
+                {availableSkills.map((skill) => (
+                  <label key={skill.name} className="flex cursor-pointer items-start gap-2 rounded-lg border border-hairline bg-surface-2/30 px-2.5 py-1.5 text-[12px] text-ink-2 hover:border-ink-3/40">
+                    <Checkbox
+                      aria-label={`携带技能 ${skill.name}`}
+                      className="mt-0.5"
+                      checked={selectedSkills.includes(skill.name)}
+                      onCheckedChange={(on) => toggleSkill(skill.name, on === true)}
+                    />
+                    <span className="min-w-0">
+                      <span className="block truncate font-mono text-[11px] text-ink-1">{skill.name}</span>
+                      {skill.description && <span className="zrcin-break block text-[11px] leading-4 text-ink-3">{skill.description}</span>}
+                    </span>
+                  </label>
+                ))}
+              </div>
+              <span className="block text-[11px] leading-4 text-ink-3">选中的技能整目录交给这一步的执行者；留空不带。</span>
+            </fieldset>
+          )}
           {checking ? <p role="status" className="text-xs text-ink-3">正在检查执行节点…</p> : dependencyError ? (
             <div role="alert" className="space-y-2 text-xs text-destructive">
               <p>暂时无法检查执行环境，输入已保留。请重试。</p>

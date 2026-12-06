@@ -87,6 +87,8 @@ import type {
   RetryResult,
   Run,
   RunCommandsResponse,
+  SkillEntry,
+  SkillUploadResult,
   RunHistoryPage,
   Notebook,
   NoteRef,
@@ -378,11 +380,18 @@ export const api = {
   egress: (mode: 'cached' | 'probe' = 'cached') => get<EgressStatus>(`/api/egress${mode === 'probe' ? '?probe=1' : ''}`),
   // The instance-level gate shared by verifier and report runs. It is not a
   // project setting: one value bounds every project's auxiliary calls.
-  runtimeSettings: () => get<RuntimeSettings>('/api/runtime-settings'),
-  // Both fields are optional and independent: an omitted one keeps its stored
+  runtimeSettings: () => get<RuntimeSettings>('/api/runtime-settings'),  // Both fields are optional and independent: an omitted one keeps its stored
   // value (a PUT body is never a full replacement).
   saveRuntimeSettings: (body: { auxiliary_concurrency?: number }) =>
     put<RuntimeSettings>('/api/runtime-settings', body),
+  // 技能库（实例级，操作员专属）：意图的 skills 字段按这里的目录名解析。
+  // 重名上传返回 409 skill_exists，带上 overwrite=true 才整目录覆盖。
+  skills: (options?: RequestOptions) =>
+    get<{ skills: SkillEntry[] }>('/api/skills', options).then((r) => r.skills ?? []),
+  uploadSkill: (file: File, overwrite = false) =>
+    upload<SkillUploadResult>(`/api/skills${overwrite ? '?overwrite=true' : ''}`, file),
+  deleteSkill: (name: string) =>
+    del<{ deleted: boolean; name: string }>(`/api/skills/${encodeURIComponent(name)}`),
   // The operator's self-service account card: rename and re-password, each
   // closed by the current password. The server re-issues the session on
   // success, so the login survives both changes.
