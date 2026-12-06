@@ -69,6 +69,10 @@ type File struct {
 	// from (docs/rules.md). It is the console's own section: the harness never
 	// sees it. nil = the defaults in rules_source.go.
 	RuleSource *RuleSource `json:"rule_source,omitempty"`
+	// OtelEnv is the OTLP export environment injected into the host child
+	// (docs/upstream-backlog.md 第 6 项). Console-owned like Runtime: the harness
+	// file never sees it. nil on a save keeps the stored pairs.
+	OtelEnv map[string]string `json:"otel_env,omitempty"`
 }
 
 // Store owns the harness model configuration and the instance settings.json
@@ -359,6 +363,13 @@ func (s *Store) Save(f File) error {
 		f.Runtime = s.f.Runtime
 		s.mu.RUnlock()
 	}
+	// Same rule for the OTLP export environment: a save that carries no
+	// otel_env keeps the stored pairs instead of silently unexporting spans.
+	if f.OtelEnv == nil {
+		s.mu.RLock()
+		f.OtelEnv = s.f.OtelEnv
+		s.mu.RUnlock()
+	}
 	// A model save mirrors the current key into the harness file, and it must
 	// not wipe the chain.
 	if f.Route == nil {
@@ -530,6 +541,12 @@ type View struct {
 	TrafficBodyRetentionExplicit       bool   `json:"traffic_body_retention_explicit"`
 	TrafficBodyRetentionSource         string `json:"traffic_body_retention_source,omitempty"`
 
+	// OtelEnv is the stored OTLP export environment (OTEL_* key/values) that the
+	// host child inherits. The values are endpoints and service names, not
+	// credentials, so they are echoed as-is; a save carrying the key replaces
+	// the whole map. Applied at host start: a changed save reports the restart.
+	OtelEnv map[string]string `json:"otel_env,omitempty"`
+
 	// Write-only inputs. They are never persisted or echoed.
 	SearchTavilyKey string `json:"search_tavily_key,omitempty"`
 	ClearSearchKey  bool   `json:"clear_search_key,omitempty"`
@@ -592,6 +609,9 @@ func (s *Store) View() View {
 	v.TrafficBodyRetentionMax = retention.Max
 	v.TrafficBodyRetentionExplicit = retention.Explicit
 	v.TrafficBodyRetentionSource = retention.Source
+	if env := s.OtelEnv(); len(env) > 0 {
+		v.OtelEnv = env
+	}
 	return v
 }
 

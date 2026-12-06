@@ -342,10 +342,11 @@ func main() {
 		Token:    hubAccessToken(secret, data),
 		RulesDir: lib.Dir,
 		// The host's sessions (commander and executors) inherit this
-		// environment; it carries the session shell init path and the model env,
-		// never a token (D109). An inherited ZRCIN_CONSOLE_TOKEN is dropped below
-		// even when zrcin itself was started with it.
-		Env:             hostEnv(eff.Env(), sessionEnv),
+		// environment; it carries the session shell init path, the model env and
+		// the settings page's OTLP export pairs, never a token (D109). An
+		// inherited ZRCIN_CONSOLE_TOKEN is dropped below even when zrcin itself
+		// was started with it.
+		Env:             hostEnv(eff.Env(), sessionEnv, st.OtelEnvList()),
 		DropEnvPrefixes: []string{"ZRCIN_CONSOLE_TOKEN"},
 		ExcludeTools:    excludeTools,
 		Args:            harnessArgs,

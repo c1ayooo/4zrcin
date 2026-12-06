@@ -114,3 +114,26 @@ func TestNodeArgsObserveFollowsOTelEndpointEnv(t *testing.T) {
 		})
 	}
 }
+
+// 设置页保存的 OTEL_ 环境经 Config.Env 注入子进程；observeKinds 读不到它就会
+// 漏掉 tools/commands/processes 三类观测，OTel 导出只剩空壳。实例环境的判断
+// 与进程环境的判断要等价。
+func TestNodeArgsObserveFollowsConfiguredEnv(t *testing.T) {
+	keys := []string{
+		"OTEL_EXPORTER_OTLP_ENDPOINT",
+		"OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+	}
+	for _, key := range keys {
+		t.Run(key, func(t *testing.T) {
+			for _, other := range keys {
+				t.Setenv(other, "")
+			}
+			h := &Host{addr: "http://127.0.0.1:18766", db: `D:\data\host\cyber-web.db`, token: "tok",
+				cfg: Config{Env: []string{key + "=http://collector.test:4317"}}}
+			kinds := observeKindsOf(t, h.nodeArgs(nil))
+			if len(kinds) != 4 {
+				t.Fatalf("--observe = %v, want the four kinds (configured env %s)", kinds, key)
+			}
+		})
+	}
+}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import { Cable, Check, Eye, EyeOff, FolderCog, KeyRound, TriangleAlert } from 'lucide-react'
-import { Badge, Button, Callout, EmptyState, Input, Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue, Skeleton, Spinner, Textarea } from '@cyber/ui'
+import { Cable, Check, Eye, EyeOff, FolderCog, KeyRound, Plus, TriangleAlert, X } from 'lucide-react'
+import { Badge, Button, Callout, Checkbox, EmptyState, Input, Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue, Skeleton, Spinner, Textarea } from '@cyber/ui'
 import { Page, Panel } from '@/components/Page'
 import { GuardrailPolicyCard } from '@/components/GuardrailPolicyCard'
 import { ProjectSettingsCard } from '@/components/ProjectSettingsCard'
@@ -12,6 +12,9 @@ import {
   concurrencyProblem,
   connectionProblems,
   mcpServersDraftText,
+  optionalToolsPayload,
+  optionalToolsProblem,
+  otelEnvProblem,
   parseMCPServersDraft,
   retentionBytesFromDraft,
   retentionDraft,
@@ -20,6 +23,7 @@ import {
   searchKeyStatus,
   settingsApplyNotice,
   settingsModelPayload,
+  sortedOtelEntries,
   TRAFFIC_RETENTION_MAX_MIB,
   TRAFFIC_RETENTION_MIN_MIB,
   type ConnectionNumberField,
@@ -90,6 +94,7 @@ export function SettingsPage() {
      <div className="grid items-start gap-4 @min-[58rem]:grid-cols-2">
       <RuntimeConcurrencyPanel runtime={runtime} />
       <TrafficRetentionPanel settings={settings} />
+      {settings.data && <ObservabilityPanel settings={settings} />}
       {settings.data?.guardrail && <GuardrailPolicyCard
        guardrail={settings.data.guardrail}
        onSaved={settings.data.guardrail_editable ? settings.setData : undefined}
@@ -700,6 +705,139 @@ export function TrafficRetentionPanel({ settings }: { settings: AsyncState<Setti
   </p>
   <div aria-live="polite" className="space-y-2">
    {apply && <Callout tone={apply.tone}>{apply.text}</Callout>}
+   {error && <Callout tone="destructive">{error}</Callout>}
+   {settings.error && <Callout tone="warning">读取设置失败：{settings.error}</Callout>}
+  </div>
+ </Panel>
+}
+
+/**
+ * 观测导出: the OTLP environment injected into the host child. The harness's
+ * otelext (OptionsFromEnv) reads the standard OTEL_* contract from the child
+ * environment; with an endpoint configured the node also starts observing
+ * tools/commands/processes, which is what makes those spans useful. Values are
+ * endpoints and service names, not credentials, so they echo back verbatim.
+ * The pairs only apply at host start, so a changed save reports the restart the
+ * same way the product sections do.
+ */
+export function ObservabilityPanel({ settings }: { settings: AsyncState<SettingsView> }) {
+ const data = settings.data
+ const [rows, setRows] = useState<{ key: string; value: string }[]>([])
+ const baseline = useRef('')
+ const [busy, setBusy] = useState(false)
+ const [error, setError] = useState('')
+ const [fieldError, setFieldError] = useState('')
+ const [apply, setApply] = useState<{ tone: 'success' | 'warning' | 'info'; text: string } | null>(null)
+ const lock = useRef(false)
+ const uid = useId()
+ useEffect(() => {
+  if (!data) return
+  const next = JSON.stringify(data.otel_env ?? {})
+  const old = baseline.current
+  baseline.current = next
+  setRows(current => (old === '' ? sortedOtelEntries(data.otel_env).map(([key, value]) => ({ key, value })) : current))
+ }, [data])
+ const draftProblem = otelEnvProblem(Object.fromEntries(rows.filter(r => r.key.trim()).map(r => [r.key.trim(), r.value])))
+ const duplicateKey = (() => {
+  const seen = new Set<string>()
+  for (const row of rows) {
+   const key = row.key.trim()
+   if (!key) continue
+   if (seen.has(key)) return key
+   seen.add(key)
+  }
+  return ''
+ })()
+ const dirty = !!data && baseline.current !== '' && JSON.stringify(Object.fromEntries(sortedOtelEntries(data.otel_env))) !== JSON.stringify(Object.fromEntries(rows.filter(r => r.key.trim()).map(r => [r.key.trim(), r.value])))
+ async function save() {
+  if (lock.current || !data || !dirty) return
+  const problem = draftProblem ?? (duplicateKey ? `键「${duplicateKey}」重复了` : null)
+  if (problem) {
+   setFieldError(problem); setError(''); setApply(null)
+   return
+  }
+  lock.current = true
+  setBusy(true); setError(''); setFieldError(''); setApply(null)
+  try {
+   // A PUT applies the whole request view, so the model half rides along;
+   // carrying otel_env replaces the whole map ({} clears every pair).
+   const next = await api.saveSettings({
+    ...settingsModelPayload(data),
+    otel_env: Object.fromEntries(rows.filter(r => r.key.trim()).map(r => [r.key.trim(), r.value])),
+   })
+   settings.setData(next)
+   baseline.current = JSON.stringify(next.otel_env ?? {})
+   setRows(sortedOtelEntries(next.otel_env).map(([key, value]) => ({ key, value })))
+   setApply(settingsApplyNotice(next))
+  } catch (e) { setError(e instanceof Error ? e.message : String(e)) } finally { lock.current = false; setBusy(false) }
+ }
+ return <Panel
+  title="观测导出"
+  extra={<Badge variant="outline" size="sm">{(data?.otel_env && Object.keys(data.otel_env).length > 0) ? `已配置 ${Object.keys(data.otel_env).length} 个变量` : '未配置'}</Badge>}
+  bodyClassName="@container space-y-3"
+  data-testid="observability-settings"
+ >
+  <p className="text-body text-ink-2">
+   把宿主的工具、命令与进程观测导出到 OpenTelemetry。填 OTLP 端点即启用；不配置则不导出。
+  </p>
+  {rows.length === 0 ? (
+   <EmptyState compact title="未配置 OTLP 端点" description="添加 OTEL_EXPORTER_OTLP_ENDPOINT 后，节点会随导出开启三类观测。" />
+  ) : (
+   <div className="space-y-2">
+    {rows.map((row, index) => (
+     <div key={index} className="grid gap-1.5 sm:grid-cols-[minmax(0,5fr)_minmax(0,6fr)_auto] sm:items-center">
+      <Input
+       aria-label={`变量名 ${index + 1}`}
+       value={row.key}
+       spellCheck={false}
+       autoCapitalize="none"
+       autoComplete="off"
+       placeholder="OTEL_EXPORTER_OTLP_ENDPOINT"
+       className="min-w-0 font-mono text-caption"
+       onChange={(e) => { setRows(current => current.map((r, i) => i === index ? { ...r, key: e.target.value } : r)); setFieldError('') }}
+      />
+      <Input
+       aria-label={`变量值 ${index + 1}`}
+       value={row.value}
+       spellCheck={false}
+       autoComplete="off"
+       placeholder="http://collector.internal:4318"
+       className="min-w-0 font-mono text-caption"
+       onChange={(e) => { setRows(current => current.map((r, i) => i === index ? { ...r, value: e.target.value } : r)); setFieldError('') }}
+      />
+      <Button
+       type="button"
+       size="icon-sm"
+       variant="ghost"
+       aria-label={`移除 ${row.key || '变量'}`}
+       onClick={() => { setRows(current => current.filter((_, i) => i !== index)); setFieldError('') }}
+      >
+       <X className="h-3.5 w-3.5" aria-hidden="true" />
+      </Button>
+     </div>
+    ))}
+   </div>
+  )}
+  <div className="flex flex-wrap items-center gap-2">
+   <Button
+    type="button"
+    size="sm"
+    variant="outline"
+    onClick={() => { setRows(current => [...current, { key: '', value: '' }]); setFieldError('') }}
+   >
+    <Plus className="h-3.5 w-3.5" aria-hidden="true" /> 添加变量
+   </Button>
+   <Button type="button" size="sm" variant="secondary" onClick={() => void save()} disabled={busy || !dirty} aria-busy={busy}>
+    {busy && <Spinner size="sm" className="h-3.5 w-3.5" />}
+    保存观测导出
+   </Button>
+  </div>
+  <p className="text-caption text-ink-3">
+   只接受 OTEL_ 开头的键。端点示例：OTEL_EXPORTER_OTLP_ENDPOINT=http://collector:4318；协议只支持 http/protobuf。保存后随宿主重启生效。
+  </p>
+  <div aria-live="polite" className="space-y-2">
+   {apply && <Callout tone={apply.tone}>{apply.text}</Callout>}
+   {(fieldError || draftProblem) && <Callout tone="destructive">{fieldError || draftProblem}</Callout>}
    {error && <Callout tone="destructive">{error}</Callout>}
    {settings.error && <Callout tone="warning">读取设置失败：{settings.error}</Callout>}
   </div>

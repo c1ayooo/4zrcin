@@ -2361,6 +2361,22 @@ export interface SettingsView {
   }
   /** 多账号路由托管中：模型半区只读，连接与账号改走 PUT /api/llm-route。 */
   route_managed?: boolean
+  /**
+   * 观测导出（OTLP）环境：注入宿主子进程的 OTEL_* 键值。端点与服务名不是凭据，
+   * 原样回显；只在宿主启动时注入，保存有变更会报重启。PUT 携带该键即整体替换
+   * （空对象 = 全部清除），不携带 = 保持已存值。
+   */
+  otel_env?: Record<string, string>
+  /** 可选工具组：已启用的组名。空/缺省 = 全部启用（harness 的缺省行为）。 */
+  optional_tools?: string[]
+  /** 可选工具组的名单与说明，来自服务端（上游装配点的枚举），前端不持有。 */
+  optional_tools_all?: OptionalToolInfo[]
+}
+
+/** 一个可选工具组：harness 装配点的组名加一句面向操作员的说明。 */
+export interface OptionalToolInfo {
+  name: string
+  label: string
 }
 
 /**

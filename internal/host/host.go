@@ -717,18 +717,38 @@ var otelEndpointEnv = []string{
 // observeKinds is the --observe value for the local scan node.
 //
 // http is always on: it feeds the console's traffic page. The extra kinds are
-// appended only when an OTLP endpoint is configured in the process environment,
-// so a deployment without a collector does not add observation rows nothing
-// reads. This is opt-in through the environment, never a 4zrcin default; the
-// host passes its own environment to the scan (childEnv), so the harness's OTel
-// exporters and these observe kinds see the same endpoint.
+// appended only when an OTLP endpoint is configured — in the process
+// environment or in the instance's configured child environment (the settings
+// page's 观测导出 rides Config.Env) — so a deployment without a collector does
+// not add observation rows nothing reads. This is opt-in through the
+// environment, never a 4zrcin default; the host passes that same environment to
+// the scan (childEnv), so the harness's OTel exporters and these observe kinds
+// see the same endpoint.
 func (h *Host) observeKinds() string {
 	for _, key := range otelEndpointEnv {
 		if strings.TrimSpace(os.Getenv(key)) != "" {
 			return "http,tools,commands,processes"
 		}
 	}
+	for _, kv := range h.cfg.Env {
+		k, v, ok := strings.Cut(kv, "=")
+		if !ok || strings.TrimSpace(v) == "" {
+			continue
+		}
+		for _, key := range otelEndpointEnv {
+			if envKeyIs(k, key) {
+				return "http,tools,commands,processes"
+			}
+		}
+	}
 	return "http"
+}
+
+// envKeyIs compares one environment entry's key case-insensitively: Windows
+// environments are case-preserving but case-insensitive, and the child sees
+// both spellings as the same variable.
+func envKeyIs(entryKey, want string) bool {
+	return strings.EqualFold(strings.TrimSpace(entryKey), want)
 }
 
 // execLaunch treats the two processes as one supervised unit. Whichever exits

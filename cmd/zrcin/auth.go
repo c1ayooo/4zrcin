@@ -375,13 +375,16 @@ func isCommanderDeadlinePath(path string) bool {
 }
 
 // hostEnv is the environment the local harness host starts with: the model's
-// own variables, the Python UTF-8 defaults, and the path to the session shell
-// init. No credential is placed here: every session on a host inherits this
-// environment, so a token in it belongs to the executors too. The init script
-// exports a per-session token/base from the caller's own case at shell start;
-// the operator token is dropped from the child env as well (D109).
-func hostEnv(modelEnv []string, sessionEnv string) []string {
+// own variables, the settings page's OTLP export pairs, the Python UTF-8
+// defaults, and the path to the session shell init. No credential is placed
+// here: every session on a host inherits this environment, so a token in it
+// belongs to the executors too. The init script exports a per-session
+// token/base from the caller's own case at shell start; the operator token is
+// dropped from the child env as well (D109). The OTEL_ pairs come from
+// settings.OtelEnvList, whose validator only admits OTEL_-prefixed keys.
+func hostEnv(modelEnv []string, sessionEnv string, otelEnv []string) []string {
 	out := append([]string{}, modelEnv...)
+	out = append(out, otelEnv...)
 	if path := strings.TrimSpace(sessionEnv); path != "" {
 		// Git Bash on Windows accepts forward slashes; a backslash path would be
 		// read as escapes.

@@ -176,7 +176,7 @@ func (a routePushAdapter) Push(ctx context.Context, m settings.Model, rejectWind
 		return err
 	}
 	// The next launch (crash restart) must come up on this connection too.
-	local.StageConfig(hostEnv(m.Env(), a.h.SessionEnv), hubArgs, scanArgs)
+	local.StageConfig(hostEnv(m.Env(), a.h.SessionEnv, a.st.OtelEnvList()), hubArgs, scanArgs)
 	return nil
 }
 

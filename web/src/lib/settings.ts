@@ -1,5 +1,6 @@
 import type {
   MCPServerConfig,
+  OptionalToolInfo,
   ProjectInfo,
   SettingsCheck,
   SettingsGuardrailSummary,
@@ -420,6 +421,45 @@ export function guardrailLLMLabel(llm?: SettingsGuardrailSummary['llm']): string
   if (llm.model?.trim()) parts.push(llm.model.trim())
   if (llm.base_url?.trim()) parts.push(llm.base_url.trim())
   return parts.join(' · ')
+}
+
+// ---- 观测导出（OTLP 环境变量，宿主子进程注入） ----
+//
+// 设置页保存的 OTEL_* 键值对经宿主环境进 harness 的 otelext（OptionsFromEnv）。
+// 白名单与服务器同一条规则：只有 OTEL_ 开头、大写字母/数字/下划线的键，值不能
+// 为空、不能带换行。PUT 携带 otel_env 即整体替换，空对象 = 全部清除。
+
+const otelKeyPattern = /^OTEL_[A-Z0-9_]+$/
+
+/** The first problem in the draft, or null. Mirrors the server's validation. */
+export function otelEnvProblem(env: Record<string, string>): string | null {
+  for (const [key, value] of Object.entries(env)) {
+    if (!otelKeyPattern.test(key)) return `键「${key || '（空）'}」只能用 OTEL_ 开头的大写字母、数字和下划线`
+    if (!value.trim()) return `${key} 的值不能为空`
+    if (/[\n\r\0]/.test(value)) return `${key} 的值不能包含换行`
+  }
+  return null
+}
+
+/** Rows in stable key order; the server stores and echoes sorted K=V pairs. */
+export function sortedOtelEntries(env: Record<string, string> | undefined): [string, string][] {
+  return Object.entries(env ?? {}).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+}
+
+// ---- 可选工具组（harness agent.tools） ----
+
+/** The checked groups as the PUT body, in the server's sorted order. */
+export function optionalToolsPayload(selected: string[]): string[] {
+  return [...selected].sort()
+}
+
+/** A name outside the engine-declared registry is a typo that would silently
+ *  enable nothing; report it before the request. */
+export function optionalToolsProblem(selected: string[], known: OptionalToolInfo[]): string | null {
+  for (const name of selected) {
+    if (!known.some((tool) => tool.name === name)) return `未知的工具组「${name}」`
+  }
+  return null
 }
 
 // ---- 流量捕获保留上限（scan 节点范围，所有项目共享） ----
