@@ -66,7 +66,7 @@ before(async () => {
   })
   mod = await server.ssrLoadModule('/src/components/ScopeRulesCard.tsx')
   const redlines = await server.ssrLoadModule('/src/components/RedlinesPanel.tsx')
-  mod = { ...mod, RedlinesEditor: redlines.RedlinesEditor }
+  mod = { ...mod, RedlinesEditor: redlines.RedlinesEditor, RedlinesPanel: redlines.RedlinesPanel }
   ;({ api, ApiError } = await server.ssrLoadModule('/src/lib/api.ts'))
 })
 
@@ -184,3 +184,23 @@ test('unconfigured states read as such, not as empty tables', async () => {
   assert.match(text(), /还没配规则表/)
   assert.match(text(), /未配置/)
 })
+
+test('未配置的实例红线（fence 为 null）直接渲染空配置的编辑器，不是空壳', async () => {
+  // {"configured":false,"fence":null} 是最常见的初始状态：操作员第一眼就要能
+  // 加第一条红线，而不是只有标题和空白。
+  api.redlines = async () => ({ configured: false, fence: null })
+  await act(async () => { renderer = create(React.createElement(mod.RedlinesPanel)) })
+  await act(async () => { await new Promise((r) => setTimeout(r, 0)) })
+  assert.ok(renderer!.root.findAll((n) => (n.props as any)?.['data-testid'] === 'redlines-editor').length > 0,
+    'the editor must render on an unconfigured instance')
+  assert.match(text(), /加命令行/)
+  assert.match(text(), /加域名/)
+  assert.match(text(), /加放行域名/)
+  // 空配置没有行可编辑：不出现任何行输入，也不出现读取错误。
+  assert.ok(byLabelAll('命令正则').length === 0, 'no rows on an empty config')
+  assert.ok(!renderer!.root.findAll((n) => (n.props as any)?.role === 'alert').length, 'no error shown')
+})
+
+function byLabelAll(label: string) {
+  return renderer!.root.findAllByType('input').filter((node) => node.props['aria-label'] === label)
+}

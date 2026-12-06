@@ -45,9 +45,12 @@ export function RedlinesPanel() {
         <SkeletonCard />
       ) : redlines.error ? (
         <Callout tone="destructive">红线没读到：{redlines.error}</Callout>
-      ) : fence ? (
-        <RedlinesEditor base={fence} onSaved={redlines.reload} />
-      ) : null}
+      ) : (
+        // 未配置（{"configured":false,"fence":null}）是最常见的初始状态：
+        // 直接给空配置的编辑器，操作员当场就能加第一条红线；编辑器的空行
+        // 与「启用」开关本身已经说明了未配置，不再加徽章或说明文字。
+        <RedlinesEditor base={fence ?? emptyFenceConfig()} onSaved={redlines.reload} />
+      )}
     </Panel>
   )
 }
