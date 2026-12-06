@@ -46,7 +46,7 @@ func (s *Server) nodeJoin(w http.ResponseWriter, r *http.Request) {
 	note := "在共享数据目录启动 scan；跨机器时将 server-url 主机改成 Hub 可达地址，保留凭据和 node-id 供重连复用。Hub 需监听该地址；节点须共享项目文件，--agent-api-base 指定的控制面 API 也必须可达。"
 	if r.URL.Query().Get("shared") == "false" {
 		args = append(args, "--evidence")
-		note = "在不共享目录启动 scan：--evidence 让节点把案例目录里的改动作为证据回传控制面（不回传则执行者写的东西到不了控制面）；开局输入随每轮回合自动播种，无需挂载共享目录。跨机器时将 server-url 主机改成 Hub 可达地址，保留凭据和 node-id 供重连复用，--agent-api-base 指定的控制面 API 也必须可达。"
+		note = "在不共享目录启动 scan：--evidence 回传 shell 进程里写的案例改动；write/edit 工具写的当前回传不了（上游缺陷），需要证据的内容用 shell 写。开局输入随每轮回合自动播种，无需挂载共享目录；node-id 须为十六进制。跨机器时将 server-url 主机改成 Hub 可达地址，保留凭据和 node-id 供重连复用，--agent-api-base 指定的控制面 API 也必须可达。"
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, map[string]any{"server_url": u.String(), "args": args, "workspace": s.CaseRoot, "note": note})
