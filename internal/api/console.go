@@ -91,7 +91,7 @@ func (s *Server) consoleMessage(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error(), "code": "model_not_configured"})
 		return
 	}
-	attBlock, err := s.attachmentPromptBlock(req.Attachments)
+	attBlock, images, err := s.attachmentPromptBlock(req.Attachments)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error(), "code": "attachment_invalid"})
 		return
@@ -131,26 +131,33 @@ func (s *Server) consoleMessage(w http.ResponseWriter, r *http.Request) {
 	// failures and draft registrations are journal events, not response
 	// fields, so the conversation stays the ledger.
 	userPrompt := s.consoleRoundPrompt(req.Text, attBlock)
-	go s.runConsoleRound(run.ID, j, client, userPrompt)
+	go s.runConsoleRound(run.ID, j, client, userPrompt, images)
 
 	writeJSON(w, http.StatusAccepted, map[string]any{"run_id": run.ID})
 }
 
 // runConsoleRound is the detached body of one console assistant round. It
 // owns the journal from here on: every outcome — reply, failure, drafts —
-// lands in it, and closing it is this function's last act.
-func (s *Server) runConsoleRound(runID string, j *runJournal, client *modelclient.Client, userPrompt string) {
+// lands in it, and closing it is this function's last act. images are the
+// operator's image attachments, already validated and read; they ride the
+// user message as inline image parts.
+func (s *Server) runConsoleRound(runID string, j *runJournal, client *modelclient.Client, userPrompt string, images []modelclient.Image) {
 	defer s.closeJournal(runID)
 	appendLine := func(v map[string]any) {
 		_ = j.append(v)
 	}
 
+	userMsg := modelclient.Message{Role: "user", Content: userPrompt}
+	for _, img := range images {
+		image := img
+		userMsg.Parts = append(userMsg.Parts, modelclient.Part{Image: &image})
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Minute)
 	defer cancel()
 	scanner := newReplyStreamScanner()
 	result, err := client.ChatStream(ctx, []modelclient.Message{
 		{Role: "system", Content: consoleSystemPrompt},
-		{Role: "user", Content: userPrompt},
+		userMsg,
 	}, func(chunk string) {
 		if text := scanner.feed(chunk); text != "" {
 			appendLine(map[string]any{"kind": "message_delta", "text": text})
@@ -244,39 +251,60 @@ func (s *Server) newRoundClient() (*modelclient.Client, error) {
 }
 
 // attachmentPromptBlock validates upload paths and inlines readable content.
-// Text attachments ride in the prompt (bounded); binaries are named only —
-// the assistant may cite the path, it may not pretend to have seen the bytes.
-func (s *Server) attachmentPromptBlock(atts []consoleAttachment) (string, error) {
+// Text attachments ride in the prompt (bounded); images become the round's
+// inline image parts (the model sees the bytes, the block only names them);
+// other binaries are named only — the assistant may cite the path, it may not
+// pretend to have seen the bytes. The same image path attached twice rides
+// once.
+func (s *Server) attachmentPromptBlock(atts []consoleAttachment) (string, []modelclient.Image, error) {
 	if len(atts) == 0 {
-		return "", nil
+		return "", nil, nil
 	}
 	var b strings.Builder
+	var images []modelclient.Image
+	seen := map[string]bool{}
 	b.WriteString("\n\n## 操作员附件\n")
 	for _, a := range atts {
 		clean := filepath.Clean(a.Path)
 		if !filepath.IsLocal(clean) || strings.HasPrefix(clean, "..") {
-			return "", fmt.Errorf("附件路径 %q 必须是案例目录内的相对路径", a.Path)
+			return "", nil, fmt.Errorf("附件路径 %q 必须是案例目录内的相对路径", a.Path)
 		}
 		abs := filepath.Join(s.CaseRoot, filepath.FromSlash(clean))
 		root := filepath.Clean(s.CaseRoot)
 		if abs != root && !strings.HasPrefix(abs, root+string(os.PathSeparator)) {
-			return "", fmt.Errorf("附件 %q 超出案例目录", a.Path)
+			return "", nil, fmt.Errorf("附件 %q 超出案例目录", a.Path)
 		}
 		info, err := os.Stat(abs)
 		if err != nil {
-			return "", fmt.Errorf("附件 %q 不存在", a.Path)
+			return "", nil, fmt.Errorf("附件 %q 不存在", a.Path)
 		}
 		if info.Size() > aopexec.MaxMediaBytes {
-			return "", fmt.Errorf("附件 %q 超过单文件大小上限", a.Path)
+			return "", nil, fmt.Errorf("附件 %q 超过单文件大小上限", a.Path)
 		}
 		name := a.Name
 		if name == "" {
 			name = filepath.Base(clean)
 		}
+		mime := strings.ToLower(strings.TrimSpace(a.MIME))
+		if strings.HasPrefix(mime, "image/") {
+			// 同一张图只带一次：重复引用同一附件路径不重复入请求。
+			if seen[clean] {
+				fmt.Fprintf(&b, "\n- %s（与前一条同一文件，图像只附带一次）\n", name)
+				continue
+			}
+			seen[clean] = true
+			data, err := os.ReadFile(abs)
+			if err != nil {
+				return "", nil, fmt.Errorf("读取附件 %q 失败：%w", a.Path, err)
+			}
+			images = append(images, modelclient.Image{MIME: strings.TrimSpace(a.MIME), Data: data})
+			fmt.Fprintf(&b, "\n- %s（%s，%d 字节；已作为图像内容附带）\n", name, mimeOrUnknown(a.MIME), info.Size())
+			continue
+		}
 		if isTextAttachment(a.MIME, clean) {
 			data, err := os.ReadFile(abs)
 			if err != nil {
-				return "", fmt.Errorf("读取附件 %q 失败：%w", a.Path, err)
+				return "", nil, fmt.Errorf("读取附件 %q 失败：%w", a.Path, err)
 			}
 			text := string(data)
 			const maxInline = 256 * 1024
@@ -288,7 +316,7 @@ func (s *Server) attachmentPromptBlock(atts []consoleAttachment) (string, error)
 			fmt.Fprintf(&b, "\n- %s（%s，%d 字节；二进制内容未读取，只能按路径引用）\n", name, mimeOrUnknown(a.MIME), info.Size())
 		}
 	}
-	return b.String(), nil
+	return b.String(), images, nil
 }
 
 func isTextAttachment(mime, path string) bool {

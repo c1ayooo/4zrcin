@@ -11,6 +11,7 @@ package api
 // builds its prompt, not by a gate here.
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"net/http"
@@ -77,6 +78,18 @@ func (s *Server) uploadAttachments(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 400, "打开上传文件失败："+err.Error())
 			return
 		}
+		// 按类型识别图片：浏览器对拖拽的截图常报 application/octet-stream，
+		// 只看声明 MIME 会把图片当成普通二进制。声明不是 image/ 时嗅探幻数，
+		// 认出常见位图就改记对应的 image/*；其余内容维持现状。
+		head := make([]byte, 512)
+		headLen, _ := io.ReadFull(src, head)
+		head = head[:headLen]
+		mime := fh.Header.Get("Content-Type")
+		if !strings.HasPrefix(strings.ToLower(mime), "image/") {
+			if sniffed := sniffImageMIME(head); sniffed != "" {
+				mime = sniffed
+			}
+		}
 		name := fmt.Sprintf("%d-%02d-%s", stamp, i, sanitizeUploadName(fh.Filename))
 		dstPath := filepath.Join(dir, name)
 		dst, err := os.OpenFile(dstPath, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
@@ -85,9 +98,17 @@ func (s *Server) uploadAttachments(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 500, "写入上传文件失败："+err.Error())
 			return
 		}
-		n, copyErr := io.Copy(dst, src)
+		if _, err := dst.Write(head); err != nil {
+			src.Close()
+			dst.Close()
+			_ = os.Remove(dstPath)
+			writeErr(w, 500, "写入上传文件失败："+err.Error())
+			return
+		}
+		written, copyErr := io.Copy(dst, src)
 		closeErr := dst.Close()
 		src.Close()
+		n := int64(len(head)) + written
 		if copyErr != nil || closeErr != nil {
 			_ = os.Remove(dstPath)
 			writeErr(w, 500, "写入上传文件失败")
@@ -101,11 +122,30 @@ func (s *Server) uploadAttachments(w http.ResponseWriter, r *http.Request) {
 		out = append(out, uploadedFile{
 			Path:  uploadSubdir + "/" + name,
 			Name:  fh.Filename,
-			MIME:  fh.Header.Get("Content-Type"),
+			MIME:  mime,
 			Bytes: n,
 		})
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"files": out})
+}
+
+// sniffImageMIME recognizes the common raster formats by their magic bytes.
+// The declared Content-Type wins whenever it already says image/; this is only
+// the fallback for clients that label a screenshot octet-stream.
+func sniffImageMIME(head []byte) string {
+	switch {
+	case len(head) >= 8 && bytes.Equal(head[:8], []byte{0x89, 'P', 'N', 'G', 0x0D, 0x0A, 0x1A, 0x0A}):
+		return "image/png"
+	case len(head) >= 3 && head[0] == 0xFF && head[1] == 0xD8 && head[2] == 0xFF:
+		return "image/jpeg"
+	case len(head) >= 6 && (string(head[:6]) == "GIF87a" || string(head[:6]) == "GIF89a"):
+		return "image/gif"
+	case len(head) >= 12 && string(head[:4]) == "RIFF" && string(head[8:12]) == "WEBP":
+		return "image/webp"
+	case len(head) >= 2 && head[0] == 'B' && head[1] == 'M':
+		return "image/bmp"
+	}
+	return ""
 }
 
 // sanitizeUploadName keeps the filename inside the upload directory: only the
