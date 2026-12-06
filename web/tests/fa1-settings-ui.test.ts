@@ -33,8 +33,16 @@ before(async () => {
       sessionStorage: { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) },
       addEventListener() {},
       removeEventListener() {},
+      // 设置页的组件树用到全套计时器：usePoll 用 setInterval/clearInterval，
+      // useDebounced 用 setTimeout/clearTimeout（缺了会在渲染中途抛
+      // "window.clearTimeout is not a function"，测试文件随机中断）。
+      // requestAnimationFrame 补齐给可能的滚动/动画路径，回调退化为宏任务。
       setInterval,
       clearInterval,
+      setTimeout,
+      clearTimeout,
+      requestAnimationFrame: (cb: (now: number) => void) => setTimeout(() => cb(performance.now()), 0) as unknown as number,
+      cancelAnimationFrame: (id: number) => clearTimeout(id),
     },
   })
   Object.defineProperty(globalThis, 'document', { configurable: true, value: { visibilityState: 'visible', addEventListener() {}, removeEventListener() {} } })

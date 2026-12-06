@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --test-force-exit \"tests/*.test.ts\"",
+    "test": "node --test --test-concurrency=1 --test-force-exit \"tests/*.test.ts\"",
     "preview": "vite preview"
   },
   "dependencies": {
