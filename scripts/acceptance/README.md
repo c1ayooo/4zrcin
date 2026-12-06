@@ -63,10 +63,10 @@ node scripts/acceptance/preview-proxy.mjs
 ```bash
 export ZRCIN_HARNESS_BIN="$PWD/bin/cyber-harness"
 export ZRCIN_SCAN_BIN="$PWD/bin/cyber-scan"
-go test ./internal/api ./internal/host ./internal/node ./cmd/zrcin -run 'Harness|SplitHost|NativeMultiScan' -count=1 -v
+go test ./internal/api ./internal/host ./internal/node ./cmd/zrcin -run 'Harness|SplitHost|NativeMultiScan|ProbeTrackedSession' -count=1 -v
 ```
 
-测试使用临时项目、本地假模型网关和受控 fixture，启动测试宿主并在退出时停止它。它们验证 Skill 展开、协议和宿主适配，不证明实际漏洞发现能力。未设置这两个变量时相关测试跳过。
+测试使用临时项目、本地假模型网关和受控 fixture，启动测试宿主并在退出时停止它。`-run` 覆盖四组用例：宿主与节点适配（`Harness*`，含压缩边界、交接回执、续接/改派与长链 e2e）、拆分宿主恢复（`SplitHost`）、多节点扫描派发（`NativeMultiScan`）与会话时间线重附着（`ProbeTrackedSession`，`internal/api/reattach_integration_test.go`）。它们验证 Skill 展开、协议和宿主适配，不证明实际漏洞发现能力。未设置这两个变量时相关测试跳过。
 
 ## 演示目标
 

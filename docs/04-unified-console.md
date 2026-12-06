@@ -36,6 +36,8 @@
 
 **上下文**（`consoleRoundPrompt`）：项目三份文档原文（约束、起点、目标）、账本摘要（最新 50 条意图的状态与停止原因）、被 `@` 引用的意图全文（最多 8 条，每条描述截 1500 字符）、操作员消息与附件块。运行态（run 状态、事件流、审批记录）不进上下文。
 
+`image/` 附件读进内存作为回合消息的**图像段**随请求发出（OpenAI 的 data URL / Anthropic 的 base64 source，`internal/modelclient/content.go`）；同一附件路径引用两次只带一份图像段，附件块里注明「图像只附带一次」。非图片二进制维持「未读取，只能按路径引用」。
+
 **回复**是 JSON：`{"reply": string, "drafts": [{title, goal, acceptance[], sources:[{kind, ref}]}]}`，来源的 `kind` 取 `fact` / `evidence` / `doc` / `thread`。解析规则（`parseConsoleReply`）：剥掉 ```` ```json ```` 围栏后解析；不是 JSON 时把原文当作回复、不带草案；回复与草案都为空报错；任一草案缺标题、验收标准或来源时**整包草案作废、回复保留**，journal 记一条 `warning`。草案条数不设上限。
 
 **回合是一次普通的 run**：`purpose` 为 `console`、节点为 `local`，接口立即返回 202 `{run_id}`，回合在后台 goroutine 里跑（上限 3 分钟），模型未配置时返回 503 `model_not_configured`。模型失败是 journal 里的 `error` 事件加 run 失败，不是 HTTP 错误码。
@@ -46,7 +48,7 @@
 
 | kind | 内容 |
 | --- | --- |
-| `input` | 操作员文本与附件块（不含三份文档与账本摘要），`prompt_section: console_round` |
+| `input` | 操作员文本与附件块（不含三份文档与账本摘要），图片附件如实标注已附带，`prompt_section: console_round` |
 | `message_delta` | 增量回复文本 |
 | `message` | 闭合的助手回复，以解析结果为准 |
 | `console_drafts` | 已落库的草案意图 id；没有草案时不写 |
@@ -71,7 +73,8 @@ harness 会话与复核凭据读事件流时遵守与事件接口相同的规则
 - 落在 `<案例根>/_console/uploads`（物理位置 `cases/_console/uploads`），随项目导出的 `cases/**` 带走，不进 `.zrcin`。
 - 单文件 8 MiB、单请求 64 MiB；全局请求体上限（`cmd/zrcin/limits.go`）对这条路径放宽到 64 MiB。
 - 文件名清洗为 `[A-Za-z0-9._-]`，落盘名带纳秒时间戳与序号。响应 201 `{files: [{path, name, mime, bytes}]}`，`path` 相对案例根、用正斜杠。
-- 助手消息的 `attachments[]` 引用上传结果：路径必须落在案例根内、文件存在且不超过 8 MiB，否则 400 `attachment_invalid`。文本类附件内联进上下文（超 256 KiB 截断）；二进制只给名字、大小与类型，并注明未读取。
+- 声明 MIME 不是 `image/` 的文件按幻数嗅探（PNG/JPEG/GIF/WebP/BMP），认出就改记对应的 `image/*`——浏览器对拖拽截图常报 `application/octet-stream`。其余内容照原样记录。
+- 助手消息的 `attachments[]` 引用上传结果：路径必须落在案例根内、文件存在且不超过 8 MiB，否则 400 `attachment_invalid`。文本类附件内联进上下文（超 256 KiB 截断）；`image/` 附件作为图像段随回合发出（见第 4 节）；其余二进制只给名字、大小与类型，并注明未读取。
 - 上传内容不登记为事实。`POST /api/directives`（定向消息与持续指令）的请求没有附件字段，附件只能随助手消息提交。
 
 ## 7. 前端结构
@@ -79,6 +82,8 @@ harness 会话与复核凭据读事件流时遵守与事件接口相同的规则
 ```
 web/src/console/
   ConsoleView.tsx      # 面板主体：左栏会话列表 + 右栏详情 + 底部固定 Composer；DraftCard 是文件内组件
+  SubagentsCard.tsx    # 执行会话的子会话卡：运行中 5s 轮询，run 结束后取一次快照并停刷
+  attachment.ts        # 图片附件判定（与上传识别同一规则：MIME 以 image/ 开头）
   model.ts             # runs + intents → 会话列表；意图分组
   stream.ts            # EventSource 消费 events/stream（Last-Event-ID 续传）
 ```
@@ -87,7 +92,7 @@ web/src/console/
 
 **右栏（指挥官会话）**：一行只读上下文说明（回合携带：项目三份文档原文、账本摘要、被 `@` 引用的意图全文）、气泡流、意图建议卡（确认下发 / 改写 / 放弃）。
 
-**右栏（执行会话）**：结构卡三张——意图说明（意图标题、描述与来源）、交接内容（journal 的 `collab_message` 与 `injected` 事件，分「同伴」「注入」）、结论（该意图关联的事实，已撤回的降透明度标注；没有事实时显示空态）；其下是气泡流与尾部事件折叠块。
+**右栏（执行会话）**：结构卡三张——意图说明（意图标题、描述与来源）、交接内容（journal 的 `collab_message` 与 `injected` 事件，分「同伴」「注入」）、结论（该意图关联的事实，已撤回的降透明度标注；没有事实时显示空态）；其下是子会话卡（在节点上在跑的原生子会话，行尾停止按钮，`useConfirm({destructive:true})` 确认，仅操作员能停）、气泡流与尾部事件折叠块。
 
 **Composer**：固定底部。指挥官会话可输入，`@` 打开意图引用选择器并在光标处插入 `@id`；回合输入里被引用的意图全文展开，账本里不存在的引用如实标注。Enter 发送、Shift+Enter 换行；发送失败红条提示且不清空输入。执行会话整体置灰只读。
 
@@ -106,3 +111,5 @@ web/src/console/
 
 - 同一项目连续提交多条消息不排队：每个请求各开一个回合并行运行，只有最新回合走实时流。
 - `idempotency_key` 被接受但没有去重逻辑。
+- 图片输入只在控制台助手这一条路径：指挥官、执行者、复核与报告的回合输入仍为纯文本。
+- 带图回合要求模型端点支持多段内容；不支持时在模型侧报错进 journal，控制面不静默降级、也不预探测能力。

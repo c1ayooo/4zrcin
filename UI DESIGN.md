@@ -55,7 +55,7 @@
   - 桌面 `≥1024px`：`<aside>` 宽 216px，`xl` 起 228px；
   - 移动 `<1024px`：52px 顶栏 + `Sheet side="left"` 抽屉（宽 280px，最大 85vw），点击导航项/视图变宽自动关闭。
   - rail 内容自上而下：Brand → 标题 → context（项目壳）→ 导航项 → footer（`mt-auto`）。
-- `[已确认]` 全局壳导航是扁平 7 项（态势/项目/世界知识/漏洞库/规则库/通知中心/设置，`GlobalShell.tsx:28-36`）；项目壳导航 13 项分 3 组（项目现场/发现与证据/指挥与运行，`GraphView.tsx:130-152`），5 个合并页通过 `?tab=` 二级切换（`GraphView.tsx:154-174`）。
+- `[已确认]` 全局壳导航是扁平 7 项（态势/项目/世界知识/漏洞库/规则库/通知中心/设置，`GlobalShell.tsx:28-36`）；项目壳导航 11 项分 3 组（项目现场/发现与证据/指挥与运行，`GraphView.tsx:124-145`）。运行页并入会话对话面（`web/src/console/ConsoleView.tsx`）；3 个合并页通过 `?tab=` 二级切换：执行环境 6 tab（节点/会话/终端/REPL/工具与能力/扫描作业，`GraphView.tsx:153`、`views/ExecutionEnv.tsx:15`）、决策 2 tab（`GraphView.tsx:154`）、证据 3 tab（`GraphView.tsx:155`）。战场知识页另有页内两级 tab（打法知识/经验库，`views/Playbooks.tsx:71,217-228`）。
 - `[已确认]` 页面 chunk 一律 `lazy` 加载，`Suspense` fallback 为 `PageSkeleton`，hover/focus 预取（`GlobalShell.tsx:43-66,120-163`）。
 
 ### 4.2 Page 契约
@@ -169,6 +169,16 @@
 
 - `[已确认]` 新建任何 UI 前先搜 `web/packages/ui/src/index.ts` 与 `web/src/components/`；同类结构（指标条、分栏页、骨架拼法）先找代表页面照抄结构：指标条 → `Overview/Fleet`；分栏页 → `Runs/Messages` + `WorkspaceSidebar`；列表+详情 → `Runs`。
 - `[已确认]` 业务组件目录 `web/src/components/`；页面私有子组件允许放 `views/` 同文件或 `components/graph/`（图谱域），不再新开平级目录。
+
+### 集成新增的业务卡片与边界（2026-12）
+
+- `[已确认]` **卡片挂载位置**：项目文档页追加范围规则卡与出口代理卡（`views/Documents.tsx:57-58` → `components/ScopeRulesCard.tsx`）；设置页追加实例红线（`views/Settings.tsx` 的 `RedlinesPanel`，`components/RedlinesPanel.tsx`）、观测导出（`ObservabilityPanel`，`Settings.tsx:1050`）、可选工具（`OptionalToolsPanel`，`Settings.tsx:827`）、技能库（`SkillsPanel`，`Settings.tsx:916`）、Hub 生效配置并排视图（`HubConfigPanel`，`Settings.tsx:729`）。逐行增删的行编辑器（规则行、命令行、域名行）沿用 RouteChainCard 的行卡先例：行控件 `aria-label` + placeholder，不加每行 Field 标签；服务端逐字段错误按行内 `role="alert"` caption 放回出错的那一行（`components/ScopeRulesCard.tsx`、`components/RedlinesPanel.tsx`）。
+- `[已确认]` **行级破坏性操作走 `useConfirm({destructive:true})`**：Hub 会话删除（`views/HubSessions.tsx`）、子会话停止（`web/src/console/SubagentsCard.tsx`）、扫描作业取消与技能覆盖/删除（`views/ScanJobs.tsx`、`Settings.tsx` SkillsPanel）。409 守卫原因（如 `session_run_running`）原样上屏，不换成通用文案。
+- `[已确认]` **执行环境页**：节点 tab 顶部 Hub 状态条（`views/HubCard.tsx`：模型可用性 StatusIndicator + provider/model + 版本 + 配置徽章）；「会话」tab 是 Hub 全量会话列表（`views/HubSessions.tsx`：归属徽章 project/unknown、含已关闭 Chip、游标分页）；「扫描作业」tab（`views/ScanJobs.tsx`：提交表单 + 列表 + 产物弹窗，进行中 5s 轮询，其余不轮询）。
+- `[已确认]` **运行页**：执行会话卡片列含子会话卡（`web/src/console/SubagentsCard.tsx`，run 运行中 5s 轮询、结束后停刷并标注）；附件块对图片附件给 24px 本地缩略预览（objectURL，`web/src/console/ConsoleView.tsx:353` + `web/src/console/attachment.ts` 的 `isImageAttachment`，发送清空/移除时 revoke）。
+- `[已确认]` **战场知识页**：经验库 tab 只读（`views/JevLibrary.tsx`：节点状态卡 + Claim/Reflex 两表，ListRow 可聚焦）；没配 JEV 显示 destructive Callout + 重试，`status=off` 显示「已关闭」徽标 + 说明行，不当错误也不当空库。
+- `[已确认]` **意图对话框技能多选**（`components/CreateIntentDialog.tsx:157-162`）：选项来自实例技能库列表，对话框打开时读一次；库里已消失的残留选择提交时过滤。
+- `[合法变体]` 状态卡 + 表格的业务页（HubSessions、ScanJobs、JevLibrary）是「列表+详情」形态的分栏页变体：单列 Panel + 行列表，不引入新的页面骨架；沿用 §8 的骨架/空态/错误三态与 §6 的 ListRow/Badge/Chip。
 
 ## 7. 表单、表格、导航、弹窗、反馈与危险操作规则
 
