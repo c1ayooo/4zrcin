@@ -55,6 +55,9 @@ import type {
   KillWorkerResponse,
   ModelsCatalog,
   NodesResponse,
+  HubAppEntry,
+  HubSessionsResponse,
+  HubStatusResponse,
   Participant,
   PeerPolicy,
   PeerPolicyResponse,
@@ -507,6 +510,24 @@ export const api = {
     get<{server_url:string;args:string[];workspace:string;note:string}>(`${pbase()}/api/nodes/join${shared ? '' : '?shared=false'}`),
   setNodes: (nodes: string[], def: string) =>
     put<NodesResponse>(`${pbase()}/api/nodes`, { nodes, default: def }),
+
+  // ---- Hub admin face (operator-only): roster, guarded delete, self-report
+  // and the Hub UI entry. The Hub token equals a shell on this machine, and
+  // the entry endpoint hands it out verbatim (no-store): the console shows it
+  // on demand, never rendered into the page by default.
+  hubSessions: (params: { after_cursor?: string; limit?: number; include_closed?: boolean } = {}) =>
+    get<HubSessionsResponse>(`${pbase()}/api/hub/sessions${queryString({
+      after_cursor: params.after_cursor,
+      limit: params.limit || undefined,
+      include_closed: params.include_closed ? 'true' : undefined,
+    })}`),
+  // 409 session_run_running: a live run of this project still points at the
+  // session — stop the run first. 404 hub_session_missing: the roster row was
+  // stale, drop it from the list.
+  deleteHubSession: (id: string) =>
+    del<{ deleted: boolean; session_id: string }>(`${pbase()}/api/hub/sessions/${encodeURIComponent(id)}`),
+  hubStatus: (options?: RequestOptions) => get<HubStatusResponse>(`${pbase()}/api/hub/status`, options),
+  hubApp: () => get<HubAppEntry>(`${pbase()}/api/hub/app`),
 
   // ---- project: execution supervision and peer policy ----
   //

@@ -216,6 +216,65 @@ export interface NodesResponse {
   project_default?: string
 }
 
+// ---- Hub admin face (internal/api/hubadmin.go) ----
+
+/** One ledger run row that points at a Hub session. */
+export interface HubSessionRunRef {
+  run_id: string
+  intent_id: string
+  status: string
+}
+
+/**
+ * One session on the instance's Hub. The Hub serves every project on the
+ * instance while a ledger is one project's, so attribution is what the
+ * ledger actually knows: `project` names its runs; `unknown` covers another
+ * project's sessions and unclaimed ones — the operator decides about those.
+ */
+export interface HubSessionInfo {
+  id: string
+  state?: string
+  node_id?: string
+  title?: string
+  agent_name?: string
+  archived?: boolean
+  created_at?: string
+  updated_at?: string
+  attribution: 'project' | 'unknown'
+  running: boolean
+  runs: HubSessionRunRef[]
+}
+
+export interface HubSessionsResponse {
+  sessions: HubSessionInfo[]
+  next_cursor?: string
+}
+
+/** The Hub's self-report; every field is the host's own answer. */
+export interface HubStatusResponse {
+  version?: string
+  llm_available: boolean
+  llm_provider?: string
+  llm_model?: string
+  llm_api_key_configured: boolean
+  config_path?: string
+  config_loaded: boolean
+  agents: number
+  server_url?: string
+}
+
+/**
+ * The Hub's own web UI entry. Its login is a form (POST /api/auth/login sets
+ * the cookie), so the address alone does not carry the credential: the console
+ * opens the URL and pairs it with a reveal/copy control for the token.
+ */
+export interface HubAppEntry {
+  base_url: string
+  token: string
+  login: 'form'
+  note: string
+}
+
 
 /** One saved harness model configuration. The key is never part of this shape. */
 
