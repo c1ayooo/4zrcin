@@ -641,16 +641,33 @@ func (s *Store) View() View {
 // ApplyView merges a console update into the current model. An empty api_key
 // means "keep the one already stored", so the UI never has to echo the secret.
 func ApplyView(cur Model, in View) Model {
-	out := Model{
-		BaseURL:       strings.TrimSpace(in.BaseURL),
-		Model:         strings.TrimSpace(in.Model),
-		Provider:      strings.TrimSpace(in.Provider),
-		ContextWindow: in.ContextWindow,
-		MaxTokens:     in.MaxTokens,
+	return ApplyViewPerField(cur, in, ModelFields{BaseURL: true, APIKey: true, Model: true, Provider: true, ContextWindow: true, MaxTokens: true})
+}
+
+// ApplyViewPerField applies only the model fields the request carried
+// (ModelFields from ModelFieldsIn); fields not carried keep the current
+// effective values. api_key is special: even a carried empty value preserves
+// the stored key (a save that clears the key would break the connection).
+func ApplyViewPerField(cur Model, in View, carried ModelFields) Model {
+	out := cur
+	if carried.BaseURL {
+		out.BaseURL = strings.TrimSpace(in.BaseURL)
+	}
+	if carried.Model {
+		out.Model = strings.TrimSpace(in.Model)
+	}
+	if carried.Provider {
+		out.Provider = strings.TrimSpace(in.Provider)
+	}
+	if carried.ContextWindow {
+		out.ContextWindow = in.ContextWindow
+	}
+	if carried.MaxTokens {
+		out.MaxTokens = in.MaxTokens
 	}
 	if k := strings.TrimSpace(in.APIKey); k != "" {
 		out.APIKey = k
-	} else {
+	} else if !carried.APIKey {
 		out.APIKey = cur.APIKey
 	}
 	return out
