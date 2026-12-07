@@ -37,7 +37,7 @@ const taskRowText = (summary: TaskSummary): string => {
 /** A small line mark: line counts, directory labels, durations, +N. */
 function Mark({ children, mono = false }: { children: React.ReactNode; mono?: boolean }) {
   return (
-    <span className={`${mono ? 'zrcin-mono ' : ''}flex-none rounded bg-surface-3 px-1.5 py-px text-eyebrow text-ink-3`}>
+    <span className={`${mono ? 'zrcin-mono ' : ''}flex-none min-w-0 max-w-[min(10rem,100%)] truncate rounded bg-surface-3 px-1.5 py-px text-eyebrow text-ink-3`}>
       {children}
     </span>
   )
@@ -205,11 +205,15 @@ function StepDetail({ step }: { step: ProcessStep }) {
  * (the success/fail mark rides the line's end); below @2xl they split again.
  * A step with no idea puts the time on the task's line instead of leaving the
  * first line empty — while the one-line form keeps an empty idea slot so the
- * task and result columns align with the other rows. Every line is a grid or
- * flex item that fills the row width (never content-sized): text truncates
- * inside its own slot and nothing may overflow the panel. Space, when short,
- * goes to the task text first, then the idea, then the result — the
- * 「→ 目标」 cell gives its width back first.
+ * task and result columns align with the other rows. Every line fills the row
+ * width and text truncates inside its own slot — nothing may overflow the
+ * panel. Space goes to the task text first: it is content-based so a long
+ * target or directory chip can't squeeze it away (a fixed share in the
+ * one-line form, keeping the columns aligned), then the idea, then the
+ * result; the 「→ 目标」 cell and the mark chips are width-capped and give
+ * their width back first. In the two-line form the second line splits by
+ * content — the task side takes what it needs (at most 75%), the result side
+ * takes the rest.
  */
 function StepRow({
   step,
@@ -252,12 +256,12 @@ function StepRow({
       </span>
       <span className="col-start-2 flex min-w-0 flex-col items-stretch gap-y-1 @2xl:flex-row @2xl:items-center @2xl:gap-x-3 @4xl:contents">
         {task && (
-          <span className="flex min-w-0 items-baseline gap-1.5 @2xl:flex-[3_1_0%] @4xl:contents">
-            <span className="zrcin-mono min-w-0 flex-[3_1_0%] truncate text-caption text-ink-2">
+          <span className="flex min-w-0 items-baseline gap-1.5 @2xl:flex-[0_1_auto] @2xl:max-w-[75%] @4xl:contents">
+            <span className="zrcin-mono min-w-0 flex-[1_1_auto] @4xl:flex-[3_1_0%] truncate text-caption text-ink-2">
               {taskRowText(task.summary)}
             </span>
             {task.summary.target && (
-              <span className="zrcin-mono min-w-0 truncate text-caption text-ink-3">→ {task.summary.target}</span>
+              <span className="zrcin-mono min-w-0 max-w-[10rem] @4xl:max-w-[15rem] truncate text-caption text-ink-3">→ {task.summary.target}</span>
             )}
             {task.summary.lines !== undefined && <Mark>{task.summary.lines} 行</Mark>}
             {task.summary.dir && <Mark mono>{task.summary.dir}</Mark>}

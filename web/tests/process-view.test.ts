@@ -3,10 +3,12 @@
 // 测试缝（已确认）：组件的公共接口——传入 buildProcess 的输出与事件流，
 // 断言渲染出的文本与 aria-* 属性（react-test-renderer，无 DOM，不断言类名，
 // 真实布局在验收时于浏览器核对）。夹具用工单 1「已算好的例子」的输入跑
-// buildProcess 得到，不手写模型输出。
+// buildProcess 得到，不手写模型输出。例外：行内布局的回归组件测试抓不到
+// （无 DOM、不量像素），照窄容器测试的先例用源码锁补（见文末那条）。
 import { after, afterEach, before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
+import { readFile } from 'node:fs/promises'
 import React from 'react'
 import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
 import react from '@vitejs/plugin-react-swc'
@@ -463,4 +465,39 @@ test('行首有展开示意箭头：收起向右、展开向下', async () => {
 
   await act(async () => { rows[0].props.onClick() })
   assert.equal(chevronOf(stepRows()[0])?.props['data-icon'], 'ChevronDown', '展开后箭头向下')
+})
+
+// 验收返工第 2 轮的源码锁（照窄容器测试「芯片限宽」那条的先例：真实布局
+// 组件测试抓不到，锁验收方量过并写回实现指引 §7 的类名）。这轮修的失败
+// 数字（验收方在浏览器里对 81 行全量逐行量的）：
+// - 任务文字格以 0 为基准（flex-[3_1_0%]）只能分「别人剩下的」：600 像素
+//   面板下 6 行任务文字宽度是 0（`python3 脚本` 整个不见），880 像素下 5 行
+//   只剩 12px。
+// - 命令 cd 到基准目录之外时目录标签是一整条绝对路径，芯片 532px 不能收缩，
+//   600 像素下超出行的内容区 73px。
+// - 「→ 目标」按内容宽度占位，会去挤任务文字。
+// - 两行形态固定 3:1：任务很短时结果被截到十几个字符（880 像素下结果文字
+//   平均 152px、720 像素下 112px），任务格空着一半。
+// 边界：1488/880/720/600 四档宽度、全部行。改成内容基准 + 逐格限宽后验收
+// 方复量：四档越界元素全部为 0；任务文字最窄 600 下 191px、720 与 880 下
+// 80px（`python3 脚本` 完整）；结果文字平均 880 下 310px、720 下 207px；
+// 行高一档/两档/三档不变。
+test('行内布局源码锁：任务文字内容基准、目标格与标记芯片限宽、两行第二行按内容分配', async () => {
+  const source = await readFile(fileURLToPath(new URL('../src/console/ProcessView.tsx', import.meta.url)), 'utf8')
+
+  // 任务文字格以自身内容为基准（不以 0 为基准只分剩余），一行形态换固定份额保持列对齐。
+  assert.match(source, /flex-\[1_1_auto\] @4xl:flex-\[3_1_0%\]/, '任务文字格：flex-[1_1_auto] @4xl:flex-[3_1_0%]')
+  assert.doesNotMatch(source, / flex-\[3_1_0%\]/, '任务文字格不再以 0 为基准分固定份额')
+
+  // 「→ 目标」是最先让位的格子：按上限收缩，不按内容宽度去挤任务文字。
+  assert.match(source, /max-w-\[10rem\] @4xl:max-w-\[15rem\]/, '目标格限宽 10rem（一行形态 15rem）')
+
+  // 标记芯片（Mark）：目录标签可能是整条绝对路径，照左栏芯片限宽的现成做法。
+  assert.match(source, /min-w-0 max-w-\[min\(10rem,100%\)\] truncate/, 'Mark 限宽且截断')
+
+  // 两行形态的第二行按内容分配：任务侧按内容宽度、最宽四分之三，结果侧拿
+  // 剩余，不再是固定 3:1。
+  assert.match(source, /@2xl:flex-\[0_1_auto\] @2xl:max-w-\[75%\]/, '任务侧按内容宽度、最宽 75%')
+  assert.match(source, /@2xl:flex-\[1_1_0%\]/, '结果侧拿剩余空间')
+  assert.doesNotMatch(source, /@2xl:flex-\[3_1_0%\]/, '两行形态不再固定 3:1')
 })
