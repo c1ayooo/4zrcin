@@ -67,8 +67,9 @@ test('滚动装配：吸底判定交给纯函数，结束的执行会话停在�
     '已结束的执行会话：执行会话且运行状态不是 running',
   )
   assert.match(follow[1], /finishedExec\) return/, '已结束的执行会话提前返回，回放到达也留在顶部')
-  // 选中已结束的执行会话：滚到顶部并取消吸底，内容陆续到达也留在顶部。
-  assert.match(source, /pinnedRef\.current = false/, '取消吸底')
+  // 选中已结束的执行会话：滚到顶部并取消吸底（经 setPinned，锚定同时
+  // 交还浏览器），内容陆续到达也留在顶部。
+  assert.match(source, /setPinned\(false\)/, '取消吸底')
   assert.match(source, /el\.scrollTop = 0/, '滚到顶部')
   // 「回到最新」只在运行中的会话里出现：结束的会话停在顶部读结论，没有
   // 「最新」可回。
@@ -77,6 +78,26 @@ test('滚动装配：吸底判定交给纯函数，结束的执行会话停在�
     /\{showJump && \(selected\.kind === 'commander' \|\| selectedRun\?\.status === 'running'\) && \(/,
     '回到最新只在运行中出现',
   )
+})
+
+test('吸底写入收敛在 setPinned：写状态的同时切滚动容器的 overflow-anchor', async () => {
+  const source = await read('console/ConsoleView.tsx')
+
+  // 写吸底状态的唯一入口：setPinned 写 pinnedRef 的同时把滚动容器的
+  // overflow-anchor 设成 none（吸底）/ auto（取消吸底）。浏览器的滚动锚定
+  // 默认会在内容变化时自己挪位置补偿，吸底判定（nextPinned）分不出它和
+  // 人滚的——长回放启动时实测，刚贴到底 scrollTop 402，17 毫秒后位置自己
+  // 变成 406，而那次提交内容长了 625px，「位置变了且离底变远」成立，跟随
+  // 被当成上滚取消。吸底期间贴底由页面负责，锚定必须关掉；这个开关若不在
+  // 同一处，任何只写 pinnedRef 的路径都会让锚定状态和吸底状态脱节。
+  const setPinned = /const setPinned = \(value: boolean\) => \{([\s\S]*?)\n  \}/.exec(source)
+  assert.ok(setPinned, '吸底状态经 setPinned 写入')
+  assert.match(setPinned[1], /pinnedRef\.current = value/, 'setPinned 写吸底状态')
+  assert.match(setPinned[1], /overflowAnchor = value \? 'none' : 'auto'/, 'setPinned 同时设 overflow-anchor')
+  // 其余地方只读不写（判定、跟随、「回到最新」都是读）：赋值只允许
+  // setPinned 内部这一处。
+  const writes = source.match(/pinnedRef\.current\s*=[^=]/g) ?? []
+  assert.equal(writes.length, 1, 'pinnedRef.current 的赋值只有 setPinned 内部这一处')
 })
 
 test('事实摘要跟随选中的意图：键随结果返回、键进轮询依赖、只采用一致的数据', async () => {

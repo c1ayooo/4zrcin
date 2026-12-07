@@ -234,6 +234,18 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
   // 三个字段都得记。null 表示切换会话后还没有可比较的采样。
   const prevScrollRef = useRef<ScrollSample | null>(null)
   const [showJump, setShowJump] = useState(false)
+  // 写吸底状态的唯一入口，同时切滚动容器的 overflow-anchor：吸底期间设成
+  // none，取消吸底设回 auto。浏览器的滚动锚定默认会在内容变化时自己挪位置
+  // 补偿，吸底判定（nextPinned）分不出它和人滚的：长回放启动时实测，刚贴
+  // 到底 scrollTop 402，17 毫秒后位置自己变成 406，而那次提交内容长了
+  // 625px，「位置变了且离底变远」成立，跟随被当成上滚取消。吸底期间贴底
+  // 由页面负责，不需要锚定；取消吸底后操作员上去读历史，锚定交还给浏览器
+  // 补偿内容上方的变化，读的位置不跳。
+  const setPinned = (value: boolean) => {
+    pinnedRef.current = value
+    const el = scrollRef.current
+    if (el) el.style.overflowAnchor = value ? 'none' : 'auto'
+  }
 
   const adoptDraft = async (id: string) => {
     try {
@@ -264,7 +276,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
     // 浏览器夹回底部、在贴底带里挪动都保持吸底）；贴底带外位置变了且离底
     // 比上一次远才取消吸底（事实行跳转 scrollTop 变大也成立，回放的晚到
     // 回声 scrollTop 没动不算）；其余滚动事件不动吸底状态。
-    pinnedRef.current = nextPinned(pinnedRef.current, prevScrollRef.current, pos)
+    setPinned(nextPinned(pinnedRef.current, prevScrollRef.current, pos))
     prevScrollRef.current = pos
     // 「回到最新」= 已取消吸底且不在底部。吸底只被上面那条取消规则达成，
     // 所以吸底期间内容增长或变短造成的一瞬间「不在底部」不会让按钮闪出来。
@@ -274,7 +286,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
     const el = scrollRef.current
     if (!el) return
     el.scrollTop = el.scrollHeight
-    pinnedRef.current = true
+    setPinned(true)
     prevScrollRef.current = { scrollTop: el.scrollTop, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }
     setShowJump(false)
   }
@@ -302,7 +314,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
     const el = scrollRef.current
     if (!el || finishedExec) return
     const pos = { scrollTop: el.scrollTop, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }
-    pinnedRef.current = nextPinned(pinnedRef.current, prevScrollRef.current, pos)
+    setPinned(nextPinned(pinnedRef.current, prevScrollRef.current, pos))
     if (pinnedRef.current) scrollToLatest()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flowLength, factsSummary, selected.kind, selected.kind === 'exec' ? selected.runID : 'commander', finishedExec])
@@ -311,13 +323,13 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
     prevScrollRef.current = null
     const finished = selected.kind === 'exec' && selectedRun && selectedRun.status !== 'running'
     if (finished) {
-      pinnedRef.current = false
+      setPinned(false)
       setShowJump(false)
       const el = scrollRef.current
       if (el) el.scrollTop = 0
       return
     }
-    pinnedRef.current = true
+    setPinned(true)
     requestAnimationFrame(scrollToLatest)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected.kind, selected.kind === 'exec' ? selected.runID : 'commander'])
@@ -325,7 +337,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
   // jumps to the newest content.
   useEffect(() => {
     if (selectedRun?.status === 'running') {
-      pinnedRef.current = true
+      setPinned(true)
       setShowJump(false)
       scrollToLatest()
     }
@@ -367,7 +379,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
         for (const url of Object.values(prev)) URL.revokeObjectURL(url)
         return {}
       })
-      pinnedRef.current = true
+      setPinned(true)
       await runs.reload()
     } catch (e) {
       setComposerError(e instanceof ApiError ? e.message : '发送失败')
