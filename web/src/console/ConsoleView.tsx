@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Check, ChevronDown, ChevronRight, Paperclip, X } from 'lucide-react'
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@cyber/ui'
 import { api, ApiError } from '@/lib/api'
 import { useConsoleLocation, usePoll } from '@/lib/hooks'
 import { useSessionState } from '@/lib/session-state'
@@ -90,8 +89,8 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
     } else if (intentID) {
       const g = groups.find((x) => x.intent.id === intentID)
       if (g?.runs.length) setSelected({ kind: 'exec', runID: g.runs[0].id })
-      // 没有会话且已放弃的意图：选中意图视图（右栏只读卡片）。
-      else if (g && g.intent.status === 'dropped') setSelected({ kind: 'intent', intentID })
+      // 没有执行会话的意图：选中意图视图（右栏只读卡片）。
+      else if (g) setSelected({ kind: 'intent', intentID })
     } else if (participant) {
       // The IOA participant map is the only id space ?participant speaks; a
       // commander participant opens the assistant session, an intent
@@ -111,8 +110,8 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
   const selectedRun = selected.kind === 'exec' ? findRun(allRuns, selected.runID) : undefined
   const selectedIntent =
     selected.kind === 'exec' && selectedRun?.intent_id ? findIntent(allIntents, selectedRun.intent_id) : undefined
-  // 意图选中态：已放弃且没有执行会话的意图，右栏只读展示。
-  const droppedIntent = selected.kind === 'intent' ? findIntent(allIntents, selected.intentID) : undefined
+  // 意图选中态：没有执行会话的意图，右栏只读展示。
+  const sessionlessIntent = selected.kind === 'intent' ? findIntent(allIntents, selected.intentID) : undefined
 
   // ---- one active stream: the selected exec run, or the newest assistant round ----
   // 意图选中态不连任何 run 的事件流。
@@ -203,8 +202,6 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
     'console.groupsCollapsed',
     {},
   )
-  // 待确认草案没有可执行的 run：整卡点开右侧抽屉读建议全文。
-  const [drawerIntentID, setDrawerIntentID] = useState<string | null>(null)
   const toggleGroup = (key: GroupKey) =>
     setCollapsedGroups((prev) => ({ ...prev, [key]: !prev[key] }))
   // The intent card stays one line by default: title and tags; the
@@ -465,43 +462,30 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
               </button>
               {!collapsed &&
                 visible.map(({ intent, runs: intentRuns }) =>
-                  // 已放弃且没有会话的意图：与有会话的卡片同结构，条目在右栏
-                  // 打开只读视图。其余没有会话的意图（草案）整卡点开抽屉。
+                  // 没有执行会话的意图：与有会话的卡片同结构，条目在右栏
+                  // 打开只读视图。
                   intentRuns.length === 0 ? (
-                    intent.status === 'dropped' ? (
-                      <div key={intent.id} className="mb-1 rounded-md border border-hairline bg-card">
-                        <div className="flex items-center gap-1.5 px-2.5 pb-0.5 pt-1.5">
-                          <StatusDot group={key} />
-                          <span className="truncate text-[12.5px] font-medium text-ink-1">{intent.title}</span>
-                        </div>
-                        <button
-                          onClick={() => selectSession({ kind: 'intent', intentID: intent.id })}
-                          className={`w-full rounded-md px-2.5 py-1.5 text-left transition-colors ${
-                            selected.kind === 'intent' && selected.intentID === intent.id
-                              ? 'bg-surface-3 zrcin-selected'
-                              : 'hover:bg-surface-2'
-                          }`}
-                        >
-                          <div className="truncate text-[11.5px] text-ink-2">
-                            {intentProvenanceLine(intent) || '已放弃'}
-                          </div>
-                          <div className="truncate text-[11px] text-ink-3">
-                            建议于 {new Date(intent.created_at).toLocaleString()}
-                          </div>
-                        </button>
+                    <div key={intent.id} className="mb-1 rounded-md border border-hairline bg-card">
+                      <div className="flex items-center gap-1.5 px-2.5 pb-0.5 pt-1.5">
+                        <StatusDot group={key} />
+                        <span className="truncate text-[12.5px] font-medium text-ink-1">{intent.title}</span>
                       </div>
-                    ) : (
                       <button
-                        key={intent.id}
-                        onClick={() => setDrawerIntentID(intent.id)}
-                        className="mb-1 w-full rounded-md border border-hairline bg-card px-2.5 py-1.5 text-left transition-colors hover:bg-surface-2"
+                        onClick={() => selectSession({ kind: 'intent', intentID: intent.id })}
+                        className={`w-full rounded-md px-2.5 py-1.5 text-left transition-colors ${
+                          selected.kind === 'intent' && selected.intentID === intent.id
+                            ? 'bg-surface-3 zrcin-selected'
+                            : 'hover:bg-surface-2'
+                        }`}
                       >
-                        <div className="flex items-center gap-1.5">
-                          <StatusDot group={key} />
-                          <span className="truncate text-[12.5px] font-medium text-ink-1">{intent.title}</span>
+                        <div className="truncate text-[11.5px] text-ink-2">
+                          {intentProvenanceLine(intent) || GROUP_LABEL[key]}
+                        </div>
+                        <div className="truncate text-[11px] text-ink-3">
+                          创建于 {new Date(intent.created_at).toLocaleString()}
                         </div>
                       </button>
-                    )
+                    </div>
                   ) : (
                     <div key={intent.id} className="mb-1 rounded-md border border-hairline bg-card">
                       <div className="flex items-center gap-1.5 px-2.5 pb-0.5 pt-1.5">
@@ -599,23 +583,22 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
       </section>
     ) : null
 
-  // 意图选中态的正文：抽屉里那套内容（来源与验收、建议全文、创建时间）
-  // 搬进一块只读卡片；分组不再重复，由页头的状态标签承担。
-  const droppedCard =
-    selected.kind === 'intent' && droppedIntent ? (
+  // 意图选中态的正文：没有执行会话的意图，右栏只读展示。
+  const sessionlessCard =
+    selected.kind === 'intent' && sessionlessIntent ? (
       <section className="flex flex-col gap-2.5 px-5 pb-1 pt-3.5">
         <div className="overflow-hidden rounded-lg border border-hairline bg-card">
           <div className="flex flex-wrap items-center gap-1.5 px-3.5 py-2">
-            <Chip>{`来源：${droppedIntent.created_by_participant_id ?? '操作员'}`}</Chip>
-            {droppedIntent.eval && <Chip>验收：{droppedIntent.eval}</Chip>}
+            <Chip>{sessionlessIntent.status === 'draft' ? '来源：助手建议（待确认）' : `来源：${sessionlessIntent.created_by_participant_id ?? '操作员'}`}</Chip>
+            {sessionlessIntent.eval && <Chip>验收：{sessionlessIntent.eval}</Chip>}
           </div>
-          {droppedIntent.description && (
+          {sessionlessIntent.description && (
             <div className="border-t border-hairline px-3.5 py-2 text-caption text-ink-2">
-              <MiniMarkdown text={droppedIntent.description} />
+              <MiniMarkdown text={sessionlessIntent.description} />
             </div>
           )}
           <div className="border-t border-hairline px-3.5 py-1.5 text-[11px] text-ink-3">
-            创建于 {new Date(droppedIntent.created_at).toLocaleString()}
+            创建于 {new Date(sessionlessIntent.created_at).toLocaleString()}
           </div>
         </div>
       </section>
@@ -634,8 +617,8 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
     selected.kind === 'exec' && selectedRun
       ? `${selectedRun.id} · ${selectedRun.model || selectedRun.provider || selectedRun.node} · ${runDuration(selectedRun)} · ${events.length} 条事件`
       : selected.kind === 'intent'
-        ? droppedIntent
-          ? intentProvenanceLine(droppedIntent) || '已放弃'
+        ? sessionlessIntent
+          ? intentProvenanceLine(sessionlessIntent)
           : ''
         : newestRound
           ? `最新回合 ${newestRound.id} · ${rounds.length} 回合`
@@ -653,7 +636,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
               {selected.kind === 'exec'
                 ? selectedIntent?.title ?? selectedRun?.id ?? '执行会话'
                 : selected.kind === 'intent'
-                  ? droppedIntent?.title ?? '已放弃的意图'
+                  ? sessionlessIntent?.title ?? '意图'
                   : '指挥官'}
             </h1>
             {selected.kind === 'exec' && selectedRun && (
@@ -665,9 +648,11 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
                 {selectedRun.status === 'running' ? '运行中' : selectedRun.status ?? ''}
               </span>
             )}
-            {/* 抽屉里原来的「分组」标签在这里由状态标签承担，不再重复。 */}
-            {selected.kind === 'intent' && (
-              <span className="rounded-full bg-surface-3 px-2.5 py-0.5 text-[11px] font-semibold text-ink-2">已放弃</span>
+            {/* 没有执行会话的意图：页头状态标签用所在分组的状态标签。 */}
+            {selected.kind === 'intent' && sessionlessIntent && (
+              <span className="rounded-full bg-surface-3 px-2.5 py-0.5 text-[11px] font-semibold text-ink-2">
+                {GROUP_LABEL[groupOfIntent(sessionlessIntent)]}
+              </span>
             )}
             <span className="truncate text-[11.5px] text-ink-3">{headerMeta}</span>
             {streamStatus === 'live' && <span className="ml-auto whitespace-nowrap text-[11px] text-success">● SSE 已连接</span>}
@@ -678,7 +663,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
         <div ref={scrollRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto">
           {assistantCard}
           {cards}
-          {droppedCard}
+          {sessionlessCard}
           {selected.kind === 'commander' && (
             <FlowView
               items={flow}
@@ -724,7 +709,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
 
         <Composer
           enabled={selected.kind === 'commander'}
-          placeholder={selected.kind === 'intent' ? '已放弃的意图只读' : '执行会话只读'}
+          placeholder={selected.kind === 'intent' ? '意图只读' : '执行会话只读'}
           text={text}
           onText={setText}
           attached={attached}
@@ -763,10 +748,6 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
             e.target.value = ''
           }}
         />
-        <IntentDrawer
-          intent={drawerIntentID ? findIntent(allIntents, drawerIntentID) : undefined}
-          onClose={() => setDrawerIntentID(null)}
-        />
         </div>
       </div>
     </Page>
@@ -780,33 +761,6 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
 function Chip({ children }: { children: ReactNode }) {
   return (
     <span className="rounded-full border border-hairline bg-surface-2 px-2 py-px text-[11px] text-ink-2">{children}</span>
-  )
-}
-
-// 待确认草案的抽屉：左栏草案卡点开这里，读建议全文。内容全部来自账本的
-// intent 行，不新增解释。
-function IntentDrawer({ intent, onClose }: { intent: Intent | undefined; onClose: () => void }) {
-  const provenance = intent ? intentProvenanceLine(intent) : ''
-  return (
-    <Sheet open={Boolean(intent)} onOpenChange={(open) => !open && onClose()}>
-      <SheetContent side="right" closeLabel="关闭" className="flex flex-col gap-3 overflow-y-auto sm:max-w-md">
-        <SheetHeader>
-          <SheetTitle>{intent?.title ?? ''}</SheetTitle>
-          <SheetDescription className="font-mono text-[11px]">{intent?.id ?? ''}</SheetDescription>
-        </SheetHeader>
-        {intent && (
-          <>
-            <div className="flex flex-wrap gap-1.5">
-              <Chip>{GROUP_LABEL[groupOfIntent(intent)]}</Chip>
-              {provenance && <Chip>{provenance}</Chip>}
-              {intent.eval && <Chip>验收：{intent.eval}</Chip>}
-            </div>
-            {intent.description && <MiniMarkdown text={intent.description} />}
-            <div className="mt-auto text-[11px] text-ink-3">创建于 {new Date(intent.created_at).toLocaleString()}</div>
-          </>
-        )}
-      </SheetContent>
-    </Sheet>
   )
 }
 
