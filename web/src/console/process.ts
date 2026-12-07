@@ -350,6 +350,25 @@ export function taskSummary(call: Event, base?: string, http: Event[] = []): Tas
 const stripBase = (label: string, base: string | undefined): string =>
   base && label.startsWith(`${base}/`) ? label.slice(base.length + 1) : label
 
+/**
+ * What a task executed, read from the call's raw arguments: the verbatim shell
+ * command (`command`/`cmd`), else the parsed arguments as JSON with a 2-space
+ * indent, else the arguments text as written. Missing raw payload (one-off
+ * event endpoints, older journals) reads as nothing — the journal has no
+ * command to show. The view displays this verbatim; all parsing lives here,
+ * next to the summary rules that read the same payload.
+ */
+export function taskCommand(call: Event): { command?: string; args?: string } {
+  const { argsText, parsed } = toolArgs(call)
+  if (!argsText) return {}
+  if (parsed) {
+    const command = shellCommand(parsed)
+    if (command) return { command }
+    return { args: JSON.stringify(parsed, null, 2) }
+  }
+  return { args: argsText }
+}
+
 // --- the step's 想法 line ---------------------------------------------------
 
 /** A lead-in line: short (≤24 characters) and ending in a colon. Journals

@@ -9,7 +9,7 @@ import { Check, ChevronDown, ChevronRight, Terminal, TriangleAlert, Wrench, X } 
 import type { Event, Run } from '../lib/types.ts'
 import type { IntentFactRow, IntentFactsSummary } from '../lib/intent-detail.ts'
 import { TOOL_KINDS, hhmm } from './model.ts'
-import { taskDuration, taskResultSummary } from './process.ts'
+import { taskCommand, taskDuration, taskResultSummary } from './process.ts'
 import type { Process, ProcessStep, ProcessTask, TaskSummary } from './process.ts'
 
 export interface ProcessViewProps {
@@ -33,35 +33,6 @@ const taskRowText = (summary: TaskSummary): string => {
 }
 
 // --- the expanded step ------------------------------------------------------
-
-/** What a task executed, read from the call's raw arguments: the verbatim
- *  shell command, else the parsed arguments as JSON, else the arguments text
- *  as written. Missing raw payload (one-off endpoints, old journals) reads as
- *  nothing — the journal has no command to show. */
-interface TaskCommand {
-  command?: string
-  args?: string
-}
-
-const taskCommand = (call: Event): TaskCommand => {
-  const raw = call.raw as { tool_call?: { arguments?: string } } | undefined
-  const argsText = raw?.tool_call?.arguments
-  if (!argsText) return {}
-  try {
-    const value = JSON.parse(argsText) as unknown
-    if (value && typeof value === 'object' && !Array.isArray(value)) {
-      const parsed = value as Record<string, unknown>
-      for (const key of ['command', 'cmd']) {
-        const v = parsed[key]
-        if (typeof v === 'string' && v.trim()) return { command: v }
-      }
-      return { args: JSON.stringify(parsed, null, 2) }
-    }
-  } catch {
-    /* free text */
-  }
-  return { args: argsText }
-}
 
 /** A small line mark: line counts, directory labels, durations, +N. */
 function Mark({ children, mono = false }: { children: React.ReactNode; mono?: boolean }) {
@@ -227,9 +198,19 @@ function StepDetail({ step }: { step: ProcessStep }) {
 
 // --- the collapsed step -----------------------------------------------------
 
-/** One step as a row: time, idea, first task, first result, the success/fail
- *  mark. A row is a disclosure button; the expansion it controls renders next
- *  to it and stays in the DOM while collapsed (its content does not). */
+/**
+ * One step as a row: a disclosure button whose layout is three-tier by
+ * container width (实现指引 §7). At @4xl everything shares one line; from
+ * @2xl the task and the result share a second line indented under the idea
+ * (the success/fail mark rides the line's end); below @2xl they split again.
+ * A step with no idea puts the time on the task's line instead of leaving the
+ * first line empty — while the one-line form keeps an empty idea slot so the
+ * task and result columns align with the other rows. Every line is a grid or
+ * flex item that fills the row width (never content-sized): text truncates
+ * inside its own slot and nothing may overflow the panel. Space, when short,
+ * goes to the task text first, then the idea, then the result — the
+ * 「→ 目标」 cell gives its width back first.
+ */
 function StepRow({
   step,
   open,
@@ -252,16 +233,29 @@ function StepRow({
       onClick={onToggle}
       aria-expanded={open}
       aria-controls={detailId}
-      className="flex w-full flex-col items-start gap-1.5 px-3.5 py-2.5 text-left @4xl:flex-row @4xl:items-center @4xl:gap-3"
+      className={`grid w-full grid-cols-[auto_1fr] items-baseline gap-x-2.5 gap-y-1.5 px-3.5 py-2.5 text-left transition-colors @4xl:flex @4xl:items-center @4xl:gap-3 ${
+        open ? 'bg-surface-2/50' : 'hover:bg-surface-2/50'
+      }`}
     >
-      <span className="flex min-w-0 items-baseline gap-2.5 @4xl:contents">
+      <span className="flex items-center gap-1.5 @4xl:contents">
+        {open ? (
+          <ChevronDown className="size-3.5 flex-none text-ink-3" aria-hidden="true" />
+        ) : (
+          <ChevronRight className="size-3.5 flex-none text-ink-3" aria-hidden="true" />
+        )}
         <span className="zrcin-mono flex-none text-caption text-ink-3">{hhmm(step.at)}</span>
-        {step.idea && <span className="zrcin-break min-w-0 flex-1 truncate text-ui text-ink-1">{step.idea}</span>}
       </span>
-      <span className="flex min-w-0 items-center gap-2 @4xl:contents">
+      <span
+        className={`zrcin-break min-w-0 flex-[2_1_0%] truncate text-ui text-ink-1 ${step.idea ? '' : 'hidden @4xl:block'}`}
+      >
+        {step.idea}
+      </span>
+      <span className="col-start-2 flex min-w-0 flex-col items-stretch gap-y-1 @2xl:flex-row @2xl:items-center @2xl:gap-x-3 @4xl:contents">
         {task && (
-          <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
-            <span className="zrcin-mono min-w-0 truncate text-caption text-ink-2">{taskRowText(task.summary)}</span>
+          <span className="flex min-w-0 items-baseline gap-1.5 @2xl:flex-[3_1_0%] @4xl:contents">
+            <span className="zrcin-mono min-w-0 flex-[3_1_0%] truncate text-caption text-ink-2">
+              {taskRowText(task.summary)}
+            </span>
             {task.summary.target && (
               <span className="zrcin-mono min-w-0 truncate text-caption text-ink-3">→ {task.summary.target}</span>
             )}
@@ -272,22 +266,28 @@ function StepRow({
             )}
           </span>
         )}
-        {resultSummary && (
-          <span className={`min-w-0 flex-1 truncate text-caption ${failed ? 'font-semibold text-destructive' : 'text-ink-2'}`}>
-            {resultSummary}
+        {settled && (
+          <span className="flex min-w-0 items-center gap-2 @2xl:flex-[1_1_0%] @4xl:contents">
+            {resultSummary && (
+              <span
+                className={`min-w-0 flex-1 truncate text-caption ${failed ? 'font-semibold text-destructive' : 'text-ink-2'}`}
+              >
+                {resultSummary}
+              </span>
+            )}
+            {duration && <Mark mono>{duration}</Mark>}
+            {step.waitMs !== undefined && step.waitMs >= 30000 && (
+              <Mark>等 {Math.floor(step.waitMs / 1000)}s</Mark>
+            )}
+            <span className="flex-none">
+              {failed ? (
+                <X className="size-3.5 text-destructive" aria-hidden="true" />
+              ) : (
+                <Check className="size-3.5 text-success" aria-hidden="true" />
+              )}
+            </span>
           </span>
         )}
-        {duration && <Mark mono>{duration}</Mark>}
-        {step.waitMs !== undefined && step.waitMs >= 30000 && (
-          <Mark>等 {Math.floor(step.waitMs / 1000)}s</Mark>
-        )}
-        <span className="flex-none">
-          {failed ? (
-            <X className="size-3.5 text-destructive" aria-hidden="true" />
-          ) : settled ? (
-            <Check className="size-3.5 text-success" aria-hidden="true" />
-          ) : null}
-        </span>
       </span>
     </button>
   )
@@ -371,7 +371,7 @@ function EventStream({
 export function ProcessView({ process, run, events, running }: ProcessViewProps) {
   const [openId, setOpenId] = useState<string | null>(null)
   return (
-    <div className="@container flex flex-col gap-2.5">
+    <div className="@container flex flex-col gap-2.5 px-5 pb-4 pt-3">
       {!process.steps.length && !process.prelude && (
         <div className="px-5 py-10 text-center text-caption text-ink-3">该会话还没有执行记录</div>
       )}

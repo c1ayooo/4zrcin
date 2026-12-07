@@ -315,10 +315,13 @@ test('失败任务的行显示「失败」并配叉图标；成功行配勾图�
   const rows = stepRows()
   const r3 = rowText(rows[2])
   assert.ok(r3.includes('失败'), '失败任务的行显示「失败」')
-  // 桩给每个图标带 data-icon 名字，从渲染结果断言用的是哪个图标。
-  assert.equal(rows[2].findByType('svg').props['data-icon'], 'X', '失败行配叉图标')
-  assert.equal(rows[2].findByType('svg').props['aria-hidden'], 'true', '成败图标是装饰性的')
-  assert.equal(rows[0].findByType('svg').props['data-icon'], 'Check', '成功行配勾图标')
+  // 桩给每个图标带 data-icon 名字；行首还有展开箭头（Chevron 开头），按名字
+  // 找成败图标。
+  const mark = (row: ReactTestInstance): ReactTestInstance | undefined =>
+    row.findAll((n) => n.type === 'svg' && ['Check', 'X'].includes(String(n.props['data-icon'])))[0]
+  assert.equal(mark(rows[2])?.props['data-icon'], 'X', '失败行配叉图标')
+  assert.equal(mark(rows[2])?.props['aria-hidden'], 'true', '成败图标是装饰性的')
+  assert.equal(mark(rows[0])?.props['data-icon'], 'Check', '成功行配勾图标')
 })
 
 // 展开是行按钮的披露行为：aria-expanded 翻转、aria-controls 指向的元素显隐，
@@ -442,4 +445,22 @@ test('登记的事实行带证据数；撤回的事实标注「已撤回」', as
   assert.ok(open.includes('过期的假设'), '撤回事实的标题仍在（审计材料）')
   assert.ok(open.includes('已撤回'), '撤回事实标注「已撤回」')
   assert.ok(open.includes('登记的事实'), '事实小节标题')
+})
+
+// 可点开的示意（验收返工第 4 点）：行首箭头收起向右、展开向下；真实布局
+// （三档行形态、缩进、截断优先级）按测试缝约定在浏览器里核对。
+test('行首有展开示意箭头：收起向右、展开向下', async () => {
+  const process = buildProcess(mainEvents(), mainRows())
+  await act(async () => {
+    renderer = create(React.createElement(ProcessView, { process, events: [], facts: null, running: false }))
+  })
+
+  const chevronOf = (row: ReactTestInstance): ReactTestInstance | undefined =>
+    row.findAll((n) => n.type === 'svg' && String(n.props['data-icon'] ?? '').startsWith('Chevron'))[0]
+  const rows = stepRows()
+  assert.equal(chevronOf(rows[0])?.props['data-icon'], 'ChevronRight', '收起时行首箭头向右')
+  assert.equal(chevronOf(rows[0])?.props['aria-hidden'], 'true', '箭头是装饰性的')
+
+  await act(async () => { rows[0].props.onClick() })
+  assert.equal(chevronOf(stepRows()[0])?.props['data-icon'], 'ChevronDown', '展开后箭头向下')
 })

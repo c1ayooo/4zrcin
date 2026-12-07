@@ -7,6 +7,7 @@ import {
   buildProcess,
   formatMs,
   stepIdeaOf,
+  taskCommand,
   taskDuration,
   taskResultSummary,
   taskSummary,
@@ -542,4 +543,33 @@ test('返工 3 · buildProcess 的想法取 stepIdeaOf：思考以引导语开�
   ], [])
   assert.equal(p.steps[0].narrative, 'Key facts:\n- SM4 key: "0123456789abcdef" — used to encrypt the xh parameter')
   assert.equal(p.steps[0].idea, 'SM4 key: "0123456789abcdef" — used to encrypt the xh parameter')
+})
+
+// ---- 验收返工（第 2 轮 · 组件）：解析只放一处 ----
+// 视图展开区要显示「完整命令或参数」，解析原始负载的函数搬进模型模块导出，
+// 视图只负责显示。期望值照字面量，不与实现重算。
+
+test('taskCommand · shell 任务取 command 参数原文全文', () => {
+  assert.deepEqual(taskCommand(bashCall('cd /work/cases/in_1 && mkdir -p raw && ls -la')), {
+    command: 'cd /work/cases/in_1 && mkdir -p raw && ls -la',
+  })
+})
+
+test('taskCommand · 非 shell 工具取解析后的参数 JSON（缩进 2 格）', () => {
+  const call = event('tool_call', {
+    tool: 'read',
+    raw: { tool_call: { arguments: JSON.stringify({ path: '/work/cases/in_1/raw/fetch.py', limit: 3 }) } },
+  })
+  assert.deepEqual(taskCommand(call), { args: JSON.stringify({ path: '/work/cases/in_1/raw/fetch.py', limit: 3 }, null, 2) })
+})
+
+test('taskCommand · 参数不是合法 JSON 时用参数原文', () => {
+  const call = event('tool_call', { tool: 'bash', raw: { tool_call: { arguments: 'ls -la\nexit' } } })
+  assert.deepEqual(taskCommand(call), { args: 'ls -la\nexit' })
+})
+
+test('taskCommand · raw 缺失、不是对象或没有参数时都是空对象', () => {
+  assert.deepEqual(taskCommand(event('tool_call', { tool: 'bash' })), {})
+  assert.deepEqual(taskCommand(event('tool_call', { tool: 'bash', raw: '不是对象' })), {})
+  assert.deepEqual(taskCommand(event('tool_call', { tool: 'bash', text: 'bash function', raw: { tool_call: { id: 'c' } } })), {})
 })
