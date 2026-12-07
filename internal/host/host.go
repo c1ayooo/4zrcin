@@ -690,7 +690,14 @@ func (h *Host) execArgs() []string {
 func (h *Host) nodeArgs(extra []string) []string {
 	u, _ := url.Parse(h.addr)
 	u.User = url.User(h.token)
+	// The node's IOA follows the Hub's embedded server (<server-url>/ioa, the
+	// same token): a machine-level cyber.yaml naming a standalone IOA would
+	// take the scan down at startup. The flag outranks the config file; the
+	// Hub process itself hosts the server and takes no such flag.
+	ioa := *u
+	ioa.Path = strings.TrimRight(ioa.Path, "/") + "/ioa"
 	args := []string{"agent", "--transport", "web", "--server-url", u.String(),
+		"--ioa-url", ioa.String(),
 		"--node-id", h.Agent(), "--node-name", LocalAgent, "--observe", h.observeKinds(), "--timeout", "0"}
 	// The node still needs native tool/proxy/resource settings. In web mode its
 	// provider is configured by the Hub's RuntimeLLM, not this local document.

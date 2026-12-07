@@ -137,3 +137,27 @@ func TestNodeArgsObserveFollowsConfiguredEnv(t *testing.T) {
 		})
 	}
 }
+
+// 本机 scan 的 IOA 固定跟随 Hub 内嵌的服务端（<server-url>/ioa，同一份
+// token）：机器级 cyber.yaml 里的 ioa.client.url 指向独立 IOA 时，scan 会
+// 拨那个没人启动的地址然后退出。CLI 的 --ioa-url 压过配置文件，所以必须在
+// nodeArgs 里与 --server-url 同源带上。
+func TestNodeArgsFollowTheHubEmbeddedIOA(t *testing.T) {
+	h := &Host{addr: "http://127.0.0.1:18766", db: `D:\data\host\cyber-web.db`, token: "tok"}
+	args := h.nodeArgs(nil)
+	want := map[string]string{
+		"--server-url": "http://tok@127.0.0.1:18766",
+		"--ioa-url":    "http://tok@127.0.0.1:18766/ioa",
+	}
+	for i := 0; i+1 < len(args); i++ {
+		if value, ok := want[args[i]]; ok {
+			if args[i+1] != value {
+				t.Fatalf("%s = %q, want %q", args[i], args[i+1], value)
+			}
+			delete(want, args[i])
+		}
+	}
+	if len(want) != 0 {
+		t.Fatalf("args missing %v: %v", want, args)
+	}
+}
