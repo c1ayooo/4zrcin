@@ -36,16 +36,37 @@ test('运行页只接新过程视图：页签状态、旧视图与旧派生全�
 test('滚动装配：吸底判定交给纯函数，结束的执行会话停在顶部，回到最新只在运行中出现', async () => {
   const source = await read('console/ConsoleView.tsx')
 
-  // 吸底判定是纯函数（scroll-follow）：只有向上滚取消吸底、贴底恢复、其余
-  // 滚动事件不动吸底状态。组件不再自己拿「离底是否不到 80px」覆盖吸底——
-  // 那会把跟随滚动赶上内容增长的那一瞬间当成用户操作，吸底中途取消后不再
-  // 恢复（实测运行中 16 秒离底从 771px 涨到 1507px）。
+  // 吸底判定是纯函数（scroll-follow）：贴底带内吸底不论方向；贴底带外
+  // 位置变了且离底比上一次远才取消；其余滚动事件不动吸底状态。组件不自己
+  // 拿「离底是否不到 80px」覆盖吸底——那会把跟随滚动赶上内容增长的那一
+  // 瞬间当成用户操作，吸底中途取消后不再恢复（实测运行中 16 秒离底从
+  // 771px 涨到 1507px）。
   assert.match(source, /nextPinned\(/, '吸底判定调用 scroll-follow 的纯函数')
   // 切换会话后第一次滚动事件不和上一个会话的滚动采样比较。
   assert.match(source, /prevScrollRef\.current = null/, '切换会话时清掉上一次滚动采样')
   // 吸底时跟随的内容增长有两处来源：事件流（flowLength）与事实摘要
   // （factsSummary，执行者登记了新事实时事实列表长高）。
   assert.match(source, /\[flowLength, factsSummary,/, '跟随效果把事实摘要列为来源之一')
+  // 跟随放在布局副作用里：让「内容变长」和「贴底」在同一个任务里完成，
+  // 滚动事件看不到「内容长了但还没跟随」的中间态（普通副作用下实测第三条
+  // 滚动事件就是这个中间态）。
+  const follow = /useLayoutEffect\(\(\) => \{([\s\S]*?)\}, \[flowLength/.exec(source)
+  assert.ok(follow, '跟随是布局副作用')
+  // 跟随前先取当前位置过一遍判定：滚动事件要到下一帧才派发，操作员刚上滚、
+  // 事件还没派发时来了新内容，不看当前位置就会把视图拽回去（实测上滚
+  // 600px 后 300 毫秒内回到底部）。
+  assert.match(follow[1], /nextPinned\(/, '跟随前先判定')
+  assert.match(follow[1], /nextPinned\([\s\S]*?scrollToLatest\(\)/, '仍然吸底才滚到底')
+  // 已结束的执行会话不跟随：切过去那一刻内容只有一屏高（离底 0），贴底
+  // 规则会把它判成吸底，回放到达就被拽到底部（实测 scrollTop
+  // 0 → 437 → 761 → 1128）。运行状态后来变成 running 时由按状态触发的
+  // 副作用恢复吸底。
+  assert.match(
+    source,
+    /const finishedExec = selected\.kind === 'exec' && selectedRun !== undefined && selectedRun\.status !== 'running'/,
+    '已结束的执行会话：执行会话且运行状态不是 running',
+  )
+  assert.match(follow[1], /finishedExec\) return/, '已结束的执行会话提前返回，回放到达也留在顶部')
   // 选中已结束的执行会话：滚到顶部并取消吸底，内容陆续到达也留在顶部。
   assert.match(source, /pinnedRef\.current = false/, '取消吸底')
   assert.match(source, /el\.scrollTop = 0/, '滚到顶部')

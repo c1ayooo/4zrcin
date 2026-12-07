@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Check, ChevronDown, ChevronRight, Paperclip, X } from 'lucide-react'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@cyber/ui'
 import { api, ApiError } from '@/lib/api'
@@ -229,9 +229,9 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const pinnedRef = useRef(true)
-  // 上一次滚动采样：吸底判定（scroll-follow 的 nextPinned）拿 scrollTop 分辨
-  // 「向上滚」、拿 scrollHeight 分辨「内容变短时浏览器夹位置」。null 表示
-  // 切换会话后还没有可比较的采样。
+  // 上一次滚动采样：吸底判定（scroll-follow 的 nextPinned）要拿上一次的
+  // 离底距离和这次的比，离底 = scrollHeight − scrollTop − clientHeight，
+  // 三个字段都得记。null 表示切换会话后还没有可比较的采样。
   const prevScrollRef = useRef<ScrollSample | null>(null)
   const [showJump, setShowJump] = useState(false)
 
@@ -260,13 +260,14 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
     const el = scrollRef.current
     if (!el) return
     const pos = { scrollTop: el.scrollTop, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }
-    // 判定交给 scroll-follow 的纯函数：贴底优先（内容变短被浏览器夹回底部、
-    // 在贴底带里挪动都保持吸底），贴底带外只有位置上移且内容没有变短才算
-    // 向上滚，其余滚动事件不动吸底状态。
+    // 判定交给 scroll-follow 的纯函数：贴底带内吸底不论方向（内容变短被
+    // 浏览器夹回底部、在贴底带里挪动都保持吸底）；贴底带外位置变了且离底
+    // 比上一次远才取消吸底（事实行跳转 scrollTop 变大也成立，回放的晚到
+    // 回声 scrollTop 没动不算）；其余滚动事件不动吸底状态。
     pinnedRef.current = nextPinned(pinnedRef.current, prevScrollRef.current, pos)
-    prevScrollRef.current = { scrollTop: pos.scrollTop, scrollHeight: pos.scrollHeight }
-    // 「回到最新」= 已取消吸底且不在底部。吸底只被贴底带外的上滚取消，所以
-    // 吸底期间内容增长或变短造成的一瞬间「不在底部」不会让按钮闪出来。
+    prevScrollRef.current = pos
+    // 「回到最新」= 已取消吸底且不在底部。吸底只被上面那条取消规则达成，
+    // 所以吸底期间内容增长或变短造成的一瞬间「不在底部」不会让按钮闪出来。
     setShowJump(!pinnedRef.current && fromBottom(pos) >= NEAR_BOTTOM_PX)
   }
   const scrollToLatest = () => {
@@ -274,21 +275,37 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
     if (!el) return
     el.scrollTop = el.scrollHeight
     pinnedRef.current = true
-    prevScrollRef.current = { scrollTop: el.scrollTop, scrollHeight: el.scrollHeight }
+    prevScrollRef.current = { scrollTop: el.scrollTop, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }
     setShowJump(false)
   }
   // New content follows only while the operator is at the bottom; opening a
-  // session lands on the latest — except a finished exec run, which opens at
-  // the top with the follow disabled, so replays arriving later keep the
-  // conclusion on screen (and a fact-row jump stays where it jumped to).
+  // session lands on the latest — except a finished exec run: at the moment
+  // of the switch the content is still one screen tall (distance-from-bottom
+  // 0, which the bottom band reads as pinned) and the replay arriving a
+  // moment later would drag the view to the bottom (measured scrollTop
+  // 0 → 437 → 761 → 1128), so the follow returns early there and the view
+  // stays at the top where the switch put it.
+  // The follow is a layout effect: content growth and the catch-up scroll
+  // complete in the same task, so a scroll event never observes the
+  // grew-but-not-followed intermediate state (with a plain effect the third
+  // scroll event was exactly that). And it judges with the current position
+  // before following: scroll events dispatch a frame late, so content
+  // landing right after the operator started scrolling up would otherwise
+  // yank the view back (measured: 600px up, back at the bottom within
+  // 300ms).
   // Pinned growth has two sources: the journal (flowLength) and the intent's
   // fact rows (factsSummary — the facts list sits above the step list and
   // grows when the executor registers new facts).
   const flowLength = (selected.kind === 'exec' ? execEvents.length : commanderEvents.length) + drafts.length
-  useEffect(() => {
+  const finishedExec = selected.kind === 'exec' && selectedRun !== undefined && selectedRun.status !== 'running'
+  useLayoutEffect(() => {
+    const el = scrollRef.current
+    if (!el || finishedExec) return
+    const pos = { scrollTop: el.scrollTop, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }
+    pinnedRef.current = nextPinned(pinnedRef.current, prevScrollRef.current, pos)
     if (pinnedRef.current) scrollToLatest()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [flowLength, factsSummary, selected.kind, selected.kind === 'exec' ? selected.runID : 'commander'])
+  }, [flowLength, factsSummary, selected.kind, selected.kind === 'exec' ? selected.runID : 'commander', finishedExec])
   useEffect(() => {
     // 切换会话后第一次滚动事件不和上一个会话的滚动采样比较。
     prevScrollRef.current = null
