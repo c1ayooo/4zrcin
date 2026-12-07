@@ -1,4 +1,4 @@
-# 运行页：指挥官助手与意图执行会话
+# 会话页：指挥官助手与意图执行会话
 
 「运行」页是对话式现场界面：指挥官在这里是助手，操作员用自然语言输入，由助手生成**意图建议**，操作员确认后才进入待派发队列；意图的每次执行是一个独立的执行会话，事件流内联在会话里。实现是 `web/src/console/`（界面）、`internal/api/console.go` 与 `internal/api/console_stream.go`（助手回合）、`internal/api/events_stream.go`（事件流）与 `internal/api/uploads.go`（附件）。
 
@@ -111,7 +111,7 @@ web/src/console/
 
 项目内导航是 11 项。原「状态」与「通信」两页并入本页：
 
-- 旧别名 `state`、`focus`、`messages`、`inbox`、`workers`、`actions` 都指向 `runs`；`?run`、`?session`、`?intent`、`?participant` 可直达对应会话。`?run_group`、`?call`、`?goal` 在外壳层也归到运行页，但不会改变页面选中的会话。
+- 旧别名 `state`、`focus`、`messages`、`inbox`、`workers`、`actions` 都指向 `runs`；`?run`、`?session`、`?intent`、`?participant` 可直达对应会话。`?run_group`、`?call`、`?goal` 在外壳层也归到会话页，但不会改变页面选中的会话。
 - 本页只消费 run / session / intent / participant 四个参数；参与者 id 是指挥官时打开助手会话，否则打开该意图最近一次执行。
 
 ## 9. 边界与已知限制

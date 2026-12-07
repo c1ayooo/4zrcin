@@ -49,7 +49,7 @@ import { SubagentsCard } from './SubagentsCard'
 // same journal the flow renders.
 // ---------------------------------------------------------------------------
 
-type Selection = { kind: 'commander' } | { kind: 'exec'; runID: string }
+type Selection = { kind: 'commander' } | { kind: 'exec'; runID: string } | { kind: 'intent'; intentID: string }
 
 export function ConsoleView({ participantID }: { participantID?: string }) {
   const runs = usePoll(api.runs, 5000)
@@ -90,6 +90,8 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
     } else if (intentID) {
       const g = groups.find((x) => x.intent.id === intentID)
       if (g?.runs.length) setSelected({ kind: 'exec', runID: g.runs[0].id })
+      // 没有会话且已放弃的意图：选中意图视图（右栏只读卡片）。
+      else if (g && g.intent.status === 'dropped') setSelected({ kind: 'intent', intentID })
     } else if (participant) {
       // The IOA participant map is the only id space ?participant speaks; a
       // commander participant opens the assistant session, an intent
@@ -109,10 +111,14 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
   const selectedRun = selected.kind === 'exec' ? findRun(allRuns, selected.runID) : undefined
   const selectedIntent =
     selected.kind === 'exec' && selectedRun?.intent_id ? findIntent(allIntents, selectedRun.intent_id) : undefined
+  // 意图选中态：已放弃且没有执行会话的意图，右栏只读展示。
+  const droppedIntent = selected.kind === 'intent' ? findIntent(allIntents, selected.intentID) : undefined
 
   // ---- one active stream: the selected exec run, or the newest assistant round ----
+  // 意图选中态不连任何 run 的事件流。
   const newestRound = rounds[0]
-  const activeStreamRunID = selected.kind === 'exec' ? selected.runID : newestRound?.id ?? null
+  const activeStreamRunID =
+    selected.kind === 'exec' ? selected.runID : selected.kind === 'commander' ? newestRound?.id ?? null : null
   const { events: streamEvents, status: streamStatus } = useRunEventsStream(activeStreamRunID)
 
   // The commander round is detached (docs/04 M4): drafts and the settled run
@@ -197,7 +203,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
     'console.groupsCollapsed',
     {},
   )
-  // 草案/已放弃意图没有可执行的 run：整卡点开右侧抽屉读建议全文与放弃记录。
+  // 待确认草案没有可执行的 run：整卡点开右侧抽屉读建议全文。
   const [drawerIntentID, setDrawerIntentID] = useState<string | null>(null)
   const toggleGroup = (key: GroupKey) =>
     setCollapsedGroups((prev) => ({ ...prev, [key]: !prev[key] }))
@@ -312,7 +318,8 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
   const finishedExec = selected.kind === 'exec' && selectedRun !== undefined && selectedRun.status !== 'running'
   useLayoutEffect(() => {
     const el = scrollRef.current
-    if (!el || finishedExec) return
+    // 意图选中态与已结束的执行会话一样停在顶部：内容没有「最新」可跟。
+    if (!el || selected.kind === 'intent' || finishedExec) return
     const pos = { scrollTop: el.scrollTop, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }
     setPinned(nextPinned(pinnedRef.current, prevScrollRef.current, pos))
     if (pinnedRef.current) scrollToLatest()
@@ -322,7 +329,8 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
     // 切换会话后第一次滚动事件不和上一个会话的滚动采样比较。
     prevScrollRef.current = null
     const finished = selected.kind === 'exec' && selectedRun && selectedRun.status !== 'running'
-    if (finished) {
+    // 意图选中态与已结束的执行会话相同：滚到顶部、取消吸底、不跟随。
+    if (finished || selected.kind === 'intent') {
       setPinned(false)
       setShowJump(false)
       const el = scrollRef.current
@@ -332,7 +340,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
     setPinned(true)
     requestAnimationFrame(scrollToLatest)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selected.kind, selected.kind === 'exec' ? selected.runID : 'commander'])
+  }, [selected.kind, selected.kind === 'exec' ? selected.runID : selected.kind === 'intent' ? selected.intentID : 'commander'])
   // A run that turns running while watched resumes the pinned follow and
   // jumps to the newest content.
   useEffect(() => {
@@ -457,18 +465,43 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
               </button>
               {!collapsed &&
                 visible.map(({ intent, runs: intentRuns }) =>
-                  // 草案与已放弃意图没有可执行的 run：整卡点开抽屉读建议全文。
+                  // 已放弃且没有会话的意图：与有会话的卡片同结构，条目在右栏
+                  // 打开只读视图。其余没有会话的意图（草案）整卡点开抽屉。
                   intentRuns.length === 0 ? (
-                    <button
-                      key={intent.id}
-                      onClick={() => setDrawerIntentID(intent.id)}
-                      className="mb-1 w-full rounded-md border border-hairline bg-card px-2.5 py-1.5 text-left transition-colors hover:bg-surface-2"
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <StatusDot group={key} />
-                        <span className="truncate text-[12.5px] font-medium text-ink-1">{intent.title}</span>
+                    intent.status === 'dropped' ? (
+                      <div key={intent.id} className="mb-1 rounded-md border border-hairline bg-card">
+                        <div className="flex items-center gap-1.5 px-2.5 pb-0.5 pt-1.5">
+                          <StatusDot group={key} />
+                          <span className="truncate text-[12.5px] font-medium text-ink-1">{intent.title}</span>
+                        </div>
+                        <button
+                          onClick={() => selectSession({ kind: 'intent', intentID: intent.id })}
+                          className={`w-full rounded-md px-2.5 py-1.5 text-left transition-colors ${
+                            selected.kind === 'intent' && selected.intentID === intent.id
+                              ? 'bg-surface-3 zrcin-selected'
+                              : 'hover:bg-surface-2'
+                          }`}
+                        >
+                          <div className="truncate text-[11.5px] text-ink-2">
+                            {intentProvenanceLine(intent) || '已放弃'}
+                          </div>
+                          <div className="truncate text-[11px] text-ink-3">
+                            建议于 {new Date(intent.created_at).toLocaleString()}
+                          </div>
+                        </button>
                       </div>
-                    </button>
+                    ) : (
+                      <button
+                        key={intent.id}
+                        onClick={() => setDrawerIntentID(intent.id)}
+                        className="mb-1 w-full rounded-md border border-hairline bg-card px-2.5 py-1.5 text-left transition-colors hover:bg-surface-2"
+                      >
+                        <div className="flex items-center gap-1.5">
+                          <StatusDot group={key} />
+                          <span className="truncate text-[12.5px] font-medium text-ink-1">{intent.title}</span>
+                        </div>
+                      </button>
+                    )
                   ) : (
                     <div key={intent.id} className="mb-1 rounded-md border border-hairline bg-card">
                       <div className="flex items-center gap-1.5 px-2.5 pb-0.5 pt-1.5">
@@ -566,6 +599,28 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
       </section>
     ) : null
 
+  // 意图选中态的正文：抽屉里那套内容（来源与验收、建议全文、创建时间）
+  // 搬进一块只读卡片；分组不再重复，由页头的状态标签承担。
+  const droppedCard =
+    selected.kind === 'intent' && droppedIntent ? (
+      <section className="flex flex-col gap-2.5 px-5 pb-1 pt-3.5">
+        <div className="overflow-hidden rounded-lg border border-hairline bg-card">
+          <div className="flex flex-wrap items-center gap-1.5 px-3.5 py-2">
+            <Chip>{`来源：${droppedIntent.created_by_participant_id ?? '操作员'}`}</Chip>
+            {droppedIntent.eval && <Chip>验收：{droppedIntent.eval}</Chip>}
+          </div>
+          {droppedIntent.description && (
+            <div className="border-t border-hairline px-3.5 py-2 text-caption text-ink-2">
+              <MiniMarkdown text={droppedIntent.description} />
+            </div>
+          )}
+          <div className="border-t border-hairline px-3.5 py-1.5 text-[11px] text-ink-3">
+            创建于 {new Date(droppedIntent.created_at).toLocaleString()}
+          </div>
+        </div>
+      </section>
+    ) : null
+
   const assistantCard =
     selected.kind === 'commander' ? (
       <section className="px-5 pb-1 pt-3.5">
@@ -578,12 +633,16 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
   const headerMeta =
     selected.kind === 'exec' && selectedRun
       ? `${selectedRun.id} · ${selectedRun.model || selectedRun.provider || selectedRun.node} · ${runDuration(selectedRun)} · ${events.length} 条事件`
-      : newestRound
-        ? `最新回合 ${newestRound.id} · ${rounds.length} 回合`
-        : '尚无回合'
+      : selected.kind === 'intent'
+        ? droppedIntent
+          ? intentProvenanceLine(droppedIntent) || '已放弃'
+          : ''
+        : newestRound
+          ? `最新回合 ${newestRound.id} · ${rounds.length} 回合`
+          : '尚无回合'
 
   return (
-    <Page title="运行" scroll={false} className="@container">
+    <Page title="会话" scroll={false} className="@container">
       <div className="flex h-full min-h-0 flex-col @3xl:flex-row">
         <WorkspaceSidebar label="会话" summary={`${sessionCount} 条`} expanded={listOpen} onToggle={() => setListOpen((v) => !v)} className="@3xl:w-[clamp(240px,26%,300px)]">
           {sessionList}
@@ -591,7 +650,11 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="flex min-h-[44px] flex-none items-center gap-2.5 border-b border-hairline bg-card px-5 py-2.5">
             <h1 className="truncate text-[15px] font-semibold text-ink-1">
-              {selected.kind === 'exec' ? selectedIntent?.title ?? selectedRun?.id ?? '执行会话' : '指挥官'}
+              {selected.kind === 'exec'
+                ? selectedIntent?.title ?? selectedRun?.id ?? '执行会话'
+                : selected.kind === 'intent'
+                  ? droppedIntent?.title ?? '已放弃的意图'
+                  : '指挥官'}
             </h1>
             {selected.kind === 'exec' && selectedRun && (
               <span
@@ -602,6 +665,10 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
                 {selectedRun.status === 'running' ? '运行中' : selectedRun.status ?? ''}
               </span>
             )}
+            {/* 抽屉里原来的「分组」标签在这里由状态标签承担，不再重复。 */}
+            {selected.kind === 'intent' && (
+              <span className="rounded-full bg-surface-3 px-2.5 py-0.5 text-[11px] font-semibold text-ink-2">已放弃</span>
+            )}
             <span className="truncate text-[11.5px] text-ink-3">{headerMeta}</span>
             {streamStatus === 'live' && <span className="ml-auto whitespace-nowrap text-[11px] text-success">● SSE 已连接</span>}
             {streamStatus === 'closed' && <span className="ml-auto whitespace-nowrap text-[11px] text-ink-3">● 已结束</span>}
@@ -611,6 +678,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
         <div ref={scrollRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto">
           {assistantCard}
           {cards}
+          {droppedCard}
           {selected.kind === 'commander' && (
             <FlowView
               items={flow}
@@ -656,6 +724,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
 
         <Composer
           enabled={selected.kind === 'commander'}
+          placeholder={selected.kind === 'intent' ? '已放弃的意图只读' : '执行会话只读'}
           text={text}
           onText={setText}
           attached={attached}
@@ -714,8 +783,8 @@ function Chip({ children }: { children: ReactNode }) {
   )
 }
 
-// 草案/已放弃意图的抽屉：左栏没有可执行 run 的卡片点开这里，读建议全文与
-// 放弃/采用记录。内容全部来自账本的 intent 行，不新增解释。
+// 待确认草案的抽屉：左栏草案卡点开这里，读建议全文。内容全部来自账本的
+// intent 行，不新增解释。
 function IntentDrawer({ intent, onClose }: { intent: Intent | undefined; onClose: () => void }) {
   const provenance = intent ? intentProvenanceLine(intent) : ''
   return (
@@ -988,6 +1057,7 @@ function DraftCard({
 
 function Composer({
   enabled,
+  placeholder = '执行会话只读',
   text,
   onText,
   attached,
@@ -1004,6 +1074,8 @@ function Composer({
   onCloseMentions,
 }: {
   enabled: boolean
+  /** 禁用时的占位文字：意图选中态与执行会话各有一句。 */
+  placeholder?: string
   text: string
   onText: (v: string) => void
   attached: ConsoleAttachment[]
@@ -1078,7 +1150,7 @@ function Composer({
           rows={2}
           value={text}
           disabled={!enabled}
-          placeholder={enabled ? '向指挥官描述下一步…' : '执行会话只读'}
+          placeholder={enabled ? '向指挥官描述下一步…' : placeholder}
           onChange={(e) => onText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {

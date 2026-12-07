@@ -106,7 +106,7 @@ test('运行页装配：容器查询、默认收起、选中收起、芯片限�
   const source = await read('console/ConsoleView.tsx')
 
   // 命名容器是 @3xl: 生效的前提：没有 @container，所有容器变体都是死类。
-  assert.match(source, /<Page title="运行" scroll=\{false\} className="@container">/)
+  assert.match(source, /<Page title="会话" scroll=\{false\} className="@container">/)
   // 根布局：<@3xl 单栏（列表折叠、对话区占满），≥@3xl 两栏。
   assert.match(source, /flex h-full min-h-0 flex-col @3xl:flex-row/)
   // 列表经 WorkspaceSidebar 折叠，默认收起（390 首屏是对话而不是列表）。

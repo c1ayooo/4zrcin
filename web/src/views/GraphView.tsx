@@ -120,14 +120,14 @@ const ProjectSettings = lazy(PANEL_LOADERS.settings)
 
 // ---------------------------------------------------------------------------
 // Navigation model (docs/34 §1.1, converged by docs/04 M3: 12 rail items in 3
-// groups; the 运行 page is the console conversation surface, and 状态/通信
+// groups; the 会话 page is the console conversation surface, and 状态/通信
 // merged into it). Three of them are merged pages whose tabs live in `?tab=`.
 // ---------------------------------------------------------------------------
 const NAV = [
   { id: 'overview', label: '概览', icon: LayoutDashboard },
   { id: 'graph', label: '图谱', icon: Waypoints },
   { id: 'docs', label: '项目文档', icon: ScrollText },
-  { id: 'runs', label: '运行', icon: Activity },
+  { id: 'runs', label: '会话', icon: Activity },
   { id: 'access', label: '访问与交接', icon: ShieldCheck },
   { id: 'evidence', label: '证据', icon: Paperclip },
   { id: 'vulns', label: '漏洞', icon: Bug },

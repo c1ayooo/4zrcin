@@ -100,6 +100,51 @@ test('吸底写入收敛在 setPinned：写状态的同时切滚动容器的 ove
   assert.equal(writes.length, 1, 'pinnedRef.current 的赋值只有 setPinned 内部这一处')
 })
 
+test('已放弃的意图：左栏卡片走选中态，右栏有意图视图分支，深链可达，不连事件流也不跟随', async () => {
+  const source = await read('console/ConsoleView.tsx')
+
+  // 左栏：没有会话且 status === 'dropped' 的意图渲染成与有会话卡片同结构的
+  // 卡片，条目经 selectSession 选中意图视图；其余没有会话的意图（草案）
+  // 仍整卡点开抽屉。
+  assert.match(
+    source,
+    /selectSession\(\{ kind: 'intent', intentID: intent\.id \}\)/,
+    '已放弃卡片的条目选中意图视图',
+  )
+  assert.match(
+    source,
+    /onClick=\{\(\) => setDrawerIntentID\(intent\.id\)\}/,
+    '草案仍整卡点开抽屉',
+  )
+  // Selection 有第三种：意图选中态。
+  assert.match(source, /\{ kind: 'intent'; intentID: string \}/, 'Selection 含意图选中态')
+  // 右栏：意图选中态有自己的装配分支（页头与正文卡片）。
+  assert.match(source, /selected\.kind === 'intent'/, '右栏有意图选中态分支')
+  // 输入框对意图选中态禁用并给出专属占位文字。
+  assert.match(source, /已放弃的意图只读/, '输入框占位文字')
+  // 事件流：这种选中态不连任何 run 的流——activeStreamRunID 只在指挥官
+  // 选中态回退到最新回合。
+  assert.match(
+    source,
+    /selected\.kind === 'commander' \? newestRound\?\.id \?\? null : null/,
+    '意图选中态不连事件流',
+  )
+  // 深链：?intent= 现在只认有会话的意图；无会话且已放弃时选中意图视图。
+  assert.match(
+    source,
+    /g\.intent\.status === 'dropped'\) setSelected\(\{ kind: 'intent', intentID \}\)/,
+    '深链选中已放弃意图视图',
+  )
+  // 滚动：与已结束的执行会话相同——选中时滚到顶部，跟随副作用提前返回，
+  // 内容陆续到达也留在顶部；「回到最新」不出现（selectedRun 为空已保证）。
+  const follow = /useLayoutEffect\(\(\) => \{([\s\S]*?)\}, \[flowLength/.exec(source)
+  assert.ok(follow, '跟随是布局副作用')
+  assert.match(follow[1], /selected\.kind === 'intent' \|\| finishedExec\) return/, '意图选中态不跟随')
+  const onSwitch = /prevScrollRef\.current = null([\s\S]*?)requestAnimationFrame\(scrollToLatest\)/.exec(source)
+  assert.ok(onSwitch, '切换会话的副作用可定位')
+  assert.match(onSwitch![1], /selected\.kind === 'intent'/, '选中意图视图滚到顶部且取消吸底')
+})
+
 test('事实摘要跟随选中的意图：键随结果返回、键进轮询依赖、只采用一致的数据', async () => {
   const source = await read('console/ConsoleView.tsx')
 

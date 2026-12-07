@@ -32,6 +32,18 @@ test('the operator inbox is polled once, in the shell', async () => {
   }
 })
 
+test('导航这一页叫「会话」：rail 标签与页面标题一致，旧名「运行」不再出现', async () => {
+  const shell = await read('views/GraphView.tsx')
+  // NAV 里 runs 这一项的标签；页面标题（ConsoleView 的 Page title）必须
+  // 与它同字，否则 rail 与页头各叫一个名字。
+  assert.match(shell, /\{ id: 'runs', label: '会话', icon: Activity \}/, 'NAV 的 runs 项标签是「会话」')
+  assert.doesNotMatch(shell, /label: '运行'/, '旧标签「运行」不再出现')
+  assert.doesNotMatch(shell, /the 运行 page/, 'NAV 注释里的旧页名同步改掉')
+  const page = await read('console/ConsoleView.tsx')
+  assert.match(page, /<Page title="会话" scroll=\{false\} className="@container">/, '页面标题是「会话」')
+  assert.doesNotMatch(page, /<Page title="运行"/, '页面标题不再是「运行」')
+})
+
 test('the pages that used to poll receive the shell state as props', async () => {
   const shell = await read('views/GraphView.tsx')
   // Forwarding, not copying: the same AsyncState object reaches every page.
