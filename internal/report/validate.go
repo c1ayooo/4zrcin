@@ -175,3 +175,19 @@ func BuildPrompt(findings int, scope string) string {
 	}
 	return b.String()
 }
+
+// BuildSinglePrompt 是单漏洞报告运行的提示词：体例在 zrcin-vuln-report 技能里，
+// 这里只指材料与「只有一条」这一事实。
+func BuildSinglePrompt(scope string) string {
+	var b strings.Builder
+	b.WriteString("你是报告撰写者。材料在当前目录；体例、产物与 findings.json 字段按上面的 zrcin-vuln-report 技能执行（只写 " + IndexFile + " 与 " + Findings + "，不建其他文件或目录）。\n\n")
+	b.WriteString("## 材料（都在当前目录）\n")
+	b.WriteString("- " + Snapshot + "：本次只含那一条漏洞事实，附它当前断言的核验记录（唯一的结论来源）\n")
+	b.WriteString("- report.json：本报告的编号与生成时间\n")
+	b.WriteString("- " + EvidenceDir + "/：证据原文件，文件名形如 <证据id>-<原名>\n")
+	b.WriteString("- 可写结论只有 snapshot.json 里的那一条，不多不少\n")
+	if scope != "" {
+		b.WriteString("授权范围：" + scope + "\n")
+	}
+	return b.String()
+}

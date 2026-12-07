@@ -43,7 +43,7 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/kb"
 	"github.com/c1ayooo/4zrcin/internal/modelclient"
 	"github.com/c1ayooo/4zrcin/internal/node"
-	"github.com/c1ayooo/4zrcin/internal/notify"
+	"github.com/c1ayooo/4znotify/notify"
 	"github.com/c1ayooo/4zrcin/internal/project"
 	"github.com/c1ayooo/4zrcin/internal/rules"
 	"github.com/c1ayooo/4zrcin/internal/settings"

@@ -8,7 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/c1ayooo/4zrcin/internal/notify"
+	"github.com/c1ayooo/4znotify/notify"
 )
 
 // notifyHubFixture 构造一个只挂通知组件的 hub：通知 handler 只依赖这两个字段。

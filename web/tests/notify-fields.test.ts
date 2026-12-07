@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {
   CHANNEL_FIELDS,
   SEVERITY_OPTIONS,
+  buildChannelConfig,
   formatHeaderLines,
   formatRecipients,
   parseHeaderLines,
@@ -10,35 +11,7 @@ import {
   type ChannelFieldDef,
 } from '../src/lib/notify-fields.ts'
 
-function buildConfig(kind: string, values: Record<string, string>): Record<string, unknown> {
-  const defs: ChannelFieldDef[] = CHANNEL_FIELDS[kind] ?? []
-  const out: Record<string, unknown> = {}
-  for (const def of defs) {
-    const v = values[def.key]
-    if (def.key === 'to') {
-      const list = parseRecipients(v ?? '')
-      if (list.length > 0) out.to = list
-      continue
-    }
-    if (def.key === 'headers') {
-      const headers = parseHeaderLines(v ?? '')
-      if (Object.keys(headers).length > 0) out.headers = headers
-      continue
-    }
-    if (v === undefined || v === '') continue
-    if (def.key === 'tls') {
-      out.tls = v === 'true'
-      continue
-    }
-    if (def.type === 'number') {
-      const n = Number(v)
-      if (Number.isFinite(n) && n > 0) out[def.key] = n
-      continue
-    }
-    out[def.key] = v
-  }
-  return out
-}
+
 
 test('parseHeaderLines 解析多行 Key: Value，忽略空行与缺冒号的行', () => {
   assert.deepEqual(parseHeaderLines('Authorization: Bearer t\nX-Token: s\n\n没有冒号\n: 空'), {
@@ -64,12 +37,19 @@ test('formatRecipients 把数组渲染回文本框内容', () => {
 })
 
 test('buildConfig 按 dingtalk 字段表产出 webhook/secret', () => {
-  const cfg = buildConfig('dingtalk', { webhook: 'https://oapi…', secret: 'SEC1' })
+  const cfg = buildChannelConfig('dingtalk', { webhook: 'https://oapi…', secret: 'SEC1' })
   assert.deepEqual(cfg, { webhook: 'https://oapi…', secret: 'SEC1' })
 })
 
+test('钉钉/企微的 auto_report 转布尔', () => {
+  assert.deepEqual(buildChannelConfig('wecom', { webhook: 'https://qy…', auto_report: 'true' }),
+    { webhook: 'https://qy…', auto_report: true })
+  assert.deepEqual(buildChannelConfig('dingtalk', { webhook: 'https://oapi…', auto_report: 'false' }),
+    { webhook: 'https://oapi…', auto_report: false })
+})
+
 test('buildConfig 把 email 的收件人转数组、端口转数字、TLS 转布尔', () => {
-  const cfg = buildConfig('email', {
+  const cfg = buildChannelConfig('email', {
     host: 'smtp.example.com', port: '465', tls: 'true',
     from: 'noreply@x.com', to: 'a@x.com, b@x.com',
   })
@@ -83,11 +63,47 @@ test('buildConfig 把 email 的收件人转数组、端口转数字、TLS 转布
 })
 
 test('buildConfig 的 webhook 自定义头转映射，空值字段不落库', () => {
-  const cfg = buildConfig('webhook', {
+  const cfg = buildChannelConfig('webhook', {
     url: 'https://x/hook', method: 'POST',
     headers: 'X-Token: s', body_template: '', content_type: '',
   })
   assert.deepEqual(cfg, { url: 'https://x/hook', method: 'POST', headers: { 'X-Token': 's' } })
+})
+
+test('buildConfig 的 feishu 应用模式产出 app_id/app_secret/receive_id/receive_id_type', () => {
+  const cfg = buildChannelConfig('feishu', {
+    mode: 'app', app_id: 'cli_abc', app_secret: 's3cret',
+    receive_id_type: 'chat_id', receive_id: 'oc_123',
+    webhook: '', secret: '',
+  })
+  assert.deepEqual(cfg, {
+    mode: 'app', app_id: 'cli_abc', app_secret: 's3cret',
+    receive_id_type: 'chat_id', receive_id: 'oc_123',
+  })
+})
+
+test('feishu 字段按接入方式条件显示：webhook 模式不含 app 字段，反之亦然', () => {
+  const fields = CHANNEL_FIELDS.feishu ?? []
+  const shown = (values: Record<string, string>) =>
+    fields.filter((f) => !f.when || f.when(values)).map((f) => f.key)
+  assert.deepEqual(shown({}), ['mode', 'webhook', 'secret'])
+  assert.deepEqual(shown({ mode: 'webhook' }), ['mode', 'webhook', 'secret'])
+  assert.deepEqual(shown({ mode: 'app' }), ['mode', 'app_id', 'app_secret', 'receive_id_type', 'receive_id', 'auto_report'])
+  assert.deepEqual(shown({ mode: 'app', auto_report: 'true' }),
+    ['mode', 'app_id', 'app_secret', 'receive_id_type', 'receive_id', 'auto_report', 'wiki_space', 'wiki_node', 'wiki_base_url'])
+})
+
+test('buildConfig 的 feishu auto_report 开关联动 wiki 字段并转布尔', () => {
+  const cfg = buildChannelConfig('feishu', {
+    mode: 'app', app_id: 'cli_x', app_secret: 's',
+    auto_report: 'true', wiki_space: '报告库', wiki_node: '', wiki_base_url: '',
+  })
+  assert.deepEqual(cfg, { mode: 'app', app_id: 'cli_x', app_secret: 's', auto_report: true, wiki_space: '报告库' })
+})
+
+test('feishu 的 app_secret 是 password 字段且在 secret_keys 语义下不应明文回显', () => {
+  const f = (CHANNEL_FIELDS.feishu ?? []).find((d) => d.key === 'app_secret')
+  assert.equal(f?.type, 'password')
 })
 
 test('每种通道类型都有字段表，secret 类字段用 password 控件', () => {

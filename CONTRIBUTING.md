@@ -18,13 +18,14 @@ pnpm install
 
 ### 构建前提
 
-控制面编译时链接引擎与两个伴生模块，它们都不在本仓库。`go.mod` 的 `replace` 指向与本仓库同级的三个本地检出，缺任何一个，`go build`、`go vet`、`go test` 都无法解析依赖：
+控制面编译时链接引擎与三个伴生模块，它们都不在本仓库。`go.mod` 的 `replace` 指向与本仓库同级的本地检出，缺任何一个，`go build`、`go vet`、`go test` 都无法解析依赖：
 
 | 同级目录 | 内容 |
 | --- | --- |
 | `../cyber-harness` | 引擎：Hub 与 scan 节点的源码，使用 `c1ayooo/cyber-harness` 的 `tianwu/fixes` 分支 |
 | `../4zops` | 远程操作模块 |
 | `../4zwebshell` | 受管 webshell 模块 |
+| `../4znotify` | IM 通知与报告发布模块（渠道适配、投递引擎、飞书知识库发布） |
 
 ### 本地 gate
 

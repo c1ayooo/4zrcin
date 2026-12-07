@@ -11,19 +11,69 @@ export interface ChannelFieldDef {
   placeholder?: string
   hint?: string
   options?: { value: string; label: string }[]
+  /** 只在同通道其他字段的当前值满足条件时显示（如飞书的接入方式切换）。 */
+  when?: (values: Record<string, string>) => boolean
 }
 
 export const CHANNEL_FIELDS: Record<string, ChannelFieldDef[]> = {
   dingtalk: [
     { key: 'webhook', label: 'Webhook 地址', type: 'text', placeholder: 'https://oapi.dingtalk.com/robot/send?access_token=…', hint: '钉钉自定义机器人的 Webhook 地址（本身即凭据，回显掩码）' },
     { key: 'secret', label: '加签密钥', type: 'password', placeholder: 'SEC…（留空保持不变）', hint: '机器人安全设置选择「加签」时填写' },
+    {
+      key: 'auto_report', label: '自动报告', type: 'select',
+      hint: '达到级别门槛的漏洞与项目目标达成时，报告全文按 20KB 拆条直投本群',
+      options: [
+        { value: 'false', label: '不开启（仅推送通知）' },
+        { value: 'true', label: '开启（正文拆条投递）' },
+      ],
+    },
   ],
   feishu: [
-    { key: 'webhook', label: 'Webhook 地址', type: 'text', placeholder: 'https://open.feishu.cn/open-apis/bot/v2/hook/…' },
-    { key: 'secret', label: '签名校验密钥', type: 'password', placeholder: '留空表示未启用签名校验' },
+    {
+      key: 'mode', label: '接入方式', type: 'select',
+      hint: '群机器人用 Webhook 地址；自建应用走 IM 消息 API，可发单聊或指定群',
+      options: [
+        { value: 'webhook', label: '群自定义机器人（Webhook）' },
+        { value: 'app', label: '自建应用（App ID + Secret）' },
+      ],
+    },
+    { key: 'webhook', label: 'Webhook 地址', type: 'text', placeholder: 'https://open.feishu.cn/open-apis/bot/v2/hook/…', when: (v) => (v.mode ?? 'webhook') !== 'app' },
+    { key: 'secret', label: '签名校验密钥', type: 'password', placeholder: '留空表示未启用签名校验', when: (v) => (v.mode ?? 'webhook') !== 'app' },
+    { key: 'app_id', label: 'App ID', type: 'text', placeholder: 'cli_…', when: (v) => v.mode === 'app' },
+    { key: 'app_secret', label: 'App Secret', type: 'password', placeholder: '编辑时留空表示保持不变', when: (v) => v.mode === 'app' },
+    {
+      key: 'receive_id_type', label: '接收者 ID 类型', type: 'select', when: (v) => v.mode === 'app',
+      options: [
+        { value: 'open_id', label: 'open_id（默认）' },
+        { value: 'user_id', label: 'user_id' },
+        { value: 'union_id', label: 'union_id' },
+        { value: 'email', label: 'email' },
+        { value: 'chat_id', label: 'chat_id（发到群）' },
+      ],
+    },
+    { key: 'receive_id', label: '接收者 ID', type: 'text', placeholder: '留空=发给自己；群填 oc_…', hint: '默认发给应用负责人；要发到群需先把机器人拉进群再填 chat_id', when: (v) => v.mode === 'app' },
+    {
+      key: 'auto_report', label: '自动报告', type: 'select', when: (v) => v.mode === 'app',
+      hint: '达到级别门槛的漏洞与项目目标达成时，自动生成报告写入知识库并推送链接卡片',
+      options: [
+        { value: 'false', label: '不开启（仅推送通知）' },
+        { value: 'true', label: '开启（写知识库 + 推报告）' },
+      ],
+    },
+    { key: 'wiki_space', label: '知识库名称', type: 'text', placeholder: '应用可见的知识库空间名称', hint: '保存时会真实校验应用能否访问该知识库；需先把应用加为空间成员', when: (v) => v.mode === 'app' && v.auto_report === 'true' },
+    { key: 'wiki_node', label: '父节点（可选）', type: 'text', placeholder: '留空写到知识库根', hint: '项目节点建在该父节点之下，按项目名分节点组织', when: (v) => v.mode === 'app' && v.auto_report === 'true' },
+    { key: 'wiki_base_url', label: 'Wiki 链接域名（可选）', type: 'text', placeholder: '留空用 feishu.cn 通用链接', hint: '推送卡片里报告链接的前缀，如 https://xxx.feishu.cn', when: (v) => v.mode === 'app' && v.auto_report === 'true' },
   ],
   wecom: [
     { key: 'webhook', label: 'Webhook 地址', type: 'text', placeholder: 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…' },
+    {
+      key: 'auto_report', label: '自动报告', type: 'select',
+      hint: '达到级别门槛的漏洞与项目目标达成时，报告全文按 4KB 拆条直投本群',
+      options: [
+        { value: 'false', label: '不开启（仅推送通知）' },
+        { value: 'true', label: '开启（正文拆条投递）' },
+      ],
+    },
   ],
   webhook: [
     { key: 'url', label: '目标 URL', type: 'text', placeholder: 'https://…' },
@@ -70,6 +120,41 @@ export const SEVERITY_OPTIONS = [
   { value: 'high', label: '高危及以上' },
   { value: 'critical', label: '仅严重' },
 ]
+
+/** 把表单字符串转成后端布尔口径的字段（TLS、自动报告）。 */
+const BOOL_KEYS = new Set(['tls', 'auto_report'])
+
+/** 按通道字段表把表单字符串转成后端期望的 config 形状：email 的收件人与
+ *  TLS、webhook 的自定义头、飞书的自动报告开关是表单口径到存储口径的换算点。 */
+export function buildChannelConfig(kind: string, values: Record<string, string>): Record<string, unknown> {
+  const defs = CHANNEL_FIELDS[kind] ?? []
+  const out: Record<string, unknown> = {}
+  for (const def of defs) {
+    const v = values[def.key]
+    if (def.key === 'to') {
+      const list = parseRecipients(v ?? '')
+      if (list.length > 0) out.to = list
+      continue
+    }
+    if (def.key === 'headers') {
+      const headers = parseHeaderLines(v ?? '')
+      if (Object.keys(headers).length > 0) out.headers = headers
+      continue
+    }
+    if (v === undefined || v === '') continue
+    if (BOOL_KEYS.has(def.key)) {
+      out[def.key] = v === 'true'
+      continue
+    }
+    if (def.type === 'number') {
+      const n = Number(v)
+      if (Number.isFinite(n) && n > 0) out[def.key] = n
+      continue
+    }
+    out[def.key] = v
+  }
+  return out
+}
 
 /** 把多行文本框内容解析成 webhook 的自定义头。 */
 export function parseHeaderLines(raw: string): Record<string, string> {

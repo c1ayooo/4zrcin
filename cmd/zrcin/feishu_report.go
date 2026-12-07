@@ -1,0 +1,219 @@
+package main
+
+// 飞书自动报告的触发与推送编排（docs/notify.md「自动报告」）。
+//
+// 两条触发线都汇到同一个发布流程：
+//   - 漏洞入库（recordVuln 首次申报）：通道开了 auto_report 且该漏洞达到通道
+//     的级别门槛 → 单漏洞报告运行（zrcin-vuln-report 体例）；
+//   - 目标达成（decider Settled → AutoPause）：发出 project_completed 事件后，
+//     对开了 auto_report 的通道启动整项目报告运行。
+//
+// 报告落盘（OnAutoReady）后：读 index.md → feishudoc 发布到该通道配置的
+// 知识库（按项目分节点）→ 直接用通道实现推一张带 wiki 链接的卡片。卡片不经
+// 投递引擎——链接因通道配置而异，引擎的事件快照不携带 URL；发布失败按与
+// 引擎一致的退避重试 3 次，仍失败留一条 attention_required 让操作员看得到。
+//
+// 本文件不做准入判断：能不能发由通道配置（保存时的活体权限检查）决定，
+// 这里只负责把「报告已生成」翻译成「知识库里有、飞书里有」。
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"log"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/c1ayooo/4znotify/feishudoc"
+	"github.com/c1ayooo/4znotify/notify"
+	"github.com/c1ayooo/4zrcin/internal/api"
+	"github.com/c1ayooo/4zrcin/internal/project"
+	"github.com/c1ayooo/4zrcin/internal/report"
+)
+
+// autoReportChannel 返回第一个开启自动报告、且会接收 snap 这类事件的
+// 飞书通道。多个通道都开了 auto_report 时只取第一个：报告运行耗模型，
+// 多通道重复出稿没有意义；要发给不同知识库，让它们共享同一份报告是
+// 后续的配置问题，不是编排问题。
+func (h *hub) autoReportChannel(snap notify.Snapshot) (notify.ChannelConfig, bool) {
+	if h.notifyStore == nil {
+		return notify.ChannelConfig{}, false
+	}
+	for _, c := range h.notifyStore.EnabledChannels() {
+		ch, ok := notify.Get(c.Kind)
+		if !ok || !notify.AutoReportEnabled(c.Config) {
+			continue
+		}
+		// 两个形态：飞书（应用模式写知识库）；实现了 AutoReporter 的群机器人。
+		if c.Kind != notify.KindFeishu {
+			if _, ok := ch.(notify.AutoReporter); !ok {
+				continue
+			}
+		}
+		if notify.Match(c.Filter(), snap) {
+			return c, true
+		}
+	}
+	return notify.ChannelConfig{}, false
+}
+
+// maybeAutoVulnReport 在漏洞首次申报时启动单漏洞报告运行。触发判断（门槛、
+// 通道勾选）用与通知 fan-out 相同的 Match 逻辑：达到通知门槛的漏洞才值得
+// 单独出稿，两处的口径永远一致。
+func (h *hub) maybeAutoVulnReport(p *project.Project, srv *api.Server, factID, severity string) {
+	if h.notifier == nil || srv == nil || srv.Reports == nil {
+		return
+	}
+	if _, ok := h.autoReportChannel(notify.Snapshot{
+		Kind: notify.EventVulnRecorded, ProjectID: p.ID, Severity: severity,
+	}); !ok {
+		return
+	}
+	// 已有报告在生成中时这次触发会失败：错误经 onError 变成 attention_required，
+	// 不做静默丢弃，也不排内部队列——队列是又一层状态，操作员看得到失败即可。
+	if _, err := srv.Reports.StartVulnAuto(context.Background(), factID, func(err error) {
+		log.Printf("project %s: 单漏洞自动报告 %s 启动失败：%v", p.ID, factID, err)
+		h.notifier.Emit(notify.EventAttentionRequired, factID, p.ID,
+			"自动报告未生成", "漏洞 "+factID+" 触发了自动报告，但报告运行启动失败："+err.Error(), "")
+	}); err != nil {
+		log.Printf("project %s: 单漏洞自动报告 %s 未启动：%v", p.ID, factID, err)
+	}
+}
+
+// onProjectCompleted 在目标全部达成、项目自动暂停的时点调用：发出
+// project_completed 事件，并对开启自动报告的通道启动整项目报告运行。
+func (h *hub) onProjectCompleted(p *project.Project, srv *api.Server) {
+	if h.notifier == nil {
+		return
+	}
+	h.notifier.Emit(notify.EventProjectCompleted, p.ID, p.ID,
+		"项目目标达成", p.Name+"：全部目标已达成，项目已自动暂停", "")
+	if srv == nil || srv.Reports == nil {
+		return
+	}
+	if _, ok := h.autoReportChannel(notify.Snapshot{Kind: notify.EventProjectCompleted, ProjectID: p.ID}); !ok {
+		return
+	}
+	if _, err := srv.Reports.StartProjectAuto(context.Background(), func(err error) {
+		log.Printf("project %s: 整项目自动报告生成失败：%v", p.ID, err)
+		h.notifier.Emit(notify.EventAttentionRequired, p.ID, p.ID,
+			"自动报告未生成", "项目 "+p.Name+" 目标达成后的自动报告运行失败："+err.Error(), "")
+	}); err != nil {
+		log.Printf("project %s: 整项目自动报告未启动：%v", p.ID, err)
+	}
+}
+
+// publishAutoReady 是 Generator.OnAutoReady：报告落盘后把发布流程放到独立
+// goroutine——wiki 上传与卡片推送不该占着生成器的互斥锁。
+func (h *hub) publishAutoReady(p *project.Project, gen *report.Generator, meta report.Meta) {
+	if h.notifier == nil {
+		return
+	}
+	ch, ok := h.autoReportChannel(notify.Snapshot{Kind: notify.EventProjectCompleted, ProjectID: p.ID})
+	if !ok {
+		log.Printf("project %s: 自动报告 %s 已生成，但没有开启自动报告的飞书通道，未推送", p.ID, meta.ID)
+		return
+	}
+	go h.publishReport(p, gen, meta, ch)
+}
+
+// publishReport 读报告正文，发布到知识库并推卡片，按引擎同款退避重试。
+func (h *hub) publishReport(p *project.Project, gen *report.Generator, meta report.Meta, ch notify.ChannelConfig) {
+	dir := gen.Dir(meta.ID)
+	raw, err := os.ReadFile(filepath.Join(dir, report.IndexFile))
+	if err != nil {
+		log.Printf("project %s: 自动报告 %s 缺正文，无法推送：%v", p.ID, meta.ID, err)
+		return
+	}
+	title := reportTitle(dir, meta, p)
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+
+	// 投递形态按通道分派：飞书写知识库推链接卡片；AutoReporter 渠道
+	// （钉钉/企微）正文拆条直投群，没有链接可言。
+	if ch.Kind != notify.KindFeishu {
+		ar, ok := notify.Get(ch.Kind)
+		if !ok {
+			return
+		}
+		pub, ok := ar.(notify.AutoReporter)
+		if !ok {
+			// 保存路径已拦截，这里是防御：配置被手改坏时的失败要可见。
+			log.Printf("project %s: 通道 %s 不支持自动报告，报告 %s 未投递", p.ID, ch.Kind, meta.ID)
+			return
+		}
+		var perr error
+		for attempt, delay := range []time.Duration{0, time.Second, 5 * time.Second, 30 * time.Second} {
+			if delay > 0 {
+				time.Sleep(delay)
+			}
+			if perr = pub.PublishReport(ctx, ch.Config, p.Name, title, string(raw)); perr == nil {
+				return
+			}
+			if attempt == 3 {
+				break
+			}
+			log.Printf("project %s: 自动报告 %s 投递失败（第 %d 次），将重试：%v", p.ID, meta.ID, attempt+1, perr)
+		}
+		log.Printf("project %s: 自动报告 %s 投递失败，已放弃：%v", p.ID, meta.ID, perr)
+		h.notifier.Emit(notify.EventAttentionRequired, meta.ID, p.ID,
+			"报告推送失败", title+" 已生成但投递到 "+ch.Name+" 失败："+perr.Error(), "")
+		return
+	}
+
+	var link string
+	for attempt, delay := range []time.Duration{0, time.Second, 5 * time.Second, 30 * time.Second} {
+		if delay > 0 {
+			time.Sleep(delay)
+		}
+		if link, err = feishudoc.Publish(ctx, ch.Config, p.Name, title, string(raw), ""); err == nil {
+			break
+		}
+		if attempt == 3 {
+			break
+		}
+		log.Printf("project %s: 自动报告 %s 发布失败（第 %d 次），将重试：%v", p.ID, meta.ID, attempt+1, err)
+	}
+	if err != nil {
+		log.Printf("project %s: 自动报告 %s 发布失败，已放弃：%v", p.ID, meta.ID, err)
+		h.notifier.Emit(notify.EventAttentionRequired, meta.ID, p.ID,
+			"报告推送失败", title+" 已生成但写入飞书知识库失败："+err.Error(), "")
+		return
+	}
+
+	card, ok := notify.Get(notify.KindFeishu)
+	if !ok {
+		return
+	}
+	m := notify.Message{Items: []notify.Item{{
+		Kind: "report", KindLabel: "报告",
+		RefID: meta.ID, Project: p.Name,
+		Name:      title,
+		Summary:   "报告已写入飞书知识库，点开查看全文。",
+		DetailURL: link,
+	}}}
+	if _, err := card.Send(ctx, ch.Config, m); err != nil {
+		log.Printf("project %s: 自动报告 %s 的推送卡片发送失败：%v", p.ID, meta.ID, err)
+		h.notifier.Emit(notify.EventAttentionRequired, meta.ID, p.ID,
+			"报告推送失败", title+" 已写入知识库但通知卡片发送失败："+err.Error(), "")
+	}
+}
+
+// reportTitle 取报告标题：单漏洞报告用 findings.json 里模型写的 title（那是
+// 这条漏洞最准确的一句话），整项目报告用项目名；取不到退回稳定的编号标题。
+func reportTitle(dir string, meta report.Meta, p *project.Project) string {
+	if meta.VulnRef != "" {
+		raw, err := os.ReadFile(filepath.Join(dir, report.Findings))
+		if err == nil {
+			var rows []struct {
+				Title string `json:"title"`
+			}
+			if json.Unmarshal(raw, &rows) == nil && len(rows) > 0 && rows[0].Title != "" {
+				return "漏洞报告 · " + rows[0].Title
+			}
+		}
+		return fmt.Sprintf("漏洞报告 · %s", meta.VulnRef)
+	}
+	return "项目报告 · " + p.Name
+}

@@ -377,7 +377,12 @@ require (
 	github.com/chainreactors/cyber v0.0.0
 )
 
+require github.com/c1ayooo/4znotify v0.0.0
+
 replace github.com/c1ayooo/4zops => ../4zops
+
+// IM 通知与报告发布模块：渠道适配、投递引擎、出网守卫与飞书知识库发布。
+replace github.com/c1ayooo/4znotify => ../4znotify
 
 // Engine fork replaces, aligned with the cyber-harness checkout (4zdesign/19 §7):
 // replaces do not propagate through a module replace, so the shell main module

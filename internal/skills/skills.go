@@ -26,6 +26,11 @@ var assets embed.FS
 // installed under .cyber/skills and read only when the executor needs it.
 const Report = "zrcin-report"
 
+// VulnReport is the skill the single-vuln auto-report run receives: a narrow
+// variant of Report — one fact, Step-style reproduction, and only the block
+// elements the Feishu wiki conversion keeps (no tables or images).
+const VulnReport = "zrcin-vuln-report"
+
 // Collaborate documents the per-run participant API. Harness lists it in the
 // system prompt by name/description; the body is read on demand, not pasted into
 // every dispatch.

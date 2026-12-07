@@ -391,13 +391,14 @@ func TestCommanderSkillTracksStopAndParkContract(t *testing.T) {
 }
 
 // Executors receive no mandatory skill: the handoff contract lives in the
-// dispatch prompt so it cannot fail to load (D32). Two skills still ship: the
-// commander reads commander via /skill: expansion (D78), and collaborate is
+// dispatch prompt so it cannot fail to load (D32). Skills still ship: the
+// commander reads commander via /skill: expansion (D78), collaborate is
 // discoverable content an executor reads only when it needs a peer or the live
-// graph. Both travel with the binary like the report skill.
+// graph, and zrcin-vuln-report is the single-vuln auto-report variant of the
+// report skill. All travel with the binary.
 func TestShippedSkills(t *testing.T) {
 	got := Names()
-	want := []string{Collaborate, Commander, Report}
+	want := []string{Collaborate, Commander, Report, VulnReport}
 	if len(got) != len(want) {
 		t.Fatalf("names = %v, want %v", got, want)
 	}

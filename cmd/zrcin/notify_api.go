@@ -8,13 +8,17 @@ package main
 // 提交凭据（notify.PrepareConfigUpdate 负责）。
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
 
-	"github.com/c1ayooo/4zrcin/internal/notify"
+	"fmt"
+
+	"github.com/c1ayooo/4znotify/feishudoc"
+	"github.com/c1ayooo/4znotify/notify"
 )
 
 // channelKindLabels 是通道类型的中文名，经 /api/notify/meta 下发，
@@ -145,7 +149,7 @@ func (h *hub) notifyChannels(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "请求体不是 JSON"})
 			return
 		}
-		if err := h.validateChannel(&in); err != nil {
+		if err := h.validateChannel(r.Context(), &in); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 			return
 		}
@@ -166,7 +170,9 @@ func (h *hub) notifyChannels(w http.ResponseWriter, r *http.Request) {
 
 // validateChannel 是写路径的统一校验：kind 白名单、事件类型白名单、级别门槛、
 // 摘要模式与渠道自身对连接参数的 Validate。缺省值在这里补齐。
-func (h *hub) validateChannel(c *notify.ChannelConfig) error {
+// 飞书自动报告还要过一次活体权限检查（真实调飞书解析知识库与父节点），
+// 失败直接拒绝保存——配置存下来了却发不出文档，比当场报错更难排查。
+func (h *hub) validateChannel(ctx context.Context, c *notify.ChannelConfig) error {
 	if strings.TrimSpace(c.Name) == "" {
 		return errString("通道名称不能为空")
 	}
@@ -189,6 +195,18 @@ func (h *hub) validateChannel(c *notify.ChannelConfig) error {
 	ch, _ := notify.Get(c.Kind)
 	if err := ch.Validate(c.Config); err != nil {
 		return err
+	}
+	// 自动报告：只允许声明了该能力的渠道（飞书=知识库；钉钉/企微=拆条直投）。
+	// 飞书应用模式还要过一次知识库活体校验（真实解析空间与父节点），
+	// 失败直接拒绝保存——配置存下来了却发不出文档，比当场报错更难排查。
+	if notify.AutoReportEnabled(c.Config) {
+		if c.Kind == notify.KindFeishu {
+			if err := feishudoc.CheckAccess(ctx, c.Config); err != nil {
+				return fmt.Errorf("自动报告权限校验失败：%w", err)
+			}
+		} else if _, ok := ch.(notify.AutoReporter); !ok {
+			return errString("通道类型 " + c.Kind + " 不支持自动报告")
+		}
 	}
 	if c.RatePerMin < 0 {
 		c.RatePerMin = 0
@@ -286,7 +304,7 @@ func (h *hub) notifyUpdateChannel(w http.ResponseWriter, r *http.Request, id str
 	if in.RatePerMin > 0 {
 		next.RatePerMin = in.RatePerMin
 	}
-	if err := h.validateChannel(&next); err != nil {
+	if err := h.validateChannel(r.Context(), &next); err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 		return
 	}

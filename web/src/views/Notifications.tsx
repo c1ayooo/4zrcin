@@ -29,10 +29,8 @@ import { api } from '@/lib/api'
 import {
   CHANNEL_FIELDS,
   SEVERITY_OPTIONS,
-  formatHeaderLines,
+  buildChannelConfig,
   formatRecipients,
-  parseHeaderLines,
-  parseRecipients,
   type ChannelFieldDef,
 } from '@/lib/notify-fields'
 import { useLoad } from '@/lib/hooks'
@@ -116,7 +114,7 @@ export function Notifications() {
     setBusy(true)
     setNote(null)
     try {
-      const config = buildConfig(draft.kind, draft.config)
+      const config = buildChannelConfig(draft.kind, draft.config)
       if (draft.id) {
         await api.notifyUpdateChannel(draft.id, { ...draft, config })
       } else {
@@ -354,38 +352,6 @@ function eventsSummary(ch: NotifyChannel, kinds: { id: string; label: string }[]
   return `接收：${labels.join('、')}${extra}`
 }
 
-/** 按通道字段表把表单字符串转成后端期望的 config 形状：
- *  email 的收件人与 TLS、webhook 的自定义头是表单口径到存储口径的换算点。 */
-function buildConfig(kind: string, values: Record<string, string>): Record<string, unknown> {
-  const defs = CHANNEL_FIELDS[kind] ?? []
-  const out: Record<string, unknown> = {}
-  for (const def of defs) {
-    const v = values[def.key]
-    if (def.key === 'to') {
-      const list = parseRecipients(v ?? '')
-      if (list.length > 0) out.to = list
-      continue
-    }
-    if (def.key === 'headers') {
-      const headers = parseHeaderLines(v ?? '')
-      if (Object.keys(headers).length > 0) out.headers = headers
-      continue
-    }
-    if (v === undefined || v === '') continue
-    if (def.key === 'tls') {
-      out.tls = v === 'true'
-      continue
-    }
-    if (def.type === 'number') {
-      const n = Number(v)
-      if (Number.isFinite(n) && n > 0) out[def.key] = n
-      continue
-    }
-    out[def.key] = v
-  }
-  return out
-}
-
 interface DialogProps {
   draft: Draft
   setDraft: (d: Draft) => void
@@ -397,7 +363,8 @@ interface DialogProps {
 }
 
 function ChannelDialog({ draft, setDraft, eventKinds, kindLabel, busy, onSave, onClose }: DialogProps) {
-  const defs = CHANNEL_FIELDS[draft.kind] ?? []
+  // 只渲染当前接入方式（或其他条件）命中的字段。
+  const defs = (CHANNEL_FIELDS[draft.kind] ?? []).filter((def) => !def.when || def.when(draft.config))
   const kindsById = useMemo(() => new Map(eventKinds.map((k) => [k.id, k.label])), [eventKinds])
   const patch = (p: Partial<Draft>) => setDraft({ ...draft, ...p })
   const setConfig = (key: string, value: string) => patch({ config: { ...draft.config, [key]: value } })

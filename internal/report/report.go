@@ -104,6 +104,9 @@ type Meta struct {
 	Findings     int        `json:"findings"`
 	RunID        string     `json:"run_id,omitempty"`
 	Checks       []Check    `json:"checks,omitempty"`
+	// VulnRef 非空表示这是单漏洞自动报告，值是那条漏洞事实的 id；
+	// 空 = 整项目报告。
+	VulnRef string `json:"vuln_ref,omitempty"`
 }
 
 // Generator owns one report run at a time.
@@ -138,6 +141,17 @@ type Generator struct {
 	// Optional (nil): nothing rides. A returned error fails the run with the
 	// field named.
 	FenceExtensions func() ([]*anypb.Any, error)
+	// FactID 把报告限定为这一条漏洞事实（单漏洞自动报告）。空 = 整项目报告：
+	// 体例用 zrcin-report，提示词列全部结论；非空时体例换成 zrcin-vuln-report，
+	// 快照与证据只冻结目标事实，失败也只算目标那一份的失败。
+	FactID string
+	// OnAutoReady 只在**自动触发**的运行（StartVulnAuto / StartProjectAuto）
+	// 落盘后调用，同一 goroutine 内同步执行；手动发起的报告（操作员 API）
+	// 不经过它——自动报告的 wiki 推送编排挂这里，操作员手动出稿不被连带推送。
+	// 生成失败不调。
+	OnAutoReady func(Meta)
+	// autoRun 标记当前独占期内是否为自动触发的运行；与 FactID 同锁同生命周期。
+	autoRun bool
 
 	mu      sync.Mutex
 	running bool
@@ -184,6 +198,24 @@ func (g *Generator) release() {
 
 // Start reserves the generator and persists a run before returning its receipt.
 func (g *Generator) Start(ctx context.Context, onError func(error)) (string, error) {
+	return g.start(ctx, "", false, onError)
+}
+
+// StartVulnAuto 以单漏洞模式生成一份自动报告。factID 为空视为编程错误：
+// 单漏洞入口必须带目标，走 Start。
+func (g *Generator) StartVulnAuto(ctx context.Context, factID string, onError func(error)) (string, error) {
+	if strings.TrimSpace(factID) == "" {
+		return "", fmt.Errorf("单漏洞自动报告缺少目标事实 id")
+	}
+	return g.start(ctx, factID, true, onError)
+}
+
+// StartProjectAuto 以整项目模式生成一份自动报告。
+func (g *Generator) StartProjectAuto(ctx context.Context, onError func(error)) (string, error) {
+	return g.start(ctx, "", true, onError)
+}
+
+func (g *Generator) start(ctx context.Context, factID string, auto bool, onError func(error)) (string, error) {
 	if !g.reserve() {
 		return "", fmt.Errorf("已有报告在生成中")
 	}
@@ -191,6 +223,14 @@ func (g *Generator) Start(ctx context.Context, onError func(error)) (string, err
 		g.release()
 		return "", err
 	}
+	g.mu.Lock()
+	g.FactID, g.autoRun = factID, auto
+	g.mu.Unlock()
+	defer func() {
+		g.mu.Lock()
+		g.FactID, g.autoRun = "", false
+		g.mu.Unlock()
+	}()
 	run, err := g.prepareRun()
 	if err != nil {
 		g.release()
@@ -286,6 +326,11 @@ func (g *Generator) generate(ctx context.Context, run model.Run) (Meta, error) {
 	}()
 
 	facts := reportable(db.Facts)
+	facts, err = selectFacts(facts, g.FactID)
+	if err != nil {
+		fail(err.Error())
+		return Meta{}, err
+	}
 	copied, err := g.copyEvidence(dir, db, facts)
 	if err != nil {
 		// Nothing was produced: do not leave an empty report directory behind
@@ -294,7 +339,7 @@ func (g *Generator) generate(ctx context.Context, run model.Run) (Meta, error) {
 		fail(err.Error())
 		return Meta{}, err
 	}
-	if err := writeSnapshot(dir, db, copied, scope, nil); err != nil {
+	if err := writeSnapshot(dir, db, copied, scope, nil, facts); err != nil {
 		fail(err.Error())
 		return Meta{}, err
 	}
@@ -307,6 +352,9 @@ func (g *Generator) generate(ctx context.Context, run model.Run) (Meta, error) {
 		ScopeDigest:  ScopeDigest(scope),
 		Findings:     len(facts),
 		RunID:        run.ID,
+	}
+	if g.FactID != "" {
+		meta.VulnRef = g.FactID
 	}
 	if err := writeMeta(dir, meta); err != nil {
 		fail(err.Error())
@@ -360,7 +408,13 @@ func (g *Generator) generate(ctx context.Context, run model.Run) (Meta, error) {
 		}
 	}
 	if runErr == nil {
-		body, bodyErr := skills.Body(skills.Report)
+		skillName := skills.Report
+		prompt := BuildPrompt(len(facts), scope)
+		if g.FactID != "" {
+			skillName = skills.VulnReport
+			prompt = BuildSinglePrompt(scope)
+		}
+		body, bodyErr := skills.Body(skillName)
 		if bodyErr != nil {
 			runErr = fmt.Errorf("读取报告体例：%w", bodyErr)
 		} else {
@@ -375,7 +429,7 @@ func (g *Generator) generate(ctx context.Context, run model.Run) (Meta, error) {
 			}
 			if runErr == nil {
 				res, runErr = g.Exec.Run(ctx, executor.Request{
-					Prompt:     body + "\n\n" + BuildPrompt(len(facts), scope),
+					Prompt:     body + "\n\n" + prompt,
 					WorkDir:    dir,
 					Node:       run.Node,
 					Purpose:    "report",
@@ -455,6 +509,9 @@ func (g *Generator) generate(ctx context.Context, run model.Run) (Meta, error) {
 	}
 	finished = true
 	recordRun(model.RunDone, "")
+	if g.autoRun && g.OnAutoReady != nil {
+		g.OnAutoReady(meta)
+	}
 	return meta, nil
 }
 
@@ -473,6 +530,24 @@ func reportable(facts []model.Fact) []model.Fact {
 	}
 	sort.SliceStable(out, func(i, j int) bool { return out[i].ID < out[j].ID })
 	return out
+}
+
+// selectFacts 是单漏洞模式的过滤：factID 为空原样返回；非空时只留那条事实，
+// 找不到报错——宁可这次不出稿，也不出一份写着别的漏洞的报告。
+func selectFacts(facts []model.Fact, factID string) ([]model.Fact, error) {
+	if factID == "" {
+		return facts, nil
+	}
+	var matched []model.Fact
+	for _, f := range facts {
+		if f.ID == factID {
+			matched = append(matched, f)
+		}
+	}
+	if len(matched) == 0 {
+		return nil, fmt.Errorf("目标漏洞 %s 不在可报告结论里（可能已撤回）", factID)
+	}
+	return matched, nil
 }
 
 // copyEvidence puts every referenced artifact inside the report so it can be
@@ -610,7 +685,7 @@ func viewOf(r model.Review) *ReviewRecord {
 	}
 }
 
-func writeSnapshot(dir string, db store.DB, evidence map[string][]string, scope string, instructions []model.Instruction) error {
+func writeSnapshot(dir string, db store.DB, evidence map[string][]string, scope string, instructions []model.Instruction, facts []model.Fact) error {
 	reviews := reviewsByFact(db.Reviews)
 	s := snapshot{Scope: scope, Goals: db.Goals}
 	for _, in := range instructions {
@@ -618,7 +693,7 @@ func writeSnapshot(dir string, db store.DB, evidence map[string][]string, scope 
 			ID: in.ID, Version: in.Version, IntentID: in.IntentID, Text: in.Text,
 		})
 	}
-	for _, f := range reportable(db.Facts) {
+	for _, f := range facts {
 		v := factView{
 			ID: f.ID, ClaimVersion: f.ClaimVersion, Kind: f.Kind, Title: f.Title, Summary: f.Summary,
 			Doc: f.Doc, Evidence: evidence[f.ID], Refs: f.Refs,

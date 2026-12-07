@@ -2,7 +2,7 @@
 
 通知中心把控制面产生的事件推到操作员配置的通道：钉钉、飞书、企业微信、Telegram、邮件或任意 Webhook。它是**实例级**功能——通道、开关与投递历史都属于实例，不按项目划分；事件靠自身携带的项目名区分来源。
 
-实现分三层：`internal/notify` 是不依赖控制面的独立包（配置存储、投递引擎、六个通道、渲染与出网守卫），`cmd/zrcin/notify_api.go` 把它接到实例面 `/api/notify/*`，控制台页面是 `web/src/views/Notifications.tsx`（全局导航「通知中心」，路由 `/g/?view=notifications`）。
+实现分两层：`4znotify` 模块（同级检出，`go.mod` replace 组合）承载通用能力——`notify` 包（配置存储、投递引擎、渠道、渲染与出网守卫）、`feishudoc` 包（飞书知识库文档发布）与自动报告的发布编排；本仓库的 `cmd/zrcin/notify_api.go` 把它接到实例面 `/api/notify/*`，`cmd/zrcin/feishu_report.go` 负责触发点编排（绑定项目的报告管线），控制台页面是 `web/src/views/Notifications.tsx`（全局导航「通知中心」，路由 `/g/?view=notifications`）。模块自身的机制文档与设计底线见 `../4znotify`（AGENTS.md、docs）。
 
 ## 配置
 
@@ -26,6 +26,7 @@
 | 事件 | 中文名 | 级别 | 触发点 |
 | --- | --- | --- | --- |
 | `vuln_recorded` | 漏洞入库 | 有 | 一条漏洞事实在本项目**首次**申报时（`cmd/zrcin/hub.go` 的 `recordVuln`） |
+| `project_completed` | 目标达成 | 无 | 项目全部目标关闭、自动暂停时（decider `Settled` → `AutoPause`，`cmd/zrcin/hub.go`） |
 | `node_unhealthy` | 节点异常 / 节点恢复 | 无 | 节点健康状态翻转时，变差与恢复都发（`cmd/zrcin/nodehealth.go` 的 `OnFlip`） |
 | `intent_failed` | 意图失败 | 无 | 无 |
 | `run_failed` | 运行失败 | 无 | 无 |
@@ -38,6 +39,15 @@
 
 「触发点：无」的事件只有声明与界面上的勾选项，控制面里没有任何地方发出它们（见[已知限制](#已知限制)）。
 
+## 自动报告
+
+通道开启 `auto_report` 后，两类时点会自动生成报告并投递：**单漏洞**（达到该通道的级别门槛，与通知 fan-out 同一套 `Match` 判定，体例 `zrcin-vuln-report`）与**目标达成**（全部目标关闭自动暂停后的整项目报告）。投递形态是渠道能力（`4znotify` 的 `AutoReporter` 接口），按通道分派：
+
+- **飞书应用模式**：报告写入知识库（按项目分节点），把操作员加为可编辑协作者，推送一张带文档链接的卡片。`wiki_space` 必填，保存时做只读活体校验（解析空间与父节点），失败 400 拒绝保存——**应用必须先被加入知识库空间**。
+- **钉钉 / 企业微信机器人**：报告全文按行拆条直投群（钉钉每段 ≤20KB、企微 ≤4KB 硬上限），每段带「（续 i/N）」段号；没有文档与链接形态。
+
+限制：多个通道都开 `auto_report` 时只有第一个命中的生效；报告生成互斥，并发触发的会启动失败并以 `attention_required` 事件可见；飞书卡片不经投递引擎（链接因通道而异）；推送失败按 1s/5s/30s 退避 3 次后放弃并留 `attention_required`。通道配置里的 `auto_report`/`wiki_*` 键说明见上表；飞书之外实现了自动报告能力的通道没有额外配置项。
+
 节点健康没有后台周期探测：状态由态势页请求 `/api/fleet` 时按需探测（结果缓存 10 秒），所以节点异常事件也只在有人打开态势页时产生。
 
 事件写入队列不做过滤；队列上限 1024，溢出时丢弃最旧的一条并累加 `dropped` 计数（页头与 `/api/notify/meta` 可见）。
@@ -48,9 +58,9 @@
 
 | 通道 | `kind` | 必填 | 可选 | 默认限流 | 正文上限 |
 | --- | --- | --- | --- | --- | --- |
-| 钉钉机器人 | `dingtalk` | `webhook` | `secret`（加签） | 20 条/分 | 20000 字节 |
-| 飞书机器人 | `feishu` | 机器人模式：`webhook`；应用模式（`mode: app`）：`app_id`、`app_secret`、`receive_id` | `secret`、`receive_id_type`（默认 `open_id`） | 100 条/分 | 卡片 24000 字节 |
-| 企业微信机器人 | `wecom` | `webhook` | — | 20 条/分 | 4096 字节 |
+| 钉钉机器人 | `dingtalk` | `webhook` | `secret`（加签）、`auto_report`（正文拆条直投） | 20 条/分 | 20000 字节 |
+| 飞书机器人 | `feishu` | 机器人模式：`webhook`；应用模式（`mode: app`）：`app_id`、`app_secret` | `secret`、`receive_id`（留空发给自己=应用负责人，此时固定按 `open_id` 单聊）、`receive_id_type`（默认 `open_id`）；开启自动报告（`auto_report`）还需 `wiki_space`（必填，保存时校验）、`wiki_node`、`wiki_base_url`（均仅应用模式） | 100 条/分 | 卡片 24000 字节 |
+| 企业微信机器人 | `wecom` | `webhook` | `auto_report`（正文拆条直投） | 20 条/分 | 4096 字节 |
 | 通用 Webhook | `webhook` | `url` | `method`（默认 POST）、`content_type`、`headers`、`body_template` | 不限 | 不截断 |
 | Telegram | `telegram` | `bot_token`、`chat_id` | `base_url` | 20 条/分 | 4096 字符 |
 | 邮件 (SMTP) | `email` | `host`、`port`、`from`、`to` | `username`、`password`、`tls` | 60 条/分 | 不截断 |

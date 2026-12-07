@@ -191,7 +191,7 @@ func TestSnapshotCarriesRefsWithoutEvidence(t *testing.T) {
 		ID: "f_2", IntentID: "in_1", Kind: "vuln", Title: "只在线上",
 		Refs: []model.Ref{{Scheme: model.RefURL, Locator: "https://target/admin"}},
 	}}}
-	if err := writeSnapshot(dir, db, map[string][]string{}, "10.0.0.0/24", nil); err != nil {
+	if err := writeSnapshot(dir, db, map[string][]string{}, "10.0.0.0/24", nil, reportable(db.Facts)); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, Snapshot))
@@ -237,7 +237,7 @@ func TestSnapshotCarriesCurrentClaimReview(t *testing.T) {
 				Notes: "操作员确认", CreatedAt: now},
 		},
 	}
-	if err := writeSnapshot(dir, db, map[string][]string{}, "", nil); err != nil {
+	if err := writeSnapshot(dir, db, map[string][]string{}, "", nil, reportable(db.Facts)); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(filepath.Join(dir, Snapshot))
@@ -282,7 +282,7 @@ func TestSnapshotAttachesNoReviewOfTheSupersededClaim(t *testing.T) {
 		Facts:   []model.Fact{fact},
 		Reviews: []model.Review{{FactID: fact.ID, ClaimVersion: 1, ClaimHash: "superseded", Verdict: "pass", CreatedAt: now}},
 	}
-	if err := writeSnapshot(dir, db, nil, "", nil); err != nil {
+	if err := writeSnapshot(dir, db, nil, "", nil, reportable(db.Facts)); err != nil {
 		t.Fatal(err)
 	}
 	snap := readSnapshotFile(t, dir)
@@ -294,7 +294,7 @@ func TestSnapshotAttachesNoReviewOfTheSupersededClaim(t *testing.T) {
 	db.Reviews = append(db.Reviews, model.Review{
 		FactID: fact.ID, ClaimVersion: 2, ClaimHash: "current", Verdict: "pass", CreatedAt: now,
 	})
-	if err := writeSnapshot(dir, db, nil, "", nil); err != nil {
+	if err := writeSnapshot(dir, db, nil, "", nil, reportable(db.Facts)); err != nil {
 		t.Fatal(err)
 	}
 	snap = readSnapshotFile(t, dir)
@@ -515,5 +515,31 @@ func TestBuildPromptDefersStyleToTheReportSkill(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("report skill body lost %q", want)
 		}
+	}
+}
+
+// TestSelectFacts 锁住单漏洞模式的过滤语义：命中原样收窄，找不到必须报错。
+// 自动报告按 fact id 触发，若找不到时静默出整项目报告，操作员会在知识库里
+// 看到一份与触发漏洞无关的报告——比失败难排查得多。
+func TestSelectFacts(t *testing.T) {
+	withdrawnAt := time.Now()
+	facts := []model.Fact{
+		{ID: "f_1", Kind: "vuln"},
+		{ID: "f_2", Kind: "cred"},
+		{ID: "f_3", Kind: "vuln", ClaimVersion: 2, RetractedAt: &withdrawnAt}, // Withdrawn
+	}
+	reportableFacts := reportable(facts)
+	got, err := selectFacts(reportableFacts, "")
+	if err != nil || len(got) != 2 {
+		t.Fatalf("factID 为空应原样返回全部可报告事实，得到 %v, %v", got, err)
+	}
+	got, err = selectFacts(reportableFacts, "f_1")
+	if err != nil || len(got) != 1 || got[0].ID != "f_1" {
+		t.Fatalf("应只留目标事实，得到 %v, %v", got, err)
+	}
+	if _, err := selectFacts(reportableFacts, "f_gone"); err == nil {
+		t.Fatal("目标不存在必须报错")
+	} else if !strings.Contains(err.Error(), "f_gone") {
+		t.Errorf("错误信息应点名目标 id，得到 %v", err)
 	}
 }

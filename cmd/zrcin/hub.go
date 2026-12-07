@@ -24,6 +24,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/c1ayooo/4znotify/notify"
 	"github.com/c1ayooo/4zrcin/internal/aopexec"
 	"github.com/c1ayooo/4zrcin/internal/api"
 	"github.com/c1ayooo/4zrcin/internal/bundle"
@@ -39,7 +40,6 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/model"
 	"github.com/c1ayooo/4zrcin/internal/modelclient"
 	"github.com/c1ayooo/4zrcin/internal/node"
-	"github.com/c1ayooo/4zrcin/internal/notify"
 	"github.com/c1ayooo/4zrcin/internal/project"
 	"github.com/c1ayooo/4zrcin/internal/report"
 	"github.com/c1ayooo/4zrcin/internal/rules"
@@ -618,7 +618,7 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 	// fact, so the same mirror runs from its own hook: a verdict still reaches
 	// the library without a second write path.
 	p.Store.OnFact(func(f model.Fact, uris []string) {
-		h.recordVuln(p, f, uris)
+		h.recordVuln(p, srv, f, uris)
 	})
 	p.Store.OnReview(func(f model.Fact, _ model.Review) {
 		uris := make([]string, 0, len(f.EvidenceIDs))
@@ -627,7 +627,7 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 				uris = append(uris, e.URI)
 			}
 		}
-		h.recordVuln(p, f, uris)
+		h.recordVuln(p, srv, f, uris)
 	})
 	h.backfill(p)
 
@@ -657,6 +657,13 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 	}
 	if srv.Reports != nil {
 		srv.Reports.FenceExtensions = fenceExts
+		// 自动报告的落盘钩子：OnAutoReady 只在 StartVulnAuto/StartProjectAuto
+		// 发起的运行上触发，操作员手动出稿不被连带推送（见 report.Generator）。
+		if h.notifier != nil {
+			srv.Reports.OnAutoReady = func(meta report.Meta) {
+				h.publishAutoReady(p, srv.Reports, meta)
+			}
+		}
 	}
 
 	mux := http.NewServeMux()
@@ -743,6 +750,9 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 		// operator. New work still needs an explicit 「继续项目」.
 		r.Settled = func() {
 			srv.AutoPause("目标已完成：项目自动暂停；新增工作后点「继续项目」重新派发")
+			// 目标达成同时是自动报告的触发点：事件先落通知队列，报告运行
+			// 只对开启 auto_report 的通道启动（见 feishu_report.go）。
+			h.onProjectCompleted(p, srv)
 		}
 		r.OnWake = func(reasons []string, heartbeat bool, promptBytes int) {
 			if srv.Metrics != nil {
@@ -800,7 +810,9 @@ func (h *hub) factNode(p *project.Project, f model.Fact) string {
 
 // recordVuln copies the evidence into the library and upserts the entry. It is
 // called from the store hook, outside the store lock.
-func (h *hub) recordVuln(p *project.Project, f model.Fact, uris []string) {
+// srv 是本项目的报告生成器宿主；backfill 启动回填时传 nil——回填绝不触发
+// 自动报告，否则库丢失后的每次重启都会为全部历史漏洞批量烧模型。
+func (h *hub) recordVuln(p *project.Project, srv *api.Server, f model.Fact, uris []string) {
 	if f.Kind != "vuln" {
 		return
 	}
@@ -856,6 +868,9 @@ func (h *hub) recordVuln(p *project.Project, f model.Fact, uris []string) {
 			summary = "来源意图：" + in.Title
 		}
 		h.notifier.Emit(notify.EventVulnRecorded, entry.ID, p.ID, title, summary, f.Severity)
+		// 同一条门槛下的自动出稿：达到通道级别门槛才启动单漏洞报告运行
+		// （feishu_report.go）。
+		h.maybeAutoVulnReport(p, srv, f.ID, f.Severity)
 	}
 }
 
@@ -874,7 +889,7 @@ func (h *hub) backfill(p *project.Project) {
 				uris = append(uris, e.URI)
 			}
 		}
-		h.recordVuln(p, f, uris)
+		h.recordVuln(p, nil, f, uris)
 	}
 }
 
