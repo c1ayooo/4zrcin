@@ -164,6 +164,7 @@ test('应用层存量 arbitrary 字号只能减不能增', () => {
     'src/components/RetryIntentDialog.tsx': 11,
     'src/components/RouteChainCard.tsx': 1,
     'src/components/RuleSourcePanel.tsx': 15,
+    'src/components/SearchField.tsx': 1,
     'src/components/RunEvaluator.tsx': 4,
     'src/components/RunEventStream.tsx': 5,
     'src/components/RunEvidenceView.tsx': 10,

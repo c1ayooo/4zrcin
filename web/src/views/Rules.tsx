@@ -32,7 +32,9 @@ import {
   useConfirm,
 } from '@cyber/ui'
 import { Page, Panel } from '@/components/Page'
+import { DataError } from '@/components/DataError'
 import { RuleSourcePanel } from '@/components/RuleSourcePanel'
+import { SearchField } from '@/components/SearchField'
 import { api } from '@/lib/api'
 import { fmtBytes, severityLabel, severityVariant } from '@/lib/format'
 import { useDebounced, useLoad, usePoll } from '@/lib/hooks'
@@ -359,45 +361,24 @@ export function Rules() {
             <Chip active={source === 'builtin'} onClick={() => switchSource('builtin')}>内置</Chip>
             <Chip active={source === 'instance'} onClick={() => switchSource('instance')}>本实例</Chip>
             <Chip active={source === 'generated'} onClick={() => switchSource('generated')}>执行者生成</Chip>
-            <div className="relative min-w-[160px] flex-1">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-3" aria-hidden="true" />
-              <Input
-                value={q}
-                onChange={(e) => search(e.target.value)}
-                placeholder="搜索名称 / id / 标签 / 文件"
-                className="h-8 pl-8 text-[12px]"
-                aria-label="搜索规则"
-                type="search"
-                inputMode="search"
-                enterKeyHint="search"
-                autoComplete="off"
-                spellCheck={false}
-              />
-            </div>
+            <SearchField
+              className="min-w-[160px] flex-1"
+              search
+              value={q}
+              onChange={search}
+              placeholder="搜索名称 / id / 标签 / 文件"
+              ariaLabel="搜索规则"
+            />
             {searching && (
               <Button size="xs" variant="ghost" onClick={() => search('')}>清空</Button>
             )}
           </div>
 
           {kinds.error && (
-            <div role="alert">
-              <Callout tone="destructive" icon={<TriangleAlert className="h-4 w-4" />}>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                  <span className="min-w-0 zrcin-break">读取种类失败：{kinds.error}</span>
-                  <Button size="xs" variant="outline" disabled={kinds.loading} onClick={kinds.reload}>重试</Button>
-                </div>
-              </Callout>
-            </div>
+            <DataError title="读取种类失败" error={kinds.error} onRetry={kinds.reload} busy={kinds.loading} />
           )}
           {list.error && (
-            <div role="alert">
-              <Callout tone="destructive" icon={<TriangleAlert className="h-4 w-4" />}>
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                  <span className="min-w-0 zrcin-break">{list.error}</span>
-                  <Button size="xs" variant="outline" disabled={list.loading} onClick={reload}>重试</Button>
-                </div>
-              </Callout>
-            </div>
+            <DataError error={list.error} onRetry={reload} busy={list.loading} />
           )}
           {error && (
             <div role="alert">

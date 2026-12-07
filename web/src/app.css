@@ -404,26 +404,6 @@
     background: color-mix(in oklab, var(--surface-2) 42%, var(--card));
   }
 
-  .zrcin-conversation [aria-label="对话记录"] {
-    background: color-mix(in oklab, var(--background) 60%, var(--card));
-    scrollbar-gutter: stable;
-  }
-
-  .zrcin-conversation-composer,
-  .zrcin-run-summary {
-    background: color-mix(in oklab, var(--surface-2) 22%, var(--card));
-  }
-
-  .zrcin-conversation-composer [data-directive-composer] {
-    margin-inline: auto;
-    max-inline-size: 60rem;
-  }
-
-  .zrcin-run-metrics > div > div:nth-child(2) {
-    font-size: clamp(0.95rem, 2cqi, 1.125rem);
-    overflow-wrap: anywhere;
-  }
-
   .zrcin-metric-grid {
     display: grid;
     gap: 1px;
@@ -523,17 +503,6 @@
     font-size: 14px;
     line-height: 20px;
     font-weight: 600;
-    color: var(--ink-1);
-  }
-
-  /* Metric value: mono, tabular, tight. */
-  .zrcin-stat {
-    font-family: var(--font-mono);
-    font-variant-numeric: tabular-nums;
-    font-size: 26px;
-    line-height: 1.1;
-    font-weight: 600;
-    letter-spacing: -0.01em;
     color: var(--ink-1);
   }
 
@@ -648,10 +617,6 @@
 
 /* Radix measures scrollbars with a table wrapper. Use block sizing so a long
    event or toolbar cannot stretch the vertical stream beyond the viewport. */
-.zrcin-run-stream [data-radix-scroll-area-viewport] > div {
-  display: block !important;
-}
-
 @media (width >= 1440px) {
   :root {
     --zrcin-control: 38px;
@@ -837,20 +802,10 @@
     display: none;
   }
 }
-@container graph (inline-size < 38rem) {
-  .zrcin-graph-list-lineage {
-    display: none;
-  }
-}
 /* The wide columns are declared the same way in both directions so the window
    width can never re-show a column the map has no room for. */
 @container graph (inline-size >= 44rem) {
   .zrcin-graph-list-id {
-    display: block;
-  }
-}
-@container graph (inline-size >= 38rem) {
-  .zrcin-graph-list-lineage {
     display: block;
   }
 }

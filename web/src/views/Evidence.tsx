@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { Download, Eye, RefreshCw } from 'lucide-react'
-import { Button, Callout, EmptyState, Input, SkeletonList } from '@cyber/ui'
+import { Button, EmptyState, Input, SkeletonList } from '@cyber/ui'
 import { cn } from '@cyber/theme'
 import { EvidencePreview } from '@/components/EvidencePreview'
+import { DataError } from '@/components/DataError'
 import { Page, Panel } from '@/components/Page'
 import { api } from '@/lib/api'
 import { evidencePreviewFile, type PreviewFile } from '@/lib/evidence-preview'
@@ -48,14 +49,7 @@ export function EvidenceView() {
         </Button>
       }
     >
-      {!busy && list.error && (
-        <Callout tone="destructive" className="mb-3">
-          {list.error}
-          <Button size="xs" variant="outline" className="ml-2" onClick={list.reload}>
-            重试
-          </Button>
-        </Callout>
-      )}
+      {!busy && list.error && <DataError error={list.error} onRetry={list.reload} className="mb-3" />}
 
       <Panel
         title="证据文件"

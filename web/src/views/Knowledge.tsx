@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
-import { BookOpen, FilePlus2, RefreshCw, Search, Trash2, TriangleAlert, Upload } from 'lucide-react'
+import { BookOpen, FilePlus2, RefreshCw, Trash2, TriangleAlert, Upload } from 'lucide-react'
 import {
   Badge,
   Button,
@@ -18,6 +18,7 @@ import {
   useConfirm,
 } from '@cyber/ui'
 import { Page, Panel } from '@/components/Page'
+import { SearchField } from '@/components/SearchField'
 import { api } from '@/lib/api'
 import { useDebounced, useLoad } from '@/lib/hooks'
 import type { KBCandidate, KBEntry, Playbook } from '@/lib/types'
@@ -163,16 +164,13 @@ export function Knowledge() {
                 ))}
               </div>
             )}
-            <div className="relative min-w-[180px] flex-1">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-3" aria-hidden="true" />
-              <Input
-                aria-label="搜索知识"
-                value={q}
-                onChange={e => setQ(e.target.value)}
-                placeholder="搜索知识、适用条件、来源"
-                className="h-8 pl-8 text-[12px]"
-              />
-            </div>
+            <SearchField
+              className="min-w-[180px] flex-1"
+              value={q}
+              onChange={setQ}
+              placeholder="搜索知识、适用条件、来源"
+              ariaLabel="搜索知识"
+            />
             <span className="zrcin-nums shrink-0 font-mono text-[11px] text-ink-3">
               显示 {filtered.length} / {rows.length}
             </span>

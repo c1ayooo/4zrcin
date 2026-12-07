@@ -15,7 +15,7 @@
 // `title` here; extend the panel instead.
 
 import { ChevronDown } from 'lucide-react'
-import { fmtInt } from '@/lib/format'
+import { fmtInt, fmtNumOrDash } from '@/lib/format'
 
 /** The fields the line can honestly show. Both `TokenTotals` (board.usage) and
  *  `TokenUsage` (per-intent) fit; absent numbers stay unknown ("—"). */
@@ -31,10 +31,6 @@ export interface ProjectTokenUsage {
   unknown_usage_runs?: number
   /** TokenUsage only: false means the provider reported no measured usage. */
   known?: boolean
-}
-
-function num(n?: number): string {
-  return n === undefined || n === null ? '—' : fmtInt(n)
 }
 
 const CAPSULE =
@@ -70,7 +66,7 @@ export function ProjectTokens({ usage }: { usage?: ProjectTokenUsage }) {
         </span>
       ) : (
         <span>
-          tokens <span className="zrcin-nums text-[11px] font-semibold text-ink">{num(usage.total_tokens)}</span>
+          tokens <span className="zrcin-nums text-[11px] font-semibold text-ink">{fmtNumOrDash(usage.total_tokens)}</span>
         </span>
       )}
       <ChevronDown className="h-3.5 w-3.5 text-ink-3 transition-transform motion-reduce:transition-none group-hover:rotate-180 group-focus-within:rotate-180" />
@@ -91,10 +87,10 @@ export function ProjectTokens({ usage }: { usage?: ProjectTokenUsage }) {
         ) : (
           <>
             <span className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-              <Figure label="入" value={num(usage.input_tokens)} />
-              <Figure label="出" value={num(usage.output_tokens)} />
-              <Figure label="缓存" value={num(usage.cached_input_tokens)} />
-              {usage.requests !== undefined && <Figure label="请求" value={num(usage.requests)} />}
+              <Figure label="入" value={fmtNumOrDash(usage.input_tokens)} />
+              <Figure label="出" value={fmtNumOrDash(usage.output_tokens)} />
+              <Figure label="缓存" value={fmtNumOrDash(usage.cached_input_tokens)} />
+              {usage.requests !== undefined && <Figure label="请求" value={fmtNumOrDash(usage.requests)} />}
             </span>
             <span className="mt-2 block border-t border-hairline pt-1.5 leading-relaxed text-ink-3">
               只记录模型上报用量；缓存输入是输入的子集，已计入总数。

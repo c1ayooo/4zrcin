@@ -299,9 +299,6 @@ export interface RunSubagentsResponse {
   instances: SubagentInstance[]
 }
 
-
-/** One saved harness model configuration. The key is never part of this shape. */
-
 export interface ToolRank {
   local?: boolean
   completed?: number
@@ -1235,7 +1232,6 @@ export interface DirectiveResponse {
   escalation?: { id: string; intent_id?: string }
 }
 
-/** A delegated child direction as the parent's panel shows it. */
 /** Result of POST /api/intents/{id}/continue (202): the next turn on the
  *  previous run's harness session. */
 export interface ContinueIntentResult {

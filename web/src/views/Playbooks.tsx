@@ -1,12 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Archive, Ban, BookMarked, Check, Copy, RefreshCw, Search, ShieldCheck, Sparkles, Trash2, Globe } from 'lucide-react'
+import { Archive, Ban, BookMarked, Check, Copy, RefreshCw, ShieldCheck, Sparkles, Trash2, Globe } from 'lucide-react'
 import {
   Badge,
   Button,
   Callout,
   Chip,
   EmptyState,
-  Input,
   Select,
   Tabs,
   TabsList,
@@ -19,6 +18,7 @@ import {
   useConfirm,
 } from '@cyber/ui'
 import { Page } from '@/components/Page'
+import { SearchField } from '@/components/SearchField'
 import { JevLibrary } from '@/views/JevLibrary'
 import { api, projectID } from '@/lib/api'
 import { fmtTime } from '@/lib/format'
@@ -238,17 +238,14 @@ export function Playbooks() {
         <aside className="flex h-[min(42vh,22rem)] min-h-[280px] w-full shrink-0 flex-col border-b border-hairline @3xl:h-auto @3xl:min-h-0 @3xl:w-[360px] @3xl:border-b-0 @3xl:border-r">
           {/* One toolbar: search + facet toggle + refresh, all h-8. */}
           <div className="flex shrink-0 flex-wrap items-center gap-2 border-b border-hairline p-3">
-            <div className="relative min-w-0 flex-1 basis-[180px]">
-              <Search className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-3" />
-              <Input
-                ref={searchInput}
-                value={q}
-                onChange={(e) => setQ(e.target.value)}
-                placeholder="搜索名称、何时用、命令、标签"
-                className="h-8 pl-7 text-[12px]"
-                aria-label="搜索战场知识"
-              />
-            </div>
+            <SearchField
+              className="min-w-0 flex-1 basis-[180px]"
+              inputRef={searchInput}
+              value={q}
+              onChange={setQ}
+              placeholder="搜索名称、何时用、命令、标签"
+              ariaLabel="搜索战场知识"
+            />
             <Button
               size="sm"
               variant={archived ? 'secondary' : 'outline'}

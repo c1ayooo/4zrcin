@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react'
-import { Download, Network, RefreshCw, Search } from 'lucide-react'
-import { Badge, Button, Callout, Chip, EmptyState, Input, SkeletonList } from '@cyber/ui'
+import { Download, Network, RefreshCw } from 'lucide-react'
+import { Badge, Button, Callout, Chip, EmptyState, SkeletonList } from '@cyber/ui'
 import { cn } from '@cyber/theme'
+import { DataError } from '@/components/DataError'
 import { Page, Panel } from '@/components/Page'
+import { SearchField } from '@/components/SearchField'
 import { api } from '@/lib/api'
 import { fmtTime } from '@/lib/format'
 import { useDebounced, useLoad, usePoll } from '@/lib/hooks'
@@ -52,21 +54,14 @@ export function Traffic() {
           <p className="text-[12px] leading-relaxed text-ink-3">
             记录经过 harness 出口且已开启捕获的 HTTP／HTTPS。HTTPS 明文需要 MITM 与证书信任；绕过代理的程序、隧道内部和其他 TCP 流量不一定可见。正文默认只保留最多 4 KiB 的预览（标记「仅预览」）；宿主配置 traffic.body_storage=disk 后才会保存完整正文（单条上限 8 MiB、磁盘预算 2 GiB），超过限制的正文标记「已截断」。
           </p>
-          <div className="relative max-w-xl">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-3" />
-            <Input
-              aria-label="筛选 HTTP 流量"
-              type="search"
-              value={q}
-              onChange={e => setQ(e.target.value)}
-              placeholder="筛选 URL、方法、状态码或意图 ID"
-              className="h-8 pl-8 text-[12px]"
-              inputMode="search"
-              enterKeyHint="search"
-              autoComplete="off"
-              spellCheck={false}
-            />
-          </div>
+          <SearchField
+            className="max-w-xl"
+            search
+            value={q}
+            onChange={setQ}
+            placeholder="筛选 URL、方法、状态码或意图 ID"
+            ariaLabel="筛选 HTTP 流量"
+          />
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="按判定筛选">
             <Chip active={verdict === ''} onClick={() => setVerdict('')}>全部</Chip>
             <Chip active={verdict === 'block'} onClick={() => setVerdict('block')}>拦截</Chip>
@@ -88,12 +83,7 @@ export function Traffic() {
               )}
               {list.error && (
                 <div className="p-3">
-                  <Callout tone="destructive">
-                    {list.error}
-                    <Button size="xs" variant="outline" className="ml-2" onClick={list.reload}>
-                      重试
-                    </Button>
-                  </Callout>
+                  <DataError error={list.error} onRetry={list.reload} />
                 </div>
               )}
               {rows.length > 0 && (

@@ -11,11 +11,9 @@ import {
   SearchX,
   Server,
   SlidersHorizontal,
-  TriangleAlert,
 } from 'lucide-react'
 import {
   Button,
-  Callout,
   Chip,
   EmptyState,
   Meter,
@@ -30,23 +28,14 @@ import {
   StatusIndicator,
   type StatusKind,
 } from '@cyber/ui'
+import { DataError } from '@/components/DataError'
 import { Page, Panel } from '@/components/Page'
 import { FleetTimeline } from '@/components/FleetTimeline'
 import { api } from '@/lib/api'
 import { isPhaseActive, PHASE_LABEL, phaseDetail, phaseOf, phaseProgress } from '@/lib/decider'
-import { fmtDuration, fmtInt, fmtTime, runStatusLabel } from '@/lib/format'
-import { usePoll } from '@/lib/hooks'
+import { fmtDuration, fmtInt, fmtTime, runStatusLabel, runStatusKind } from '@/lib/format'
+import { usePoll, useNow } from '@/lib/hooks'
 import type { FleetProject, FleetRun, FleetTask } from '@/lib/types'
-
-/** One-second clock for live durations. */
-function useNow(ms = 1000): number {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), ms)
-    return () => window.clearInterval(timer)
-  }, [ms])
-  return now
-}
 
 function openProject(id: string, opts: { view?: string; run?: string; intent?: string } = {}) {
   const params = new URLSearchParams()
@@ -64,26 +53,6 @@ function phaseStatus(phase: string): StatusKind {
   if (phase === 'blocked') return 'error'
   if (phase === 'loading') return 'pending'
   return 'idle'
-}
-
-/** Direction / run status → the same status vocabulary. */
-function runStatus(status: string): StatusKind {
-  switch (status) {
-    case 'running':
-      return 'running'
-    case 'pending':
-    case 'waiting':
-      return 'pending'
-    case 'done':
-      return 'success'
-    case 'failed':
-      return 'error'
-    case 'canceled':
-    case 'parked':
-      return 'warning'
-    default:
-      return 'idle'
-  }
 }
 
 const STATUS_TEXT: Record<string, string> = {
@@ -167,7 +136,7 @@ function ProjectCard({ project, now }: { project: FleetProject; now: number }) {
           <span className="shrink-0">最近 run</span>
           {recent ? (
             <>
-              <StatusIndicator status={runStatus(recent.status)} label={runStatusLabel(recent)} compact className="shrink-0" />
+              <StatusIndicator status={runStatusKind(recent.status)} label={runStatusLabel(recent)} compact className="shrink-0" />
               <span className="min-w-0 flex-1 truncate text-[12px] text-ink-2" title={recent.title}>
                 {recent.title || '—'}
               </span>
@@ -395,7 +364,7 @@ function TasksTable({
               </th>
               <td className="px-2.5 py-3">
                 <StatusIndicator
-                  status={runStatus(status)}
+                  status={runStatusKind(status)}
                   label={row.kind === 'done' ? runStatusLabel(row.run) : (STATUS_TEXT[status] ?? status)}
                   compact
                 />
@@ -586,16 +555,7 @@ export function Fleet() {
     >
       <div className="mx-auto max-w-[1440px] space-y-4">
         {fleet.error && (
-          <div role="alert">
-            <Callout tone="destructive" icon={<TriangleAlert className="h-4 w-4" />}>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-                <span className="min-w-0 zrcin-break">态势读不出来：{fleet.error}</span>
-                <Button size="xs" variant="outline" onClick={fleet.reload} disabled={fleet.loading}>
-                  重试
-                </Button>
-              </div>
-            </Callout>
-          </div>
+          <DataError title="态势读不出来" error={fleet.error} onRetry={fleet.reload} busy={fleet.loading} />
         )}
 
         {fleet.loading && !data && (

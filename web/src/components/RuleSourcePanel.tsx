@@ -3,6 +3,7 @@ import { Clock, RefreshCw, TriangleAlert, Undo2, X } from 'lucide-react'
 import { Badge, Button, Callout, Field, Input, SkeletonList, Spinner, useConfirm } from '@cyber/ui'
 import { Panel } from '@/components/Page'
 import { api } from '@/lib/api'
+import { fmtTime } from '@/lib/format'
 import { usePoll } from '@/lib/hooks'
 import type { RuleSourceResponse, RuleSourceResult } from '@/lib/types'
 
@@ -34,12 +35,6 @@ const RESULT_BADGE: Record<RuleSourceResult['status'], 'success' | 'muted' | 'da
 
 function shortCommit(commit?: string): string {
   return commit ? commit.slice(0, 8) : ''
-}
-
-function fmtTime(raw?: string): string {
-  if (!raw) return ''
-  const at = new Date(raw)
-  return Number.isNaN(at.getTime()) ? raw : at.toLocaleString()
 }
 
 /** The GitHub rule source: its settings on top, the last pass below. The

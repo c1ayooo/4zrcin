@@ -1,8 +1,9 @@
-import { useEffect, useId, useState } from 'react'
+import { useId } from 'react'
 import { ArrowUpRight, Bot, ChevronDown } from 'lucide-react'
 import { Meter } from '@cyber/ui'
 import { isPhaseActive, PHASE_LABEL, phaseDetail, phaseOf } from '@/lib/decider'
 import { fmtDuration, fmtInt, fmtUptime } from '@/lib/format'
+import { useNow } from '@/lib/hooks'
 import { useSessionState } from '@/lib/session-state'
 import type { BoardResponse } from '@/lib/types'
 
@@ -22,18 +23,6 @@ import type { BoardResponse } from '@/lib/types'
  * the elapsed counter already report the same events, and the rings repainted
  * the backdrop-blurred card every frame while the operator was reading it.
  */
-/** One-second clock, only while something is actually moving. */
-function useTick(active: boolean): number {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    if (!active) return
-    setNow(Date.now())
-    const timer = window.setInterval(() => setNow(Date.now()), 1000)
-    return () => window.clearInterval(timer)
-  }, [active])
-  return now
-}
-
 export function CommanderCard({ board, compact = false, onOpen }: { board?: BoardResponse; compact?: boolean; onOpen: () => void }) {
   const [open, setOpen] = useSessionState(compact ? 'graph.commanderOpenCompact' : 'graph.commanderOpen', !compact)
   const bodyID = useId()
@@ -43,7 +32,7 @@ export function CommanderCard({ board, compact = false, onOpen }: { board?: Boar
 
   const phase = phaseOf(dec)
   const active = isPhaseActive(phase)
-  const now = useTick(active && open)
+  const now = useNow(active && open)
 
   const detail = phaseDetail(dec)
 

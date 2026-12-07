@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState, type MouseEvent } from 'react'
+import { useMemo, useState, type MouseEvent } from 'react'
 import { Activity } from 'lucide-react'
 import { EmptyState } from '@cyber/ui'
 import { fmtInt, runStatusLabel } from '@/lib/format'
+import { useNow } from '@/lib/hooks'
 import type { FleetProject, FleetRun } from '@/lib/types'
 
 const LANE_HEIGHT = 36
@@ -51,13 +52,8 @@ export function FleetTimeline({
   windowMinutes: number
   onOpen: (project: string, run?: string) => void
 }) {
-  const [now, setNow] = useState(() => Date.now())
+  const now = useNow()
   const [tip, setTip] = useState<Tip | null>(null)
-
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000)
-    return () => window.clearInterval(timer)
-  }, [])
 
   const start = now - windowMinutes * 60_000
   const total = Math.max(1, now - start)

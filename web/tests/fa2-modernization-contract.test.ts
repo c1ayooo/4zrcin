@@ -107,12 +107,17 @@ test('filter fields opt into the right keyboard/autofill semantics', async () =>
     ['views', 'Rules.tsx'],
     ['views', 'Toolbox.tsx'],
   ]
+  // The native search semantics live in the shared SearchField; each page
+  // declares them by passing `search`.
+  const searchField = await source('components', 'SearchField.tsx')
+  assert.match(searchField, /type=\{search \? 'search' : undefined\}/, 'SearchField: filter input should be type=search')
+  assert.match(searchField, /inputMode=\{search \? 'search' : undefined\}/, 'SearchField: filter input needs inputMode')
+  assert.match(searchField, /enterKeyHint=\{search \? 'search' : undefined\}/, 'SearchField: filter input needs enterKeyHint')
+  assert.match(searchField, /autoComplete="off"/, 'SearchField: filter input must not autofill')
   for (const [kind, name] of fields) {
     const src = await source(kind, name)
-    assert.match(src, /type="search"/, `${name}: filter input should be type=search`)
-    assert.match(src, /inputMode="search"/, `${name}: filter input needs inputMode`)
-    assert.match(src, /enterKeyHint="search"/, `${name}: filter input needs enterKeyHint`)
-    assert.match(src, /autoComplete="off"/, `${name}: filter input must not autofill`)
+    assert.match(src, /<SearchField/, `${name}: filter input should be the shared SearchField`)
+    assert.match(src, /search\s*$/m, `${name}: search box should opt into native search semantics`)
   }
 })
 

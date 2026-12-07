@@ -1,12 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Bug, Download, ExternalLink, Eye, Search, ShieldCheck, Waypoints } from 'lucide-react'
+import { Bug, Download, ExternalLink, Eye, ShieldCheck, Waypoints } from 'lucide-react'
 import {
   Badge,
   Button,
   Callout,
   Chip,
   EmptyState,
-  Input,
   ScrollArea,
   Select,
   SelectContent,
@@ -23,7 +22,9 @@ import {
 import { cn } from '@cyber/theme'
 import { MiniMarkdown } from '@/components/MiniMarkdown'
 import { EvidencePreview } from '@/components/EvidencePreview'
+import { DataError } from '@/components/DataError'
 import { Page, Panel } from '@/components/Page'
+import { SearchField } from '@/components/SearchField'
 import { api } from '@/lib/api'
 import { vulnEvidencePreviewFile, type PreviewFile } from '@/lib/evidence-preview'
 import {
@@ -297,34 +298,20 @@ export function Vulns({
         ) : undefined
       }
     >
-      {list.error && (
-        <Callout tone="destructive" className="mb-3">
-          {list.error}
-          <Button size="xs" variant="outline" className="ml-2" onClick={list.reload}>
-            重试
-          </Button>
-        </Callout>
-      )}
+      {list.error && <DataError error={list.error} onRetry={list.reload} className="mb-3" />}
       {batchNote && <Callout tone="info" className="mb-3">{batchNote}</Callout>}
       {verifyError && <Callout tone="destructive" className="mb-3">{verifyError}</Callout>}
 
       {/* 筛选工具条：12px、控件 h-8，放不下就换行，绝不横向滚动。 */}
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <div className="relative w-full min-w-[180px] sm:w-[240px]">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-3" />
-          <Input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="搜索标题 / 摘要"
-            aria-label="搜索漏洞"
-            className="h-8 w-full pl-7 text-[12px]"
-            type="search"
-            inputMode="search"
-            enterKeyHint="search"
-            autoComplete="off"
-            spellCheck={false}
-          />
-        </div>
+        <SearchField
+          className="min-w-[180px] sm:w-[240px]"
+          search
+          value={q}
+          onChange={setQ}
+          placeholder="搜索标题 / 摘要"
+          ariaLabel="搜索漏洞"
+        />
         {!locked && (
           <Select
             value={project || ALL_PROJECTS}

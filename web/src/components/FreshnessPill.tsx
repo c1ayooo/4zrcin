@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { cn } from '@cyber/theme'
+import { useNow } from '@/lib/hooks'
 import { freshnessOf, type FreshnessState, type FreshnessTone } from '@/lib/freshness'
 
 const TONE_DOT: Record<FreshnessTone, string> = {
@@ -27,11 +28,7 @@ export function FreshnessPill({
 }) {
   // A one-second clock only moves the "N seconds ago" text; a fresh label keeps
   // the same string, so React does not touch the DOM on every tick.
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 1000)
-    return () => window.clearInterval(timer)
-  }, [])
+  const now = useNow()
   const freshness = freshnessOf(state, intervalMs, now)
   const live = freshness.tone === 'live'
   // Announce only when the state changes: the visible label re-renders every

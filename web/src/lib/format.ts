@@ -4,6 +4,31 @@ import type { FrontierItem, Intent, IntentWait, Run } from './types'
 
 type BadgeVariant = NonNullable<BadgeProps['variant']>
 
+/**
+ * Fleet timeline / run rows: like statusKind, but `parked` reads as a warning
+ * (it is waiting on the operator, not at rest) and an unknown status stays
+ * idle instead of info — the two divergences from statusKind that the fleet
+ * page had already chosen.
+ */
+export function runStatusKind(status?: string): StatusKind {
+  switch (status) {
+    case 'running':
+      return 'running'
+    case 'pending':
+    case 'waiting':
+      return 'pending'
+    case 'done':
+      return 'success'
+    case 'failed':
+      return 'error'
+    case 'canceled':
+    case 'parked':
+      return 'warning'
+    default:
+      return 'idle'
+  }
+}
+
 /** Intent / run status → the status chip's visual language. */
 export function statusKind(status?: string): StatusKind {
   switch (status) {
@@ -500,6 +525,28 @@ export function fmtUptime(seconds?: number): string {
   const m = Math.floor((seconds % 3600) / 60)
   if (h > 0) return `${h}h${String(m).padStart(2, '0')}m`
   return `${Math.max(1, m)}m`
+}
+
+/** A non-negative span of seconds → "42s" / "1m05s" / "2h07m" — fmtDuration's
+ *  output shape with seconds as the input, for idle/silent counters. */
+export function fmtSpan(seconds: number): string {
+  if (seconds < 60) return `${seconds}s`
+  const m = Math.floor(seconds / 60)
+  if (m < 60) return `${m}m${String(seconds % 60).padStart(2, '0')}s`
+  return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}m`
+}
+
+/** A coarse span for thresholds and heartbeats: rounds to whole minutes or
+ *  hours ("5m" / "3h"), sub-minute values stay in seconds. */
+export function fmtSpanCoarse(seconds: number): string {
+  if (seconds >= 3600) return `${Math.round(seconds / 3600)}h`
+  if (seconds >= 60) return `${Math.round(seconds / 60)}m`
+  return `${seconds}s`
+}
+
+/** A count only counts when it was measured: missing renders "—", never 0. */
+export function fmtNumOrDash(n?: number | null): string {
+  return n === undefined || n === null ? '—' : integerFormat.format(n)
 }
 
 /** First line, clipped — for table cells that must stay one row. */

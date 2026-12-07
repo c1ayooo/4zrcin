@@ -1,18 +1,18 @@
 import { useMemo, useState } from 'react'
-import { BookOpen, Command, FolderSearch, Package, RefreshCw, Search, Terminal, Trophy, Wrench } from 'lucide-react'
+import { BookOpen, Command, FolderSearch, Package, RefreshCw, Terminal, Trophy, Wrench } from 'lucide-react'
 import {
   Badge,
   Button,
   Callout,
   Chip,
   EmptyState,
-  Input,
   Meter,
   SkeletonList,
   StatTile,
   StatusIndicator,
 } from '@cyber/ui'
 import { Page, Panel } from '@/components/Page'
+import { SearchField } from '@/components/SearchField'
 import { api } from '@/lib/api'
 import { fmtBytes, fmtInt, fmtTime } from '@/lib/format'
 import { useLoad, usePoll } from '@/lib/hooks'
@@ -130,21 +130,14 @@ export function Toolbox() {
                 </p>
               )}
             </div>
-            <div className="relative w-full sm:w-64">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-3" />
-              <Input
-                className="h-8 pl-7 text-[12px]"
-                aria-label="搜索宿主命令与技能"
-                placeholder="搜索名称、说明或用法"
-                value={query}
-                onChange={event => setQuery(event.target.value)}
-                type="search"
-                inputMode="search"
-                enterKeyHint="search"
-                autoComplete="off"
-                spellCheck={false}
-              />
-            </div>
+            <SearchField
+              className="sm:w-64"
+              search
+              value={query}
+              onChange={setQuery}
+              placeholder="搜索名称、说明或用法"
+              ariaLabel="搜索宿主命令与技能"
+            />
           </div>
 
           {runtime.data?.error && <div className="mb-3"><Callout tone="warning">{runtime.data.error}</Callout></div>}

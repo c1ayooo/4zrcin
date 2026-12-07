@@ -1,5 +1,4 @@
-// Intent context editing: the pure selection helpers plus the one write the
-// editor performs.
+// Intent context editing: the pure selection helpers around the one write.
 //
 // The selection is the *whole* explicit context of a direction — references,
 // pins and interest entities — and it tags along with the context_version the
@@ -9,14 +8,13 @@
 // prerequisites (intent.from_fact_ids) are deliberately absent here: a reference
 // is a reading choice, a premise is a gate.
 //
-// The console keeps all HTTP in lib/api.ts, but that file is owned by the
-// phase-1B routing work while this editor lands. The write therefore lives here
-// next to its version/conflict handling, with the same ApiError status/code
-// carry-through so callers can render 409/403 without parsing prose.
-import { ApiError, abortSignalFor, projectID } from './api.ts'
-import type { RequestOptions } from './api.ts'
-import { markWelcomeReturn } from './welcome.ts'
-import type { Intent, IntentContextRequest } from './types.ts'
+// The write itself lives in lib/api.ts (api.putIntentContext) with every other
+// request; this module owns the version/conflict semantics and the error
+// mapping so callers can render 409/403 without parsing prose.
+import { api, ApiError } from './api.ts'
+import type { Intent } from './types.ts'
+
+export const putIntentContext = api.putIntentContext
 
 /** The selection an editor opened: exactly the fields the PUT replaces. */
 export interface IntentContextSelection {
@@ -121,58 +119,4 @@ export function contextErrorMessage(error: unknown): string {
     default:
       return error instanceof Error ? error.message : String(error)
   }
-}
-
-/**
- * PUT the whole selection with the version the editor displayed. 401 mirrors
- * lib/api.ts: the console redirects to the login form and comes back to this
- * page, because an expired session is not an editor error. An optional
- * `RequestOptions` lets the editor cancel the write (e.g. on close) without
- * changing the error mapping below.
- */
-export async function putIntentContext(
-  intentID: string,
-  body: IntentContextRequest,
-  options?: RequestOptions,
-): Promise<Intent> {
-  const project = projectID()
-  const base = project ? `/p/${encodeURIComponent(project)}` : ''
-  const res = await fetch(`${base}/api/intents/${encodeURIComponent(intentID)}/context`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-    signal: abortSignalFor(options),
-  })
-  const text = await res.text()
-  let payload: unknown = null
-  if (text) {
-    try {
-      payload = JSON.parse(text)
-    } catch {
-      payload = text
-    }
-  }
-  if (!res.ok) {
-    if (res.status === 401) {
-      // The whole return path must survive, including its own ? and #: let
-      // URLSearchParams encode the value instead of concatenating it by hand.
-      const next = new URLSearchParams({
-        next: window.location.pathname + window.location.search + window.location.hash,
-      })
-      // 登录成功回来后播一次登录转场（lib/welcome.ts，单会话一次）。
-      markWelcomeReturn()
-      window.location.assign(`/login?${next}`)
-      throw new ApiError(401, '需要登录')
-    }
-    const message =
-      payload && typeof payload === 'object' && 'error' in payload
-        ? String((payload as { error: unknown }).error)
-        : `HTTP ${res.status}`
-    const code =
-      payload && typeof payload === 'object' && typeof (payload as { code?: unknown }).code === 'string'
-        ? (payload as { code: string }).code
-        : undefined
-    throw new ApiError(res.status, message, code)
-  }
-  return payload as Intent
 }

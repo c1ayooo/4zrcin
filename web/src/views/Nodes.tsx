@@ -9,6 +9,7 @@ import {
   StatusIndicator,
 } from '@cyber/ui'
 import { cn } from '@cyber/theme'
+import { DataError } from '@/components/DataError'
 import { Page, Panel } from '@/components/Page'
 import { api } from '@/lib/api'
 import { usePoll } from '@/lib/hooks'
@@ -63,14 +64,7 @@ export function Nodes() {
             </div>
             {join&&<div className="mt-3 space-y-2 text-caption"><p>{join.note}</p>{!join.separate&&<p className="font-mono zrcin-break">项目目录：{join.workspace}</p>}<pre className="zrcin-break whitespace-pre-wrap rounded bg-surface-2 p-2">cyber-scan {join.args.map(a=>`'${a.replace(/'/g,"'\"'\"'")}'`).join(' ')}</pre><Button size="xs" variant="ghost" onClick={()=>setJoin(null)}>隐藏接入凭据</Button></div>}
           </Panel>
-          {list.error && (
-            <Callout tone="destructive">
-              {list.error}
-              <Button size="xs" variant="outline" className="ml-2" onClick={list.reload}>
-                重试
-              </Button>
-            </Callout>
-          )}
+          {list.error && <DataError error={list.error} onRetry={list.reload} />}
 
           {list.loading && (
             <Panel bodyClassName="p-4">

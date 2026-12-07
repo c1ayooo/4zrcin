@@ -114,6 +114,24 @@ export function usePoll<T>(
   return state
 }
 
+/**
+ * A one-second wall clock for live durations and "N seconds ago" text.
+ * `active` gates ticking so idle consumers do not re-render every second
+ * (CommanderCard only counts while a round is moving). When `active` turns
+ * true the clock jumps to the current time before the first interval tick,
+ * so the first elapsed value after a wake is not one second stale.
+ */
+export function useNow(active = true, ms = 1000): number {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    if (!active) return
+    setNow(Date.now())
+    const timer = window.setInterval(() => setNow(Date.now()), ms)
+    return () => window.clearInterval(timer)
+  }, [active, ms])
+  return now
+}
+
 export function useDebounced<T>(value: T, ms = 250): T {
   const [v, setV] = useState(value)
   useEffect(() => {

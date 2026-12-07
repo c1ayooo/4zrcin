@@ -48,6 +48,8 @@ import { PHASE_LABEL, deadlineLabel, isPhaseActive, phaseDetail, phaseOf } from 
 import {
   fmtInt,
   fmtPercent,
+  fmtSpan,
+  fmtSpanCoarse,
   fmtTime,
   fmtUptime,
   frontierMarkers,
@@ -61,6 +63,7 @@ import {
   stopActorLabel,
 } from '@/lib/format'
 import { usePoll } from '@/lib/hooks'
+import { useNow } from '@/lib/hooks'
 import type { AsyncState } from '@/lib/hooks'
 import { projectStatusSummary } from '@/lib/project-status'
 import { watchdogEvents } from '@/lib/watchdog-events'
@@ -1000,7 +1003,7 @@ function RunningRow({ item }: { item: BoardItem }) {
           {item.title}
         </span>
         <span className={cn('shrink-0 font-mono text-[11px] zrcin-nums', hot ? 'text-warning' : 'text-ink-3')}>
-          {fmtIdle(idle)} · {fmtInt(events)} ev
+          {fmtSpan(idle)} · {fmtInt(events)} ev
         </span>
         {(item.pulse?.tool_failures ?? 0) > 0 && (
           <Badge size="sm" variant="warning" className="font-mono zrcin-nums" title="本轮结构化失败工具结果的累计数；不代表运行失败">
@@ -1092,8 +1095,8 @@ function GuardPanel({
       <div className="zrcin-eyebrow">指挥循环</div>
       <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2.5 sm:grid-cols-3">
         <Row label="循环" value={loopLabel} />
-        <Row label="心跳" value={dec?.heartbeat_seconds ? fmtSeconds(dec.heartbeat_seconds) : '—'} />
-        <Row label="上次决策" value={lastRoundAt === null ? '—' : `${fmtIdle(lastRoundAt)} 前`} />
+        <Row label="心跳" value={dec?.heartbeat_seconds ? fmtSpanCoarse(dec.heartbeat_seconds) : '—'} />
+        <Row label="上次决策" value={lastRoundAt === null ? '—' : `${fmtSpan(lastRoundAt)} 前`} />
         <Row label="上次唤醒" value={dec?.last_wake || '—'} />
         <Row label="已运行" value={fmtUptime(dec?.uptime_seconds)} />
         <Row label="轮次 / 无进展" value={`${fmtInt(dec?.rounds ?? 0)} / ${fmtInt(stalled)}`} />
@@ -1103,7 +1106,7 @@ function GuardPanel({
         <div className="zrcin-eyebrow">巡检 · 重派</div>
         <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-2.5 sm:grid-cols-3">
           <Row label="巡检周期" value={interval ? `${interval}s` : '—'} />
-          <Row label="静默阈值" value={guard?.idle_timeout_seconds ? fmtSeconds(guard.idle_timeout_seconds) : '关闭'} />
+          <Row label="静默阈值" value={guard?.idle_timeout_seconds ? fmtSpanCoarse(guard.idle_timeout_seconds) : '关闭'} />
           <Row label="上次完成" value={lastCompleted} />
           <Row label="守卫取消" value={guard ? fmtInt(guard.guard_canceled) : '—'} />
           <Row label="自动重派" value={guard ? fmtInt(guard.auto_redispatched) : '—'} />
@@ -1124,7 +1127,7 @@ function GuardPanel({
               <div key={signal.intent_id} className="py-1 text-[11px]">
                 <div className="font-medium text-ink">{intent?.title ?? signal.intent_id}</div>
                 <div className="text-ink-2">{host} · {activity} · {fmtInt(signal.facts)} 条账本事实
-                  {intent?.pulse && <> · 静默 {fmtIdle(intent.pulse.idle_seconds)}</>}
+                  {intent?.pulse && <> · 静默 {fmtSpan(intent.pulse.idle_seconds)}</>}
                 </div>
               </div>
             )
@@ -1138,7 +1141,7 @@ function GuardPanel({
           <div className="mt-1 space-y-0.5">
             {quiet.slice(0, 2).map((it) => (
               <div key={it.id} className="truncate text-[11px]">
-                {it.title} · 静默 {fmtIdle(it.pulse?.idle_seconds ?? 0)}
+                {it.title} · 静默 {fmtSpan(it.pulse?.idle_seconds ?? 0)}
               </div>
             ))}
           </div>
@@ -1940,17 +1943,6 @@ function Onboarding({
 
 // ---- helpers --------------------------------------------------------------
 
-/** One-second clock; the page re-renders only while mounted. */
-function useNow(active = true): number {
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    if (!active) return
-    const timer = window.setInterval(() => setNow(Date.now()), 1000)
-    return () => window.clearInterval(timer)
-  }, [active])
-  return now
-}
-
 /** A labelled mono value: 11px label, 12px tabular number/ID. */
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
@@ -1986,17 +1978,4 @@ function SubSection({
       {children}
     </div>
   )
-}
-
-function fmtIdle(seconds: number): string {
-  if (seconds < 60) return `${seconds}s`
-  const m = Math.floor(seconds / 60)
-  if (m < 60) return `${m}m${String(seconds % 60).padStart(2, '0')}s`
-  return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, '0')}m`
-}
-
-function fmtSeconds(seconds: number): string {
-  if (seconds >= 3600) return `${Math.round(seconds / 3600)}h`
-  if (seconds >= 60) return `${Math.round(seconds / 60)}m`
-  return `${seconds}s`
 }

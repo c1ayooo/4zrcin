@@ -46,6 +46,7 @@ import type {
   ImportResult,
   IOAObservations,
   Intent,
+  IntentContextRequest,
   IntentPlanEdit,
   Instruction,
   InstructionHistoryResponse,
@@ -649,6 +650,11 @@ export const api = {
   // the lock instead of turning it into a generic failure.
   editIntent: (id: string, body: IntentPlanEdit) =>
     patch<Intent>(`${pbase()}/api/intents/${encodeURIComponent(id)}`, body),
+  // PUT the context editor's whole selection under the context_version it read;
+  // a stale editor gets 409, a foreign participant 403 — the editor maps both
+  // from the ApiError status (lib/context.ts contextErrorKind).
+  putIntentContext: (id: string, body: IntentContextRequest, options?: RequestOptions): Promise<Intent> =>
+    put<Intent>(`${pbase()}/api/intents/${encodeURIComponent(id)}/context`, body, options),
   runIntent: (id: string) =>
     post<{ run_id: string; intent_id: string }>(`${pbase()}/api/intents/${encodeURIComponent(id)}/run`),
   // steer cancels the current run and resumes the same trajectory as a new
