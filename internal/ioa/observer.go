@@ -289,16 +289,40 @@ func (o *Observer) notifyPending() error {
 
 // Run polls until ctx is canceled. Errors are reported through onError; a
 // transient host restart must not stop the observer forever.
+// Run tails the space on its own poll loop and reports by change, not by
+// poll: a failure calls onError on its first appearance and again only when
+// its text changes; a poll that succeeds after a reported failure calls
+// onError(nil) once — the recovery line; polls that succeed while healthy
+// call nothing. After ctx ends no callback fires.
 func (o *Observer) Run(ctx context.Context, interval time.Duration, onError func(error)) {
 	if interval <= 0 {
 		interval = 5 * time.Second
 	}
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
-	for {
-		if _, err := o.Step(ctx); err != nil && ctx.Err() == nil && onError != nil {
-			onError(err)
+	var last string
+	failing := false
+	report := func(err error) {
+		if ctx.Err() != nil || onError == nil {
+			return
 		}
+		if err == nil {
+			if failing {
+				failing = false
+				last = ""
+				onError(nil)
+			}
+			return
+		}
+		if failing && err.Error() == last {
+			return
+		}
+		failing, last = true, err.Error()
+		onError(err)
+	}
+	for {
+		_, err := o.Step(ctx)
+		report(err)
 		select {
 		case <-ctx.Done():
 			return
