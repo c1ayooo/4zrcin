@@ -32,6 +32,7 @@ const uiStub = {
       "export const Textarea = React.forwardRef((props, ref) => React.createElement('textarea', { ...props, ref }))",
       "export const Callout = ({ children }) => React.createElement('div', null, children)",
       "export const Spinner = () => React.createElement('span', null, '…')",
+      "export const DisclosureCard = ({ header, expanded, onToggle, children, ...props }) => React.createElement('div', props, React.createElement('button', { type: 'button', 'aria-expanded': expanded, onClick: () => onToggle && onToggle(!expanded) }, header), expanded ? React.createElement('div', null, children) : null)",
       "export const Switch = (props) => React.createElement('button', { ...props, role: 'switch' })",
     ].join('\n')
   },

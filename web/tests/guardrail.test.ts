@@ -5,19 +5,15 @@ import React from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { createTestServer } from './helpers/vite.ts'
 import {
-  guardrailActionLabel,
-  guardrailActionVariant,
   guardrailArgumentsText,
-  guardrailEventStateLabel,
   guardrailExpiry,
   guardrailItemTitle,
   guardrailResolveNotice,
   guardrailStateLabel,
   guardrailStateReason,
   guardrailStateVariant,
-  parseGuardrailEvent,
 } from '../src/lib/guardrail.ts'
-import type { Event, GuardrailPending, GuardrailPendingItem } from '../src/lib/types.ts'
+import type { GuardrailPending, GuardrailPendingItem } from '../src/lib/types.ts'
 
 // ---- pure presentation rules -------------------------------------------------
 
@@ -103,69 +99,6 @@ test('guardrail API is project-scoped and a 409 resolve answer stays a result', 
     if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow)
     else Reflect.deleteProperty(globalThis, 'window')
   }
-})
-
-// ---- guardrail run events ----------------------------------------------------
-
-test('guardrail events parse the action from fields or from the status text', () => {
-  const block = parseGuardrailEvent({
-    kind: 'guardrail_decision',
-    text: 'guardrail block bash：命令超出白名单',
-    guardrail_action: 'block',
-    guardrail_tool: 'bash',
-    guardrail_reason: '命令超出白名单',
-    guardrail_state: 'rejected',
-  })
-  assert.deepEqual(block, { action: 'block', tool: 'bash', reason: '命令超出白名单', state: 'rejected' })
-  // Older rows may only carry the folded text.
-  const textOnly = parseGuardrailEvent({ kind: 'guardrail_review', text: 'guardrail review browser.click：等待操作员' })
-  assert.equal(textOnly?.action, 'review')
-  assert.equal(textOnly?.tool, 'browser.click')
-  assert.equal(textOnly?.reason, '等待操作员')
-  assert.equal(parseGuardrailEvent({ kind: 'tool_call', text: 'guardrail block x' }), null)
-  assert.equal(guardrailActionVariant('record'), 'muted')
-  assert.equal(guardrailActionVariant('review'), 'warning')
-  assert.equal(guardrailActionVariant('block'), 'danger')
-  assert.equal(guardrailActionLabel('block'), '阻断')
-  assert.equal(guardrailEventStateLabel('pending'), '待审批')
-  assert.equal(guardrailEventStateLabel('expired'), '已过期')
-  assert.equal(guardrailEventStateLabel(undefined), '')
-})
-
-test('the timeline renders guardrail decision/review rows with action badges and reasons', async () => {
-  const { GuardrailEventRow } = await server.ssrLoadModule('/src/components/GuardrailEventRow.tsx')
-  const decision: Event = {
-    kind: 'guardrail_decision', at: '2026-11-18T00:00:00Z', text: 'guardrail block bash：命令超出白名单',
-    guardrail_action: 'block', guardrail_tool: 'bash', guardrail_reason: '命令超出白名单', guardrail_state: 'rejected',
-  }
-  const review: Event = {
-    kind: 'guardrail_review', at: '2026-11-18T00:00:01Z', text: 'guardrail review browser.click：等待操作员',
-    guardrail_action: 'review', guardrail_tool: 'browser.click', guardrail_reason: '等待操作员',
-    guardrail_state: 'pending', guardrail_operation_id: 'op_9', guardrail_call_id: 'call_9',
-  }
-  await act(async () => {
-    renderer = create(React.createElement('div', null,
-      React.createElement(GuardrailEventRow, { event: decision }),
-      React.createElement(GuardrailEventRow, { event: review, sessionID: 'sess-run' }),
-    ))
-  })
-  const text = rendered()
-  assert.ok(text.includes('阻断'), text)
-  assert.ok(text.includes('bash'), text)
-  assert.ok(text.includes('命令超出白名单'), text)
-  assert.ok(text.includes('复核'), text)
-  assert.ok(text.includes('browser.click'), text)
-  assert.ok(text.includes('待审批'), text)
-  assert.ok(text.includes('查看审批状态'), text)
-  assert.ok(text.includes('op_9'), text)
-
-  // Without the run's session the pending review cannot be approved here.
-  await act(async () => {
-    renderer = create(React.createElement(GuardrailEventRow, { event: review }))
-  })
-  const readOnly = rendered()
-  assert.ok(readOnly.includes('只读'), readOnly)
-  assert.ok(!readOnly.includes('查看审批状态'), readOnly)
 })
 
 let server: Awaited<ReturnType<typeof createTestServer>>

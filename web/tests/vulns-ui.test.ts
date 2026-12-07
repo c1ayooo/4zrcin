@@ -94,7 +94,7 @@ after(async () => {
 
 /** The orphaned badge by its title (the title is the contract under test too). */
 function orphanBadges() {
-  return renderer!.root.findAllByType('div').filter((node) => node.props.title === ORPHAN_TITLE)
+  return renderer!.root.findAllByType('span').filter((node) => node.props.title === ORPHAN_TITLE)
 }
 
 test('orphaned entries read 项目已删 in list and detail, and the internal state name never surfaces', async () => {

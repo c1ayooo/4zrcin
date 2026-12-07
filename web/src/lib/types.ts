@@ -1019,38 +1019,6 @@ export interface Run {
   last_state?: string
 }
 
-/** One native command the run's harness session exposes (aop.ListCommands). */
-export interface RunCommand {
-  name: string
-  aliases?: string[]
-  usage?: string
-  description?: string
-}
-
-/** GET /api/runs/{id}/commands: the session's command menu, read-only. */
-export interface RunCommandsResponse {
-  run_id: string
-  session_id: string
-  commands: RunCommand[]
-  source: string
-}
-
-/** One host canonical event: the harness proto JSON stays raw on purpose. */
-export interface NativeSessionEvent {
-  cursor: string
-  event: unknown
-}
-
-/** GET /api/runs/{id}/history (aop.ListEvents page). */
-export interface RunHistoryPage {
-  run_id: string
-  session_id: string
-  events: NativeSessionEvent[]
-  next_cursor?: string
-  has_more: boolean
-  source: string
-}
-
 /**
  * What a retry would do, before it is committed (api retry-preview).
  *
@@ -1101,32 +1069,6 @@ export interface Instruction {
   source_message_id?: string
   created_at: string
   updated_at: string
-}
-
-/** GET /api/instructions: operator rows (the console reads with state=all). */
-export interface InstructionPage {
-  instructions: Instruction[]
-  total?: number
-  has_more?: boolean
-  next_cursor?: string
-}
-
-/** One ledger change of an instruction; `value` is the row at that version. */
-export interface InstructionHistoryChange {
-  seq: number
-  operation?: string
-  version: number
-  at?: string
-  fields?: string[]
-  value?: Instruction
-}
-
-/** GET /api/instructions/<id>/history */
-export interface InstructionHistoryResponse {
-  history: InstructionHistoryChange[]
-  total?: number
-  has_more?: boolean
-  next_cursor?: string
 }
 
 /** POST /api/chat: one operator sentence into the project conversation. */

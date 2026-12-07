@@ -6,10 +6,8 @@
 // configuration state, not a failure the operator has to fix in this pane.
 
 import type {
-  Event,
   GuardrailPendingItem,
   GuardrailResolveResult,
-  OperatorInboxGuardrail,
 } from './types.ts'
 
 export type GuardrailStateTone = 'success' | 'warning' | 'muted' | 'info' | 'outline'
@@ -150,122 +148,4 @@ export function guardrailResolveNotice(result: GuardrailResolveResult): {
 /** Session id shortened for a dense row, with the full id in the title. */
 export function guardrailSessionShort(sessionID: string): string {
   return sessionID.length > 12 ? `${sessionID.slice(0, 12)}…` : sessionID
-}
-
-// ---- guardrail_decision / guardrail_review run events ----
-//
-// The journal also records the policy's own verdicts, not only pending tool
-// calls: kind guardrail_decision (what policy saw/did) and guardrail_review
-// (an intercepted call awaiting the operator). The structured fields are
-// primary; the status Text (`guardrail block bash：原因`) is parsed as a fallback
-// so a journal row rendered before/without the extra fields is still labelled.
-
-export type GuardrailAction = 'record' | 'review' | 'block' | 'unknown'
-
-export interface GuardrailEventView {
-  action: GuardrailAction
-  tool: string
-  reason: string
-  state?: string
-  operationID?: string
-  callID?: string
-}
-
-const GUARDRAIL_EVENT_KINDS = new Set(['guardrail_decision', 'guardrail_review'])
-const guardrailTextPattern = /^guardrail\s+(record|review|block)\b\s*(.*)$/i
-
-/** Parse one guardrail journal event; null for every other kind. */
-export function parseGuardrailEvent(event: Event): GuardrailEventView | null {
-  if (!GUARDRAIL_EVENT_KINDS.has(event.kind)) return null
-  const text = (event.text ?? '').trim()
-  const textMatch = guardrailTextPattern.exec(text)
-  const rawAction = (event.guardrail_action ?? textMatch?.[1] ?? '').toLowerCase()
-  const action: GuardrailAction =
-    rawAction === 'record' || rawAction === 'review' || rawAction === 'block' ? rawAction : 'unknown'
-  // Text shape: `guardrail block bash：原因` — tool then an optional ：reason.
-  let tool = event.guardrail_tool?.trim() ?? ''
-  let reason = event.guardrail_reason?.trim() ?? ''
-  if (textMatch) {
-    const body = textMatch[2].trim()
-    if (!tool || !reason) {
-      const split = /^([^\s：:]+)\s*(?:[：:]\s*(.*))?$/.exec(body)
-      if (split) {
-        if (!tool) tool = split[1]
-        if (!reason) reason = split[2]?.trim() ?? ''
-      } else if (!reason) {
-        reason = body
-      }
-    }
-  }
-  if (!reason && !tool && !textMatch) reason = text
-  const view: GuardrailEventView = { action, tool, reason }
-  if (event.guardrail_state?.trim()) view.state = event.guardrail_state.trim()
-  if (event.guardrail_operation_id?.trim()) view.operationID = event.guardrail_operation_id.trim()
-  if (event.guardrail_call_id?.trim()) view.callID = event.guardrail_call_id.trim()
-  return view
-}
-
-/** record = quiet fact, review = needs attention, block = refused. */
-export function guardrailActionVariant(action: GuardrailAction): 'muted' | 'warning' | 'danger' {
-  switch (action) {
-    case 'block':
-      return 'danger'
-    case 'review':
-      return 'warning'
-    default:
-      return 'muted'
-  }
-}
-
-export function guardrailActionLabel(action: GuardrailAction): string {
-  switch (action) {
-    case 'record':
-      return '记录'
-    case 'review':
-      return '复核'
-    case 'block':
-      return '阻断'
-    default:
-      return '未标注动作'
-  }
-}
-
-/**
- * Index of the journal event that carries one provider call id, or -1.
- *
- * The same call is written in two shapes: a tool call/result keeps it in
- * `call_id`, a guardrail decision keeps it in `guardrail_call_id`. Both name
- * one call, so either is accepted; anything else is not a near match and the
- * caller must report "not found" instead of pointing at a neighbour.
- */
-export function guardrailCallEventIndex(events: Event[], callID: string): number {
-  const wanted = callID.trim()
-  if (!wanted) return -1
-  for (let i = 0; i < events.length; i++) {
-    const event = events[i]
-    if (event.call_id?.trim() === wanted) return i
-    if (event.guardrail_call_id?.trim() === wanted) return i
-  }
-  return -1
-}
-
-/** The operator-facing lifecycle state of one reviewed call. */
-export function guardrailEventStateLabel(state?: string): string {
-  switch (state) {
-    case 'pending':
-      return '待审批'
-    case 'approved':
-      return '已批准'
-    case 'rejected':
-      return '已拒绝'
-    case 'expired':
-      return '已过期'
-    case 'canceled':
-      return '已取消'
-    case '':
-    case undefined:
-      return ''
-    default:
-      return state
-  }
 }

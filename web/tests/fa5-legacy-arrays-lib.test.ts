@@ -11,35 +11,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { sortReviewsNewestFirst } from '../src/lib/claim.ts'
-import { groupRunHistory, runGroupKey, type RunGroup } from '../src/lib/run-history.ts'
-import { orderReviewEntries, type ReviewEntry, type ReviewOrder } from '../src/lib/run-review.ts'
 import { breadcrumbPath, graphNodeOrder } from '../src/lib/graph-filter.ts'
 import { buildGraph, stepID, type GraphEdge, type GraphNode } from '../src/graph/model.ts'
-import type { FactReview, Intent, Run } from '../src/lib/types.ts'
+import type { FactReview, Intent } from '../src/lib/types.ts'
 
 // ---- reference implementations: the exact pre-migration code ----
 
 function refSortReviewsNewestFirst(reviews: FactReview[]): FactReview[] {
   return [...reviews].sort((a, b) => (b.created_at ?? '').localeCompare(a.created_at ?? ''))
-}
-
-function refGroupRunHistory(runs: readonly Run[]): RunGroup[] {
-  const groups = new Map<string, RunGroup>()
-  const ordered = [...runs].sort((a, b) =>
-    b.started_at.localeCompare(a.started_at) || b.id.localeCompare(a.id),
-  )
-  for (const run of ordered) {
-    const key = runGroupKey(run)
-    const group = groups.get(key)
-    if (group) group.runs.push(run)
-    else groups.set(key, { key, runs: [run] })
-  }
-  return [...groups.values()]
-}
-
-function refOrderReviewEntries(entries: readonly ReviewEntry[], order: ReviewOrder): ReviewEntry[] {
-  if (order === 'time') return [...entries]
-  return [...entries].sort((a, b) => b.totalTokens - a.totalTokens || a.order - b.order)
 }
 
 
@@ -106,33 +85,6 @@ function review(id: string, created: string): FactReview {
   return { id, fact_id: 'f_1', verdict: 'pass', created_at: created }
 }
 
-function run(id: string, seconds: number, over: Partial<Run> = {}): Run {
-  return {
-    id,
-    intent_id: 'in_a',
-    node: 'local',
-    status: 'done',
-    events: 0,
-    declared_facts: 0,
-    started_at: new Date(Date.UTC(2026, 10, 10, 0, 0, seconds)).toISOString(),
-    ...over,
-  }
-}
-
-
-function entry(key: string, order: number, totalTokens: number): ReviewEntry {
-  return {
-    key,
-    order,
-    kind: 'model',
-    label: '模型调用',
-    state: 'completed',
-    eventIndex: order,
-    at: '2026-11-10T00:00:00Z',
-    totalTokens,
-  }
-}
-
 function node(id: string, over: Partial<GraphNode> = {}): GraphNode {
   return {
     id,
@@ -185,55 +137,6 @@ test('claim review order matches copy-then-sort and leaves the caller array alon
   assert.deepEqual(ids(reviews), before)
   assert.notEqual(sorted, reviews)
 })
-
-// ---- run history grouping ----
-
-test('run history grouping matches copy-then-sort and keeps the caller order', () => {
-  const runs = [
-    run('older', 0),
-    run('newer', 20),
-    run('same-second-b', 10),
-    run('same-second-a', 10),
-  ]
-  const before = ids(runs)
-  const groups = groupRunHistory(Object.freeze([...runs]) as Run[])
-  const ref = refGroupRunHistory(runs)
-  assert.deepEqual(groups.map((group) => group.key), ref.map((group) => group.key))
-  assert.deepEqual(groups.map((group) => ids(group.runs)), ref.map((group) => ids(group.runs)))
-  assert.deepEqual(ids(groups[0].runs), ['newer', 'same-second-b', 'same-second-a', 'older'])
-  assert.deepEqual(ids(runs), before)
-})
-
-// ---- review entries (tokens / time) ----
-
-function entryKeys(rows: readonly ReviewEntry[]): string[] {
-  return rows.map((row) => row.key)
-}
-
-test('token ordering matches copy-then-sort and never reorders the entries', () => {
-  const entries = [
-    entry('cheap', 1, 10),
-    entry('expensive', 2, 500),
-    entry('tied-later', 4, 100),
-    entry('tied-earlier', 3, 100),
-  ]
-  const before = entryKeys(entries)
-  const ordered = orderReviewEntries(Object.freeze([...entries]) as ReviewEntry[], 'tokens')
-  const ref = refOrderReviewEntries(entries, 'tokens')
-  assert.deepEqual(entryKeys(ordered), entryKeys(ref))
-  assert.deepEqual(entryKeys(ordered), ['expensive', 'tied-earlier', 'tied-later', 'cheap'])
-  assert.deepEqual(entryKeys(entries), before)
-  assert.notEqual(ordered, entries)
-})
-
-test('the time view is still a fresh copy in input order', () => {
-  const entries = [entry('a', 1, 1), entry('b', 2, 2)]
-  const byTime = orderReviewEntries(entries, 'time')
-  assert.deepEqual(byTime, refOrderReviewEntries(entries, 'time'))
-  assert.deepEqual(entryKeys(byTime), ['a', 'b'])
-  assert.notEqual(byTime, entries)
-})
-
 
 // ---- graph node order ----
 

@@ -25,7 +25,6 @@ const DEFERRED_LISTS = [
   ['views', 'Knowledge.tsx'],
   ['views', 'Playbooks.tsx'],
   ['views', 'Reports.tsx'],
-  ['components', 'FocusPanel.tsx'],
 ] as const
 
 test('data tables carry caption, column/row scopes and a named scroll region', async () => {
@@ -84,7 +83,6 @@ test('animations are disabled under prefers-reduced-motion', async () => {
     ['views', 'Playbooks.tsx'],
     ['views', 'Toolbox.tsx'],
     ['views', 'Traffic.tsx'],
-    ['components', 'FocusPanel.tsx'],
   ]
   for (const [kind, name] of animated) {
     const src = await source(kind, name)
@@ -131,7 +129,6 @@ test('data-dense lists use list semantics and live status regions', async () => 
     ['views', 'Nodes.tsx'],
     ['views', 'Rules.tsx'],
     ['views', 'Playbooks.tsx'],
-    ['components', 'FocusPanel.tsx'],
   ]
   for (const [kind, name] of lists) {
     const src = await source(kind, name)
@@ -150,7 +147,6 @@ test('scroll containers contain overscroll and style their scrollbar', async () 
     ['views', 'Knowledge.tsx'],
     ['views', 'Projects.tsx'],
     ['views', 'Overview.tsx'],
-    ['components', 'FocusPanel.tsx'],
     ['components', 'EvidencePreview.tsx'],
   ]
   for (const [kind, name] of panes) {
@@ -160,7 +156,6 @@ test('scroll containers contain overscroll and style their scrollbar', async () 
   for (const [kind, name] of [
     ['views', 'Traffic.tsx'],
     ['views', 'Knowledge.tsx'],
-    ['components', 'FocusPanel.tsx'],
   ] as const) {
     const src = await source(kind, name)
     assert.match(src, /scrollbar-color:var\(--ink-3\)_transparent/, `${name}: scrollbar should use the token pair`)

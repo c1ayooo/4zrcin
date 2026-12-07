@@ -29,7 +29,7 @@ test('the commander card sits at the bottom, below the target and legend', () =>
   const legendAt = panel.indexOf('<GraphLegend ')
   const commanderAt = panel.indexOf('<CommanderCard board={board}')
   assert.ok(goal >= 0 && legendAt > goal && commanderAt > legendAt, 'goal → legend → commander')
-  assert.match(commander, /w-full shrink-0 overflow-hidden rounded-xl/)
+  assert.match(commander, /w-full shrink-0 rounded-xl border-hairline bg-card shadow-lifted/)
   // Two compact one-line goals with a 管理 action each; a third and beyond is
   // summed into a link to the state page instead of growing the card.
   assert.match(panel, /openGoals\.slice\(0, 2\)\.map\(\(g\) =>/)

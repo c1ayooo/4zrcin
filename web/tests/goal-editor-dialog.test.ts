@@ -31,6 +31,7 @@ const uiStub = {
       "export const Input = (props) => React.createElement('input', without(props, ['aria-label']))",
       "export const Textarea = (props) => React.createElement('textarea', props)",
       "export const Callout = ({ children }) => React.createElement('div', null, children)",
+      "export const DisclosureCard = ({ header, expanded, onToggle, children, ...props }) => React.createElement('div', props, React.createElement('button', { type: 'button', 'aria-expanded': expanded, onClick: () => onToggle && onToggle(!expanded) }, header), expanded ? React.createElement('div', null, children) : null)",
     ].join('\n')
   },
 }
