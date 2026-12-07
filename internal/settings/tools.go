@@ -7,7 +7,9 @@ package settings
 // 写一个永远不生效的组名。
 //
 // 名单是上游 pkg/assembly 的 optionalToolEnabled 调用点：search（extensions.go）、
-// browser（browser.go）、record（record_linked.go）。上游加组时同步这里。
+// browser（browser.go）。record（record_linked.go）不提供：扩展要 record 构建
+// 标签并链接原生库 librecord，当前构建里永远不生效，提供它只会误导操作员。
+// 上游加组时同步这里。
 
 import (
 	"encoding/json"
@@ -63,7 +65,6 @@ type OptionalToolInfo struct {
 var OptionalToolsRegistry = []OptionalToolInfo{
 	{Name: "search", Label: "搜索（Tavily / DuckDuckGo 网页检索）"},
 	{Name: "browser", Label: "浏览器（Playwright 会话）"},
-	{Name: "record", Label: "录屏（会话录制回放）"},
 }
 
 // ValidateOptionalTools rejects names the harness would silently ignore, plus

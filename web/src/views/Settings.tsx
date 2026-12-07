@@ -823,7 +823,8 @@ function optionalToolsEnabled(data: SettingsView | undefined): string[] {
  if (!data) return []
  const all = (data.optional_tools_all ?? []).map(tool => tool.name)
  if (!data.optional_tools || data.optional_tools.length === 0) return all
- return data.optional_tools
+ // 旧配置里已存的目录外名字（如已移除的 record）不显示，下次保存自然去掉。
+ return data.optional_tools.filter(name => all.includes(name))
 }
 
 /**

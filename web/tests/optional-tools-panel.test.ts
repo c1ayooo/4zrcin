@@ -131,3 +131,11 @@ test('显式子集照常：只勾选列出的组', async () => {
   assert.deepEqual(checkedNames(), ['启用工具组 web_search'])
   assert.equal(saveDisabled(), true)
 })
+
+// 旧配置里已存的目录外名字（如已移除的 record）不报错也不显示，表单干净，
+// 下次保存自然把它去掉。
+test('目录外的名字不显示、表单干净', async () => {
+  await mountPanel(['web_search', 'browser', 'record'])
+  assert.deepEqual(checkedNames().sort(), ['启用工具组 browser', '启用工具组 web_search'])
+  assert.equal(saveDisabled(), true)
+})
