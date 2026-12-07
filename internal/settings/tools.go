@@ -87,7 +87,7 @@ func ValidateOptionalTools(groups []string) error {
 			}
 		}
 		if !known {
-			return fmt.Errorf("未知的工具组 %q；可选组只有 search、browser、record", group)
+			return fmt.Errorf("未知的工具组 %q；可选组只有 search、browser", group)
 		}
 		if seen[group] {
 			return fmt.Errorf("工具组 %q 重复", group)
