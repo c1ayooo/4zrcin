@@ -590,7 +590,6 @@ func projectSharedDocument(root *yaml.Node) (*yaml.Node, error) {
 		out.Content = append(out.Content, key, value)
 	}
 
-	// Hub 严格解码器不认控制台写法的 guardrail 段：迁到 fence 后再交给 Hub。
 	data, err := yaml.Marshal(out)
 	if err != nil {
 		return nil, fmt.Errorf("编码共享投影失败：%w", err)
