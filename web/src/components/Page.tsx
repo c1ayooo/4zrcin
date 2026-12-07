@@ -1,4 +1,4 @@
-import { createContext, useContext, useId, type ReactNode } from 'react'
+import { Children, Fragment, createContext, isValidElement, useContext, useId, type ReactNode } from 'react'
 import { LogOut } from 'lucide-react'
 import { cn } from '@cyber/theme'
 import { buttonVariants, Callout } from '@cyber/ui'
@@ -31,9 +31,36 @@ export const pageGutter = 'px-3.5 sm:px-6 lg:px-8 min-[2200px]:px-10'
 /** The one header height for the whole site: the tallest row a header may hold
  *  (`--zrcin-control-sm`) plus the two 14px paddings and the 1px border, so
  *  every page — and the skeleton that stands in for it — lands on the same
- *  frame and switching views never moves the banner. Content only grows past
- *  the floor when the row wraps below 1280px. */
+ *  frame and switching views never moves the banner. From `lg` (1024px, the
+ *  desktop rail layout) up, the row is `flex-nowrap` and every yieldable slot
+ *  truncates or folds away instead, so the height never grows; only the mobile
+ *  layout (<1024px) still lets the row wrap. */
 export const pageHeaderMinHeight = 'min-h-[calc(var(--zrcin-control-sm,32px)+29px)]'
+
+/** Plain text of a meta child, for the truncation title: when the squeezed row
+ *  cuts an item short, the browser tooltip still carries its full content. */
+function textOf(node: ReactNode): string {
+  if (node === null || node === undefined || typeof node === 'boolean') return ''
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (isValidElement(node)) return textOf((node.props as { children?: ReactNode }).children)
+  if (Array.isArray(node)) return node.map(textOf).join('')
+  return ''
+}
+
+/** Meta items at their leaf level: pages hand `<>…</>` fragments over, and the
+ *  truncation wrapper must reach each span inside them — a fragment is one
+ *  opaque child to Children utilities, so it is unwrapped here by type. */
+function flattenMeta(nodes: ReactNode): ReactNode[] {
+  const out: ReactNode[] = []
+  Children.forEach(nodes, (child) => {
+    if (isValidElement(child) && child.type === Fragment) {
+      out.push(...flattenMeta((child.props as { children?: ReactNode }).children))
+    } else {
+      out.push(child)
+    }
+  })
+  return out
+}
 
 interface PageProps {
   title: string
@@ -74,58 +101,113 @@ export function Page({ title, status, meta, actions, children, scroll = true, cl
       {/* One row, ordered by how often the eye needs it: where this is (11px
           project name, 20px page name), the live stance (the one chip that
           never moves), then reference (snapshot / layout / tokens) and finally
-          the actions. The height floor (pageHeaderMinHeight) keeps every header
-          — real or skeleton — at one site-wide height. */}
-      <header className={cn('zrcin-page-header flex shrink-0 flex-wrap items-center gap-x-6 gap-y-2 border-b border-hairline py-3.5', pageGutter, pageHeaderMinHeight)}>
-        {/* A floor on the name column: without it the right-hand counters and
-            actions (533px wide) keep their place and squeeze this column to 35px
-            at 640, which printed the project name as 「应用…」. With the floor the
-            header wraps instead: 640 → two rows, 768 and up → still one row. */}
-        <div className="min-w-[9rem] flex-1">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
-            <span className="zrcin-eyebrow min-w-0 max-w-[16rem] truncate text-ink-3">
+          the actions. From lg up the row is nowrap — the height floor
+          (pageHeaderMinHeight) is then also the exact height, because nothing
+          can wrap; the yieldable slots give way in the order documented below. */}
+      <header className={cn('zrcin-page-header flex shrink-0 flex-wrap items-center gap-x-6 gap-y-2 border-b border-hairline py-3.5 lg:flex-nowrap lg:gap-x-2', pageGutter, pageHeaderMinHeight)}>
+        {/* A floor on the name column below lg: without it the right-hand
+            counters and actions (533px wide) keep their place and squeeze this
+            column to 35px at 640, which printed the project name as 「应用…」.
+            With the floor the header wraps instead — which is the mobile
+            behavior. From lg the column sizes to its content (basis-auto) and
+            shrinks only after the meta row has given up (the right column
+            carries a 10× shrink weight), so the yield order below is what
+            flexbox actually executes: meta first, then the eyebrow, and the
+            grid's min-content floor — slash + title + stance — never. */}
+        <div className="min-w-[9rem] flex-1 lg:min-w-[auto] lg:basis-auto">
+          {/* Yield order inside the name column (first yields first): the
+              eyebrow project name truncates (full name in its title), the
+              title never does — whitespace-nowrap keeps the h1 at its full
+              text width and its track is plain `auto`, so the grid floor
+              protects it. The stance chip is shrink-0 for the same reason:
+              CJK labels have a one-character min-content, so without it
+              「运行中」 would stack vertically when the row is squeezed. */}
+          {/* justify-start keeps the tracks at their content sizes when the
+              column has slack (auto-max tracks would otherwise stretch and
+              push the title away from the eyebrow); under squeeze only the
+              eyebrow track shrinks, down to zero. */}
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 lg:grid lg:grid-cols-[minmax(0,auto)_auto_max-content] lg:justify-start lg:gap-x-2">
+            <span className="zrcin-eyebrow min-w-0 max-w-[16rem] truncate text-ink-3" title={chrome ? (chrome.projectName || '项目工作区') : undefined}>
               {chrome ? (chrome.projectName || '项目工作区') : '全局控制台'}
             </span>
             {/* The separator belongs to the page name, not to the row: bound
                 together they wrap as one unit, so a narrow header never spends
                 a whole line on a slash that carries no information. */}
-            <span className="inline-flex shrink-0 items-center gap-x-2.5">
+            <span className="inline-flex shrink-0 items-center gap-x-2.5 lg:gap-x-1.5">
               <span aria-hidden="true" className="text-ink-3/45">/</span>
-              <h1 id={headingID} className="min-w-0 break-words text-h2 font-semibold tracking-tight text-ink min-[2200px]:text-h1">{title}</h1>
+              <h1 id={headingID} className="min-w-0 break-words text-h2 font-semibold tracking-tight text-ink lg:whitespace-nowrap min-[2200px]:text-h1">{title}</h1>
             </span>
-            {status}
+            {status && (
+              <span className="flex shrink-0 items-center">{status}</span>
+            )}
           </div>
         </div>
-        <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 xl:ml-auto">
-          {hasMetaRow && (
-            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[11px] leading-4">
-              {chrome?.stats}
-              {meta}
-            </div>
-          )}
-          <div className="flex min-w-0 flex-wrap items-center gap-2.5">
-            {hasTopRow && (
-              <>
-                {chrome?.controls}
-                {actions}
-              </>
-            )}
-            <a
-              href="/logout"
-              aria-label="退出登录"
-              title="退出登录"
-              // The quietest control in the header: hairline border, ink-3 icon,
-              // and it only brightens on hover — the variant's louder outline
-              // colors are overridden here. The size stays icon-sm so the height
-              // still reads the control token like every other header control.
-              className={cn(
-                buttonVariants({ variant: 'outline', size: 'icon-sm' }),
-                'shrink-0 border-hairline text-ink-3 hover:border-ink-3/50 hover:bg-transparent hover:text-ink',
-              )}
-            >
-              <LogOut className="size-4" aria-hidden="true" />
-            </a>
+        {/* The yield order is written as sibling flex weights, so flexbox
+            executes it directly (nesting these in one right-hand column made
+            the column's own min-content lie about who could still yield):
+              1. the page meta — present at every desktop width (there is no
+                 breakpoint that hides it: room it fits, it shows), carrying a
+                 10× shrink weight and a zero floor from lg up, so it gives up
+                 everything first, item by item (ellipsis, full text in the
+                 title);
+              2. the board counters — BoardCounters folds itself into a
+                 dropdown below xl and keeps only 「在跑 N」; both forms are
+                 shrink-0, so squeezing never squashes them, it flips them at
+                 the breakpoint;
+              3. the wide pause badges in controls truncate (their full text
+                 is already in a title);
+              4. the eyebrow project name — the name column shrinks only after
+                 meta has given up (shrink 1 vs 10) and floors at its grid's
+                 min-content;
+            The title and the actions never yield: buttons carry
+            whitespace-nowrap inside a shrink-0 group. */}
+        {chrome?.stats}
+        {hasMetaRow && (
+          <div
+            data-testid="page-meta-row"
+            // One non-wrapping line from lg up that squeezes item by item —
+            // each wrapper carries the ellipsis (text-overflow does not cross
+            // flex items) and the complete text of the item it wraps, read
+            // back out of the node. Below lg the row simply wraps, as the
+            // mobile layout always did.
+            className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-meta leading-4 lg:flex-nowrap lg:shrink-[10]"
+          >
+            {flattenMeta(meta).map((child, index) => {
+              const text = textOf(child)
+              return (
+                <span className="min-w-0 truncate" title={text || undefined} key={index}>
+                  {child}
+                </span>
+              )
+            })}
           </div>
+        )}
+        {/* No min-w-0 here on purpose: the group's min-content is its buttons'
+            full width (they never shrink), so once the meta row has given up
+            everything and the name column has reached its floor, the header
+            genuinely has no room left. */}
+        <div className="flex flex-wrap items-center gap-2.5 lg:flex-nowrap lg:shrink-0 lg:gap-2">
+          {hasTopRow && (
+            <>
+              {chrome?.controls}
+              {actions}
+            </>
+          )}
+          <a
+            href="/logout"
+            aria-label="退出登录"
+            title="退出登录"
+            // The quietest control in the header: hairline border, ink-3 icon,
+            // and it only brightens on hover — the variant's louder outline
+            // colors are overridden here. The size stays icon-sm so the height
+            // still reads the control token like every other header control.
+            className={cn(
+              buttonVariants({ variant: 'outline', size: 'icon-sm' }),
+              'shrink-0 border-hairline text-ink-3 hover:border-ink-3/50 hover:bg-transparent hover:text-ink',
+            )}
+          >
+            <LogOut className="size-4" aria-hidden="true" />
+          </a>
         </div>
 
       </header>

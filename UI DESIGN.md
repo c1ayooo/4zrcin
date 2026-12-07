@@ -60,13 +60,13 @@
 
 ### 4.2 Page 契约
 
-- `[已确认]` 所有页面头部走 `Page` 组件（`web/src/components/Page.tsx:55-152`）：
+- `[已确认]` 所有页面头部走 `Page` 组件（`web/src/components/Page.tsx:57-175`）：
   - 提供 全站唯一 `<main id="zrcin-main" tabIndex={-1}>` landmark，skip link 指向它（`main.tsx:37-57`；`ConsoleRail.tsx:8-14`）。
-  - 头部一行可换行：eyebrow（11px，项目名或"全局控制台"）+ `/` + `<h1>`（20px/600，2200px+ 24px）+ status；右侧 meta（11px）→ controls → actions。**页头高度全站唯一**：唯一来源 `pageHeaderMinHeight = min-h-[calc(var(--zrcin-control-sm,32px)+29px)]`（`Page.tsx:36`，即 control-sm 内容行 + 上下 14px 内边距 + 1px 边线：基础 61px、≥1440px 63px、≥2200px 65px），内容行垂直居中，不随内容变高；1024–1279px 右列放不下时整行换行撑高是唯一合法例外。`Page` 没有 `subtitle` / `headerClassName`——副标题一律删除（数据迁 `meta`、说明直接删），页头也不能被单独压矮。
+  - 头部一行：eyebrow（11px，项目名或「全局控制台」）+ `/` + `<h1>`（20px/600，2200px+ 24px）+ status；右侧账本计数 → meta → controls → actions。**页头高度全站唯一**：唯一来源 `pageHeaderMinHeight = min-h-[calc(var(--zrcin-control-sm,32px)+29px)]`（`Page.tsx:38`，即 control-sm 内容行 + 上下 14px 内边距 + 1px 边线：基础 61px、≥1440px 63px、≥2200px 65px），内容行垂直居中，不随内容变高。**≥1024px（lg，桌面 rail 布局）页头永远一行**：header 从 lg 起 `flex-nowrap`，账本计数、meta、actions 是 header 的直接子项（不嵌套右列——嵌套层的 min-content 会让 flexbox 对「谁还能让」说谎），让位顺序就是兄弟收缩权重，由 flexbox 直接执行：① 页面 meta 从 lg 起常驻行上且不换行——没有任何「到某个宽度才出现」的开关，放得下完整显示，放不下最先让光（`shrink-10`、下限为零），有多少余量显示多少，逐项截断出省略号、完整文字进 title（`Page` 把每个 meta 项包进 `min-w-0 truncate` 的壳并从节点取纯文本作 title，fragment 逐层拆开到叶子）；② 账本计数（`BoardCounters`）xl 以下自折进下拉、只留「在跑 N」——xl 以下含 1024px 以下的移动布局都折叠，下拉面板锚在触发器右侧（窄视口下触发器贴近行尾，左锚会把 240px 面板伸出屏幕）；两态都 `shrink-0`，只在断点处切换，不被逐像素压扁；③ eyebrow 项目名在 meta 让光后收缩（名字列 `shrink-1`、下限为网格 min-content），全名进 title；④ 「指挥官请求停止」等宽徽章截断，全文在 title。标题与状态徽章永不收缩：标题组在 lg 是一张网格（`grid-cols-[minmax(0,auto)_auto_max-content]`）——eyebrow 轨道 `minmax(0,auto)` 对列下限贡献为零，标题轨道 `auto`、状态轨道 `max-content`（CJK 的 min-content 是单字，`auto` 会把「运行中」挤成竖排），名字列的下限因此精确等于「斜线+标题+状态」；h1 `lg:whitespace-nowrap`，controls/actions 组 `shrink-0` 且不带 `min-w-0`（组的 min-content 就是按钮全宽，是诚实的收缩终点）。<1024px 的移动布局（顶栏 + 抽屉）仍允许整行换行（meta 行在移动端跟随基线换行显示），是换行撑高的唯一合法场景。`Page` 没有 `subtitle` / `headerClassName`——副标题一律删除（数据迁 `meta`、说明直接删），页头也不能被单独压矮。回归测试 `web/tests/page-header.test.ts`。
   - `scroll` 默认 `true`：Page body 承担滚动并按 URL 记忆阅读位置（`useScrollMemory`，`web/src/lib/view-memory.ts:85-98`）；`scroll={false}` 时页面自管滚动（现状使用者：Overview、Runs、Messages、GraphPanel 等，见 `views/*.tsx`）。
-  - `chrome.error`（项目级错误）渲染在 header 下方，destructive Callout（`Page.tsx:132-136`）。
+  - `chrome.error`（项目级错误）渲染在 header 下方，destructive Callout（`Page.tsx:155-159`）。
 - `[已确认]` **页面左右留白统一**：`pageGutter = 'px-3.5 sm:px-6 lg:px-8 min-[2200px]:px-10'`（`Page.tsx:29`）。
-- `[已确认]` `Panel` 是唯一卡片配方：`section.zrcin-panel`（card 底 + hairline 边 + 1px 阴影）+ 可选 `zrcin-panel-header`（surface-2 42% 混色条）+ `p-4` body（`Page.tsx:163-188`；`app.css:379-394`）。
+- `[已确认]` `Panel` 是唯一卡片配方：`section.zrcin-panel`（card 底 + hairline 边 + 1px 阴影）+ 可选 `zrcin-panel-header`（surface-2 42% 混色条）+ `p-4` body（`Page.tsx:186-210`；`app.css:379-394`）。
 - `[合法变体]` **页面最大宽度逐页设定**（信息密度不同）：Overview 1680px、Projects/Fleet 1440px、Messages 96rem、Settings 104rem、Access 1200px（`views/Overview.tsx:200-237`、`views/Projects.tsx:208-298`、`views/Settings.tsx:60-101` 等）。新页面按内容密度自选一个相近值，不必对齐到单一数字。
 
 ### 4.3 信息层级（文字角色）
@@ -223,7 +223,7 @@
 ## 9. 桌面、平板、手机端的响应式策略
 
 - `[已确认]` **断点体系**：
-  - viewport 断点（Tailwind 默认）：`sm` 640 gutter/换行、`md` 少量表格列、`lg` 1024 rail 折叠、`xl` header 右对齐与 rail 加宽、`2xl` 少量多列；`min-[2200px]` 用于 gutter/标题/控件尺寸放大（`Page.tsx:29,74-98`、`app.css:649-660`）。
+  - viewport 断点（Tailwind 默认）：`sm` 640 gutter/换行、`md` 少量表格列、`lg` 1024 rail 折叠 + 页头一行不换行（meta 行进入一行收缩态、账本计数折进「在跑」下拉，§4.2）、`xl` header 右对齐、rail 加宽、账本计数平铺回归、`2xl` 少量多列；`min-[2200px]` 用于 gutter/标题/控件尺寸放大（`Page.tsx:29,82-154`、`app.css:649-660`）。
   - 页面容器查询：分栏页面统一在 `@3xl` 变两列（会话页 `console/ConsoleView.tsx:586-587` 根行 `flex-col @3xl:flex-row`、Knowledge `views/Knowledge.tsx:187-188`、Playbooks `views/Playbooks.tsx:231-232` flex-row），配 `WorkspaceSidebar` 做窄容器 disclosure 折叠（`WorkspaceSidebar.tsx:29-33`（`className` 落在根 div——行容器的直接子项，百分比宽度才有基准）：按钮 `@3xl:hidden`、内容 `@3xl:flex`，会话页默认收起、选中会话即收）。
 - `[已确认]` **图谱是命名容器**：`.zrcin-graph-stage { container: graph / size }`，overlay 尺寸用 `cqi/cqb` + `env(safe-area-inset-*)`，不看 viewport（rail/dock 压缩画布时 viewport 查询失真，`app.css:675-716`）。新图谱 overlay 必须沿用该体系。
 - `[已确认]` **触摸目标**：`pointer: coarse` 下 dock 手柄 8px→24px（WCAG 2.5.8，`app.css:803-812`）；图谱命中区同理扩大（`GraphCanvas.tsx:462-472`）。
@@ -321,10 +321,11 @@
 9. ~~低于 11px 的文字~~ → 已裁决落地（2026-12-07，按 impeccable audit）：全部提到 11px（含图谱 legend 与 SideNav badge），无画布豁免；源码级回归测试 `web/tests/ui-conventions.test.ts` 锁定下限。
 10. ~~裸 `animate-*` 散落~~ → 已裁决落地（2026-12-07）：`ConsoleView`、`Skeleton`、`StatusIndicator`、`Spinner` 六处补齐 `motion-safe:` 前缀，`ui-conventions.test.ts` 锁定。
 11. ~~emoji 充当图标~~ → 已裁决落地（2026-12-07，按 impeccable craft-floor「Unicode/emoji 不得代图标体系」）：`ConsoleView`（📎✅❌✖✕）与 `GraphInspector`/`GraphNodePanel`（⚠）全部换成 lucide 图标，纯图标按钮补 `aria-label`；`ui-conventions.test.ts` 锁定。
-12. ~~页头高度随内容漂移、副标题复述页面~~ → 已裁决落地（2026-12-07）：全站页头唯一高度 `pageHeaderMinHeight`（`Page.tsx:36`，`Page` / `PageSkeleton` / Boot 共用，回归测试 `web/tests/page-header.test.ts`）；`Page` 删除 `subtitle` / `headerClassName` 两个 prop——副标题里的计数迁页头 `meta`、说明文字直接删（§4.2），`GraphPanel` 不再压矮页头，`.zrcin-subtitle` 类删除；页头控件高度全部改由 `--zrcin-control(-sm)` 推导（登出走 `buttonVariants({ size: 'icon-sm' })`，图谱 meta 行、账本触发器、态势时间窗、终端节点选择器改 token）。
+12. ~~页头高度随内容漂移、副标题复述页面~~ → 已裁决落地（2026-12-07）：全站页头唯一高度 `pageHeaderMinHeight`（`Page.tsx:38`，`Page` / `PageSkeleton` / Boot 共用，回归测试 `web/tests/page-header.test.ts`）；`Page` 删除 `subtitle` / `headerClassName` 两个 prop——副标题里的计数迁页头 `meta`、说明文字直接删（§4.2），`GraphPanel` 不再压矮页头，`.zrcin-subtitle` 类删除；页头控件高度全部改由 `--zrcin-control(-sm)` 推导（登出走 `buttonVariants({ size: 'icon-sm' })`，图谱 meta 行、账本触发器、态势时间窗、终端节点选择器改 token）。
 13. ~~表单提示混入机制解释与写法教学、同一错误多处出口~~ → 已裁决落地（2026-12-07）：`Field` hint 收敛为四类（格式与取值约束/单位/特殊取值含义/生效前提，§7），机制解释与教学文案删除（含 `lib/notify-fields.ts` 的通道字段提示）；设置页共享的 `settings.error` 收敛为页面级唯一 destructive 出口，面板内 6 份重复删除（§8.3，回归测试 `web/tests/settings-error.test.ts`）。
 14. ~~空态描述复述机制与用途~~ → 已裁决落地（2026-12-07）：空态只回答「为什么是空的、下一步点哪里」（§8.2）——机制/写入者解释、用途预言、「实现由谁提供」类描述删除，下一步动作已有按钮的描述删，可照做句与必须知道的前提缩短保留；约 40 处 `<EmptyState>` 描述按此处置。
 15. ~~字号档位缺口、半像素与档位外字号散落、组件库不走档位~~ → 已裁决落地（2026-12-07）：新增 `text-meta`（11/16 无字距，eyebrow 的无字距孪生档）、删零使用的 `text-body-lg`（§5.3）；76+ 处档位外/半像素字号归档；组件库零裸像素；应用层存量三档锁增长（按文件基线）+ 9 处 `zrcin-eyebrow…tracking-normal` 变通换 `text-meta`。防回流契约在 `web/tests/ui-conventions.test.ts`（白名单最小 11px / 档位外失败 / 组件库零裸像素 / 存量只能减）。
+16. ~~已退役的页面名与内部状态名不进界面文案~~ → 已裁决落地（2026-12-07）：5 处「通信页 / 「通信」页」改「会话页」（`operator-instructions.ts` 下发入口、`GraphChatDock.tsx` 空态与按钮、`GraphToolbar.tsx` title、`Overview.tsx` 引导）；漏洞库 orphaned 徽章改「项目已删」并带 title 说明来源项目已删、条目保留在全局漏洞库（`views/Vulns.tsx` 列表与详情两处）。防回流契约：`web/tests/ui-conventions.test.ts` 源码扫描（剥注释后匹配两种变体）+ `web/tests/vulns-ui.test.ts` 渲染测试。
 
 **未裁决（保留现状）**：
 

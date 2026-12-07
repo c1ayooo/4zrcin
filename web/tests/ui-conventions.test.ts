@@ -131,7 +131,7 @@ test('应用层存量 arbitrary 字号只能减不能增', () => {
   // 同一行多个也分别计数。
   const BASELINE: Record<string, number> = {
     'src/components/AppendGoalDialog.tsx': 8,
-    'src/components/BoardCounters.tsx': 7,
+    'src/components/BoardCounters.tsx': 0,
     'src/components/BrowserOccupancy.tsx': 11,
     'src/components/ChatComposer.tsx': 19,
     'src/components/CommanderCard.tsx': 10,
@@ -158,7 +158,7 @@ test('应用层存量 arbitrary 字号只能减不能增', () => {
     'src/components/NodeTerminal.tsx': 3,
     'src/components/OperatorInboxCard.tsx': 10,
     'src/components/OperatorInstructions.tsx': 21,
-    'src/components/Page.tsx': 1,
+    'src/components/Page.tsx': 0,
     'src/components/ProjectedMessage.tsx': 4,
     'src/components/ProjectSettingsCard.tsx': 1,
     'src/components/RetryIntentDialog.tsx': 11,

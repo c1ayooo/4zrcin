@@ -49,10 +49,12 @@ export function Memory() {
     }
   }
 
+  // inline-block：页头的 meta 壳是块级容器（截断省略号需要），块里的行内
+  // span 不吃 max-width，16rem 上限会失效、把项目名挤出页头。
   return (
     <Page
       title="指挥官记忆"
-      meta={<span className="min-w-0 max-w-[16rem] truncate font-mono text-[11px] text-ink-3" title={state.data?.path ?? 'state.md'}>{state.data?.path ?? 'state.md'}</span>}
+      meta={<span className="inline-block min-w-0 max-w-[16rem] truncate font-mono text-[11px] text-ink-3" title={state.data?.path ?? 'state.md'}>{state.data?.path ?? 'state.md'}</span>}
       actions={
         <Button size="sm" onClick={save} disabled={busy || !dirty || !state.data || !!conflict}>
           {busy ? <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" /> : <Save className="h-3.5 w-3.5" />}

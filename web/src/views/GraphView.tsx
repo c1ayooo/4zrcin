@@ -755,8 +755,13 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
   const controls = (
     <>
       {commanderStoodBy && (
-        <Badge size="sm" variant="warning" title={pauseReason} className="shrink-0">
-          指挥官请求停止 · 目标仍未达成
+        <Badge size="sm" variant="warning" title={pauseReason} className="min-w-0">
+          {/* The header's last yield before the untouchables: when the one-line
+              row is squeezed this badge truncates instead of wrapping, and the
+              full reason stays in the title. The inner span carries the
+              ellipsis — text-overflow does not apply to the flex container
+              itself. */}
+          <span className="min-w-0 truncate">指挥官请求停止 · 目标仍未达成</span>
         </Badge>
       )}
       {projectClosed && (
