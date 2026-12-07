@@ -200,9 +200,8 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
   const [drawerIntentID, setDrawerIntentID] = useState<string | null>(null)
   const toggleGroup = (key: GroupKey) =>
     setCollapsedGroups((prev) => ({ ...prev, [key]: !prev[key] }))
-  // Real intent descriptions run to hundreds of characters (docs/04 §1.5 keeps
-  // the card, real data demands it does not push the conversation off screen):
-  // clamped by default, one expansion per selection.
+  // 意图说明卡默认折成一行（spec 用户故事 32）：标题与标签一行，说明全文点开
+  // 才出现，把首屏留给过程。
   const [descOpen, setDescOpen] = useState(false)
   // The @ button is an intent citation picker: the chosen @id lands at the
   // composer cursor, and the round input expands the cited intent's full text
@@ -463,33 +462,34 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
   const cards =
     selected.kind === 'exec' && selectedIntent ? (
       <section className="flex flex-col gap-2.5 px-5 pb-1 pt-3.5">
-        <div className="card rounded-lg border border-hairline bg-card p-3.5">
-          <div className="zrcin-eyebrow mb-1.5">意图说明</div>
-          <p className="text-[13px] text-ink-1">{selectedIntent.title}</p>
+        <div className="overflow-hidden rounded-lg border border-hairline bg-card">
+          <button
+            type="button"
+            aria-expanded={descOpen}
+            aria-controls={selectedIntent.description ? 'intent-desc' : undefined}
+            className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 px-3.5 py-2 text-left text-ui text-ink-1 transition-colors hover:bg-surface-2/50"
+            onClick={() => setDescOpen((v) => !v)}
+          >
+            {descOpen ? (
+              <ChevronDown className="size-3.5 flex-none text-ink-3" aria-hidden="true" />
+            ) : (
+              <ChevronRight className="size-3.5 flex-none text-ink-3" aria-hidden="true" />
+            )}
+            <span className="min-w-0 truncate font-semibold">{selectedIntent.title}</span>
+            <span className="ml-auto flex flex-none flex-wrap gap-1.5">
+              <Chip>{selectedIntent.status === 'draft' ? '来源：助手建议（待确认）' : `来源：${selectedIntent.created_by_participant_id ?? '操作员'}`}</Chip>
+              {selectedIntent.eval && <Chip>验收：{selectedIntent.eval}</Chip>}
+            </span>
+          </button>
           {selectedIntent.description && (
-            <div className="mt-1 text-[12.5px] text-ink-2">
-              {/* Real descriptions run to hundreds of characters; a clamped
-                  card keeps the conversation on the first screen. */}
-              <div className={descOpen || selectedIntent.description.length <= 320 ? '' : 'relative max-h-44 overflow-hidden'}>
-                <MiniMarkdown text={selectedIntent.description} />
-                {!descOpen && selectedIntent.description.length > 320 && (
-                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-10 bg-gradient-to-t from-card to-transparent" />
-                )}
-              </div>
-              {selectedIntent.description.length > 320 && (
-                <button
-                  className="mt-1 text-[11.5px] font-semibold text-info hover:underline"
-                  onClick={() => setDescOpen((v) => !v)}
-                >
-                  {descOpen ? '收起' : '展开全部'}
-                </button>
+            <div id="intent-desc" hidden={!descOpen}>
+              {descOpen && (
+                <div className="border-t border-hairline px-3.5 py-2 text-caption text-ink-2">
+                  <MiniMarkdown text={selectedIntent.description} />
+                </div>
               )}
             </div>
           )}
-          <div className="mt-1.5 flex flex-wrap gap-1.5">
-            <Chip>{selectedIntent.status === 'draft' ? '来源：助手建议（待确认）' : `来源：${selectedIntent.created_by_participant_id ?? '操作员'}`}</Chip>
-            {selectedIntent.eval && <Chip>验收：{selectedIntent.eval}</Chip>}
-          </div>
         </div>
         {selectedRun && <SubagentsCard run={selectedRun} />}
       </section>

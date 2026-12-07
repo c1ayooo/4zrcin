@@ -176,6 +176,19 @@ const doneRun = (): any => ({
   started_at: t('01:00:00.000Z'), events: 28, declared_facts: 1,
 })
 
+/** facts prop 的形状（intent-detail.ts 的汇总），期望值由夹具行算出。 */
+const factsSummary = (rows: any[] = []): any => ({
+  rows,
+  total: rows.length,
+  listed: rows.length,
+  withdrawn: rows.filter((r) => r.withdrawn).length,
+  active: rows.filter((r) => !r.withdrawn).length,
+  evidence: rows.reduce((n, r) => n + (r.evidence ?? 0), 0),
+  premises: rows.filter((r) => r.role === 'premise').length,
+  missingPremises: 0,
+  truncated: false,
+})
+
 // ---- 渲染与取值的小工具 ----
 
 /** 深度优先拼接一棵渲染树的全部文本。 */
@@ -465,6 +478,206 @@ test('行首有展开示意箭头：收起向右、展开向下', async () => {
 
   await act(async () => { rows[0].props.onClick() })
   assert.equal(chevronOf(stepRows()[0])?.props['data-icon'], 'ChevronDown', '展开后箭头向下')
+})
+
+// ---- 工单 03 的组件测试 ----
+
+// 结论区在最顶部（工单 03 验收 1）：状态词、数字行、结论全文；带收尾思考时
+// 有「收尾想法」开关，点开是思考原文，再点收起。
+test('结论区：已完成、数字行与结论全文出现，收尾想法开关可开合', async () => {
+  const events = [
+    event('status', { at: t('01:00:01.000Z'), state: 'llm_request' }),
+    modelMessage('01:00:05.000Z', [
+      { reasoning: { text: 'Nothing to fetch; wrap up directly.' } },
+      { text: { text: '## 结论\n未授权链成立。' } },
+    ], '## 结论\n未授权链成立。'),
+  ]
+  const process = buildProcess(events, [])
+  await act(async () => {
+    renderer = create(React.createElement(ProcessView, { process, events, run: doneRun(), facts: factsSummary([]), running: false }))
+  })
+
+  const text = viewText()
+  assert.ok(text.includes('已完成'), 'done 运行的状态词')
+  assert.ok(text.includes('0 步 · 任务 0'), '数字行：步数与任务数')
+  assert.ok(text.includes('事实 0/0 · 证据 0 条'), '数字行：事实与证据')
+  assert.ok(text.includes('等模型 0s / 执行 0s'), '数字行：时间分配')
+  assert.ok(text.includes('未授权链成立。'), '结论全文')
+  assert.ok(!text.includes('Nothing to fetch'), '收尾思考默认不展开')
+
+  const toggle = renderer!.root.findAll((n) => n.type === 'button' && textOf(n).includes('收尾想法'))[0]
+  assert.ok(toggle, '带收尾思考时有「收尾想法」开关')
+  await act(async () => { toggle.props.onClick() })
+  assert.ok(viewText().includes('Nothing to fetch'), '点开后是思考原文')
+  await act(async () => { toggle.props.onClick() })
+  assert.ok(!viewText().includes('Nothing to fetch'), '再点收起')
+})
+
+// 没有结论文本时（工单 03 验收 3）：失败运行有问题 → 状态词「失败」和最后
+// 一条问题（带图标），不是空白。
+test('结论区：失败运行没有结论文本时显示状态与最后一条问题', async () => {
+  const events = [
+    event('status', { at: t('01:00:01.000Z'), state: 'llm_request' }),
+    modelMessage('01:00:02.000Z', [{ tool_call: { id: 'c1', name: 'bash' } }]),
+    event('tool_call', { at: t('01:00:03.000Z'), tool: 'bash', call_id: 'c1' }),
+    event('tool_result', { at: t('01:00:04.000Z'), call_id: 'c1', ok: false, text: 'curl: (22) 401' }),
+    event('error', { at: t('01:00:05.000Z'), text: '请求被拒：401' }),
+    event('warning', { at: t('01:00:06.000Z'), text: '证据缺失' }),
+  ]
+  const process = buildProcess(events, [])
+  const failedRun = (): any => ({ id: 'r2', intent_id: 'i1', node: 'n1', status: 'failed' })
+  await act(async () => {
+    renderer = create(React.createElement(ProcessView, { process, events, run: failedRun(), facts: null, running: false }))
+  })
+
+  const text = viewText()
+  assert.ok(text.includes('失败'), 'failed 运行的状态词')
+  assert.ok(text.includes('证据缺失'), '最后一条问题（warning 晚于 error）')
+  assert.ok(!text.includes('没有结论文本'), '有问题时不写「没有结论文本」')
+  const alert = renderer!.root.findAll((n) => n.type === 'svg' && n.props['data-icon'] === 'TriangleAlert')
+  assert.ok(alert.length > 0, '问题带图标')
+})
+
+// 没有结论文本也没有问题（工单 03 验收 3）：写明「没有结论文本」，不留空白。
+test('结论区：没有结论文本也没有问题时显示「没有结论文本」', async () => {
+  const events = [
+    event('status', { at: t('01:00:01.000Z'), state: 'llm_request' }),
+    modelMessage('01:00:02.000Z', [{ tool_call: { id: 'c1', name: 'bash' } }]),
+    event('tool_call', { at: t('01:00:03.000Z'), tool: 'bash', call_id: 'c1' }),
+    event('tool_result', { at: t('01:00:04.000Z'), call_id: 'c1', ok: true, text: 'total 0' }),
+  ]
+  const process = buildProcess(events, [])
+  await act(async () => {
+    renderer = create(React.createElement(ProcessView, { process, events, run: doneRun(), facts: null, running: false }))
+  })
+
+  assert.ok(viewText().includes('没有结论文本'), '写明没有结论文本')
+})
+
+// 「只看失败」是切换开关（工单 03 验收 5）：打开后步骤列表只剩有失败任务或
+// 问题的步骤；结论区与事实列表不受影响。
+test('只看失败：打开后只剩带失败或问题的步骤，结论与事实不受影响', async () => {
+  const events = mainEvents()
+  const process = buildProcess(events, mainRows())
+  await act(async () => {
+    renderer = create(React.createElement(ProcessView, { process, events, run: doneRun(), facts: factsSummary(mainRows()), running: false }))
+  })
+
+  const toggle = () => renderer!.root.findAll((n) => n.type === 'button' && textOf(n) === '只看失败')[0]
+  assert.ok(toggle(), '开关存在')
+  assert.equal(toggle().props['aria-pressed'], false, '默认关闭')
+  assert.equal(stepRows().length, 3, '默认显示全部步骤')
+
+  await act(async () => { toggle().props.onClick() })
+  assert.equal(toggle().props['aria-pressed'], true, '打开后 aria-pressed 为 true')
+  assert.equal(stepRows().length, 1, '只剩第 3 步（失败任务 + 问题）')
+  assert.ok(rowText(stepRows()[0]).includes('失败'), '留下的步骤带失败任务')
+  assert.ok(viewText().includes('未授权链成立。'), '结论区不受影响')
+
+  await act(async () => { toggle().props.onClick() })
+  assert.equal(toggle().props['aria-pressed'], false, '再点关闭')
+  assert.equal(stepRows().length, 3, '恢复全部步骤')
+})
+
+// 事实列表（工单 03 验收 6）：全部事实行一条一行（标题、证据数、撤回与前提
+// 标注）；能归属到某一步的行是按钮（可读 aria-label），点击后那一步展开；
+// 前提与已撤回这类无法归属的行不可点。
+test('事实列表：可归属的行是按钮，点击展开那一步；前提行不可点', async () => {
+  const rows = [...mainRows(), fact('f_gone', { evidence: 1, withdrawn: true, createdAt: '2026-11-30T08:00:00.000Z', title: '过期的假设' })]
+  const events = mainEvents()
+  const process = buildProcess(events, rows)
+  await act(async () => {
+    renderer = create(React.createElement(ProcessView, { process, events, run: doneRun(), facts: factsSummary(rows), running: false }))
+  })
+
+  const text = viewText()
+  assert.ok(text.includes('8080 的 /api/me 未授权可读') && text.includes('3 条证据'), '能归属的行带标题与证据数')
+  assert.ok(text.includes('前提：授权范围') && text.includes('前提'), '前提行带前提标注')
+  assert.ok(text.includes('已撤回') && text.includes('过期的假设'), '撤回行带标注')
+
+  const anchored = (title: string): ReactTestInstance | undefined =>
+    renderer!.root.findAll(
+      (n) => n.type === 'button' && typeof n.props['aria-label'] === 'string' && n.props['aria-label'].includes(title),
+    )[0]
+  const jump = anchored('8080 的 /api/me 未授权可读')
+  assert.ok(jump, '能归属的行是按钮且有可读 aria-label')
+  assert.equal(stepRows()[1].props['aria-expanded'], false, '目标步骤默认收起')
+  await act(async () => { jump!.props.onClick() })
+  assert.equal(stepRows()[1].props['aria-expanded'], true, '点击后登记它的那一步展开')
+  assert.ok(!anchored('前提：授权范围'), '前提行（进前提块）不是按钮')
+  assert.ok(!anchored('过期的假设'), '已撤回且无法归属的行不是按钮')
+})
+
+// 步骤行计数标记（工单 03 验收 7）：失败任务数、事实数、交接数、产出数，
+// 为 0 不显示。主例子里：第 1 步全 0 无标记；第 2 步事实/交接/产出各 1；
+// 第 3 步失败 1、事实 1。没有想法但有计数的步骤保留第一行（时间 + 计数）。
+test('步骤行计数标记：非零计数出现，全零无标记，无想法步骤也能看到计数', async () => {
+  const process = buildProcess(mainEvents(), mainRows())
+  await act(async () => {
+    renderer = create(React.createElement(ProcessView, { process, events: [], facts: null, running: false }))
+  })
+
+  const rows = stepRows().map(rowText)
+  assert.ok(!/(失败|事实|交接|产出) \d/.test(rows[0]), '全零的第 1 步没有计数标记')
+  for (const mark of ['事实 1', '交接 1', '产出 1']) {
+    assert.ok(rows[1].includes(mark), `第 2 步有「${mark}」`)
+  }
+  assert.ok(!rows[1].includes('失败 1'), '第 2 步没有失败任务，无失败计数')
+  for (const mark of ['失败 1', '事实 1']) {
+    assert.ok(rows[2].includes(mark), `第 3 步有「${mark}」`)
+  }
+
+  // 没有想法的步骤：无模型消息，任务失败 + 有产出 → 行里保留第一行并出现计数。
+  const countsProcess = buildProcess(
+    [
+      event('status', { at: t('01:00:01.000Z'), state: 'llm_request' }),
+      event('tool_call', { at: t('01:00:02.000Z'), tool: 'bash', call_id: 'c1' }),
+      event('tool_result', { at: t('01:00:03.000Z'), call_id: 'c1', ok: false, text: 'boom' }),
+      event('artifact', { at: t('01:00:04.000Z'), tool: 'spray', text: 'web' }),
+    ],
+    [],
+  )
+  await act(async () => {
+    renderer = create(React.createElement(ProcessView, { process: countsProcess, events: [], facts: null, running: false }))
+  })
+  const row = rowText(stepRows()[0])
+  assert.ok(row.includes('失败 1') && row.includes('产出 1'), '没有想法但有计数的步骤，行里能找到计数')
+})
+
+// 前提与未锚定记录块（工单 03 验收 8）：照运行页同名折叠块的行为——非空才
+// 出现、默认展开、标题带条数与说明；箭头用图标库（旧块的 ▾/▸ 字形不得沿用）。
+test('前提与未锚定记录块：非空才出现，默认展开，可折叠', async () => {
+  const events = mainEvents()
+  const withPremise = buildProcess(events, mainRows())
+  await act(async () => {
+    renderer = create(React.createElement(ProcessView, { process: withPremise, events, run: doneRun(), facts: factsSummary(mainRows()), running: false }))
+  })
+
+  const header = () => renderer!.root.findAll((n) => n.type === 'button' && textOf(n).includes('前提与未锚定记录'))[0]
+  const region = () => renderer!.root.findAll((n) => (n.props as any).id === 'process-summary-facts')[0]
+  assert.ok(header(), '有前提/未锚定事实时出现')
+  assert.equal(header().props['aria-expanded'], true, '默认展开')
+  assert.ok(textOf(header()).includes('1 条'), '标题带条数')
+  assert.ok(textOf(header()).includes('执行前已成立或无法归属到具体步骤'), '标题带说明')
+  assert.ok(textOf(region()).includes('前提：授权范围'), '展开时行可见')
+  const chevron = header().findAll((n) => n.type === 'svg' && String(n.props['data-icon'] ?? '').startsWith('Chevron'))[0]
+  assert.ok(chevron, '箭头来自图标库')
+
+  await act(async () => { header().props.onClick() })
+  assert.equal(header().props['aria-expanded'], false, '点击收起')
+  assert.equal(region().props.hidden, true, '收起后列表隐藏')
+
+  await act(async () => { header().props.onClick() })
+  assert.equal(region().props.hidden, false, '再点展开')
+
+  const withoutPremise = buildProcess(events, [])
+  await act(async () => {
+    renderer = create(React.createElement(ProcessView, { process: withoutPremise, events, run: doneRun(), facts: factsSummary([]), running: false }))
+  })
+  assert.ok(
+    !renderer!.root.findAll((n) => n.type === 'button' && textOf(n).includes('前提与未锚定记录')).length,
+    '没有前提/未锚定事实时不出现',
+  )
 })
 
 // 验收返工第 2 轮的源码锁（照窄容器测试「芯片限宽」那条的先例：真实布局

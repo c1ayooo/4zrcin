@@ -8,8 +8,9 @@ import { useState } from 'react'
 import { Check, ChevronDown, ChevronRight, Terminal, TriangleAlert, Wrench, X } from 'lucide-react'
 import type { Event, Run } from '../lib/types.ts'
 import type { IntentFactRow, IntentFactsSummary } from '../lib/intent-detail.ts'
+import { MiniMarkdown } from '../components/MiniMarkdown.tsx'
 import { TOOL_KINDS, hhmm } from './model.ts'
-import { taskCommand, taskDuration, taskResultSummary } from './process.ts'
+import { formatMs, taskCommand, taskDuration, taskResultSummary } from './process.ts'
 import type { Process, ProcessStep, ProcessTask, TaskSummary } from './process.ts'
 
 export interface ProcessViewProps {
@@ -213,7 +214,11 @@ function StepDetail({ step }: { step: ProcessStep }) {
  * result; the 「→ 目标」 cell and the mark chips are width-capped and give
  * their width back first. In the two-line form the second line splits by
  * content — the task side takes what it needs (at most 75%), the result side
- * takes the rest.
+ * takes the rest. The first line carries the step's count marks (failure,
+ * facts, handoffs, artifacts) at the idea cell's end: the idea text truncates
+ * before the counts shrink, and a step with no idea but with counts keeps the
+ * line (time + counts); the one-line form keeps the empty idea slot so the
+ * columns stay aligned.
  */
 function StepRow({
   step,
@@ -231,6 +236,16 @@ function StepRow({
   const failed = step.tasks.some((t) => t.result?.ok === false)
   const settled = step.tasks.some((t) => t.result)
   const duration = taskDuration(task?.result?.duration_ms)
+  // The row's count marks (工单 3): failed tasks, facts, handoffs, artifacts —
+  // zero reads as nothing. They sit at the end of the FIRST line (the idea
+  // cell), never in the task's line: that line already carries enough chips
+  // that counts squeezed the task text away (measured: 316px of a 465px row).
+  const counts: string[] = []
+  const failedCount = step.tasks.filter((t) => t.result?.ok === false).length
+  if (failedCount) counts.push(`失败 ${failedCount}`)
+  if (step.facts.length) counts.push(`事实 ${step.facts.length}`)
+  if (step.handoffs.length) counts.push(`交接 ${step.handoffs.length}`)
+  if (step.artifacts.length) counts.push(`产出 ${step.artifacts.length}`)
   return (
     <button
       type="button"
@@ -250,9 +265,12 @@ function StepRow({
         <span className="zrcin-mono flex-none text-caption text-ink-3">{hhmm(step.at)}</span>
       </span>
       <span
-        className={`zrcin-break min-w-0 flex-[2_1_0%] truncate text-ui text-ink-1 ${step.idea ? '' : 'hidden @4xl:block'}`}
+        className={`flex min-w-0 flex-[2_1_0%] items-baseline gap-1.5 ${step.idea || counts.length ? '' : 'hidden @4xl:flex'}`}
       >
-        {step.idea}
+        <span className="zrcin-break min-w-0 flex-1 truncate text-ui text-ink-1">{step.idea}</span>
+        {counts.map((mark) => (
+          <Mark key={mark}>{mark}</Mark>
+        ))}
       </span>
       <span className="col-start-2 flex min-w-0 flex-col items-stretch gap-y-1 @2xl:flex-row @2xl:items-center @2xl:gap-x-3 @4xl:contents">
         {task && (
@@ -294,6 +312,209 @@ function StepRow({
         )}
       </span>
     </button>
+  )
+}
+
+// --- the conclusion ---------------------------------------------------------
+
+/** The run's status word. A run that did not fail but left failed tasks reads
+ *  「N 次失败」 instead of a success word; with no run at all the panel makes
+ *  no claim it cannot back (an exec session always has one in practice). */
+const runStatusWord = (
+  status: string | undefined,
+  failedTasks: number,
+  running: boolean,
+): { label: string; cls: string } | undefined => {
+  if (status === 'failed') return { label: '失败', cls: 'text-destructive' }
+  if (status === 'canceled') return { label: '已取消', cls: 'text-destructive' }
+  if (failedTasks > 0) return { label: `${failedTasks} 次失败`, cls: 'text-destructive' }
+  if (status === 'running' || (status === undefined && running)) return { label: '进行中', cls: 'text-success' }
+  if (status === 'done') return { label: '已完成', cls: 'text-success' }
+  if (status === undefined) return undefined
+  return { label: status, cls: 'text-ink-2' }
+}
+
+/** The top panel: status word, the run's key numbers, then the conclusion —
+ *  the last model text, or the last problem when the run left no text, or the
+ *  plain statement that there is none. The closing reasoning is behind its own
+ *  disclosure. 只看失败 is a pressed-state toggle: it filters the step list
+ *  only, never the conclusion or the facts. */
+function ConclusionPanel({ process, run, facts, running, failedOnly, onFailedOnly }: {
+  process: Process
+  run?: Run
+  facts: IntentFactsSummary | null
+  running: boolean
+  failedOnly: boolean
+  onFailedOnly: () => void
+}) {
+  const [reasoningOpen, setReasoningOpen] = useState(false)
+  const totals = process.totals
+  const conclusion = process.conclusion
+  // The journal's problems in order, prelude first; the last one stands in for
+  // the missing conclusion text.
+  const problems = [...(process.prelude?.problems ?? []), ...process.steps.flatMap((s) => s.problems)]
+  const lastProblem = problems[problems.length - 1]
+  const status = runStatusWord(run?.status, totals.failedTasks, running)
+  const numbers = [
+    `${totals.steps} 步`,
+    `任务 ${totals.tasks}${totals.failedTasks ? `（失败 ${totals.failedTasks}）` : ''}`,
+    `事实 ${facts ? facts.active : '—'}/${facts ? facts.total : '—'}`,
+    `证据 ${facts?.evidence ?? 0} 条`,
+    `等模型 ${formatMs(totals.llmMs)} / 执行 ${formatMs(totals.toolMs)}`,
+  ].join(' · ')
+  return (
+    <div className="overflow-hidden rounded-lg border border-hairline bg-card">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 px-3.5 py-2 text-caption">
+        {status && <b className={`flex-none font-semibold ${status.cls}`}>{status.label}</b>}
+        <span className="min-w-0 text-ink-2">{numbers}</span>
+        <button
+          type="button"
+          aria-pressed={failedOnly}
+          className={`ml-auto flex-none rounded border px-2 py-px transition-colors ${
+            failedOnly ? 'border-primary/35 bg-primary/12 text-primary' : 'border-hairline text-ink-3 hover:bg-surface-2/50'
+          }`}
+          onClick={onFailedOnly}
+        >
+          只看失败
+        </button>
+      </div>
+      {conclusion?.text ? (
+        <div className="px-3.5 pb-3.5">
+          <div className="zrcin-break text-ui text-ink-1">
+            <MiniMarkdown text={conclusion.text} />
+          </div>
+          {conclusion.reasoning && (
+            <>
+              <button
+                type="button"
+                aria-expanded={reasoningOpen}
+                aria-controls="process-conclusion-reasoning"
+                className="mt-1 flex items-center gap-1 text-caption text-ink-3"
+                onClick={() => setReasoningOpen((v) => !v)}
+              >
+                {reasoningOpen ? (
+                  <ChevronDown className="size-3.5 flex-none" aria-hidden="true" />
+                ) : (
+                  <ChevronRight className="size-3.5 flex-none" aria-hidden="true" />
+                )}
+                收尾想法
+              </button>
+              <div id="process-conclusion-reasoning" hidden={!reasoningOpen}>
+                {reasoningOpen && (
+                  <div className="zrcin-break zrcin-scroll mt-1 max-h-[320px] overflow-y-auto whitespace-pre-wrap text-caption leading-relaxed text-ink-2">
+                    {conclusion.reasoning}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      ) : lastProblem ? (
+        <div className="px-3.5 pb-3.5">
+          <div className={`flex items-baseline gap-1.5 text-caption ${lastProblem.tone === 'error' ? 'text-destructive' : 'text-warning'}`}>
+            {lastProblem.tone === 'error' ? (
+              <X className="size-3.5 flex-none translate-y-px" aria-hidden="true" />
+            ) : (
+              <TriangleAlert className="size-3.5 flex-none translate-y-px" aria-hidden="true" />
+            )}
+            <span className="zrcin-break min-w-0">{lastProblem.text}</span>
+          </div>
+        </div>
+      ) : (
+        <div className="px-3.5 pb-3.5 text-caption text-ink-3">没有结论文本</div>
+      )}
+    </div>
+  )
+}
+
+// --- the facts --------------------------------------------------------------
+
+/** 前提与未锚定记录: the facts no step can claim, in their own collapsible
+ *  block so they don't read as this run's output. Behavior follows the run
+ *  page's ProcessSummaryCard (open by default, header with count and note,
+ *  one row per fact); the old card's ▾/▸ and ● glyphs become lucide icons —
+ *  Unicode glyphs must not act as icons in new code. */
+function SummaryFactsCard({ rows }: { rows: IntentFactRow[] }) {
+  const [open, setOpen] = useState(true)
+  return (
+    <div className="overflow-hidden rounded-lg border border-hairline bg-card">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-controls="process-summary-facts"
+        className="flex w-full items-center gap-2 border-b border-hairline px-3.5 py-2 text-left text-caption text-ink-2 transition-colors hover:bg-surface-2/50"
+        onClick={() => setOpen((v) => !v)}
+      >
+        {open ? (
+          <ChevronDown className="size-3.5 flex-none text-ink-3" aria-hidden="true" />
+        ) : (
+          <ChevronRight className="size-3.5 flex-none text-ink-3" aria-hidden="true" />
+        )}
+        <b className="flex-none font-semibold text-ink-1">前提与未锚定记录</b>
+        <span className="min-w-0 truncate">{rows.length} 条 · 执行前已成立或无法归属到具体步骤</span>
+      </button>
+      <div id="process-summary-facts" hidden={!open}>
+        {open && (
+          <div className="flex flex-col gap-1 px-3.5 py-2">
+            {rows.map((row) => (
+              <div key={row.id} className={`flex min-w-0 items-baseline gap-2 ${row.withdrawn ? 'opacity-55' : ''}`}>
+                <span className="zrcin-break min-w-0 flex-1 truncate text-ui text-ink-1">{row.title}</span>
+                {row.role === 'premise' && <Mark>前提</Mark>}
+                {row.withdrawn && <span className="flex-none text-eyebrow italic text-ink-3">已撤回</span>}
+                <span className="flex-none text-eyebrow text-ink-3">{row.evidence} 条证据</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** The intent's declared facts, one row each — 结论下面的产出清单. A row a
+ *  step can claim (its id is in that step's facts) is a button that opens and
+ *  centers that step (结论 → 过程取证); premises and unanchorable rows read
+ *  as what they are and are not clickable. */
+function FactsList({ rows, steps, onJump }: {
+  rows: IntentFactRow[]
+  steps: ProcessStep[]
+  onJump: (stepId: string) => void
+}) {
+  const anchorOf = new Map<string, string>()
+  for (const step of steps) for (const row of step.facts) anchorOf.set(row.id, step.id)
+  const line = (row: IntentFactRow) => (
+    <>
+      <span className="zrcin-break min-w-0 flex-1 truncate text-ui text-ink-1">{row.title}</span>
+      {row.role === 'premise' && <Mark>前提</Mark>}
+      {row.withdrawn && <span className="flex-none text-eyebrow italic text-ink-3">已撤回</span>}
+      <span className="flex-none text-eyebrow text-ink-3">{row.evidence} 条证据</span>
+    </>
+  )
+  return (
+    <div className="overflow-hidden rounded-lg border border-hairline bg-card">
+      <div className="zrcin-eyebrow border-b border-hairline px-3.5 pb-1.5 pt-2">登记的事实</div>
+      <div className="flex flex-col gap-0.5 px-3.5 py-2">
+        {rows.map((row) => {
+          const stepId = anchorOf.get(row.id)
+          const dim = row.withdrawn ? ' opacity-55' : ''
+          return stepId ? (
+            <button
+              key={row.id}
+              type="button"
+              aria-label={`跳到登记「${row.title}」的那一步`}
+              className={`flex min-w-0 items-baseline gap-2 rounded px-1 py-0.5 text-left transition-colors hover:bg-surface-2/50${dim}`}
+              onClick={() => onJump(stepId)}
+            >
+              {line(row)}
+            </button>
+          ) : (
+            <div key={row.id} className={`flex min-w-0 items-baseline gap-2 px-1 py-0.5${dim}`}>
+              {line(row)}
+            </div>
+          )
+        })}
+      </div>
+    </div>
   )
 }
 
@@ -372,16 +593,45 @@ function EventStream({
   )
 }
 
-export function ProcessView({ process, run, events, running }: ProcessViewProps) {
+/** A step the 只看失败 filter keeps: it has a failed task or a problem. */
+const stepWorthFailing = (step: ProcessStep): boolean =>
+  step.tasks.some((t) => t.result?.ok === false) || step.problems.length > 0
+
+export function ProcessView({ process, run, facts, events, running }: ProcessViewProps) {
   const [openId, setOpenId] = useState<string | null>(null)
+  const [failedOnly, setFailedOnly] = useState(false)
+  const visibleSteps = failedOnly ? process.steps.filter(stepWorthFailing) : process.steps
   return (
     <div className="@container flex flex-col gap-2.5 px-5 pb-4 pt-3">
+      <ConclusionPanel
+        process={process}
+        run={run}
+        facts={facts}
+        running={running}
+        failedOnly={failedOnly}
+        onFailedOnly={() => setFailedOnly((v) => !v)}
+      />
+      {process.summaryFacts.length > 0 && <SummaryFactsCard rows={process.summaryFacts} />}
+      {facts && facts.rows.length > 0 && (
+        <FactsList
+          rows={facts.rows}
+          steps={process.steps}
+          onJump={(stepId) => {
+            setOpenId(stepId)
+            // react-test-renderer has no document; the scroll lands in a real
+            // browser only.
+            if (typeof document !== 'undefined') {
+              document.getElementById(`process-step-${stepId}`)?.scrollIntoView({ block: 'center' })
+            }
+          }}
+        />
+      )}
       {!process.steps.length && !process.prelude && (
         <div className="px-5 py-10 text-center text-caption text-ink-3">该会话还没有执行记录</div>
       )}
-      {process.steps.length > 0 && (
+      {visibleSteps.length > 0 && (
         <div className="divide-y divide-hairline overflow-hidden rounded-lg border border-hairline bg-card">
-          {process.steps.map((step) => {
+          {visibleSteps.map((step) => {
             const open = openId === step.id
             const detailId = `process-step-${step.id}`
             return (
