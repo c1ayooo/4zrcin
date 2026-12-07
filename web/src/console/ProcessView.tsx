@@ -36,10 +36,14 @@ const taskRowText = (summary: TaskSummary): string => {
 
 // --- the expanded step ------------------------------------------------------
 
-/** A small line mark: line counts, directory labels, durations, +N. */
+/** A small line mark: line counts, directory labels, durations, +N. Below
+ *  @md (28rem) the cap tightens to 6rem — at row widths under 448px a
+ *  full-width chip squeezed the task text away (measured 25–39px on three
+ *  real journals; the chip must not be made to shrink instead: it collapses
+ *  to a 12–28px sliver). */
 function Mark({ children, mono = false }: { children: React.ReactNode; mono?: boolean }) {
   return (
-    <span className={`${mono ? 'zrcin-mono ' : ''}flex-none min-w-0 max-w-[min(10rem,100%)] truncate rounded bg-surface-3 px-1.5 py-px text-eyebrow text-ink-3`}>
+    <span className={`${mono ? 'zrcin-mono ' : ''}flex-none min-w-0 max-w-[min(6rem,100%)] @md:max-w-[min(10rem,100%)] truncate rounded bg-surface-3 px-1.5 py-px text-eyebrow text-ink-3`}>
       {children}
     </span>
   )
@@ -212,12 +216,15 @@ function StepDetail({ step }: { step: ProcessStep }) {
  * panel. The task text is content-based so a long target or directory chip
  * can't squeeze it away (a fixed share at @4xl, keeping the columns
  * aligned); the idea and the result give way after it; the 「→ 目标」 cell
- * and the mark chips are width-capped and give their width back first. In
- * the one-line form the remaining space splits 3:2 between idea and task
- * text (the result takes 1 share): the idea is the line people read while
- * task commands rarely fill their own share, and the unused share flows
- * back — 2:3 left only 15 of 80 ideas fully visible at a 1440px window,
- * 3:2 shows 23 with the task texts intact. In the two-line form the second
+ * and the mark chips are width-capped and give their width back first —
+ * below @md (28rem) the target cell hides and the chips cap at 6rem, since
+ * at row widths under 448px they squeezed the task text away (the full
+ * target stays readable in the expansion). In the one-line form the
+ * remaining space splits 3:2 between idea and task text (the result takes
+ * 1 share): the idea is the line people read while task commands rarely
+ * fill their own share, and the unused share flows back — at a 1440px
+ * window (1060px row) 2:3 left 15 of 80 ideas fully visible, 3:2 shows 23,
+ * with fully visible task texts 41 → 38. In the two-line form the second
  * line splits by content — the task side takes what it needs (at most 75%),
  * the result side takes the rest. The first line carries the step's count
  * marks (failure,
@@ -296,7 +303,7 @@ function StepRow({
                 {taskRowText(task.summary)}
               </span>
               {task.summary.target && (
-                <span className="zrcin-mono min-w-0 max-w-[10rem] @4xl:max-w-[15rem] truncate text-caption text-ink-3">→ {task.summary.target}</span>
+                <span className="hidden @md:block zrcin-mono min-w-0 max-w-[10rem] @4xl:max-w-[15rem] truncate text-caption text-ink-3">→ {task.summary.target}</span>
               )}
               {task.summary.lines !== undefined && <Mark>{task.summary.lines} 行</Mark>}
               {task.summary.dir && <Mark mono>{task.summary.dir}</Mark>}

@@ -41,8 +41,8 @@ test('滚动装配：吸底判定交给纯函数，结束的执行会话停在�
   // 那会把跟随滚动赶上内容增长的那一瞬间当成用户操作，吸底中途取消后不再
   // 恢复（实测运行中 16 秒离底从 771px 涨到 1507px）。
   assert.match(source, /nextPinned\(/, '吸底判定调用 scroll-follow 的纯函数')
-  // 切换会话后第一次滚动事件不和上一个会话的滚动位置比较。
-  assert.match(source, /prevTopRef\.current = null/, '切换会话时清掉上一次滚动位置')
+  // 切换会话后第一次滚动事件不和上一个会话的滚动采样比较。
+  assert.match(source, /prevScrollRef\.current = null/, '切换会话时清掉上一次滚动采样')
   // 吸底时跟随的内容增长有两处来源：事件流（flowLength）与事实摘要
   // （factsSummary，执行者登记了新事实时事实列表长高）。
   assert.match(source, /\[flowLength, factsSummary,/, '跟随效果把事实摘要列为来源之一')
