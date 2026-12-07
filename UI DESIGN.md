@@ -67,7 +67,7 @@
   - `chrome.error`（项目级错误）渲染在 header 下方，destructive Callout（`Page.tsx:125-129`）。
 - `[已确认]` **页面左右留白统一**：`pageGutter = 'px-3.5 sm:px-6 lg:px-8 min-[2200px]:px-10'`（`Page.tsx:30`）。
 - `[已确认]` `Panel` 是唯一卡片配方：`section.zrcin-panel`（card 底 + hairline 边 + 1px 阴影）+ 可选 `zrcin-panel-header`（surface-2 42% 混色条）+ `p-4` body（`Page.tsx:156-181`；`app.css:379-394`）。
-- `[合法变体]` **页面最大宽度逐页设定**（信息密度不同）：Overview 1680px、Projects/Fleet 1440px、Messages 96rem、Settings 104rem、Access 1200px（`views/Overview.tsx:200-237`、`views/Projects.tsx:208-298`、`views/Settings.tsx:72-114` 等）。新页面按内容密度自选一个相近值，不必对齐到单一数字。
+- `[合法变体]` **页面最大宽度逐页设定**（信息密度不同）：Overview 1680px、Projects/Fleet 1440px、Messages 96rem、Settings 104rem、Access 1200px（`views/Overview.tsx:200-237`、`views/Projects.tsx:208-298`、`views/Settings.tsx:60-101` 等）。新页面按内容密度自选一个相近值，不必对齐到单一数字。
 - `[合法变体]` `GraphPanel` 是唯一矮 header 页：`headerClassName="min-h-10 gap-y-1 py-1.5"`，把高度让给画布（`web/src/components/graph/GraphPanel.tsx:654-760`）。
 
 ### 4.3 信息层级（文字角色）
@@ -182,9 +182,9 @@
 
 ## 7. 表单、表格、导航、弹窗、反馈与危险操作规则
 
-- `[已确认]` **表单**：`Field` 包裹 + `Input/Textarea/Select`；校验错误用 `[data-user-invalid]`（与 `aria-invalid` 同步写，`main.tsx:28-36`）；只读配置态显示"配置由操作员直接写在 cyber.yaml"文案（`views/Settings.tsx:178,234`、`components/GuardrailPolicyCard.tsx:62`）。设置页大表单区用 `.zrcin-settings` 容器（控件高度对齐 token，`app.css:652-673`）。
+- `[已确认]` **表单**：`Field` 包裹 + `Input/Textarea/Select`；校验错误用 `[data-user-invalid]`（与 `aria-invalid` 同步写，`main.tsx:28-36`）；只读配置态显示"配置由操作员直接写在 cyber.yaml"文案（`views/Settings.tsx:215`、`components/GuardrailPolicyCard.tsx:62`）。设置页大表单区用 `.zrcin-settings` 容器（控件高度对齐 token，`app.css:652-673`）。
 - `[合法变体]` **列表/表格**：无统一 Table 组件，现状用 `Panel` + 行元素；行 hover 用 `.zrcin-hover-row`（`app.css:545-550`），选中行样式见 §5.2。宽列在窄容器下的显隐用容器查询（图谱列表，`app.css:819-840`）。
-- `[已确认]` **导航**：rail 项 = `SideNav`（`aria-current="page"`，badge 数字 >0 才渲染，字符串 badge 表示未知态，`SideNav.tsx:53-70`）；页内 tab = `TabBar`（URL 驱动、roving tabIndex、`aria-orientation`，`TabBar.tsx:23-106`）；表单/面板内 tab = `Tabs`（Radix）。`[历史冲突]` `TabBar` 无 `aria-controls`，而 Settings 自建 `SettingsTabs` 有（`Settings.tsx:339-371`）。
+- `[已确认]` **导航**：rail 项 = `SideNav`（`aria-current="page"`，badge 数字 >0 才渲染，字符串 badge 表示未知态，`SideNav.tsx:53-70`）；页内 tab = `TabBar`（URL 驱动、roving tabIndex、`aria-orientation`，`TabBar.tsx:23-106`）；表单/面板内 tab = `Tabs`（Radix）。`[历史冲突]` `TabBar` 无 `aria-controls`，而 Settings 自建 `SettingsTabs` 有（`Settings.tsx:320-353`）。
 - `[已确认]` **弹窗**：见 §6 Dialog/Sheet。弹窗高度上限现状散落（`max-h-[90dvh]/[92dvh]/[85vh]/[88vh]`），新弹窗统一 `max-h-[90dvh]` 与 `max-w-lg/xl/2xl` 三档之一。
 - `[已确认]` **反馈**：操作结果用 `Callout`（tone 语义见 §6）；进行中用 `Spinner`/`motion-safe:animate-spin`；实时状态点用 `StatusIndicator`/pulse。
 - `[已确认]` **危险操作**：全局确认 `useConfirm({ destructive: true })`（如删除项目 `DeleteProjectDialog` 外的一切确认）；破坏性按钮 `Button variant="destructive"`；待执行的危险操作进度条用 `.zrcin-progress-indeterminate`（全站唯一 keyframe，`app.css:590-597`）。
@@ -195,7 +195,7 @@
 
 - `[已确认]` 分工：页面 chunk 下载 = `PageSkeleton`（仅 3 处 Suspense fallback：`GlobalShell.tsx:163`、`GraphView.tsx:985,1003`）；数据首载 = 页面内 `Skeleton/SkeletonList/SkeletonCard`（34 个文件使用）；局部忙碌 = `Spinner`。首屏骨架只在 `firstLoad = loading && !data` 时出现，避免刷新闪骨架（代表：`views/Overview.tsx:280-292`）。
 - `[已确认]` `PageSkeleton` 形状对齐 Page（header 三线 + 指标卡 + 列表卡）且刻意静止无入场动画（`PageSkeleton.tsx:18-50`）。
-- `[历史冲突]` `Settings` 模型/账号 tab 无首屏骨架，直接渲染空值/禁用字段（`Settings.tsx:72-114`）；图谱画布用居中状态胶囊替代骨架（`GraphPanel.tsx:1018-1028`，属合法替代）。
+- `[历史冲突]` `Settings` 模型/账号 tab 无首屏骨架，直接渲染空值/禁用字段（`Settings.tsx:62-99`）；图谱画布用居中状态胶囊替代骨架（`GraphPanel.tsx:1018-1028`，属合法替代）。
 
 ### 8.2 空数据
 
@@ -348,7 +348,7 @@
 | 组件库全量 | `web/packages/ui/src/*`（button/input/select/checkbox/switch/field/chip/badge/card/callout/dialog/sheet/dropdown-menu/context-menu/popover/tabs/tooltip/collapsible/disclosure-card/empty-state/spinner/skeleton/status-indicator/stat-tile/list-row/result-line/meter/separator/file-drop/toggle-group/scroll-area/theme-toggle/confirm-dialog） |
 | 外壳与骨架 | `web/src/App.tsx`、`views/GlobalShell.tsx`、`views/GraphView.tsx`、`components/ConsoleRail.tsx`、`components/SideNav.tsx`、`components/Page.tsx`、`components/PageSkeleton.tsx`、`components/TabBar.tsx`、`components/WorkspaceSidebar.tsx`、`components/Brand.tsx` |
 | 导航与状态库 | `web/src/lib/navigation.ts`、`lib/hooks.ts`、`lib/api.ts`、`lib/view-memory.ts`、`lib/access.ts`、`lib/context.ts`、`lib/documents.ts`、`lib/operator-instructions.ts` |
-| 代表页面 | `views/Overview.tsx`、`views/Projects.tsx`、`views/Runs.tsx`、`views/Messages.tsx`、`views/Settings.tsx`、`views/Access.tsx` |
+| 代表页面 | `views/Overview.tsx`、`views/Projects.tsx`、`views/Runs.tsx`、`views/Messages.tsx`、`views/Settings.tsx`、`views/Access.tsx`、`views/ProjectSettings.tsx`（项目壳分栏页，项目设置） |
 | 画布与终端 | `web/src/graph/palette.ts`、`graph/use-palette.ts`、`graph/render.ts`、`components/NodeTerminal.tsx`、`components/graph/GraphPanel.tsx`、`GraphLegend.tsx`、`GraphCanvas.tsx` |
 | 动效与无障碍 | `app.css:570-630`、`main.tsx:20-58`、`components/WelcomeTransition.tsx`、`components/OperatorAlerts.tsx` |
 | 资源 | `web/index.html`、`web/public/zrcin-favicon.svg`、`web/public/zrcin-wordmark.svg` |

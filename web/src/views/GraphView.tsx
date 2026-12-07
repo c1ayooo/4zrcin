@@ -24,6 +24,7 @@ import {
   BrainCircuit,
   Bug,
   FileText,
+  FolderCog,
   Globe,
   LayoutDashboard,
   Paperclip,
@@ -92,6 +93,7 @@ const PANEL_LOADERS = {
   reports: () => import('@/views/Reports').then((m) => ({ default: m.Reports })),
   commander: () => import('@/views/CommanderView').then((m) => ({ default: m.CommanderView })),
   runtime: () => import('@/views/ExecutionEnv').then((m) => ({ default: m.ExecutionEnv })),
+  settings: () => import('@/views/ProjectSettings').then((m) => ({ default: m.ProjectSettings })),
 }
 
 type PanelID = keyof typeof PANEL_LOADERS
@@ -114,9 +116,10 @@ const Playbooks = lazy(PANEL_LOADERS.playbooks)
 const Reports = lazy(PANEL_LOADERS.reports)
 const CommanderView = lazy(PANEL_LOADERS.commander)
 const ExecutionEnv = lazy(PANEL_LOADERS.runtime)
+const ProjectSettings = lazy(PANEL_LOADERS.settings)
 
 // ---------------------------------------------------------------------------
-// Navigation model (docs/34 §1.1, converged by docs/04 M3: 11 rail items in 3
+// Navigation model (docs/34 §1.1, converged by docs/04 M3: 12 rail items in 3
 // groups; the 运行 page is the console conversation surface, and 状态/通信
 // merged into it). Three of them are merged pages whose tabs live in `?tab=`.
 // ---------------------------------------------------------------------------
@@ -132,6 +135,7 @@ const NAV = [
   { id: 'reports', label: '报告', icon: FileText },
   { id: 'commander', label: '决策', icon: BrainCircuit },
   { id: 'runtime', label: '执行环境', icon: Server },
+  { id: 'settings', label: '项目设置', icon: FolderCog },
 ] as const
 
 type ViewID = (typeof NAV)[number]['id']
@@ -139,7 +143,7 @@ type ViewID = (typeof NAV)[number]['id']
 const NAV_GROUPS: { label: string; items: readonly ViewID[] }[] = [
   { label: '项目现场', items: ['overview', 'graph', 'docs', 'runs', 'access'] },
   { label: '发现与证据', items: ['evidence', 'vulns', 'playbooks', 'reports'] },
-  { label: '指挥与运行', items: ['commander', 'runtime'] },
+  { label: '指挥与运行', items: ['commander', 'runtime', 'settings'] },
 ]
 
 const GROUP_IDS = ['runtime', 'commander', 'evidence'] as const
@@ -189,6 +193,7 @@ const VIEW_ALIASES: Record<string, { view: ViewID; tab?: TabID }> = {
   terminal: { view: 'runtime', tab: 'terminal' },
   repl: { view: 'runtime', tab: 'repl' },
   toolbox: { view: 'runtime', tab: 'toolbox' },
+  settings: { view: 'settings' },
 }
 
 // Record params name a row inside one view. They belong to the view that renders
@@ -199,7 +204,7 @@ const VIEW_ALIASES: Record<string, { view: ViewID; tab?: TabID }> = {
 // authorization request (Access), a stale goal receipt (状态) and one fact's
 // claim/review/evidence panel (图谱). All are the same param-on-existing-view
 // pattern as `run`/`intent` — no new route.
-const RECORD_KEYS = ['run', 'run_group', 'intent', 'vuln', 'call', 'session', 'id', 'goal', 'fact', 'report', 'participant'] as const
+const RECORD_KEYS = ['run', 'run_group', 'intent', 'vuln', 'call', 'session', 'id', 'goal', 'fact', 'report', 'participant', 'project'] as const
 type RecordKey = (typeof RECORD_KEYS)[number]
 
 const RECORD_OWNERS: Record<RecordKey, ViewID> = {
@@ -222,6 +227,8 @@ const RECORD_OWNERS: Record<RecordKey, ViewID> = {
   // entry, so Back reopens the same report instead of the bare list.
   report: 'reports',
   participant: 'runs',
+  // 项目设置页编辑的项目：缺省是当前项目，侧栏可换，切走时由 openView 清理。
+  project: 'settings',
 }
 
 /** `#new` opens the create-intent dialog; it is not a node selection. */
@@ -689,6 +696,8 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
       <Reports onOpenFact={openFact} />
     ) : view === 'runtime' ? (
       <ExecutionEnv tab={tab as RuntimeTab} onTab={selectTab} />
+    ) : view === 'settings' ? (
+      <ProjectSettings current={current} />
     ) : null
 
   // One verdict for the buttons, from the backend action contract

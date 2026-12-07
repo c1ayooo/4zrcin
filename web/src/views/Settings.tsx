@@ -1,10 +1,9 @@
-import { useCallback, useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import { Cable, Check, Eye, EyeOff, FolderCog, KeyRound, Plus, Trash2, TriangleAlert, Upload, X } from 'lucide-react'
+import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { Cable, Check, Eye, EyeOff, Globe, KeyRound, Network, Plus, Puzzle, SlidersHorizontal, Trash2, TriangleAlert, Upload, X } from 'lucide-react'
 import { Badge, Button, Callout, Checkbox, EmptyState, Input, Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue, Skeleton, SkeletonList, Spinner, Textarea, useConfirm } from '@cyber/ui'
 import { Page, Panel } from '@/components/Page'
 import { GuardrailPolicyCard } from '@/components/GuardrailPolicyCard'
 import { RedlinesPanel } from '@/components/RedlinesPanel'
-import { ProjectSettingsCard } from '@/components/ProjectSettingsCard'
 import { RouteChainCard } from '@/components/RouteChainCard'
 import { ApiError, api } from '@/lib/api'
 import { useLoad, usePoll, type AsyncState } from '@/lib/hooks'
@@ -35,7 +34,10 @@ import type { EgressStatus, HubConnectionCheck, RuntimeSettings, SettingsCheck, 
 
 const SETTINGS_TABS = [
   { id: 'model', label: '模型连接', icon: Cable },
-  { id: 'projects', label: '项目设置', icon: FolderCog },
+  { id: 'tools', label: '工具与扩展', icon: Puzzle },
+  { id: 'recon', label: '测绘源', icon: Globe },
+  { id: 'network', label: '出口与流量', icon: Network },
+  { id: 'ops', label: '运行与围栏', icon: SlidersHorizontal },
   { id: 'account', label: '账号', icon: KeyRound },
 ] as const
 
@@ -50,74 +52,41 @@ type SettingsTab = (typeof SETTINGS_TABS)[number]['id']
 
 export function SettingsPage() {
  const settings = useLoad(api.settings, [])
- const index = useLoad(api.projectIndex, [])
  const runtime = useLoad(api.runtimeSettings, [])
  // 路由的 run 是运行态（当前号、冷却、休眠、待应用）：设置卡与页头面板一样
  // 轮询，重新采用/在线切换的确认不需要手动刷新页面。
  const route = usePoll(api.llmRoute, 15000)
  const [tab, setTab] = useState<SettingsTab>('model')
- const [dirtyProjects, setDirtyProjects] = useState<Set<string>>(new Set())
- const onDirty = useCallback((id: string, dirty: boolean) => {
-  setDirtyProjects(current => {
-   if (current.has(id) === dirty) return current
-   const next = new Set(current)
-   if (dirty) next.add(id)
-   else next.delete(id)
-   return next
-  })
- }, [])
- const hasProjectDrafts = dirtyProjects.size > 0
- useEffect(() => {
-  if (!hasProjectDrafts) return
-  const prevent = (event: BeforeUnloadEvent) => {
-   event.preventDefault()
-   event.returnValue = ''
-  }
-  window.addEventListener('beforeunload', prevent)
-  return () => window.removeEventListener('beforeunload', prevent)
- }, [hasProjectDrafts])
- return <Page title="设置" subtitle="管理模型网关、扩展工具和各项目的运行参数。">
+ return <Page title="设置" subtitle="管理模型网关、扩展工具和实例级运行参数。">
   <div className="zrcin-settings @container mx-auto w-full max-w-[104rem] space-y-6">
    <SettingsTabs tab={tab} onTab={setTab} />
-   <div role="tabpanel" id="settings-panel-model" aria-labelledby="settings-tab-model" hidden={tab !== 'model'} className="space-y-7">
-    <section aria-label="模型与扩展" className="space-y-3">
-     <h2 className="text-h4 font-semibold text-ink">模型与扩展</h2>
-     {/* 模型半区由账号链卡承载：无链时它是预填当前连接的起始表单，有链时
-         托管连接与账号（服务端拒绝模型字段直改）。页头面板负责运行中切换。 */}
-     <RouteChainCard route={route} settings={settings} />
-     <HubConfigPanel settings={settings} />
-     <div className="grid items-start gap-4 @min-[70rem]:grid-cols-2">
-      <ExtensionsPanel settings={settings} />
-      {settings.data && <OptionalToolsPanel settings={settings} />}
-      {settings.data?.gateway && <GatewayPanel settings={settings} />}
-      {settings.data && <ReconCard settings={settings} />}
-      <SkillsPanel />
-     </div>
-     <EgressStatusPanel />
-    </section>
-    <section aria-label="运行默认值" className="space-y-3">
-     <h2 className="text-h4 font-semibold text-ink">运行默认值</h2>
-     <div className="grid items-start gap-4 @min-[58rem]:grid-cols-2">
-      <RuntimeConcurrencyPanel runtime={runtime} />
-      <TrafficRetentionPanel settings={settings} />
-      {settings.data && <ObservabilityPanel settings={settings} />}
-      <RedlinesPanel />
-      {settings.data?.guardrail && <GuardrailPolicyCard
-       guardrail={settings.data.guardrail}
-       onSaved={settings.data.guardrail_editable ? settings.setData : undefined}
-      />}
-     </div>
-    </section>
+   <div role="tabpanel" id="settings-panel-model" aria-labelledby="settings-tab-model" hidden={tab !== 'model'} className="grid items-start gap-4 @min-[70rem]:grid-cols-2">
+    {/* 模型半区由账号链卡承载：无链时它是预填当前连接的起始表单，有链时
+        托管连接与账号（服务端拒绝模型字段直改）。页头面板负责运行中切换。 */}
+    <RouteChainCard route={route} settings={settings} />
+    <HubConfigPanel settings={settings} />
    </div>
-   <div role="tabpanel" id="settings-panel-projects" aria-labelledby="settings-tab-projects" hidden={tab !== 'projects'} className="space-y-4">
-    {index.error && <Callout tone="destructive">{index.error}</Callout>}
-    {index.loading && !index.data && <Skeleton className="h-36 w-full rounded-xl" />}
-    {index.data && index.data.projects.length === 0 && <EmptyState title="暂无项目" description="创建项目后，可在这里调整它的运行参数。" />}
-    {index.data && (
-     <div className="grid items-start gap-4 @min-[70rem]:grid-cols-2">
-      {index.data.projects.map(project => <ProjectSettingsCard key={project.id} project={project} defaults={index.data!} onSaved={index.reload} onDirty={onDirty} />)}
-     </div>
-    )}
+   <div role="tabpanel" id="settings-panel-tools" aria-labelledby="settings-tab-tools" hidden={tab !== 'tools'} className="grid items-start gap-4 @min-[70rem]:grid-cols-2">
+    <ExtensionsPanel settings={settings} />
+    {settings.data && <OptionalToolsPanel settings={settings} />}
+    {settings.data?.gateway && <GatewayPanel settings={settings} />}
+    <SkillsPanel />
+   </div>
+   <div role="tabpanel" id="settings-panel-recon" aria-labelledby="settings-tab-recon" hidden={tab !== 'recon'} className="grid items-start gap-4 @min-[70rem]:grid-cols-2">
+    <ReconCard settings={settings} />
+   </div>
+   <div role="tabpanel" id="settings-panel-network" aria-labelledby="settings-tab-network" hidden={tab !== 'network'} className="grid items-start gap-4 @min-[70rem]:grid-cols-2">
+    <EgressStatusPanel />
+    {settings.data && <TrafficRetentionPanel settings={settings} />}
+   </div>
+   <div role="tabpanel" id="settings-panel-ops" aria-labelledby="settings-tab-ops" hidden={tab !== 'ops'} className="grid items-start gap-4 @min-[70rem]:grid-cols-2">
+    <RuntimeConcurrencyPanel runtime={runtime} />
+    {settings.data && <ObservabilityPanel settings={settings} />}
+    <RedlinesPanel />
+    {settings.data?.guardrail && <GuardrailPolicyCard
+     guardrail={settings.data.guardrail}
+     onSaved={settings.data.guardrail_editable ? settings.setData : undefined}
+    />}
    </div>
    <div role="tabpanel" id="settings-panel-account" aria-labelledby="settings-tab-account" hidden={tab !== 'account'} className="space-y-4">
     <AccountPanel />
@@ -365,7 +334,7 @@ function SettingsTabs({ tab, onTab }: { tab: SettingsTab; onTab: (tab: SettingsT
    default: break
   }
  }
- return <div role="tablist" aria-label="设置分栏" onKeyDown={onKeyDown} className="zrcin-settings-tabs inline-flex max-w-full gap-1 rounded-xl border border-hairline bg-surface-2/60 p-1">
+ return <div role="tablist" aria-label="设置分栏" onKeyDown={onKeyDown} className="zrcin-settings-tabs inline-flex max-w-full flex-wrap gap-1 rounded-xl border border-hairline bg-surface-2/60 p-1">
   {SETTINGS_TABS.map(({ icon: Icon, ...item }, index) => (
    <Button
     key={item.id}
