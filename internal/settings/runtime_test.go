@@ -441,3 +441,70 @@ gateway:
 		}
 	}
 }
+
+// 控制台写法的 guardrail 段（llm/shadow/scope/on_error + 取值 llm/hybrid 的
+// provider）不能原样交给 Hub——Hub 的严格解码器不认识这些键，启动即退出。
+// 投影之后要对 Hub 文档执行 harness 自己的迁移（fenceconfig.MigrateDocument）：
+// 判定键迁到 fence 段（已有的 fence 键优先），guardrail.mode 留在 guardrail。
+// scan 的 runtime 文档保持原样（scan 读取时自己迁移）。
+func TestSharedRuntimeConfigMigratesGuardrailToHubForm(t *testing.T) {
+	dir := t.TempDir()
+	source := writeOperatorConfig(t, dir, `llm:
+  base_url: http://gateway.test/v1
+  model: route
+  api_key: key
+guardrail:
+  provider: llm
+  mode: auto
+  shadow: true
+  scope: [bash]
+  llm:
+    base_url: http://judge.test/v1
+    model: judge
+    api_key: judge-key
+`)
+	s, err := LoadAt(filepath.Join(dir, "settings.json"), source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, err := s.SharedRuntimeConfig(filepath.Join(dir, "runtime"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hub := runtimeDocument(t, path)
+
+	// fence 段有迁移后的判定键。
+	fence := runtimeSection(t, hub, "fence")
+	if fence["provider"] != "llm" {
+		t.Fatalf("fence provider = %v, want llm", fence["provider"])
+	}
+	if fence["shadow"] != true {
+		t.Fatalf("fence shadow = %v, want true", fence["shadow"])
+	}
+	fenceLLM, ok := fence["llm"].(map[string]any)
+	if !ok || fenceLLM["base_url"] != "http://judge.test/v1" {
+		t.Fatalf("fence llm = %v, want the judge endpoint", fence["llm"])
+	}
+
+	// guardrail 段只剩 mode。
+	guardrail := runtimeSection(t, hub, "guardrail")
+	if guardrail["mode"] != "auto" {
+		t.Fatalf("guardrail mode = %v, want auto", guardrail["mode"])
+	}
+	for _, gone := range []string{"llm", "shadow", "scope", "provider"} {
+		if _, ok := guardrail[gone]; ok {
+			t.Fatalf("guardrail still carries %q after migration: %v", gone, guardrail)
+		}
+	}
+
+	// scan 的 runtime 文档保持原样（控制台写法不动）。
+	scanPath, err := s.RuntimeConfig(filepath.Join(dir, "runtime"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	scan := runtimeDocument(t, scanPath)
+	scanGuardrail := runtimeSection(t, scan, "guardrail")
+	if scanGuardrail["provider"] != "llm" || scanGuardrail["shadow"] != true {
+		t.Fatalf("scan document guardrail must stay in console spelling: %v", scanGuardrail)
+	}
+}

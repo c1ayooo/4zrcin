@@ -15,6 +15,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"github.com/c1ayooo/4zrcin/internal/ws"
+	fenceconfig "github.com/chainreactors/cyber/exts/4zfence/config"
 	"github.com/chainreactors/cyber/pkg/assembly"
 	cfg "github.com/chainreactors/cyber/pkg/config"
 )
@@ -563,6 +564,14 @@ func validateTrafficFrameBudget(traffic *yaml.Node) error {
 // takes the distributed document as its whole extension set. Everything else
 // (node-only roots like ioa.client) belongs to the scan and is read from the
 // full document instead.
+//
+// After projection the document goes through the harness's own fence migration
+// (fenceconfig.MigrateDocument): the operator's file may carry the console
+// spelling of the guardrail section (llm/shadow/scope/on_error + a provider
+// value of llm/hybrid), which the Hub's strict decoder rejects — startup would
+// fail. The migration moves those judge keys to fence (existing fence keys
+// win) and leaves guardrail.mode in guardrail. The scan's runtime document is
+// untouched: the scan migrates on read.
 func projectSharedDocument(root *yaml.Node) (*yaml.Node, error) {
 	sharedKeys := map[string]bool{}
 	for _, key := range webhost.SharedRootKeys() {
@@ -579,6 +588,27 @@ func projectSharedDocument(root *yaml.Node) (*yaml.Node, error) {
 			continue
 		}
 		out.Content = append(out.Content, key, value)
+	}
+
+	// Hub 严格解码器不认控制台写法的 guardrail 段：迁到 fence 后再交给 Hub。
+	data, err := yaml.Marshal(out)
+	if err != nil {
+		return nil, fmt.Errorf("编码共享投影失败：%w", err)
+	}
+	var fields map[string]any
+	if err := yaml.Unmarshal(data, &fields); err != nil {
+		return nil, fmt.Errorf("解码共享投影：%w", err)
+	}
+	if _, msg := fenceconfig.MigrateDocument(fields); msg != "" {
+		data, err = yaml.Marshal(fields)
+		if err != nil {
+			return nil, fmt.Errorf("编码迁移后的共享投影：%w", err)
+		}
+		var migrated yaml.Node
+		if err := yaml.Unmarshal(data, &migrated); err != nil {
+			return nil, fmt.Errorf("解码迁移后的共享投影：%w", err)
+		}
+		return &migrated, nil
 	}
 	return &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{out}}, nil
 }
