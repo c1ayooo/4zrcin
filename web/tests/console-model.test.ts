@@ -11,7 +11,6 @@ import {
   groupOfIntent,
   hhmm,
   intentProvenanceLine,
-  mergeFactsIntoFlow,
   runForSession,
   runDuration,
   toolCallSummary,
@@ -134,33 +133,6 @@ test('buildFlow 内联交接：injected/collab_message 变成时间线上的 han
   assert.equal(flow[0].type === 'tool' && Boolean(flow[0].result), true)
   const handoffs = flow.filter((item) => item.type === 'handoff')
   assert.deepEqual(handoffs.map((h) => (h.type === 'handoff' ? h.channel : '')), ['injected', 'peer'])
-})
-
-test('mergeFactsIntoFlow 把结论插到最后一条不晚于它的事件之后', () => {
-  const flow = buildFlow([
-    event('tool_call', { tool: 'exec', call_id: 'c1', at: '2026-11-10T02:00:10Z' }),
-    event('tool_result', { call_id: 'c1', at: '2026-11-10T02:00:40Z' }),
-    event('message', { text: '本轮结论陈述', role: 'assistant', at: '2026-11-10T02:01:00Z' }),
-  ])
-  const merged = mergeFactsIntoFlow(flow, [
-    { id: 'f_1', kind: 'host', title: '9520 是人脸采集服务', withdrawn: false, version: 1, evidence: 2, role: 'declared', createdAt: '2026-11-10T02:00:45Z' },
-    { id: 'f_2', kind: 'note', title: '无时间戳结论', withdrawn: false, version: 1, evidence: 0, role: 'declared', createdAt: '' },
-    { id: 'f_3', kind: 'service', title: '更早的结论落时间线开头之后', withdrawn: false, version: 1, evidence: 0, role: 'declared', createdAt: '2026-11-10T02:00:05Z' },
-  ])
-  // f_3（02:00:05）插在首个事件（02:00:10）之前；f_1（02:00:45）插在
-  // 调用块（result 并回同一项）之后、结论陈述之前；f_2 没有时间锚，落到末尾。
-  const order = merged.map((item) => (item.type === 'fact' ? `fact:${item.row.id}` : item.type))
-  assert.deepEqual(order, ['fact:f_3', 'tool', 'fact:f_1', 'assistant', 'fact:f_2'])
-})
-
-test('mergeFactsIntoFlow 空结论集原样返回、撤回标记随行走', () => {
-  const flow = buildFlow([event('message', { text: 'hi' })])
-  assert.equal(mergeFactsIntoFlow(flow, []), flow)
-  const merged = mergeFactsIntoFlow(flow, [
-    { id: 'f_x', kind: 'note', title: '撤回的结论', withdrawn: true, version: 2, evidence: 1, role: 'declared', createdAt: '2026-11-10T09:00:00Z' },
-  ])
-  const fact = merged.find((item) => item.type === 'fact')
-  assert.ok(fact && fact.type === 'fact' && fact.row.withdrawn === true)
 })
 
 test('toolCallSummary 从 raw.tool_call.arguments 提取真实命令，噪声 "<tool> function" 返回空', () => {

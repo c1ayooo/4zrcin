@@ -1,8 +1,9 @@
-// The exec-session process view: one row per step, expandable to the full
-// trail. Everything on the page comes from the process model's output —
+// The exec-session process view, wired in ConsoleView as the right column's
+// only view: the conclusion panel on top, the intent's declared facts, one
+// row per step expandable to the full trail, the collapsed event stream at
+// the bottom. Everything on the page comes from the process model's output —
 // no content is invented here: an absent thought, output or handoff renders
-// as nothing, never as placeholder text. ConsoleView wires this in a later
-// ticket; until then the component is proven by its own tests.
+// as nothing, never as placeholder text.
 
 import { useEffect, useState } from 'react'
 import { Check, ChevronDown, ChevronRight, Terminal, TriangleAlert, Wrench, X } from 'lucide-react'
@@ -208,13 +209,18 @@ function StepDetail({ step }: { step: ProcessStep }) {
  * first line empty — while the one-line form keeps an empty idea slot so the
  * task and result columns align with the other rows. Every line fills the row
  * width and text truncates inside its own slot — nothing may overflow the
- * panel. Space goes to the task text first: it is content-based so a long
- * target or directory chip can't squeeze it away (a fixed share in the
- * one-line form, keeping the columns aligned), then the idea, then the
- * result; the 「→ 目标」 cell and the mark chips are width-capped and give
- * their width back first. In the two-line form the second line splits by
- * content — the task side takes what it needs (at most 75%), the result side
- * takes the rest. The first line carries the step's count marks (failure,
+ * panel. The task text is content-based so a long target or directory chip
+ * can't squeeze it away (a fixed share at @4xl, keeping the columns
+ * aligned); the idea and the result give way after it; the 「→ 目标」 cell
+ * and the mark chips are width-capped and give their width back first. In
+ * the one-line form the remaining space splits 3:2 between idea and task
+ * text (the result takes 1 share): the idea is the line people read while
+ * task commands rarely fill their own share, and the unused share flows
+ * back — 2:3 left only 15 of 80 ideas fully visible at a 1440px window,
+ * 3:2 shows 23 with the task texts intact. In the two-line form the second
+ * line splits by content — the task side takes what it needs (at most 75%),
+ * the result side takes the rest. The first line carries the step's count
+ * marks (failure,
  * facts, handoffs, artifacts) at the idea cell's end: the idea text truncates
  * before the counts shrink, and a step with no idea but with counts keeps the
  * line (time + counts); the one-line form keeps the empty idea slot so the
@@ -269,7 +275,7 @@ function StepRow({
         <span className="zrcin-mono flex-none text-caption text-ink-3">{hhmm(step.at)}</span>
       </span>
       <span
-        className={`flex min-w-0 flex-[2_1_0%] items-baseline gap-1.5 ${step.idea || counts.length ? '' : 'hidden @4xl:flex'}`}
+        className={`flex min-w-0 flex-[3_1_0%] items-baseline gap-1.5 ${step.idea || counts.length ? '' : 'hidden @4xl:flex'}`}
       >
         <span className="zrcin-break min-w-0 flex-1 truncate text-ui text-ink-1">{step.idea}</span>
         {counts.map((mark) => (
@@ -286,7 +292,7 @@ function StepRow({
           )}
           {task && (
             <span className="flex min-w-0 items-baseline gap-1.5 @2xl:flex-[0_1_auto] @2xl:max-w-[75%] @4xl:contents">
-              <span className="zrcin-mono min-w-0 flex-[1_1_auto] @4xl:flex-[3_1_0%] truncate text-caption text-ink-2">
+              <span className="zrcin-mono min-w-0 flex-[1_1_auto] @4xl:flex-[2_1_0%] truncate text-caption text-ink-2">
                 {taskRowText(task.summary)}
               </span>
               {task.summary.target && (

@@ -264,50 +264,6 @@ export function buildFlow(events: Event[]): FlowItem[] {
   return items
 }
 
-const flowTime = (at?: string): number | null => {
-  if (!at) return null
-  const t = Date.parse(at)
-  return Number.isNaN(t) ? null : t
-}
-
-/** Anchor time of a flow item: tool blocks carry theirs on the call row; fact
- *  rows are the inserted side, never an anchor. */
-const itemTime = (item: FlowItem): number | null => {
-  if (item.type === 'tool') return flowTime(item.call.at)
-  if (item.type === 'fact') return null
-  return flowTime(item.at)
-}
-
-/** Interleave the intent's declared facts into the timeline at their recorded
- *  time, so 结论 sits between the events that produced it and the next step.
- *  A fact with no parseable time lands at the end of the visible flow; one
- *  older than every timestamped item (a premise or an earlier run's record)
- *  opens the timeline, reading as "在执行开始前已成立". Withdrawn rows keep
- *  their flag; the view dims them. */
-export function mergeFactsIntoFlow(items: FlowItem[], rows: IntentFactRow[]): FlowItem[] {
-  if (!rows.length) return items
-  const result = [...items]
-  const ordered = [...rows].sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))
-  for (const row of ordered) {
-    const ft = flowTime(row.createdAt)
-    let idx = result.length
-    if (ft !== null) {
-      let anchored = false
-      for (let i = result.length - 1; i >= 0; i--) {
-        const it = itemTime(result[i])
-        if (it !== null && it <= ft) {
-          idx = i + 1
-          anchored = true
-          break
-        }
-      }
-      if (!anchored) idx = 0
-    }
-    result.splice(idx, 0, { type: 'fact', row })
-  }
-  return result
-}
-
 /** One-line human summary of a tool call. The harness writes a useless
  *  `"<tool> function"` placeholder on tool_call rows while the real arguments
  *  live in `raw.tool_call.arguments` (JSON): prefer the arguments' most

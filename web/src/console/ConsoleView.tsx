@@ -32,6 +32,7 @@ import {
 } from './model'
 import { buildProcess } from './process'
 import { ProcessView } from './ProcessView'
+import { NEAR_BOTTOM_PX, fromBottom, nextPinned } from './scroll-follow.ts'
 import { useRunEventsStream } from './stream'
 import { SubagentsCard } from './SubagentsCard'
 
@@ -162,18 +163,25 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
   useEffect(() => {
     setDescOpen(false)
   }, [selectedIntentID])
+  // 加载函数把意图 ID 随结果一起返回，意图 ID 进轮询依赖，视图只采用键与
+  // 当前选中意图一致的数据（照 Traffic / Evidence 的现成做法）：切换会话
+  // 立即触发加载，旧会话晚到的返回不给新会话当事实。
   const detail = usePoll(
     useCallback(
-      () => (selectedIntentID ? api.intent(selectedIntentID) : Promise.resolve(null)),
+      async () =>
+        selectedIntentID
+          ? { intentID: selectedIntentID, detail: await api.intent(selectedIntentID) }
+          : { intentID: selectedIntentID, detail: null },
       [selectedIntentID],
     ),
     8000,
+    [selectedIntentID],
   )
   const factsSummary = useMemo(() => {
     const d = detail.data
-    if (!d) return null
-    return summarizeIntentFacts(d.facts ?? [], { total: d.facts_total })
-  }, [detail.data])
+    if (!d || d.intentID !== selectedIntentID || !d.detail) return null
+    return summarizeIntentFacts(d.detail.facts ?? [], { total: d.detail.facts_total })
+  }, [detail.data, selectedIntentID])
 
   // ---- composer ----
   const [text, setText] = useState('')
@@ -221,6 +229,9 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
   const fileInputRef = useRef<HTMLInputElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const pinnedRef = useRef(true)
+  // 上一次滚动位置：吸底判定（scroll-follow 的 nextPinned）拿它分辨「向上滚」
+  // 与「内容增长引起的滚动」。null 表示切换会话后还没有可比较的位置。
+  const prevTopRef = useRef<number | null>(null)
   const [showJump, setShowJump] = useState(false)
 
   const adoptDraft = async (id: string) => {
@@ -247,27 +258,40 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
   const onScroll = () => {
     const el = scrollRef.current
     if (!el) return
-    const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80
-    pinnedRef.current = near
-    setShowJump(!near)
+    const pos = { scrollTop: el.scrollTop, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }
+    // 判定交给 scroll-follow 的纯函数：只有向上滚取消吸底，贴底恢复，其余
+    // 滚动事件不动吸底状态。不能每次滚动事件都拿「离底是否不到 80px」直接
+    // 覆盖吸底：跟随滚动自己触发的滚动事件会赶上内容刚增长的那一刻，把
+    // 吸底当成用户操作取消掉，之后不会再恢复。
+    pinnedRef.current = nextPinned(pinnedRef.current, prevTopRef.current, pos)
+    prevTopRef.current = el.scrollTop
+    // 「回到最新」= 已取消吸底且不在底部。吸底只被向上滚取消，所以吸底期间
+    // 内容增长造成的一瞬间「不在底部」不会让按钮闪出来。
+    setShowJump(!pinnedRef.current && fromBottom(pos) >= NEAR_BOTTOM_PX)
   }
   const scrollToLatest = () => {
     const el = scrollRef.current
     if (!el) return
     el.scrollTop = el.scrollHeight
     pinnedRef.current = true
+    prevTopRef.current = el.scrollTop
     setShowJump(false)
   }
   // New content follows only while the operator is at the bottom; opening a
   // session lands on the latest — except a finished exec run, which opens at
   // the top with the follow disabled, so replays arriving later keep the
   // conclusion on screen (and a fact-row jump stays where it jumped to).
+  // Pinned growth has two sources: the journal (flowLength) and the intent's
+  // fact rows (factsSummary — the facts list sits above the step list and
+  // grows when the executor registers new facts).
   const flowLength = (selected.kind === 'exec' ? execEvents.length : commanderEvents.length) + drafts.length
   useEffect(() => {
     if (pinnedRef.current) scrollToLatest()
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [flowLength, selected.kind, selected.kind === 'exec' ? selected.runID : 'commander'])
+  }, [flowLength, factsSummary, selected.kind, selected.kind === 'exec' ? selected.runID : 'commander'])
   useEffect(() => {
+    // 切换会话后第一次滚动事件不和上一个会话的滚动位置比较。
+    prevTopRef.current = null
     const finished = selected.kind === 'exec' && selectedRun && selectedRun.status !== 'running'
     if (finished) {
       pinnedRef.current = false
