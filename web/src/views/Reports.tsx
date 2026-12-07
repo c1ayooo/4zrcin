@@ -6,13 +6,11 @@ import {
   Callout,
   EmptyState,
   ScrollArea,
-  Sheet,
-  SheetContent,
-  SheetHeader,
   SheetTitle,
   SkeletonList,
   StatusIndicator,
 } from '@cyber/ui'
+import { DetailSheet } from '@/components/DetailSheet'
 import { MiniMarkdown } from '@/components/MiniMarkdown'
 import { Page, Panel } from '@/components/Page'
 import { ApiError, api } from '@/lib/api'
@@ -558,9 +556,12 @@ function ReportSheet({
   onOpenFact?: (id: string) => void
 }) {
   return (
-    <Sheet open={!!report} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-2xl">
-        <SheetHeader className="shrink-0 space-y-2 border-b border-hairline px-5 py-4 pr-12 text-left">
+    <DetailSheet
+      open={!!report}
+      onOpenChange={onOpenChange}
+      size="2xl"
+      header={
+        <>
           <div className="zrcin-eyebrow">报告预览</div>
           <SheetTitle className="zrcin-break font-mono text-h4 leading-6">{report?.id}</SheetTitle>
           {/* The same caveat as the page header: a `?report=` deep link opens
@@ -603,17 +604,18 @@ function ReportSheet({
               </div>
             </>
           )}
-        </SheetHeader>
-        {/* Discard cached content as soon as the report or its status changes. */}
-        {report && (
-          <ReportSheetBody
-            key={`${report.id}:${report.status}`}
-            report={report}
-            onOpenFact={onOpenFact}
-          />
-        )}
-      </SheetContent>
-    </Sheet>
+        </>
+      }
+    >
+      {/* Discard cached content as soon as the report or its status changes. */}
+      {report && (
+        <ReportSheetBody
+          key={`${report.id}:${report.status}`}
+          report={report}
+          onOpenFact={onOpenFact}
+        />
+      )}
+    </DetailSheet>
   )
 }
 

@@ -12,9 +12,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Sheet,
-  SheetContent,
-  SheetHeader,
   SheetTitle,
   SkeletonList,
   StatusIndicator,
@@ -23,6 +20,7 @@ import { cn } from '@cyber/theme'
 import { MiniMarkdown } from '@/components/MiniMarkdown'
 import { EvidencePreview } from '@/components/EvidencePreview'
 import { DataError } from '@/components/DataError'
+import { DetailSheet } from '@/components/DetailSheet'
 import { Page, Panel } from '@/components/Page'
 import { SearchField } from '@/components/SearchField'
 import { api } from '@/lib/api'
@@ -621,13 +619,13 @@ function VulnSheet({
   const showActions = verifyEligible || graphHref !== '' || verifyError !== ''
 
   return (
-    <Sheet open={!!vuln} onOpenChange={onOpenChange}>
-      <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-3xl">
-        {vuln && (
-          <>
-            <SheetHeader className="shrink-0 space-y-2 border-b border-hairline px-5 py-4 pr-12 text-left">
-              <div className="zrcin-eyebrow">漏洞详情</div>
-              <SheetTitle className="zrcin-break text-h3 leading-6 text-ink">{vuln.title}</SheetTitle>
+    <DetailSheet
+      open={!!vuln}
+      onOpenChange={onOpenChange}
+      header={vuln && (
+        <>
+          <div className="zrcin-eyebrow">漏洞详情</div>
+          <SheetTitle className="zrcin-break text-h3 leading-6 text-ink">{vuln.title}</SheetTitle>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 {vuln.withdrawn && (
                   <Badge size="sm" variant="warning" title="来源事实已被作者或操作员撤回：保留记录与证据，不作为结论">
@@ -660,7 +658,11 @@ function VulnSheet({
                 <span className="zrcin-nums">入库 {fmtTime(vuln.created_at)}</span>
                 <span className="zrcin-nums">更新 {fmtTime(vuln.updated_at)}</span>
               </div>
-            </SheetHeader>
+        </>
+      )}
+    >
+      {vuln && (
+        <>
 
             {/* Radix 的 ScrollArea 用 table 布局撑宽水平滚动；这里只有纵向滚动，
                 长路径/长命令行不该把内容顶成一条 15k 宽的窄条，按块级排版。 */}
@@ -847,8 +849,7 @@ function VulnSheet({
             )}
           </>
         )}
-      </SheetContent>
-    </Sheet>
+    </DetailSheet>
   )
 }
 
