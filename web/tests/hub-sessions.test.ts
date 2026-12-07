@@ -33,6 +33,8 @@ const uiStub = {
       "const without = (props, keys) => { const out = { ...props }; for (const k of keys) delete out[k]; return out }",
       "const DIALOG_ONLY = ['asChild', 'align', 'side', 'sideOffset', 'onOpenAutoFocus', 'onCloseAutoFocus', 'onEscapeKeyDown', 'onPointerDownOutside', 'onInteractOutside', 'forceMount']",
       "export const Button = ({ children, ...props }) => React.createElement('button', props, children)",
+      // <Page> 的登出按钮读 buttonVariants 生成类名；stub 只需要给出合法的 class 字符串。
+      "export const buttonVariants = (_opts) => ''",
       "export const Badge = ({ children }) => React.createElement('span', null, children)",
       "export const Callout = ({ children }) => React.createElement('div', null, children)",
       "export const Chip = ({ children, ...props }) => React.createElement('button', props, children)",

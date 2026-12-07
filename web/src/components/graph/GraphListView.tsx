@@ -225,7 +225,6 @@ export function GraphListView({
             compact
             className="py-10"
             title="这个快照里还没有可列出的节点。"
-            description="图里出现意图或事实后，会在这里按与画布键盘导航相同的顺序列出。"
           />
         ) : (
           ordered.map((node, index) => {

@@ -99,7 +99,6 @@ export function HubSessions() {
   return (
     <Page
       title="会话"
-      subtitle="本机 Hub 上的全部会话；本项目账本认得的会话标出所属意图与运行。"
       actions={
         <>
           <Chip active={includeClosed} onClick={() => { setIncludeClosed(!includeClosed); resetTail() }}>
@@ -138,11 +137,7 @@ export function HubSessions() {
             <EmptyState
               icon={MessagesSquare}
               title="Hub 上没有会话"
-              description={
-                includeClosed
-                  ? '列表为空：本机 Hub 还没有建立任何会话。'
-                  : '当前没有打开的会话；切到「含已关闭」查看全部。'
-              }
+              description={includeClosed ? undefined : '切到「含已关闭」查看全部。'}
             />
           </Panel>
         )}

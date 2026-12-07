@@ -3,8 +3,8 @@ import { extendTailwindMerge } from 'tailwind-merge'
 
 /*
  * The default merge tables do not know the Tailwind v4 custom theme names in
- * `web/src/app.css`, so a caller override like `cn('text-ui', 'text-[13px]')`
- * kept BOTH font-size declarations and the winner was CSS order, not intent.
+ * `web/src/app.css`, so a caller font-size override (an arbitrary `text-[…]px`
+ * class) kept BOTH declarations and the winner was CSS order, not intent.
  * Register the custom ramp names under `font-size` and the ink names under
  * `text-color` so conflicting classes resolve by group like every other
  * utility.
@@ -14,10 +14,10 @@ const twMerge = extendTailwindMerge({
     classGroups: {
       'font-size': [
         'text-eyebrow',
+        'text-meta',
         'text-caption',
         'text-ui',
         'text-body',
-        'text-body-lg',
         'text-h1',
         'text-h2',
         'text-h3',

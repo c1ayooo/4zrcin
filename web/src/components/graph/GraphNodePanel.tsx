@@ -76,7 +76,7 @@ function Section({ title, extra, children }: { title: ReactNode; extra?: ReactNo
   return (
     <section className="border-t border-hairline pt-3 first:border-t-0 first:pt-0">
       <div className="mb-1.5 flex items-center gap-1.5">
-        <h3 className="zrcin-eyebrow min-w-0 normal-case tracking-normal text-ink-2">{title}</h3>
+        <h3 className="text-meta min-w-0 font-medium text-ink-2">{title}</h3>
         {extra && <div className="ml-auto flex items-center gap-1.5">{extra}</div>}
       </div>
       <div className="min-w-0 space-y-1.5">{children}</div>
@@ -531,7 +531,7 @@ function NodeWorkspace({
       <ScrollArea className="min-h-0 flex-1 [&_[data-radix-scroll-area-viewport]>div]:!block">
         <div className="min-w-0 space-y-4 p-4 text-[12px] leading-5">
           <div className="min-w-0">
-            <div className="zrcin-break text-[14px] font-semibold leading-5 text-ink">{node.label}</div>
+            <div className="zrcin-break text-body font-semibold leading-5 text-ink">{node.label}</div>
             {node.sub && <div className="zrcin-break mt-1 text-[12px] leading-relaxed text-ink-2">{node.sub}</div>}
           </div>
           {/* The plan text is fixed once dispatched; before that it can be
@@ -849,7 +849,7 @@ function NodeWorkspace({
           {intent && (
             <div className="rounded-lg border border-hairline bg-surface-2/40 px-2.5 py-2">
               <div className="flex items-center gap-1.5">
-                <span className="zrcin-eyebrow normal-case tracking-normal text-ink-2">新执行者接班</span>
+                <span className="text-meta font-medium text-ink-2">新执行者接班</span>
                 <Badge size="sm" variant="muted">交接 v{handoffVersion ?? intent.handoff_version ?? 0}</Badge>
                 {<Button
                   size="xs"
@@ -939,7 +939,7 @@ function NodeWorkspace({
                 </Badge>
               }
             >
-              <div className="zrcin-break text-[12.5px] font-medium leading-relaxed text-ink">{goal.statement}</div>
+              <div className="zrcin-break text-ui font-medium leading-relaxed text-ink">{goal.statement}</div>
               {goal.start ? (
                 <div className="zrcin-break mt-1 whitespace-pre-wrap text-[12px] leading-relaxed text-ink-2">
                   起点：{goal.start}
@@ -956,7 +956,7 @@ function NodeWorkspace({
               />
               {goal.met && (
                 <div className="mt-1.5 space-y-1.5 border-t border-hairline pt-2">
-                  <div className="zrcin-eyebrow normal-case tracking-normal text-ink-2">为什么达成</div>
+                  <div className="text-meta font-medium text-ink-2">为什么达成</div>
                   {goal.note ? (
                     <div className="zrcin-break whitespace-pre-wrap text-[12px] leading-relaxed text-ink-2">
                       {goal.note}
@@ -964,7 +964,7 @@ function NodeWorkspace({
                   ) : (
                     <div className="text-[12px] italic text-ink-3">达成理由未记录（旧数据）</div>
                   )}
-                  <div className="zrcin-eyebrow normal-case tracking-normal text-ink-2">
+                  <div className="text-meta font-medium text-ink-2">
                     依据{goalRefs.legacy ? '（证据所在结论）' : ''}
                   </div>
                   {goalRefs.items.length > 0 ? (

@@ -194,7 +194,7 @@ export function AppendGoalDialog({
               )}
             </Callout>
 
-            <Field label="起点" hint="可选：这次从哪里开始（现在的状态、已知资产或上一目标的收口结果）">
+            <Field label="起点">
               <Textarea
                 rows={2}
                 value={draft.start}
@@ -203,7 +203,7 @@ export function AppendGoalDialog({
                 placeholder="例如：上一目标已完成：已确认门户入口与一个测试账号"
               />
             </Field>
-            <Field label="终点" hint={failure?.code === 'goal_invalid' ? undefined : '必填：新目标要达成的、能判断真假的状态'}>
+            <Field label="终点" hint={failure?.code === 'goal_invalid' ? undefined : '必填'}>
               <Textarea
                 rows={3}
                 value={draft.statement}

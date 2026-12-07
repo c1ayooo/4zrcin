@@ -206,11 +206,17 @@ export function Playbooks() {
   return (
     <Page
       title="战场知识"
-      subtitle={tab === 'library'
-        ? '节点上 JEV 沉淀的判断与反射，只读；发布与编译由执行者在运行中完成'
-        : `${archived ? '归档' : '当前'}知识 · 已载 ${entries.length}/${list.data?.total ?? 0} 条 · 已确认 ${counts.confirmed ?? 0} · 候选 ${counts.candidate ?? 0}`}
       scroll={false}
       className="@container"
+      meta={tab === 'library' ? undefined : (
+        <>
+          <span className="text-[11px] text-ink-3">已载 <span className="font-mono zrcin-nums">{entries.length}/{list.data?.total ?? 0}</span> 条</span>
+          <span aria-hidden="true" className="text-[11px] text-ink-3/40">·</span>
+          <span className="text-[11px] text-ink-3">已确认 <span className="font-mono zrcin-nums">{counts.confirmed ?? 0}</span></span>
+          <span aria-hidden="true" className="text-[11px] text-ink-3/40">·</span>
+          <span className="text-[11px] text-ink-3">候选 <span className="font-mono zrcin-nums">{counts.candidate ?? 0}</span></span>
+        </>
+      )}
     >
       <div className="flex h-full min-h-0 flex-col">
         <div className="shrink-0 border-b border-hairline px-4 py-2 sm:px-5">
@@ -347,7 +353,6 @@ export function Playbooks() {
               <EmptyState
                 compact
                 title="没有匹配的战场知识"
-                description="换个关键词，或点掉状态 / 标签过滤。"
                 action={
                   <Button size="sm" variant="outline" onClick={() => { setQ(''); setTag(null); setStatus('all') }}>
                     清除筛选
@@ -360,11 +365,6 @@ export function Playbooks() {
                 compact
                 icon={BookMarked}
                 title={archived ? '没有归档的战场知识' : '还没有战场知识'}
-                description={
-                  archived
-                    ? '归档的知识会出现在这里；归档不改文本，仍可恢复。'
-                    : '执行者在跑过的那一轮里声明一条，指挥官也可以提名候选；确认后会出现在这里。'
-                }
                 action={archived ? <Button size="sm" variant="outline" onClick={() => setArchived(false)}>查看当前</Button> : undefined}
               />
             )}
@@ -453,7 +453,6 @@ export function Playbooks() {
                 <EmptyState
                   icon={BookMarked}
                   title="没有匹配项"
-                  description="换个关键词或状态试试。"
                 />
               )}
             </div>

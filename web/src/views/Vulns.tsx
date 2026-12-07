@@ -250,11 +250,19 @@ export function Vulns({
     navigate(`${window.location.pathname}?${params.toString()}`, true)
   }
 
-  const subtitle = locked
-    ? `本项目已入库 ${matched} 条 · 与全局漏洞库同一份数据，复核只追加记录`
-    : matched === total
-      ? `实例级：声明即入库，删项目保留条目与证据副本（共 ${total} 条）`
-      : `实例级：声明即入库，删项目保留条目与证据副本（全库 ${total} 条，当前筛选 ${matched} 条）`
+  const meta = locked ? (
+    <span className="text-[11px] text-ink-3">已入库 <span className="font-mono zrcin-nums">{matched}</span> 条</span>
+  ) : (
+    <>
+      <span className="text-[11px] text-ink-3">全库 <span className="font-mono zrcin-nums">{total}</span> 条</span>
+      {matched !== total && (
+        <>
+          <span aria-hidden="true" className="text-[11px] text-ink-3/40">·</span>
+          <span className="text-[11px] text-ink-3">筛选 <span className="font-mono zrcin-nums">{matched}</span> 条</span>
+        </>
+      )}
+    </>
+  )
 
   const canBatch = scope !== ''
   const hasHeaderActions = locked || canBatch
@@ -262,7 +270,7 @@ export function Vulns({
   return (
     <Page
       title={locked ? '漏洞' : '漏洞库'}
-      subtitle={subtitle}
+      meta={meta}
       actions={
         hasHeaderActions ? (
           <div className="flex flex-wrap items-center gap-2">
@@ -392,13 +400,7 @@ export function Vulns({
             title={
               locked ? '本项目还没有入库漏洞' : project ? '这个项目没有入库漏洞' : '库里没有条目'
             }
-            description={
-              locked
-                ? '执行者声明的 vuln 事实会在声明时镜像进全局漏洞库；这里的列表只是它的本项目切片，核验只追加记录。'
-                : project
-                  ? '换一个项目或清空筛选；删项目的条目仍在库里，只是标成 orphaned。'
-                  : '执行者声明的 vuln 事实会镜像到这里；删项目不清空，只标 orphaned。'
-            }
+            description={locked ? undefined : project ? '换一个项目或清空筛选。' : undefined}
           />
         )}
 
@@ -407,7 +409,6 @@ export function Vulns({
             compact
             icon={Bug}
             title="没有符合等级筛选的条目"
-            description="换一个等级，或清除筛选看全部条目。"
             action={
               <Button size="sm" variant="outline" onClick={() => setSeverity('')}>
                 清除筛选
@@ -635,7 +636,7 @@ function VulnSheet({
           <>
             <SheetHeader className="shrink-0 space-y-2 border-b border-hairline px-5 py-4 pr-12 text-left">
               <div className="zrcin-eyebrow">漏洞详情</div>
-              <SheetTitle className="zrcin-break text-[17px] leading-6 text-ink">{vuln.title}</SheetTitle>
+              <SheetTitle className="zrcin-break text-h3 leading-6 text-ink">{vuln.title}</SheetTitle>
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 {vuln.withdrawn && (
                   <Badge size="sm" variant="warning" title="来源事实已被作者或操作员撤回：保留记录与证据，不作为结论">

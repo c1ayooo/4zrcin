@@ -155,6 +155,11 @@
 }
 
 @theme inline {
+  /* Tailwind's stock font-size scale (text-xs/sm/base/…) is off: the ramp below
+     is the only source of font sizes, and its line heights are part of the role.
+     Custom roles declared further down still register normally. */
+  --text-*: initial;
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
 
@@ -209,19 +214,20 @@
   /*
    * Type roles. One ramp for the whole console: eyebrow → page title.
    * Body copy never drops below 12px; 11px is reserved for mono meta (IDs,
-   * counters) and badges, and nothing renders smaller than 11px at all.
+   * counters), badges and quiet labels (`meta` is the tracking-free twin of
+   * `eyebrow`), and nothing renders smaller than 11px at all.
    */
   --text-eyebrow: 11px;
   --text-eyebrow--line-height: 16px;
   --text-eyebrow--letter-spacing: 0.08em;
+  --text-meta: 11px;
+  --text-meta--line-height: 16px;
   --text-caption: 12px;
   --text-caption--line-height: 18px;
   --text-ui: 13px;
   --text-ui--line-height: 20px;
   --text-body: 14px;
   --text-body--line-height: 22px;
-  --text-body-lg: 15px;
-  --text-body-lg--line-height: 24px;
   --text-h4: 15px;
   --text-h4--line-height: 22px;
   --text-h3: 17px;
@@ -518,14 +524,6 @@
     line-height: 20px;
     font-weight: 600;
     color: var(--ink-1);
-  }
-
-  /* Secondary explanatory line under a title. */
-  .zrcin-subtitle {
-    font-size: 12.5px;
-    line-height: 19px;
-    color: var(--ink-2);
-    overflow-wrap: anywhere;
   }
 
   /* Metric value: mono, tabular, tight. */

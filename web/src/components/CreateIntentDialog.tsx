@@ -122,7 +122,7 @@ export function CreateIntentDialog({
           </Field>
           <Field
             label="要验证什么"
-            hint={missing ? undefined : '一句话说清要验证的问题；只说清目标，不写授权边界'}
+            hint={missing ? undefined : '不写授权边界'}
           >
             <Textarea
               ref={input}
@@ -142,7 +142,7 @@ export function CreateIntentDialog({
               </span>
             )}
           </Field>
-          <Field label="验收标准（可选）" hint="怎样判断这一步完成；填了会启用评估器，留空则不评估">
+          <Field label="验收标准（可选）" hint="填了启用评估器，留空不评估">
             <Textarea
               disabled={busy}
               rows={3}
@@ -174,14 +174,14 @@ export function CreateIntentDialog({
               <span className="block text-caption text-ink-3">选中的技能整目录交给这一步的执行者；留空不带。</span>
             </fieldset>
           )}
-          {checking ? <p role="status" className="text-xs text-ink-3">正在检查执行节点…</p> : dependencyError ? (
-            <div role="alert" className="space-y-2 text-xs text-destructive">
+          {checking ? <p role="status" className="text-caption text-ink-3">正在检查执行节点…</p> : dependencyError ? (
+            <div role="alert" className="space-y-2 text-caption text-destructive">
               <p>暂时无法检查执行环境，输入已保留。请重试。</p>
               <Button size="xs" variant="outline" onClick={() => { nodes.reload() }}>重新检查</Button>
               <details><summary>错误详情</summary>{dependencyError}</details>
             </div>
           ) : bound.length === 0 ? (
-            <div className="space-y-2 text-xs"><p>尚未绑定执行节点，请检查本机宿主。</p><Button size="xs" variant="outline" onClick={() => { onOpenChange(false); navigate(`${window.location.pathname}?view=runtime&tab=nodes`) }}>打开执行环境</Button></div>
+            <div className="space-y-2 text-caption"><p>尚未绑定执行节点，请检查本机宿主。</p><Button size="xs" variant="outline" onClick={() => { onOpenChange(false); navigate(`${window.location.pathname}?view=runtime&tab=nodes`) }}>打开执行环境</Button></div>
           ) : (
             <div className="space-y-1.5 text-[12px] text-ink-3">
               <Select value={nodeID} onValueChange={setNodeID}><SelectTrigger><SelectValue placeholder="执行节点" /></SelectTrigger><SelectContent><SelectItem value="default">项目默认节点</SelectItem>{bound.map(n=><SelectItem key={n.id} value={n.id}>{n.name||n.note||n.id}{n.online===false?'（离线）':''}</SelectItem>)}</SelectContent></Select>
@@ -190,7 +190,7 @@ export function CreateIntentDialog({
           )}
           {error && <div role="alert" className="text-[12px] text-destructive">创建失败，输入已保留，可重试。<details><summary>错误详情</summary>{error}</details></div>}
         </div>
-        <p className="text-xs text-ink-3">Ctrl / ⌘ + Enter 创建 · 草稿会在当前标签页保留</p>
+        <p className="text-caption text-ink-3">Ctrl / ⌘ + Enter 创建 · 草稿会在当前标签页保留</p>
         <DialogFooter>
           <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>
             取消

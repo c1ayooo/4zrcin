@@ -195,7 +195,7 @@ function GuardrailConnection({ guardrail, onSaved }: {
 
   return <form onSubmit={save} className="space-y-3 border-t border-hairline pt-3">
     <fieldset disabled={busy} className="grid gap-2 sm:grid-cols-2">
-      {!activeProvider && <label className="grid gap-1 text-xs text-ink-2 sm:col-span-2">
+      {!activeProvider && <label className="grid gap-1 text-caption text-ink-2 sm:col-span-2">
         审批裁判
         <select value={selected} aria-label="审批裁判" onChange={event => setSelected(event.target.value)} className="h-9 rounded-md border border-hairline bg-surface-2 px-2 text-ink">
           <option value="">请选择</option>
@@ -205,21 +205,21 @@ function GuardrailConnection({ guardrail, onSaved }: {
         </select>
       </label>}
       {usesLLM && <>
-        <label className="grid gap-1 text-xs text-ink-2">LLM 裁判端点
+        <label className="grid gap-1 text-caption text-ink-2">LLM 裁判端点
           <Input name="llm_base_url" type="url" placeholder={guardrail.llm?.base_url || 'https://example.com/v1'} required={!guardrail.llm?.base_url} />
         </label>
-        <label className="grid gap-1 text-xs text-ink-2">LLM 裁判模型
+        <label className="grid gap-1 text-caption text-ink-2">LLM 裁判模型
           <Input name="llm_model" placeholder={guardrail.llm?.model || '模型名称'} required={!guardrail.llm?.model} />
         </label>
-        <label className="grid gap-1 text-xs text-ink-2 sm:col-span-2">LLM 裁判 API Key
+        <label className="grid gap-1 text-caption text-ink-2 sm:col-span-2">LLM 裁判 API Key
           <Input name="llm_api_key" type="password" autoComplete="new-password" placeholder="选填，留空保留已保存的凭据" />
         </label>
       </>}
       {usesJEV && <>
-        <label className="grid gap-1 text-xs text-ink-2">JEV 端点
+        <label className="grid gap-1 text-caption text-ink-2">JEV 端点
           <Input name="jev_base_url" type="url" placeholder={guardrail.jev_custom_endpoint ? '留空保留自定义端点' : '留空使用默认端点'} />
         </label>
-        <label className="grid gap-1 text-xs text-ink-2">JEV API Key
+        <label className="grid gap-1 text-caption text-ink-2">JEV API Key
           <Input name="jev_api_key" type="password" autoComplete="new-password" placeholder={guardrail.jev_configured ? '留空保留已配置的凭据' : '输入 JEV API Key'} required={!guardrail.jev_configured} />
         </label>
       </>}

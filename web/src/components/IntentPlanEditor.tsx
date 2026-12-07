@@ -112,7 +112,7 @@ export function IntentPlanEditor({ intent, onSaved }: { intent: Intent; onSaved?
       className="rounded-lg border border-hairline bg-surface-2/40 px-2.5 py-2"
     >
       <div className="flex flex-wrap items-center gap-1.5">
-        <span className="zrcin-eyebrow normal-case tracking-normal text-ink-2">计划正文</span>
+        <span className="text-meta font-medium text-ink-2">计划正文</span>
         <Badge
           size="sm"
           variant="muted"

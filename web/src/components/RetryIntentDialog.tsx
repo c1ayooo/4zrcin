@@ -158,7 +158,7 @@ export function RetryIntentDialog({
                       </Badge>
                     )}
                   </div>
-                  <div className="mt-0.5 text-[11.5px] leading-relaxed text-ink-3">
+                  <div className="mt-0.5 text-meta leading-relaxed text-ink-3">
                     继续原 harness session：失败前的对话、工具结果与上下文都还在，适合“只差最后一步”的意图。
                   </div>
                   <div className="mt-1 font-mono text-[11px] text-info">
@@ -183,7 +183,7 @@ export function RetryIntentDialog({
                       干净重来
                     </Badge>
                   </div>
-                  <div className="mt-0.5 text-[11.5px] leading-relaxed text-ink-3">
+                  <div className="mt-0.5 text-meta leading-relaxed text-ink-3">
                     丢弃该 run 的会话记忆，从同一条意图重新开始；适合会话已损坏、或想换一条路径的意图。
                   </div>
                   <div className="mt-1 font-mono text-[11px] text-warning">
@@ -192,10 +192,7 @@ export function RetryIntentDialog({
                 </>,
               )}
 
-              <Field
-                label="备注（可选，最多 500 字）"
-                hint="只给操作者/下一轮决策看，不会当作执行约束；重试会写入意图备注。"
-              >
+              <Field label="备注（可选，最多 500 字）">
                 <div className="space-y-1">
                   <Textarea
                     rows={3}

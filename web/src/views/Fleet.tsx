@@ -125,7 +125,7 @@ function ProjectCard({ project, now }: { project: FleetProject; now: number }) {
           <FolderKanban className="size-4" />
         </span>
         <div className="min-w-0 flex-1">
-          <div className="truncate text-[15px] font-semibold leading-5 text-ink">{project.name}</div>
+          <div className="truncate text-h4 font-semibold leading-5 text-ink">{project.name}</div>
           <div className="zrcin-break mt-0.5 line-clamp-1 text-caption text-ink-2">
             {project.scope || project.id}
           </div>
@@ -280,7 +280,6 @@ function TasksTable({
         compact
         icon={Activity}
         title="没有匹配的运行"
-        description="当前筛选下没有在跑、排队或刚结束的意图；清空筛选可查看全部。"
         action={<Button size="sm" variant="outline" onClick={onClearFilter}>清空筛选</Button>}
       />
     ) : (
@@ -288,7 +287,6 @@ function TasksTable({
         compact
         icon={Activity}
         title="还没有运行"
-        description="派发意图、执行者跑起来之后，在跑 / 排队 / 刚结束的运行会按时间出现在这里。"
       />
     )
   }
@@ -550,10 +548,9 @@ export function Fleet() {
   return (
     <Page
       title="态势"
-      subtitle="查看项目活动、节点状态与运行时间线。"
       meta={
         data ? (
-          <span className="zrcin-eyebrow normal-case tracking-normal" title="每 3 秒刷新">
+          <span className="text-meta font-medium text-ink-3" title="每 3 秒刷新">
             <span className="sr-only sm:not-sr-only">每 3 秒刷新 · </span>快照 <span className="zrcin-nums font-mono">{fmtTime(data.generated_at)}</span>
           </span>
         ) : undefined
@@ -571,7 +568,7 @@ export function Fleet() {
                 type="button"
                 onClick={() => setWindowMinutes(w.minutes)}
                 aria-pressed={windowMinutes === w.minutes}
-                className={`zrcin-nums h-6 rounded px-2 font-mono text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${
+                className={`zrcin-nums h-[calc(var(--zrcin-control,36px)-12px)] rounded px-2 font-mono text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${
                   windowMinutes === w.minutes
                     ? 'bg-surface-3 text-ink shadow-soft'
                     : 'text-ink-2 hover:bg-surface-3/60 hover:text-ink'
@@ -750,7 +747,6 @@ export function Fleet() {
                 <EmptyState
                   icon={FolderPlus}
                   title="还没有项目"
-                  description="创建第一个项目并派发意图后，这里会显示指挥官活动、运行时间线与 token 消耗。"
                   action={
                     <Button size="sm" onClick={() => window.location.assign('/g/?view=projects')}>
                       先建一个项目
@@ -763,7 +759,6 @@ export function Fleet() {
                 <EmptyState
                   icon={SearchX}
                   title="没有匹配的项目"
-                  description="当前项目/节点筛选下没有项目；清空筛选可查看全部态势。"
                   action={
                     <Button size="sm" variant="outline" onClick={clearFilters}>
                       清空筛选

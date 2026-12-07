@@ -90,7 +90,6 @@ export function JevLibrary() {
                   compact
                   icon={BrainCircuit}
                   title="还没有已发布的判断"
-                  description="执行者在运行中用节点的 jev 命令发布 Claim 后，会出现在这里。"
                 />
               ) : (
                 <div className="divide-y divide-hairline">
@@ -113,7 +112,6 @@ export function JevLibrary() {
                   compact
                   icon={BrainCircuit}
                   title="还没有编译出的反射"
-                  description="Claim 经节点编译并与证据复核通过后，会成为 Reflex 出现在这里。"
                 />
               ) : (
                 <div className="divide-y divide-hairline">

@@ -2,11 +2,13 @@ import { OperatorAlerts } from '@/components/OperatorAlerts'
 import { WelcomeTransition } from '@/components/WelcomeTransition'
 import { lazy, Suspense, useEffect } from 'react'
 import { Skeleton, SkeletonList } from '@cyber/ui'
+import { cn } from '@cyber/theme'
 import { api, gotoProject, projectID } from '@/lib/api'
 import { equalIgnoring } from '@/lib/equal'
 import { useLoad, usePoll } from '@/lib/hooks'
 import { IOAStreamProvider } from '@/lib/ioa-stream'
 import { pageTitle } from '@/lib/page-title'
+import { pageHeaderMinHeight } from '@/components/Page'
 import type { BoardResponse } from '@/lib/types'
 
 // The two shells are split: opening the instance page must not download the
@@ -22,8 +24,8 @@ const BOOT_TITLE = document.title
 /**
  * First paint while a shell chunk downloads: the frame the console is about to
  * have (216/228px rail, 52px compact bar, content), so nothing jumps when it
- * swaps in. The rhythm matches <Page> exactly — eyebrow, title, subtitle,
- * actions — and the rail geometry matches <ConsoleRail>.
+ * swaps in. The header rhythm matches <Page> exactly — one row at the shared
+ * site-wide header height — and the rail geometry matches <ConsoleRail>.
  */
 function Boot() {
   return (
@@ -39,13 +41,11 @@ function Boot() {
         </div>
       </aside>
       <div className="flex min-w-0 flex-1 flex-col">
-        <div className="zrcin-page-header flex shrink-0 items-start gap-3 border-b border-hairline px-5 py-4 sm:px-6 lg:px-8">
-          <div className="space-y-2">
-            <Skeleton className="h-2.5 w-24" />
-            <Skeleton className="h-5 w-32" />
-            <Skeleton className="h-3 w-48 sm:w-72" />
+        <div className={cn('zrcin-page-header flex shrink-0 items-center gap-3 border-b border-hairline py-3.5 px-5 sm:px-6 lg:px-8', pageHeaderMinHeight)}>
+          <Skeleton className="h-7 w-40" />
+          <div className="ml-auto shrink-0">
+            <Skeleton className="h-[var(--zrcin-control-sm,32px)] w-24" />
           </div>
-          <Skeleton className="ml-auto h-8 w-24 shrink-0" />
         </div>
         <div className="min-h-0 flex-1 overflow-hidden px-5 py-5 sm:px-6 lg:px-8">
           <div className="space-y-4">

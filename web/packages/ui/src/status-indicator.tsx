@@ -44,7 +44,7 @@ export function StatusIndicator({ status, label, icon, showDot = true, compact =
     <Badge
       variant="outline"
       className={cn(
-        'gap-1.5 px-2 py-0 text-[11px] font-medium leading-4',
+        'gap-1.5 px-2 py-0 text-meta font-medium leading-4',
         compact ? 'rounded' : 'rounded-full capitalize',
         badgeStyles[status],
         className,

@@ -43,7 +43,6 @@ export function Nodes() {
   return (
     <Page
       title="节点"
-      subtitle={nodes.length === 1 ? '查看执行节点状态和终端' : '管理项目可用的执行节点和默认执行位置'}
       scroll={false}
       className="@container"
       actions={
@@ -57,12 +56,12 @@ export function Nodes() {
           {error&&<Callout tone="destructive">{error}</Callout>}
           {list.data?.discovery_error&&<Callout tone="warning">节点发现暂不可用，已保留上次列表：{list.data.discovery_error}</Callout>}
           <Panel title="接入 scan 节点">
-            <p className="mb-2 text-xs text-ink-3">连接同一个 Hub 后自动发现。共享目录的节点用同一挂载路径交接文件；不共享目录的节点由控制面随回合播种输入、回传证据，无需挂载。</p>
+            <p className="mb-2 text-caption text-ink-3">连接同一个 Hub 后自动发现。共享目录的节点用同一挂载路径交接文件；不共享目录的节点由控制面随回合播种输入、回传证据，无需挂载。</p>
             <div className="flex gap-2">
               <Button size="sm" variant="outline" onClick={()=>void setup()}>共享目录接入</Button>
               <Button size="sm" variant="ghost" onClick={()=>void setup(false)}>不共享目录接入</Button>
             </div>
-            {join&&<div className="mt-3 space-y-2 text-xs"><p>{join.note}</p>{!join.separate&&<p className="font-mono zrcin-break">项目目录：{join.workspace}</p>}<pre className="zrcin-break whitespace-pre-wrap rounded bg-surface-2 p-2">cyber-scan {join.args.map(a=>`'${a.replace(/'/g,"'\"'\"'")}'`).join(' ')}</pre><Button size="xs" variant="ghost" onClick={()=>setJoin(null)}>隐藏接入凭据</Button></div>}
+            {join&&<div className="mt-3 space-y-2 text-caption"><p>{join.note}</p>{!join.separate&&<p className="font-mono zrcin-break">项目目录：{join.workspace}</p>}<pre className="zrcin-break whitespace-pre-wrap rounded bg-surface-2 p-2">cyber-scan {join.args.map(a=>`'${a.replace(/'/g,"'\"'\"'")}'`).join(' ')}</pre><Button size="xs" variant="ghost" onClick={()=>setJoin(null)}>隐藏接入凭据</Button></div>}
           </Panel>
           {list.error && (
             <Callout tone="destructive">
@@ -136,7 +135,7 @@ export function Nodes() {
                             ) : (
                               <span className="zrcin-break font-mono text-[13px] font-medium leading-5 text-ink">{n.id}</span>
                             )}
-                            {n.name && <span className="text-xs text-ink-2">{n.name}</span>}
+                            {n.name && <span className="text-caption text-ink-2">{n.name}</span>}
                             {n.agent && <Badge size="sm" variant="info">scan</Badge>}
                             {n.shared_case === false && <Badge size="sm" variant="muted">目录不共享</Badge>}
                             {n.default && <Badge size="sm" variant="secondary">实例默认</Badge>}
@@ -149,14 +148,14 @@ export function Nodes() {
                           </div>
                           <div className="mt-2 flex flex-wrap gap-2">
                             {n.bound && nodes.length === 1 ? (
-                              <span className="text-xs text-ink-3">唯一执行节点</span>
+                              <span className="text-caption text-ink-3">唯一执行节点</span>
                             ) : (
                               <Button size="xs" variant={n.bound?'soft':'outline'} disabled={saving} onClick={()=>void bind(n.id,!n.bound)}>{n.bound?'移出项目':'启用到项目'}</Button>
                             )}
                             {n.bound&&!n.project_default&&<Button size="xs" variant="ghost" disabled={saving} onClick={()=>void bind(n.id,true,true)}>设为默认</Button>}
-                            {n.model&&<span className="text-xs text-ink-3">{n.model}</span>}
+                            {n.model&&<span className="text-caption text-ink-3">{n.model}</span>}
                           </div>
-                          {n.working_dir&&<p className="mt-1 zrcin-break font-mono text-xs text-ink-3">{n.working_dir}</p>}
+                          {n.working_dir&&<p className="mt-1 zrcin-break font-mono text-caption text-ink-3">{n.working_dir}</p>}
                           {n.note && (
                             <div className="zrcin-break mt-1 text-[12px] leading-relaxed text-ink-2">{n.note}</div>
                           )}
@@ -206,7 +205,7 @@ export function Nodes() {
           )}
 
           <Callout tone="info">
-            <div className="space-y-1.5 text-xs">
+            <div className="space-y-1.5 text-caption">
               <p>控制台管理本机 Hub 与配对 scan；连接同一个 Hub 的其他 scan 自动出现在列表中，按项目启用并设置默认节点。</p>
               <p>共享目录的节点之间通过项目目录交接文件，绝对路径必须一致；声明目录不共享的节点由控制面随回合播种输入并回传证据。远端节点还需能访问平台 API；断线时会话保留在原节点，不自动改派。</p>
               <p>终端连接所选 scan；关闭面板不会停止节点。其他 scan 的进程由其启动方管理。</p>

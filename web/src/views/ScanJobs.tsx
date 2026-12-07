@@ -212,7 +212,7 @@ function ArtifactsDialog({ job, onClose }: { job: ScanJob; onClose: () => void }
           <EmptyState
             icon={Satellite}
             title="还没有拉回产物"
-            description="作业有产出后，点「拉取产物」从 Hub 归档取回。"
+            description="作业有产出后可拉取。"
           />
         ) : (
           <div className="divide-y divide-hairline" role="list" aria-label="扫描产物">
@@ -288,7 +288,6 @@ export function ScanJobs() {
   return (
     <Page
       title="扫描作业"
-      subtitle="把扫描直接交给 Hub 执行，不经模型调度；列表只包含本项目提交的作业"
       actions={
         <Button size="sm" variant="outline" disabled={jobs.refreshing} aria-label="刷新扫描作业" onClick={() => jobs.reload()}>
           <RefreshCw className={jobs.refreshing ? 'h-3.5 w-3.5 motion-safe:animate-spin' : 'h-3.5 w-3.5'} />
@@ -325,7 +324,7 @@ export function ScanJobs() {
             <EmptyState
               icon={Radar}
               title="还没有提交过扫描作业"
-              description="填好目标后点「提交扫描」；Hub 上没有扫描节点时提交会被拒绝，原因会记在这一页。"
+              description="Hub 上没有扫描节点时提交会被拒绝。"
             />
           ) : (
             <div className="divide-y divide-hairline">

@@ -116,7 +116,6 @@ export function RunReview({
             <EmptyState
               compact
               title="还没有可审查的调用"
-              description="这段日志里还没有工具调用或模型用量；事件会在记录后出现在这里。"
               className="border-t border-hairline"
             />
           ) : (

@@ -418,7 +418,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
           value={sessionFilter}
           onChange={(e) => setSessionFilter(e.target.value)}
           placeholder="搜索 run / 执行者 / 会话 / 意图标题"
-          className="w-full rounded-md border border-[var(--input)] bg-card px-2.5 py-1.5 text-[12.5px] text-ink-1 outline-none focus:border-primary"
+          className="w-full rounded-md border border-[var(--input)] bg-card px-2.5 py-1.5 text-ui text-ink-1 outline-none focus:border-primary"
         />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
@@ -433,7 +433,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
             {shownDrafts.length > 0 && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-primary" />}
           </div>
           {(shownDrafts.length > 0 || rounds.length > 0) && (
-            <div className="mt-0.5 text-[11.5px] text-ink-3">
+            <div className="mt-0.5 text-meta text-ink-3">
               {shownDrafts.length > 0 ? `意图建议 ${shownDrafts.length} 条待确认` : `最近回合 ${rounds[0].id}`}
             </div>
           )}
@@ -468,7 +468,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
                     <div key={intent.id} className="mb-1 rounded-md border border-hairline bg-card">
                       <div className="flex items-center gap-1.5 px-2.5 pb-0.5 pt-1.5">
                         <StatusDot group={key} />
-                        <span className="truncate text-[12.5px] font-medium text-ink-1">{intent.title}</span>
+                        <span className="truncate text-ui font-medium text-ink-1">{intent.title}</span>
                       </div>
                       <button
                         onClick={() => selectSession({ kind: 'intent', intentID: intent.id })}
@@ -478,7 +478,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
                             : 'hover:bg-surface-2'
                         }`}
                       >
-                        <div className="truncate text-[11.5px] text-ink-2">
+                        <div className="truncate text-meta text-ink-2">
                           {intentProvenanceLine(intent) || GROUP_LABEL[key]}
                         </div>
                         <div className="truncate text-[11px] text-ink-3">
@@ -490,7 +490,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
                     <div key={intent.id} className="mb-1 rounded-md border border-hairline bg-card">
                       <div className="flex items-center gap-1.5 px-2.5 pb-0.5 pt-1.5">
                         <StatusDot group={key} />
-                        <span className="truncate text-[12.5px] font-medium text-ink-1">{intent.title}</span>
+                        <span className="truncate text-ui font-medium text-ink-1">{intent.title}</span>
                       </div>
                       {intentRuns.map((r) => (
                         <button
@@ -502,7 +502,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
                               : 'hover:bg-surface-2'
                           }`}
                         >
-                          <div className="truncate text-[11.5px] text-ink-2">
+                          <div className="truncate text-meta text-ink-2">
                             {r.id} · {r.events ?? 0} 条
                           </div>
                           <div className="truncate text-[11px] text-ink-3">
@@ -632,7 +632,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
         </WorkspaceSidebar>
         <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
           <div className="flex min-h-[44px] flex-none items-center gap-2.5 border-b border-hairline bg-card px-5 py-2.5">
-            <h1 className="truncate text-[15px] font-semibold text-ink-1">
+            <h1 className="truncate text-h4 font-semibold text-ink-1">
               {selected.kind === 'exec'
                 ? selectedIntent?.title ?? selectedRun?.id ?? '执行会话'
                 : selected.kind === 'intent'
@@ -654,7 +654,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
                 {GROUP_LABEL[groupOfIntent(sessionlessIntent)]}
               </span>
             )}
-            <span className="truncate text-[11.5px] text-ink-3">{headerMeta}</span>
+            <span className="truncate text-meta text-ink-3">{headerMeta}</span>
             {streamStatus === 'live' && <span className="ml-auto whitespace-nowrap text-[11px] text-success">● SSE 已连接</span>}
             {streamStatus === 'closed' && <span className="ml-auto whitespace-nowrap text-[11px] text-ink-3">● 已结束</span>}
             {streamStatus === 'error' && <span className="ml-auto whitespace-nowrap text-[11px] text-destructive">● 流中断</span>}
@@ -693,7 +693,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
                     onDrop={() => void dropDraft(d.id)}
                   />
                 ))}
-              {adoptedFlash && <div className="mt-1 text-center text-[11.5px] text-success">已确认下发</div>}
+              {adoptedFlash && <div className="mt-1 text-center text-meta text-success">已确认下发</div>}
             </div>
           )}
         </div>
@@ -796,7 +796,7 @@ function FlowView({
   if (empty) {
     return (
       <div className="px-5 py-10 text-center">
-        <div className="mx-auto flex max-w-md items-center justify-center gap-2.5 text-[11.5px] text-ink-3">
+        <div className="mx-auto flex max-w-md items-center justify-center gap-2.5 text-meta text-ink-3">
           <span className="h-px w-14 bg-hairline" />
           {commander ? '还没有对话' : '该会话还没有事件'}
           <span className="h-px w-14 bg-hairline" />
@@ -813,7 +813,7 @@ function FlowView({
             <div key={i} className="group flex flex-row-reverse items-start gap-2.5">
               <Avatar tone="op">操</Avatar>
               <div className="flex min-w-0 max-w-[min(72ch,78%)] flex-col items-end gap-1">
-                <div className="rounded-[10px] rounded-br-sm bg-info/10 px-3.5 py-2 text-[13.5px] text-ink-1">
+                <div className="rounded-[10px] rounded-br-sm bg-info/10 px-3.5 py-2 text-body text-ink-1">
                   <MiniMarkdown text={text} />
                 </div>
                 <div className="flex gap-1.5 opacity-0 transition-opacity group-hover:opacity-100">
@@ -842,7 +842,7 @@ function FlowView({
             <div key={i} className="flex items-start gap-2.5">
               <Avatar tone="exec">执</Avatar>
               <div className="min-w-0 max-w-[min(72ch,78%)] flex-col">
-                <div className="rounded-[10px] rounded-bl-sm border border-[var(--border)] bg-card px-3.5 py-2 text-[13.5px] text-ink-1">
+                <div className="rounded-[10px] rounded-bl-sm border border-[var(--border)] bg-card px-3.5 py-2 text-body text-ink-1">
                   <MiniMarkdown text={item.text || '…'} />
                   {item.streaming && <span className="ml-0.5 inline-block h-[1.05em] w-[7px] motion-safe:animate-pulse bg-current align-text-bottom" />}
                 </div>
@@ -853,7 +853,7 @@ function FlowView({
         if (item.type === 'peer') {
           return (
             <div key={i} className="flex items-start gap-2.5">
-              <div className="mt-0.5 flex h-7 w-7 flex-none items-center justify-center rounded-full border border-ai/25 bg-ai/12 text-[8.5px] font-bold tracking-wide text-ai">
+              <div className="mt-0.5 flex h-7 w-7 flex-none items-center justify-center rounded-full border border-ai/25 bg-ai/12 text-meta font-bold tracking-wide text-ai">
                 IOA
               </div>
               <div className="min-w-0 max-w-[min(72ch,78%)]">
@@ -877,7 +877,7 @@ function FlowView({
               <span className="h-fit flex-none whitespace-nowrap rounded-full bg-info/10 px-2 py-px text-[11px] font-semibold text-info">
                 {item.channel === 'peer' ? '同伴' : '注入'}
               </span>
-              <p className="min-w-0 text-[12.5px] leading-relaxed text-ink-2">
+              <p className="min-w-0 text-ui leading-relaxed text-ink-2">
                 <MiniMarkdown text={item.text || '（空交接）'} />
               </p>
             </div>
@@ -891,7 +891,7 @@ function FlowView({
               className={`ml-9 flex items-center gap-2 rounded-md bg-success/[0.06] px-2.5 py-1 ${row.withdrawn ? 'opacity-55' : ''}`}
             >
               <span className={`flex-none ${row.withdrawn ? 'text-ink-3' : 'text-success'}`}>●</span>
-              <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-ink-1">{row.title}</span>
+              <span className="min-w-0 flex-1 truncate text-ui font-medium text-ink-1">{row.title}</span>
               {row.withdrawn && <span className="flex-none text-[11px] italic text-ink-3">已撤回</span>}
               <span className="flex-none text-[11px] text-success">{row.evidence} 条证据</span>
             </div>
@@ -901,7 +901,7 @@ function FlowView({
           return <ToolBlock key={i} call={item.call} result={item.result} />
         }
         return (
-          <div key={i} className="my-1.5 flex items-center justify-center gap-2.5 text-[11.5px] text-ink-3">
+          <div key={i} className="my-1.5 flex items-center justify-center gap-2.5 text-meta text-ink-3">
             <span className="h-px w-14 bg-hairline" />
             <span className={item.tone === 'error' ? 'text-destructive' : item.tone === 'warn' ? 'text-warning' : ''}>
               {item.text}
@@ -931,7 +931,7 @@ function ToolBlock({ call, result }: { call: Event; result?: Event }) {
   const ok = result ? result.ok !== false : undefined
   const cmdFirst = toolCallSummary(call)
   return (
-    <div className={`mt-1.5 overflow-hidden rounded-lg border text-[12.5px] ${ok === false ? 'border-destructive/50' : 'border-[var(--border)]'} bg-surface-2`}>
+    <div className={`mt-1.5 overflow-hidden rounded-lg border text-ui ${ok === false ? 'border-destructive/50' : 'border-[var(--border)]'} bg-surface-2`}>
       <button className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left font-mono text-[12px]" onClick={() => setOpen((v) => !v)}>
         <span className="text-[11px] text-ink-3">{open ? '▾' : '▸'}</span>
         <span className="font-bold text-ink-1">{tool}</span>
@@ -946,13 +946,13 @@ function ToolBlock({ call, result }: { call: Event; result?: Event }) {
           {call.text && (
             <>
               <div className="px-2.5 pt-1.5 text-[11px] font-bold tracking-wider text-ink-3">输入</div>
-              <pre className="overflow-x-auto px-2.5 py-1.5 font-mono text-[11.5px] leading-relaxed text-ink-2">{call.text}</pre>
+              <pre className="overflow-x-auto px-2.5 py-1.5 font-mono text-meta leading-relaxed text-ink-2">{call.text}</pre>
             </>
           )}
           {result?.text && (
             <>
               <div className="border-t border-dashed border-hairline px-2.5 pt-1.5 text-[11px] font-bold tracking-wider text-ink-3">输出</div>
-              <pre className="max-h-64 overflow-auto px-2.5 py-1.5 font-mono text-[11.5px] leading-relaxed text-ink-2">{result.text}</pre>
+              <pre className="max-h-64 overflow-auto px-2.5 py-1.5 font-mono text-meta leading-relaxed text-ink-2">{result.text}</pre>
             </>
           )}
         </div>
@@ -976,16 +976,16 @@ function DraftCard({
 }) {
   return (
     <div className={`mt-2 max-w-[min(72ch,86%)] overflow-hidden rounded-[10px] border ${adopted ? 'border-success' : 'border-ai'} bg-card`}>
-      <div className={`flex items-center gap-2 px-3 py-1.5 text-[11.5px] ${adopted ? 'bg-success/10' : 'bg-ai/10'}`}>
+      <div className={`flex items-center gap-2 px-3 py-1.5 text-meta ${adopted ? 'bg-success/10' : 'bg-ai/10'}`}>
         <span className={`font-bold tracking-wide ${adopted ? 'text-success' : 'text-ai'}`}>
           {adopted ? '意图建议 · 已确认下发' : '意图建议 · 待确认'}
         </span>
         <span className="ml-auto font-mono text-[11px] text-ink-3">{intent.id}</span>
       </div>
       <div className="px-3 pb-1.5 pt-2.5">
-        <div className="text-[13.5px] font-semibold text-ink-1">{intent.title}</div>
+        <div className="text-body font-semibold text-ink-1">{intent.title}</div>
         {intent.description && (
-          <div className="mt-1 text-[12.5px] text-ink-2">
+          <div className="mt-1 text-ui text-ink-2">
             <MiniMarkdown text={intent.description} />
           </div>
         )}
@@ -1067,13 +1067,13 @@ function Composer({
                 onClick={() => onPickMention(it.id)}
               >
                 <span className="flex-none font-mono text-[11px] text-ink-3">{it.id}</span>
-                <span className="min-w-0 flex-1 truncate text-[12.5px] text-ink-1">{it.title}</span>
+                <span className="min-w-0 flex-1 truncate text-ui text-ink-1">{it.title}</span>
                 <span className="flex-none text-[11px] text-ink-3">{it.status}</span>
               </button>
             ))}
           </div>
           <button
-            className="w-full border-t border-hairline py-1.5 text-[11.5px] text-ink-3 hover:text-ink-1"
+            className="w-full border-t border-hairline py-1.5 text-meta text-ink-3 hover:text-ink-1"
             onClick={onCloseMentions}
           >
             取消
@@ -1085,7 +1085,7 @@ function Composer({
       {attached.length > 0 && (
         <div className="mb-2 flex flex-wrap gap-1.5">
           {attached.map((f, i) => (
-            <span key={f.path} className="inline-flex max-w-[min(280px,100%)] items-center gap-1.5 rounded-full border border-[var(--border)] bg-surface-2 px-2.5 py-0.5 text-[11.5px] text-ink-2">
+            <span key={f.path} className="inline-flex max-w-[min(280px,100%)] items-center gap-1.5 rounded-full border border-[var(--border)] bg-surface-2 px-2.5 py-0.5 text-meta text-ink-2">
               {isImageAttachment(f.mime) && thumbs[f.path] && (
                 <img src={thumbs[f.path]} alt="" aria-hidden="true" className="h-6 w-6 flex-none rounded object-cover" />
               )}
@@ -1112,11 +1112,11 @@ function Composer({
               onSend()
             }
           }}
-          className="block w-full resize-none rounded-t-lg bg-transparent px-3.5 pb-2 pt-2.5 text-[13.5px] leading-relaxed text-ink-1 outline-none disabled:opacity-60"
+          className="block w-full resize-none rounded-t-lg bg-transparent px-3.5 pb-2 pt-2.5 text-body leading-relaxed text-ink-1 outline-none disabled:opacity-60"
         />
         <div className="flex min-h-[30px] items-center gap-1 px-1.5 pb-1.5">
           <button
-            className="flex h-7 w-7 items-center justify-center rounded-md font-mono text-[15px] font-bold text-ink-3 hover:bg-surface-3 hover:text-ink-1 disabled:opacity-40"
+            className="flex h-7 w-7 items-center justify-center rounded-md font-mono text-h4 font-bold text-ink-3 hover:bg-surface-3 hover:text-ink-1 disabled:opacity-40"
             title="引用意图"
             disabled={!enabled}
             onClick={() => {
@@ -1138,7 +1138,7 @@ function Composer({
           </button>
           <span className="mx-0.5 h-4 w-px bg-hairline" />
           <button
-            className="ml-auto rounded-lg bg-primary-solid px-4 py-1.5 text-[12.5px] font-semibold tracking-wide text-primary-foreground hover:opacity-90 disabled:opacity-45"
+            className="ml-auto rounded-lg bg-primary-solid px-4 py-1.5 text-ui font-semibold tracking-wide text-primary-foreground hover:opacity-90 disabled:opacity-45"
             disabled={!enabled || sending || !text.trim()}
             onClick={onSend}
           >

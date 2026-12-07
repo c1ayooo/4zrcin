@@ -177,7 +177,6 @@ export function FocusPanel({
             compact
             icon={Crosshair}
             title="选择一个意图"
-            description="选定意图后，这里显示它的热/温/冷焦点投影与截取依据。"
           />
         )}
         {target && !loading && page && page.facts.length === 0 && (
@@ -185,7 +184,7 @@ export function FocusPanel({
             compact
             icon={Crosshair}
             title={layer === 'cold' ? '冷层没有更多事实' : '该意图没有热/温事实'}
-            description={layer === 'cold' ? '这一意图的事实已经全部列完。' : '切到冷层可读其余事实；索引截断不代表事实不存在。'}
+            description={layer === 'cold' ? '这一意图的事实已经全部列完。' : '切到冷层可读其余事实。'}
             action={layer === 'cold' ? undefined : (
               <Button size="sm" variant="outline" onClick={() => setLayer('cold')}>查看冷层</Button>
             )}

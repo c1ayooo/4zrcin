@@ -57,8 +57,16 @@ export function SettingsPage() {
  // 轮询，重新采用/在线切换的确认不需要手动刷新页面。
  const route = usePoll(api.llmRoute, 15000)
  const [tab, setTab] = useState<SettingsTab>('model')
- return <Page title="设置" subtitle="管理模型网关、扩展工具和实例级运行参数。">
+ return <Page title="设置">
   <div className="zrcin-settings @container mx-auto w-full max-w-[104rem] space-y-6">
+   {/* 读取失败是页面级状态：整个设置页只有这一处出口、一律 destructive——
+       曾经每个面板各渲染一份，红黄两色还会同屏重复。放在限宽容器里，
+       宽屏下与页签、面板同宽。 */}
+   {settings.error && (
+    <div role="alert">
+     <Callout tone="destructive">读取设置失败：{settings.error}</Callout>
+    </div>
+   )}
    <SettingsTabs tab={tab} onTab={setTab} />
    <div role="tabpanel" id="settings-panel-model" aria-labelledby="settings-tab-model" hidden={tab !== 'model'} className="grid items-start gap-4 @min-[70rem]:grid-cols-2">
     {/* 模型半区由账号链卡承载：无链时它是预填当前连接的起始表单，有链时
@@ -215,7 +223,6 @@ function GatewayPanel({ settings }: { settings: AsyncState<SettingsView> }) {
   ) : <p className="text-[11px] text-ink-3">配置由操作员直接写在 cyber.yaml。</p>}
   <div aria-live="polite" className="space-y-2">
    {apply && <Callout tone={apply.tone}>{apply.text}</Callout>}
-   {settings.error && <Callout tone="destructive">读取设置失败：{settings.error}</Callout>}
   </div>
  </Panel>
 }
@@ -459,7 +466,6 @@ export function ExtensionsPanel({ settings }: { settings: AsyncState<SettingsVie
    </span>
   </div>
   {data?.product_error && <Callout tone="destructive">已保存的产品配置无法解析：<span className="zrcin-break">{data.product_error}</span></Callout>}
-  {settings.error && <Callout tone="destructive">读取设置失败：{settings.error}</Callout>}
   <form noValidate onSubmit={(event) => { event.preventDefault(); void save() }} className="space-y-4">
    <fieldset disabled={busy||settings.loading||!data} className="space-y-4">
     <div className="block space-y-1.5">
@@ -682,7 +688,6 @@ export function TrafficRetentionPanel({ settings }: { settings: AsyncState<Setti
   <div aria-live="polite" className="space-y-2">
    {apply && <Callout tone={apply.tone}>{apply.text}</Callout>}
    {error && <Callout tone="destructive">{error}</Callout>}
-   {settings.error && <Callout tone="warning">读取设置失败：{settings.error}</Callout>}
   </div>
  </Panel>
 }
@@ -853,7 +858,7 @@ export function OptionalToolsPanel({ settings }: { settings: AsyncState<Settings
    选择宿主开放给会话的可选能力组。不勾选任何组 = 全部启用（harness 缺省）。
   </p>
   {registry.length === 0 ? (
-   <EmptyState compact title="没有可配置的工具组" description="上游引擎没有声明可选工具组。" />
+   <EmptyState compact title="没有可配置的工具组" />
   ) : (
    <fieldset disabled={busy || !data} className="space-y-2">
     {registry.map(tool => (
@@ -881,7 +886,6 @@ export function OptionalToolsPanel({ settings }: { settings: AsyncState<Settings
   <div aria-live="polite" className="space-y-2">
    {apply && <Callout tone={apply.tone}>{apply.text}</Callout>}
    {error && <Callout tone="destructive">{error}</Callout>}
-   {settings.error && <Callout tone="warning">读取设置失败：{settings.error}</Callout>}
   </div>
  </Panel>
 }
@@ -987,7 +991,7 @@ function SkillsPanel() {
    </Button>
   </div>
   {library.loading && !library.data ? <SkeletonList count={3} /> : skills.length === 0 ? (
-   <EmptyState compact title="技能库为空" description="上传一个含 SKILL.md 的 zip；内置技能由控制面启动时装入。" />
+   <EmptyState compact title="技能库为空" description="上传一个含 SKILL.md 的 zip。" />
   ) : (
    <ul className="space-y-1.5">
     {skills.map(skill => (
@@ -1093,7 +1097,7 @@ export function ObservabilityPanel({ settings }: { settings: AsyncState<Settings
    把宿主的工具、命令与进程观测导出到 OpenTelemetry。填 OTLP 端点即启用；不配置则不导出。
   </p>
   {rows.length === 0 ? (
-   <EmptyState compact title="未配置 OTLP 端点" description="添加 OTEL_EXPORTER_OTLP_ENDPOINT 后，节点会随导出开启三类观测。" />
+   <EmptyState compact title="未配置 OTLP 端点" description="添加 OTEL_EXPORTER_OTLP_ENDPOINT 后开启观测导出。" />
   ) : (
    <div className="space-y-2">
     {rows.map((row, index) => (
@@ -1151,7 +1155,6 @@ export function ObservabilityPanel({ settings }: { settings: AsyncState<Settings
    {apply && <Callout tone={apply.tone}>{apply.text}</Callout>}
    {(fieldError || draftProblem) && <Callout tone="destructive">{fieldError || draftProblem}</Callout>}
    {error && <Callout tone="destructive">{error}</Callout>}
-   {settings.error && <Callout tone="warning">读取设置失败：{settings.error}</Callout>}
   </div>
  </Panel>
 }
@@ -1335,7 +1338,7 @@ function AccountPanel() {
    <SettingsField id={id('rename-user')} label="新用户名" hintID={id('rename-user-hint')} hint="3–32 位字母、数字、下划线或连字符。">
     <Input id={id('rename-user')} aria-label="新用户名" aria-describedby={id('rename-user-hint')} type="text" autoComplete="username" spellCheck={false} autoCapitalize="none" enterKeyHint="next" value={newName} onChange={e=>{setNewName(e.target.value); setRenameError(''); setRenameNotice('')}} placeholder="新的登录用户名" />
    </SettingsField>
-   <SettingsField id={id('rename-pass')} label="当前密码" hint="修改任何账号信息都要先确认当前密码。">
+   <SettingsField id={id('rename-pass')} label="当前密码">
     <Input id={id('rename-pass')} aria-label="当前密码" type="password" autoComplete="current-password" enterKeyHint="done" value={renamePass} onChange={e=>{setRenamePass(e.target.value); setRenameError('')}} />
    </SettingsField>
    <div aria-live="polite" className="space-y-2">
@@ -1595,7 +1598,6 @@ export function ReconCard({ settings }: { settings: AsyncState<SettingsView> }) 
    <div aria-live="polite" className="space-y-2">
     {notice && <Callout tone={notice.tone}>{notice.text}</Callout>}
     {error && <Callout tone="destructive">{error}</Callout>}
-    {settings.error && <Callout tone="warning">读取设置失败：{settings.error}</Callout>}
    </div>
    <div className="zrcin-settings-actions flex flex-wrap items-center gap-2">
     <Button onClick={() => void save()} disabled={busy || !data || !dirty || !limitValid}>

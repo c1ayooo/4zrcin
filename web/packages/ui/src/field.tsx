@@ -22,12 +22,12 @@ export interface FieldProps {
 export function Field({ label, hint, error, className, children }: FieldProps) {
   return (
     <label className={cn('block space-y-1.5', className)}>
-      <span className="block text-[12px] font-medium leading-4 text-ink-2">{label}</span>
+      <span className="block text-caption font-medium leading-4 text-ink-2">{label}</span>
       {children}
       {error ? (
-        <span className="block text-[11px] leading-4 text-destructive">{error}</span>
+        <span className="block text-meta leading-4 text-destructive">{error}</span>
       ) : hint ? (
-        <span className="block text-[11px] leading-4 text-ink-3">{hint}</span>
+        <span className="block text-meta leading-4 text-ink-3">{hint}</span>
       ) : null}
     </label>
   )

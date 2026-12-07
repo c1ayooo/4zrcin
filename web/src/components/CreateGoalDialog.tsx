@@ -86,7 +86,7 @@ export function CreateGoalDialog({
               setInvalid(false)
             }}
           />
-          <Field label="起点" hint="可选：现在的状态、已知资产或已经确认的部分；会交给指挥官作为判断背景">
+          <Field label="起点">
             <Textarea
               rows={2}
               value={start}
@@ -97,7 +97,7 @@ export function CreateGoalDialog({
           </Field>
           <Field
             label="终点"
-            hint={invalid ? undefined : '必填：要达成的、能判断真假的状态'}
+            hint={invalid ? undefined : '必填'}
           >
             <Textarea
               ref={statementRef}

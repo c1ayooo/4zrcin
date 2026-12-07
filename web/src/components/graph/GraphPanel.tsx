@@ -657,16 +657,17 @@ export function GraphPanel({
       scroll={false}
       className={`relative zrcin-graph-stage${timelineOpen ? ' has-timeline' : ''}`}
       meta={
-        // 一条状态线：账本计数（收纳成下拉）→ 用量 → 实时。整行 28px 高、垂直居中，
+        // 一条状态线：账本计数（收纳成下拉）→ 用量 → 实时。行高随内容
+        // （xs 控件 = control − 12px），不超过页头允许的 control-sm 上限；
         // 组间只用同一条 1px 竖线（两侧各 10px），不再混字符 `|`；数字全部
         // tabular-nums。计数与快照节点都收在同一个下拉里，窄窗口也不隐藏。
-        <div className="flex h-7 items-center text-[11px] leading-4 text-ink-3">
+        <div className="flex items-center text-[11px] leading-4 text-ink-3">
           <BoardSummary board={board} running={running} loadedNodes={loadedNodes} totalNodes={totalNodes} />
           {!live && hasNewChanges && (
             <Button
               size="xs"
               variant="soft"
-              className="ml-3 h-7"
+              className="ml-3"
               onClick={refresh}
               title="账本已有新变化。刷新会重取一份新快照；旧快照的页面不会被静默拼接。"
             >
@@ -677,7 +678,7 @@ export function GraphPanel({
             <Button
               size="xs"
               variant="ghost"
-              className="ml-3 h-7"
+              className="ml-3"
               onClick={() => {
                 onSelect(null)
                 void graph.focus('')
@@ -690,13 +691,13 @@ export function GraphPanel({
           {/* The one place the project token total lives now (docs/34 §3): the
               whole project, including cached input, reported by the model. */}
           <ProjectTokens usage={board?.usage} />
-          {/* 实时呼吸灯紧贴 tokens 右侧：同一行、同一高度（h-6，与 tokens 胶囊一致），
+          {/* 实时呼吸灯紧贴 tokens 右侧：同一行、同一高度（xs，与账本触发器一致），
               中间用同一条 1px 分隔线，间距与其它组一致；窄屏也不换行、不挤压计数。 */}
           <MetaRule />
           <Button
             size="xs"
             variant="ghost"
-            className="h-6 gap-1.5 px-1.5"
+            className="gap-1.5 px-1.5"
             aria-pressed={live}
             onClick={() => setLive((value) => !value)}
             title={
@@ -756,7 +757,6 @@ export function GraphPanel({
           </DropdownMenu>
         </>
       }
-      headerClassName="min-h-10 gap-y-1 py-1.5"
     >
       {/* The canvas is the first and only full-bleed child of the page body. At
           390px the other cards wrap around it instead of taking its place. */}
@@ -1033,7 +1033,7 @@ export function GraphPanel({
             <EmptyState
               icon={Crosshair}
               title="这个项目还是空的"
-              description="点「开始运行」让指挥官按项目简报推进并派发意图；目标由你在项目创建或「新建目标」里定义，简报和内置约束可在「概览」里补改。"
+              description="点「开始运行」让指挥官推进"
               action={
                 <div className="flex gap-2">
                   <Button size="sm" variant="outline" onClick={() => onNavigate('overview')}>

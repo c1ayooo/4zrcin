@@ -52,7 +52,7 @@ export function Memory() {
   return (
     <Page
       title="指挥官记忆"
-      subtitle={state.data?.path ?? 'state.md'}
+      meta={<span className="min-w-0 max-w-[16rem] truncate font-mono text-[11px] text-ink-3" title={state.data?.path ?? 'state.md'}>{state.data?.path ?? 'state.md'}</span>}
       actions={
         <Button size="sm" onClick={save} disabled={busy || !dirty || !state.data || !!conflict}>
           {busy ? <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" /> : <Save className="h-3.5 w-3.5" />}
@@ -79,7 +79,6 @@ export function Memory() {
         <Panel bodyClassName="p-0">
           <EmptyState
             title="还没有记忆文件"
-            description="指挥官每轮都会读到的笔记；它第一次写入后会出现在这里，你也可以手动创建。"
             action={
               <Button size="sm" variant="outline" onClick={state.reload}>
                 重新读取

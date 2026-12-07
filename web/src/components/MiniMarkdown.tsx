@@ -110,9 +110,9 @@ export function MiniMarkdown({ text }: { text: string }) {
       const level = h[1].length as 1 | 2 | 3 | 4
       const cls =
         level === 1
-          ? 'mt-4 mb-2 text-[15px] font-semibold leading-6 tracking-tight text-ink'
+          ? 'mt-4 mb-2 text-h4 font-semibold leading-6 tracking-tight text-ink'
           : level === 2
-            ? 'mt-4 mb-1.5 text-[14px] font-semibold leading-5 text-ink'
+            ? 'mt-4 mb-1.5 text-body font-semibold leading-5 text-ink'
             : 'mt-3 mb-1 text-[13px] font-semibold leading-5 text-ink-2'
       out.push(
         // A real heading role so a report can be navigated by heading in a

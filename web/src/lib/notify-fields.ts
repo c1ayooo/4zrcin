@@ -17,11 +17,11 @@ export interface ChannelFieldDef {
 
 export const CHANNEL_FIELDS: Record<string, ChannelFieldDef[]> = {
   dingtalk: [
-    { key: 'webhook', label: 'Webhook 地址', type: 'text', placeholder: 'https://oapi.dingtalk.com/robot/send?access_token=…', hint: '钉钉自定义机器人的 Webhook 地址（本身即凭据，回显掩码）' },
+    { key: 'webhook', label: 'Webhook 地址', type: 'text', placeholder: 'https://oapi.dingtalk.com/robot/send?access_token=…' },
     { key: 'secret', label: '加签密钥', type: 'password', placeholder: 'SEC…（留空保持不变）', hint: '机器人安全设置选择「加签」时填写' },
     {
       key: 'auto_report', label: '自动报告', type: 'select',
-      hint: '达到级别门槛的漏洞与项目目标达成时，报告全文按 20KB 拆条直投本群',
+      hint: '达到级别门槛的漏洞与项目目标达成时触发',
       options: [
         { value: 'false', label: '不开启（仅推送通知）' },
         { value: 'true', label: '开启（正文拆条投递）' },
@@ -31,7 +31,7 @@ export const CHANNEL_FIELDS: Record<string, ChannelFieldDef[]> = {
   feishu: [
     {
       key: 'mode', label: '接入方式', type: 'select',
-      hint: '群机器人用 Webhook 地址；自建应用走 IM 消息 API，可发单聊或指定群',
+      hint: '群机器人用 Webhook 地址',
       options: [
         { value: 'webhook', label: '群自定义机器人（Webhook）' },
         { value: 'app', label: '自建应用（App ID + Secret）' },
@@ -51,24 +51,24 @@ export const CHANNEL_FIELDS: Record<string, ChannelFieldDef[]> = {
         { value: 'chat_id', label: 'chat_id（发到群）' },
       ],
     },
-    { key: 'receive_id', label: '接收者 ID', type: 'text', placeholder: '留空=发给自己；群填 oc_…', hint: '默认发给应用负责人；要发到群需先把机器人拉进群再填 chat_id', when: (v) => v.mode === 'app' },
+    { key: 'receive_id', label: '接收者 ID', type: 'text', placeholder: '留空=发给自己；群填 oc_…', hint: '要发到群需先把机器人拉进群再填 chat_id', when: (v) => v.mode === 'app' },
     {
       key: 'auto_report', label: '自动报告', type: 'select', when: (v) => v.mode === 'app',
-      hint: '达到级别门槛的漏洞与项目目标达成时，自动生成报告写入知识库并推送链接卡片',
+      hint: '达到级别门槛的漏洞与项目目标达成时触发',
       options: [
         { value: 'false', label: '不开启（仅推送通知）' },
         { value: 'true', label: '开启（写知识库 + 推报告）' },
       ],
     },
-    { key: 'wiki_space', label: '知识库名称', type: 'text', placeholder: '应用可见的知识库空间名称', hint: '保存时会真实校验应用能否访问该知识库；需先把应用加为空间成员', when: (v) => v.mode === 'app' && v.auto_report === 'true' },
-    { key: 'wiki_node', label: '父节点（可选）', type: 'text', placeholder: '留空写到知识库根', hint: '项目节点建在该父节点之下，按项目名分节点组织', when: (v) => v.mode === 'app' && v.auto_report === 'true' },
-    { key: 'wiki_base_url', label: 'Wiki 链接域名（可选）', type: 'text', placeholder: '留空用 feishu.cn 通用链接', hint: '推送卡片里报告链接的前缀，如 https://xxx.feishu.cn', when: (v) => v.mode === 'app' && v.auto_report === 'true' },
+    { key: 'wiki_space', label: '知识库名称', type: 'text', placeholder: '应用可见的知识库空间名称', hint: '需先把应用加为空间成员', when: (v) => v.mode === 'app' && v.auto_report === 'true' },
+    { key: 'wiki_node', label: '父节点（可选）', type: 'text', placeholder: '留空写到知识库根', when: (v) => v.mode === 'app' && v.auto_report === 'true' },
+    { key: 'wiki_base_url', label: 'Wiki 链接域名（可选）', type: 'text', placeholder: '留空用 feishu.cn 通用链接', when: (v) => v.mode === 'app' && v.auto_report === 'true' },
   ],
   wecom: [
     { key: 'webhook', label: 'Webhook 地址', type: 'text', placeholder: 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…' },
     {
       key: 'auto_report', label: '自动报告', type: 'select',
-      hint: '达到级别门槛的漏洞与项目目标达成时，报告全文按 4KB 拆条直投本群',
+      hint: '达到级别门槛的漏洞与项目目标达成时触发',
       options: [
         { value: 'false', label: '不开启（仅推送通知）' },
         { value: 'true', label: '开启（正文拆条投递）' },

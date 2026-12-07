@@ -206,7 +206,6 @@ export function Notifications() {
   return (
     <Page
       title="通知中心"
-      subtitle="把运行事件推送到钉钉、飞书、企业微信、Telegram、邮件或任意 Webhook。每个通道独立配置连接参数与接收的通知内容。"
       actions={
         <>
           <Button size="sm" variant="outline" onClick={() => { channels.reload(); deliveries.reload(); meta.reload() }} disabled={channels.loading}>
@@ -240,11 +239,11 @@ export function Notifications() {
               <Switch checked={settings.enabled} onCheckedChange={(v) => setSettings({ ...settings, enabled: v })} aria-label="启用通知推送" />
               <span className="text-[13px]">启用推送</span>
             </div>
-            <Field label="汇总周期（分钟）" hint="digest 模式通道的攒批时长">
+            <Field label="汇总周期（分钟）">
               <Input type="number" min={1} max={1440} value={settings.digest_minutes}
                 onChange={(e) => setSettings({ ...settings, digest_minutes: Number(e.target.value) })} />
             </Field>
-            <Field label="面板回链地址" hint="通知里「查看详情」链接的前缀；留空则不带链接" className="sm:col-span-2">
+            <Field label="面板回链地址" hint="留空则不带链接" className="sm:col-span-2">
               <Input value={settings.base_url} onChange={(e) => setSettings({ ...settings, base_url: e.target.value })} placeholder="https://…" />
             </Field>
             <div>
@@ -268,8 +267,7 @@ export function Notifications() {
         {channels.loading && !channels.data ? (
           <SkeletonList count={3} />
         ) : (channels.data?.length ?? 0) === 0 ? (
-          <EmptyState icon={Bell} title="还没有通知通道"
-            description="添加一个通道并勾选它要接收的通知内容，例如「漏洞入库」或「运行失败」。" />
+          <EmptyState icon={Bell} title="还没有通知通道" />
         ) : (
           <div className="divide-y">
             {(channels.data ?? []).map((ch) => (
@@ -308,7 +306,7 @@ export function Notifications() {
         {deliveries.loading && !deliveries.data ? (
           <SkeletonList count={3} />
         ) : (deliveries.data?.length ?? 0) === 0 ? (
-          <EmptyState icon={Bell} title="暂无投递记录" description="产生事件后这里会记录每次投递的结果。" />
+          <EmptyState icon={Bell} title="暂无投递记录" />
         ) : (
           <div className="divide-y">
             {(deliveries.data ?? []).slice(0, 100).map((d) => {
@@ -402,7 +400,7 @@ function ChannelDialog({ draft, setDraft, eventKinds, kindLabel, busy, onSave, o
             <ConfigField key={def.key} def={def} value={draft.config[def.key] ?? ''} onChange={(v) => setConfig(def.key, v)} />
           ))}
 
-          <Field label="接收的通知内容" hint="勾选该通道要接收的事件类型；全部不勾=接收全部">
+          <Field label="接收的通知内容" hint="全部不勾 = 接收全部">
             <div className="grid gap-2 rounded-md border p-3 sm:grid-cols-2">
               {eventKinds.map((k) => (
                 <label key={k.id} className="flex items-center gap-2 text-[13px]">
@@ -418,7 +416,7 @@ function ChannelDialog({ draft, setDraft, eventKinds, kindLabel, busy, onSave, o
           </Field>
 
           {draft.events.includes('vuln_recorded') && (
-            <Field label="漏洞级别门槛" hint="仅对「漏洞入库」生效；无级别语义的事件不受影响">
+            <Field label="漏洞级别门槛" hint="仅对「漏洞入库」生效">
               <Select value={draft.min_severity} onValueChange={(v) => patch({ min_severity: v })}>
                 <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>

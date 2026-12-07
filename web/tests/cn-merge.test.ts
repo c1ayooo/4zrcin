@@ -22,6 +22,15 @@ test('a caller font-size override wins over the ramp class it replaces', () => {
   assert.equal(cn('text-[13px]', 'text-ui'), 'text-ui')
 })
 
+test('text-meta joins the font-size group (and body-lg is gone from the ramp)', () => {
+  // meta (11/16, no tracking) was added as eyebrow's tracking-free twin;
+  // body-lg was removed — zero call sites, and 15px is h4's job. A missing
+  // registration would keep both font-size declarations on a conflict.
+  assert.equal(cn('text-meta', 'text-ui'), 'text-ui')
+  assert.equal(cn('text-ui', 'text-meta'), 'text-meta')
+  assert.equal(cn('text-meta', 'text-eyebrow'), 'text-eyebrow')
+})
+
 test('ramp names do not swallow ink colour classes (different groups)', () => {
   assert.equal(cn('text-ui', 'text-ink-2'), 'text-ui text-ink-2')
 })

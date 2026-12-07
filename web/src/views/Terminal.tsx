@@ -49,16 +49,11 @@ function TerminalPage({ mode }: { mode: 'shell' | 'repl' }) {
   return (
     <Page
       title={repl ? 'REPL' : '终端'}
-      subtitle={
-        repl
-          ? 'scan 宿主上的交互式会话（main-repl）：手动追问、试命令、看它怎么想。同一宿主上的项目共享这一段对话'
-          : '节点上的 shell（harness PTY）：验网段、看工具、应急处理'
-      }
       scroll={false}
       actions={
         nodes.length > 1 ? (
           <Select value={node} onValueChange={setNode}>
-            <SelectTrigger className="h-8 w-40 text-[12px]" aria-label="选择终端节点">
+            <SelectTrigger className="h-[var(--zrcin-control-sm,32px)] w-40 text-[12px]" aria-label="选择终端节点">
               <SelectValue placeholder="选择节点" />
             </SelectTrigger>
             <SelectContent>
@@ -95,7 +90,6 @@ function TerminalPage({ mode }: { mode: 'shell' | 'repl' }) {
             <EmptyState
               icon={SquareTerminal}
               title="没有可开终端的节点"
-              description="终端和 REPL 都由 harness 宿主提供。"
             >
               <p className="max-w-[420px] text-[12px] leading-relaxed text-ink-2">
                 执行节点由 Hub 发现的 <span className="font-mono">cyber-scan</span> 提供，正常情况下列表里至少有一个节点。

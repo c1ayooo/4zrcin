@@ -318,7 +318,12 @@ export function Rules() {
         {status && <StatusIndicator status={status.status} label={status.label} compact />}
         {nodeSummary && <StatusIndicator status={nodeSummary.status} label={nodeSummary.label} compact />}
       </>}
-      subtitle={`${matched} 条${searching ? ' · 搜索结果' : ''}`}
+      meta={
+        <span className="text-[11px] text-ink-3">
+          {searching ? '搜索结果 ' : ''}
+          <span className="font-mono zrcin-nums">{matched}</span> 条
+        </span>
+      }
       actions={!draft && (
         <Button
           size="sm"
@@ -442,14 +447,13 @@ export function Rules() {
                 <EmptyState
                   icon={Search}
                   title="没有匹配的规则"
-                  description="换个关键词；匹配名称、id、标签和文件名。"
+                  description="匹配名称、id、标签和文件名。"
                   action={<Button size="sm" variant="outline" onClick={() => search('')}>清空搜索</Button>}
                 />
               ) : (
                 <EmptyState
                   icon={FileCode2}
                   title="这个种类还没有规则"
-                  description="内置规则随节点上报；本实例的规则由你添加，执行者生成的条目在 gen/ 下。"
                   action={<Button size="sm" variant="outline" disabled={kindList.length === 0 || Boolean(currentKind?.per_call)} onClick={startNew}>新增规则</Button>}
                 />
               )
@@ -568,7 +572,7 @@ export function Rules() {
           {draft ? (
             <Panel title={draft.path ? '编辑规则' : '新增规则'} bodyClassName="space-y-3">
               {(!draft.path && (currentKind?.identity === 'file' || currentKind?.identity === 'none')) && (
-                <Field label="文件名" hint={`${currentKind.label}以文件名作身份，扩展名 ${currentKind.extensions[0]}`}>
+                <Field label="文件名" hint={`扩展名 ${currentKind.extensions[0]}`}>
                   <Input
                     value={draft.name}
                     onChange={(e) => setDraft({ ...draft, name: e.target.value })}
@@ -580,7 +584,7 @@ export function Rules() {
                 </Field>
               )}
               {!draft.path && currentKind?.category && (
-                <Field label="分类" hint="规则目录下 fingers/ 的一级目录，也就是这条指纹的 tag">
+                <Field label="分类" hint="fingers/ 下的一级目录">
                   <Input
                     value={draft.category}
                     onChange={(e) => setDraft({ ...draft, category: e.target.value })}
@@ -740,7 +744,7 @@ export function Rules() {
           ) : null}
 
           <Panel title="上传规则" bodyClassName="space-y-3">
-            <Field label="文件" hint="压缩包按顶层目录归入种类；单个文件按下方种类落库。单文件 16 MiB，压缩包 64 MiB（解压后 256 MiB）">
+            <Field label="文件" hint="单文件 16 MiB，压缩包 64 MiB（解压后 256 MiB）">
               <Input
                 type="file"
                 accept={accept || undefined}
@@ -750,7 +754,7 @@ export function Rules() {
                 className="text-[12px]"
               />
             </Field>
-            <Field label="种类" hint="单个文件没有顶层目录时用它归入种类">
+            <Field label="种类">
               <Select value={uploadKindID} onValueChange={setUploadKind} disabled={busy || kindList.length === 0}>
                 <SelectTrigger className="h-8" aria-label="上传种类">
                   <span>{uploadKindSpec?.label ?? '读取种类…'}</span>
@@ -765,7 +769,7 @@ export function Rules() {
               </Select>
             </Field>
             {uploadKindSpec?.category && (
-              <Field label="指纹分类" hint="指纹文件落 fingers/ 下的一层目录；留空用压缩包内目录，默认 custom">
+              <Field label="指纹分类" hint="留空用压缩包内目录">
                 <Input
                   value={uploadCategory}
                   onChange={(e) => setUploadCategory(e.target.value)}
@@ -820,7 +824,7 @@ export function Rules() {
           </Panel>
 
           <Panel title="按路径导入" bodyClassName="space-y-3">
-            <Field label="文件或目录" hint="相对 <data> 目录，或绝对路径；目录会递归导入，顶层目录是种类的保留原位置">
+            <Field label="文件或目录" hint="相对 <data> 目录，或绝对路径">
               <Input
                 id="rule-import-path"
                 value={importPath}

@@ -189,7 +189,6 @@ export function Reports({
   return (
     <Page
       title="报告"
-      subtitle="汇总项目发现与证据，生成可下载报告；账本变更后会标记为过期"
       actions={
         <Button size="sm" onClick={generate} disabled={busy || !!generating || !!pendingReport}>
           <Plus className="h-3.5 w-3.5" /> {busy ? '提交中…' : generating ? '生成中…' : pendingReport ? '已排队' : '生成报告'}
@@ -407,7 +406,6 @@ export function Reports({
           <EmptyState
             icon={FileText}
             title="还没有报告"
-            description="点右上角「生成报告」：确认后排队一次独立的报告撰写运行（不依赖指挥官或执行者），写完才出现在这里。"
           />
         )}
 
@@ -564,7 +562,7 @@ function ReportSheet({
       <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-2xl">
         <SheetHeader className="shrink-0 space-y-2 border-b border-hairline px-5 py-4 pr-12 text-left">
           <div className="zrcin-eyebrow">报告预览</div>
-          <SheetTitle className="zrcin-break font-mono text-[15px] leading-6">{report?.id}</SheetTitle>
+          <SheetTitle className="zrcin-break font-mono text-h4 leading-6">{report?.id}</SheetTitle>
           {/* The same caveat as the page header: a `?report=` deep link opens
               straight into this sheet, so the notice has to travel with it. */}
           <div data-testid="report-unfinished-preview" className="text-left">
@@ -733,7 +731,7 @@ function ReportFindingItem({
   return (
     <li className="rounded-lg border border-hairline px-3 py-2.5" data-testid="report-finding">
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-        <span className="zrcin-break min-w-0 flex-1 text-[12.5px] font-medium leading-5 text-ink">
+        <span className="zrcin-break min-w-0 flex-1 text-ui font-medium leading-5 text-ink">
           {finding.title || finding.fact || '（没有标题）'}
         </span>
         {/* The conclusion's own fact id: without it a finding is a title with no

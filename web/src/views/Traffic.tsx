@@ -39,7 +39,6 @@ export function Traffic() {
   return (
     <Page
       title="HTTP 流量"
-      subtitle="本项目执行轮观察到的请求与响应 · 自动刷新，不触发模型调用"
       scroll={false}
       className="@container"
       actions={
@@ -165,7 +164,7 @@ export function Traffic() {
                 <EmptyState
                   icon={Network}
                   title="暂无已捕获流量"
-                  description="执行者产生可观测 HTTP 请求后，会出现在这里。已有旧运行不会自动补采。"
+                  description="已有旧运行不会自动补采。"
                 />
               )}
             </div>
@@ -191,7 +190,7 @@ export function Traffic() {
               </Callout>
             )}
             {!detail.loading && !current && !detail.error && rows.length > 0 && (
-              <EmptyState compact icon={Network} title="选择一条流量" description="左侧选择一条请求，查看请求头、响应头与正文预览。" />
+              <EmptyState compact icon={Network} title="选择一条流量" />
             )}
             {current && (
               <div className="space-y-4">

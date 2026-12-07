@@ -1,6 +1,6 @@
 import { Skeleton, SkeletonList } from '@cyber/ui'
 import { cn } from '@cyber/theme'
-import { pageGutter } from './Page'
+import { pageGutter, pageHeaderMinHeight } from './Page'
 
 /**
  * Suspense fallback shaped like <Page>: the same header strip and card body, so
@@ -18,16 +18,13 @@ import { pageGutter } from './Page'
 export function PageSkeleton() {
   return (
     <div className="flex h-full min-h-0 flex-col" aria-busy="true" aria-label="页面加载中">
-      {/* Header strip: the title row's three placeholder lines and the action
-          block, at the sizes <Page> uses. */}
-      <div className={cn('zrcin-page-header flex shrink-0 items-center gap-3 border-b border-hairline py-3 sm:py-5', pageGutter)}>
-        <div className="min-w-0 space-y-2">
-          <Skeleton className="h-3 w-24" />
-          <Skeleton className="h-7 w-28" />
-          <Skeleton className="h-3.5 w-32 sm:w-72" />
-        </div>
+      {/* Header strip: the title line and the action block, at the sizes <Page>
+          uses. The height is the same site-wide floor (pageHeaderMinHeight), so
+          the lazy page lands on an identical banner. */}
+      <div className={cn('zrcin-page-header flex shrink-0 items-center gap-3 border-b border-hairline py-3.5', pageGutter, pageHeaderMinHeight)}>
+        <Skeleton className="h-7 w-40" />
         <div className="ml-auto shrink-0">
-          <Skeleton className="h-8 w-24" />
+          <Skeleton className="h-[var(--zrcin-control-sm,32px)] w-24" />
         </div>
       </div>
       {/* Body: the three metric cards and then the list card, already in the

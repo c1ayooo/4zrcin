@@ -151,7 +151,7 @@ export function OperatorInboxCard({
           <div className="flex flex-wrap items-center gap-1.5">
             <button
               type="button"
-              className="zrcin-break text-left text-[12.5px] font-medium text-ink transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              className="zrcin-break text-left text-ui font-medium text-ink transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
               onClick={() => onOpenAuthorization?.(req.id)}
               disabled={!onOpenAuthorization}
               title={onOpenAuthorization ? `在授权页打开请求 ${req.id}` : undefined}
@@ -164,14 +164,14 @@ export function OperatorInboxCard({
             {timeChip(row.at)}
           </div>
           {(req.asset || req.impact) && (
-            <div className="zrcin-break mt-0.5 text-[11.5px] leading-relaxed text-ink-2">
+            <div className="zrcin-break mt-0.5 text-meta leading-relaxed text-ink-2">
               {req.asset && <span>资产：{req.asset}</span>}
               {req.asset && req.impact && <span className="px-1 text-ink-3">·</span>}
               {req.impact && <span>影响：{req.impact}</span>}
             </div>
           )}
           {req.authorization && (
-            <div className="zrcin-break mt-0.5 text-[11.5px] leading-relaxed text-ink-2">
+            <div className="zrcin-break mt-0.5 text-meta leading-relaxed text-ink-2">
               需要授权：{req.authorization}
             </div>
           )}
@@ -217,7 +217,7 @@ export function OperatorInboxCard({
             </span>
             {timeChip(row.at)}
           </span>
-          <span className="line-clamp-2 block text-[11.5px] leading-relaxed text-ink-2">
+          <span className="line-clamp-2 block text-meta leading-relaxed text-ink-2">
             {item.request.request}
           </span>
         </button>
@@ -237,7 +237,7 @@ export function OperatorInboxCard({
             <span className="line-clamp-1 block min-w-0 text-[12px] font-medium text-ink">目标完成依据已变化</span>
             {timeChip(row.at)}
           </span>
-          <span className="line-clamp-2 block text-[11.5px] leading-relaxed text-ink-2">{item.statement}</span>
+          <span className="line-clamp-2 block text-meta leading-relaxed text-ink-2">{item.statement}</span>
         </button>
       )
     }
@@ -256,7 +256,7 @@ export function OperatorInboxCard({
           </span>
           {timeChip(row.at)}
         </span>
-        <span className="line-clamp-2 block text-[11.5px] leading-relaxed text-ink-2">
+        <span className="line-clamp-2 block text-meta leading-relaxed text-ink-2">
           {item.warnings[0]}
         </span>
       </button>

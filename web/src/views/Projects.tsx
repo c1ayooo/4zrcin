@@ -95,7 +95,7 @@ function ProjectMetric({ label, value, title }: { label: string; value: string; 
   return (
     <div className="min-w-0 px-2 py-2.5 text-center" title={title}>
       <dt className="text-[12px] leading-4 text-ink-2">{label}</dt>
-      <dd className="zrcin-nums mt-1 truncate font-mono text-[15px] font-semibold leading-5 text-ink">{value}</dd>
+      <dd className="zrcin-nums mt-1 truncate font-mono text-h4 font-semibold leading-5 text-ink">{value}</dd>
     </div>
   )
 }
@@ -207,7 +207,6 @@ export function Projects({
   return (
     <Page
       title="项目"
-      subtitle="管理项目及其账本，支持 .twproj 文件导入与导出。"
       className="@container overscroll-contain"
       actions={
         <>
@@ -288,11 +287,11 @@ export function Projects({
             </Panel>
           ) : projects.length === 0 ? (
             <Panel>
-              <EmptyState icon={FolderKanban} title="还没有项目" description="可新建项目，也可以导入已有的 .twproj 文件。" />
+              <EmptyState icon={FolderKanban} title="还没有项目" />
             </Panel>
           ) : visibleProjects.length === 0 ? (
             <Panel>
-              <EmptyState icon={SearchX} title="没有匹配的项目" description="可尝试其他项目名称、ID 或授权边界。" />
+              <EmptyState icon={SearchX} title="没有匹配的项目" />
             </Panel>
           ) : (
             <ul role="list" className="grid grid-cols-1 gap-4 @3xl:grid-cols-2 @7xl:grid-cols-3" aria-label="项目列表">
@@ -311,7 +310,7 @@ export function Projects({
                         <FolderKanban className="size-[18px]" />
                       </span>
                       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
-                        <h3 className="zrcin-break line-clamp-2 text-[16px] font-semibold leading-6 text-ink" title={p.name}>{p.name}</h3>
+                        <h3 className="zrcin-break line-clamp-2 text-h3 font-semibold leading-6 text-ink" title={p.name}>{p.name}</h3>
                         {open && <Badge variant="primary" size="sm" className="shrink-0">当前</Badge>}
                       </div>
                       <StatusIndicator

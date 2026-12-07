@@ -147,7 +147,7 @@ function PreviewBody({ file }: { file: PreviewFile }) {
       <SheetHeader className="shrink-0 space-y-2 border-b border-hairline px-5 py-4 pr-12 text-left">
         <div className="zrcin-eyebrow">证据预览</div>
         <div className="flex items-start gap-3">
-          <SheetTitle className="zrcin-break min-w-0 flex-1 font-mono text-[15px] leading-6 text-ink">
+          <SheetTitle className="zrcin-break min-w-0 flex-1 font-mono text-h4 leading-6 text-ink">
             {file.name}
           </SheetTitle>
           <Button asChild size="xs" variant="outline" className="shrink-0">

@@ -19,9 +19,9 @@ export function MetaRule({ className = '' }: { className?: string }) {
   return <span className={`mx-2.5 h-3.5 w-px shrink-0 bg-hairline ${className}`} aria-hidden />
 }
 
-/** 与 tokens 触发器同一套尺寸与圆角：28px 行内 24px 高的小胶囊。 */
+/** 与 tokens 触发器同一套尺寸与圆角：control − 12px 的小胶囊（xs 按钮同款），行内不超页头上限。 */
 const TRIGGER =
-  'group inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-sm font-mono text-[11px] text-ink-3 outline-none transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background'
+  'group inline-flex h-[calc(var(--zrcin-control,36px)-12px)] shrink-0 items-center gap-1 whitespace-nowrap rounded-sm font-mono text-[11px] text-ink-3 outline-none transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background'
 
 /** 一行明细：标签左、数值右（等宽，右对齐）。 */
 function Row({

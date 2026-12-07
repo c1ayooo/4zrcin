@@ -1,7 +1,7 @@
 import { createContext, useContext, useId, type ReactNode } from 'react'
 import { LogOut } from 'lucide-react'
 import { cn } from '@cyber/theme'
-import { Callout } from '@cyber/ui'
+import { buttonVariants, Callout } from '@cyber/ui'
 import { useScrollMemory } from '@/lib/view-memory'
 
 /**
@@ -13,8 +13,7 @@ import { useScrollMemory } from '@/lib/view-memory'
  * Header hierarchy (top → bottom, strongest → weakest):
  *   1. the page title           20px / 600 / ink-1
  *   2. the actions              one primary CTA, the rest outline / ghost
- *   3. the subtitle             12.5px / ink-2, capped to a readable measure
- *   4. the eyebrow + meta chips 11px / ink-3, mono for counters
+ *   3. the eyebrow + meta chips 11px / ink-3, mono for counters
  * The eye lands on the title, then the primary action, and only then reads the
  * supporting counters — the inverse of a header where everything is a chip.
  */
@@ -29,13 +28,19 @@ export const ProjectChromeContext = createContext<ProjectChrome | null>(null)
 
 export const pageGutter = 'px-3.5 sm:px-6 lg:px-8 min-[2200px]:px-10'
 
+/** The one header height for the whole site: the tallest row a header may hold
+ *  (`--zrcin-control-sm`) plus the two 14px paddings and the 1px border, so
+ *  every page — and the skeleton that stands in for it — lands on the same
+ *  frame and switching views never moves the banner. Content only grows past
+ *  the floor when the row wraps below 1280px. */
+export const pageHeaderMinHeight = 'min-h-[calc(var(--zrcin-control-sm,32px)+29px)]'
+
 interface PageProps {
   title: string
   /** The project's live stance, in the one slot that never moves: immediately
    *  after the page name. It answers "is this thing alive" on every page, so it
    *  must not sit among the reference counters that change once a session. */
   status?: ReactNode
-  subtitle?: ReactNode
   /** Reference only: snapshot time, layout mode, token totals. One quiet line
    *  beside the actions — never a second row under the title. */
   meta?: ReactNode
@@ -44,12 +49,10 @@ interface PageProps {
   /** Views that manage their own scrolling (split panes) pass false. */
   scroll?: boolean
   className?: string
-  /** The graph uses a shorter header to leave more height for the canvas. */
-  headerClassName?: string
 }
 
 /** The frame every view sits in: one header row, then a body that owns the scroll. */
-export function Page({ title, status, subtitle, meta, actions, children, scroll = true, className, headerClassName }: PageProps) {
+export function Page({ title, status, meta, actions, children, scroll = true, className }: PageProps) {
   const chrome = useContext(ProjectChromeContext)
   // The reading position survives leaving and re-entering a view (docs/34 §2).
   // A page that owns its own panes (`scroll={false}`) opts out by not attaching
@@ -71,9 +74,9 @@ export function Page({ title, status, subtitle, meta, actions, children, scroll 
       {/* One row, ordered by how often the eye needs it: where this is (11px
           project name, 20px page name), the live stance (the one chip that
           never moves), then reference (snapshot / layout / tokens) and finally
-          the actions. A subtitle still gets its own line, because it is prose,
-          not a counter. */}
-      <header className={cn('zrcin-page-header flex shrink-0 flex-wrap items-center gap-x-6 gap-y-2 border-b border-hairline py-3.5', pageGutter, headerClassName)}>
+          the actions. The height floor (pageHeaderMinHeight) keeps every header
+          — real or skeleton — at one site-wide height. */}
+      <header className={cn('zrcin-page-header flex shrink-0 flex-wrap items-center gap-x-6 gap-y-2 border-b border-hairline py-3.5', pageGutter, pageHeaderMinHeight)}>
         {/* A floor on the name column: without it the right-hand counters and
             actions (533px wide) keep their place and squeeze this column to 35px
             at 640, which printed the project name as 「应用…」. With the floor the
@@ -92,9 +95,6 @@ export function Page({ title, status, subtitle, meta, actions, children, scroll 
             </span>
             {status}
           </div>
-          {subtitle && (
-            <div className="zrcin-subtitle mt-1 max-w-[760px]">{subtitle}</div>
-          )}
         </div>
         <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-2 xl:ml-auto">
           {hasMetaRow && (
@@ -114,7 +114,14 @@ export function Page({ title, status, subtitle, meta, actions, children, scroll 
               href="/logout"
               aria-label="退出登录"
               title="退出登录"
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-hairline text-ink-3 transition-colors hover:border-ink-3/50 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2"
+              // The quietest control in the header: hairline border, ink-3 icon,
+              // and it only brightens on hover — the variant's louder outline
+              // colors are overridden here. The size stays icon-sm so the height
+              // still reads the control token like every other header control.
+              className={cn(
+                buttonVariants({ variant: 'outline', size: 'icon-sm' }),
+                'shrink-0 border-hairline text-ink-3 hover:border-ink-3/50 hover:bg-transparent hover:text-ink',
+              )}
             >
               <LogOut className="size-4" aria-hidden="true" />
             </a>

@@ -95,9 +95,9 @@ export const ProjectedMessage = memo(function ProjectedMessage({
           body={view.body}
           revealAt={revealAt}
           className={cn(
-            'zrcin-break min-w-0 max-w-full whitespace-pre-wrap break-words px-3 py-2 text-[12.5px] leading-relaxed',
+            'zrcin-break min-w-0 max-w-full whitespace-pre-wrap break-words px-3 py-2 text-ui leading-relaxed',
             view.checkpoint
-              ? 'rounded-lg border border-dashed border-hairline bg-surface-2/40 font-mono text-[11.5px] text-ink-2'
+              ? 'rounded-lg border border-dashed border-hairline bg-surface-2/40 font-mono text-meta text-ink-2'
               : 'rounded-2xl rounded-tl-md border border-hairline bg-card text-ink',
           )}
         />

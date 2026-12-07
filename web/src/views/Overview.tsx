@@ -239,7 +239,7 @@ export function Overview({
           <div className="flex shrink-0 flex-col gap-3">
             {startNote && (
               <Callout tone="info">
-                <span className="text-[12.5px] leading-relaxed">{startNote}</span>
+                <span className="text-ui leading-relaxed">{startNote}</span>
               </Callout>
             )}
             {stopped && (
@@ -381,12 +381,12 @@ export function Overview({
                     <ScrollText className="h-3.5 w-3.5 text-ink-3" aria-hidden="true" /> 项目简报
                     <span className="ml-auto text-[11px] font-normal text-ink-3">当前口径，可动态补充</span>
                   </summary>
-                  <p className="zrcin-break max-h-48 overflow-y-auto whitespace-pre-wrap px-3 pb-3 text-[12.5px] leading-relaxed text-ink-2">
+                  <p className="zrcin-break max-h-48 overflow-y-auto whitespace-pre-wrap px-3 pb-3 text-ui leading-relaxed text-ink-2">
                     {scope}
                   </p>
                 </details>
                 <BriefingBar board={board} />
-                <div className="flex flex-wrap gap-3 text-xs text-ink-3">
+                <div className="flex flex-wrap gap-3 text-caption text-ink-3">
                   <span>指挥官上下文 {fmtPercent(decider?.context_percent)}</span>
                   <span>交接未回执 {decider?.handoff_missing ?? 0} 轮{decider?.handoff_released ? '（已释放压力）' : ''}</span>
                   <span>非交接轮无动作 {decider?.no_action_rounds ?? 0} 轮</span>
@@ -395,7 +395,7 @@ export function Overview({
                 {(board.handoff_warnings?.length ?? 0) > 0 && (
                   <Callout tone="warning" icon={<CircleAlert className="h-4 w-4" />}>
                     <div className="space-y-1">
-                      <div className="text-[12.5px] font-medium text-ink">
+                      <div className="text-ui font-medium text-ink">
                         最近 <span className="font-mono zrcin-nums">{board.handoff_warnings!.length}</span> 个历史 run 有非致命告警（已带入下一轮提示词）
                       </div>
                       {board.handoff_warnings!.slice(0, 3).map((w) => (
@@ -414,7 +414,7 @@ export function Overview({
                 {(board.ingest_pending?.length ?? 0) > 0 && (
                   <Callout tone="warning" icon={<CircleAlert className="h-4 w-4" />}>
                     <div className="space-y-1">
-                      <div className="text-[12.5px] font-medium text-ink">
+                      <div className="text-ui font-medium text-ink">
                         最近 <span className="font-mono zrcin-nums">{board.ingest_pending!.length}</span> 个 run 已结束但交接入账未完成（修复不重跑执行者）
                       </div>
                       {board.ingest_pending!.slice(0, 3).map((w) => (
@@ -873,7 +873,6 @@ function ExecutorPanel({
             compact
             icon={Activity}
             title="没有在跑的 run"
-            description="指挥官派发意图后，这里显示每个 run 的脉搏与上下文压力。"
             action={
               <Button size="xs" variant="outline" onClick={() => onNavigate?.('runs')}>
                 查看运行
@@ -906,7 +905,6 @@ function ExecutorPanel({
             compact
             icon={Activity}
             title="还没有运行记录"
-            description="派发第一条意图后，这里显示最近 5 条 run 的状态、节点与 token。"
             action={
               <Button size="xs" variant="outline" onClick={() => onNavigate?.('runs')}>
                 查看运行
@@ -1247,7 +1245,7 @@ function GoalsPanel({
           compact
           icon={Flag}
           title="还没有目标"
-          description="目标由你定义：先写起点和终点；也可以先开跑，指挥官按简报推进，等你补充终点。达成必须挂真实证据。"
+          description="先写起点和终点；也可以先开跑，稍后补充终点。"
           action={
             <Button size="xs" variant="outline" onClick={onNew}>
               新建目标
@@ -1259,7 +1257,7 @@ function GoalsPanel({
           {goals.map((g) => (
             <li key={g.id} className="zrcin-hover-row px-3 py-3">
               <Button size="xs" variant="ghost" className="float-right" onClick={()=>onEdit(g)}>管理</Button>
-              {g.closed && <p className="text-xs text-ink-3">关闭原因：{g.closed_reason}</p>}
+              {g.closed && <p className="text-caption text-ink-3">关闭原因：{g.closed_reason}</p>}
               <div className="flex items-start gap-2.5">
                 <span className="mt-0.5 shrink-0">
                   {g.met ? (
@@ -1269,7 +1267,7 @@ function GoalsPanel({
                   )}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <div className="line-clamp-2 text-[12.5px] leading-relaxed text-ink">{g.statement}</div>
+                  <div className="line-clamp-2 text-ui leading-relaxed text-ink">{g.statement}</div>
                   {g.start && (
                     <div className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-ink-3" title={g.start}>起点：{g.start}</div>
                   )}
@@ -1496,7 +1494,6 @@ function FrontierPanel({
             compact
             icon={Target}
             title="没有待办意图"
-            description="指挥官派发或你新建意图后，这里显示每个意图挂载事实的现状。"
             action={
               <Button size="xs" variant="outline" onClick={onOpen}>
                 去图谱
@@ -1518,7 +1515,7 @@ function FrontierPanel({
             const changedText = frontierPremiseChangedText(f)
             const body = (
               <div className="min-w-0">
-                <div className="truncate text-[12.5px] text-ink">{f.title}</div>
+                <div className="truncate text-ui text-ink">{f.title}</div>
                 {markers.length > 0 && (
                   <div className="mt-1 flex flex-wrap items-center gap-1">
                     {markers.map((marker) => (
@@ -1636,7 +1633,6 @@ function FactsDisclosure({
             compact
             icon={Network}
             title="还没有事实"
-            description="执行者按交接契约写下结论后，项目图谱会把它们列在这里。"
             action={
               <Button size="xs" variant="outline" onClick={onOpen}>
                 去图谱
@@ -1648,7 +1644,7 @@ function FactsDisclosure({
             {items.map((f) => {
               const body = (
                 <div className="min-w-0">
-                  <div className="truncate text-[12.5px] text-ink">{f.title}</div>
+                  <div className="truncate text-ui text-ink">{f.title}</div>
                   <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-ink-3">
                     <span className="zrcin-break font-mono">{f.id}</span>
                     <span>证据 {f.evidence ?? 0}</span>

@@ -44,7 +44,7 @@ export function Callout({ tone = 'info', icon, onDismiss, className, children }:
     <div
       role="status"
       className={cn(
-        'flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-[12.5px] leading-relaxed text-ink-2',
+        'flex items-start gap-2.5 rounded-lg border px-3 py-2.5 text-ui leading-relaxed text-ink-2',
         toneFrame[tone],
         className,
       )}

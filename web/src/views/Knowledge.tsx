@@ -108,15 +108,25 @@ export function Knowledge() {
   return (
     <Page
       title="世界知识"
-      subtitle={`${entries.length} 条已发布（内置 ${builtinCount} · 实例 ${instanceCount}） · ${pendingCandidates} 条待晋升 · 实例共享，按需检索`}
       className="@container"
+      meta={
+        <>
+          <span className="text-[11px] text-ink-3">
+            已发布 <span className="font-mono zrcin-nums">{entries.length}</span>（内置 <span className="font-mono zrcin-nums">{builtinCount}</span> · 实例 <span className="font-mono zrcin-nums">{instanceCount}</span>）
+          </span>
+          <span aria-hidden="true" className="text-[11px] text-ink-3/40">·</span>
+          <span className="text-[11px] text-ink-3">
+            待晋升 <span className="font-mono zrcin-nums">{pendingCandidates}</span>
+          </span>
+        </>
+      }
       actions={
         <>
-          <Button size="xs" variant="outline" disabled={busy} onClick={() => act(api.reloadKB, '已重新加载磁盘条目，查询立即使用新版本。')}>
+          <Button size="sm" variant="outline" disabled={busy} onClick={() => act(api.reloadKB, '已重新加载磁盘条目，查询立即使用新版本。')}>
             <RefreshCw className="h-3.5 w-3.5" />重新加载
           </Button>
           {!editing && (
-            <Button size="xs" disabled={busy} onClick={() => edit(blank())}>
+            <Button size="sm" disabled={busy} onClick={() => edit(blank())}>
               <FilePlus2 className="h-3.5 w-3.5" />新建候选
             </Button>
           )}
@@ -221,9 +231,9 @@ export function Knowledge() {
                   title={rows.length === 0 ? (tab === 'published' ? (layer === 'all' ? '还没有已发布知识' : `没有${layer === 'builtin' ? '内置' : '实例'}条目`) : '还没有晋升候选') : '没有匹配的条目'}
                   description={rows.length === 0
                     ? (tab === 'published'
-                      ? (layer === 'all' ? '内置条目随 zrcin 发布；实例条目在本页发布后只属于当前实例。' : '切回「全部」查看其他来源的条目。')
-                      : '晋升候选由运行沉淀，也可以在右上角「新建候选」手动补充事实与来源后发布。')
-                    : '换个关键词，或清掉标签筛选。'}
+                      ? (layer === 'all' ? undefined : '切回「全部」查看其他来源的条目。')
+                      : '可在右上角「新建候选」手动补充。')
+                    : undefined}
                 />
               )}
             </div>
@@ -267,7 +277,7 @@ export function Knowledge() {
                         <Callout tone="info">这是内置条目：保存并发布只会生成当前实例的覆盖，内置文本与仓库资产都不变。</Callout>
                       )}
                       <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-                        <Field label="稳定 ID" hint="发布后以此 ID 引用；不可与已发布条目重复。">
+                        <Field label="稳定 ID" hint="不可与已发布条目重复">
                           <Input
                             required
                             disabled={editing.id_locked}
@@ -305,10 +315,10 @@ export function Knowledge() {
                           onChange={e => setEditing({...editing, entry: {...editing.entry, source_refs:e.target.value.split('\n')}})}
                         />
                       </Field>
-                      <Field label="标签" hint="逗号分隔；会出现在左侧标签筛选里。">
+                      <Field label="标签" hint="逗号分隔">
                         <Input aria-label="标签" value={(editing.entry.tags ?? []).join(',')} onChange={e => setEditing({...editing, entry: {...editing.entry, tags:e.target.value.split(',')}})} />
                       </Field>
-                      <Field label="为什么可以跨项目复用" hint="晋升理由随候选一起保存，发布前请写清楚适用边界。">
+                      <Field label="为什么可以跨项目复用">
                         <Textarea required rows={3} aria-label="为什么可以跨项目复用" value={editing.reason} onChange={e => setEditing({...editing, reason:e.target.value})} />
                       </Field>
                       {editing.entry.commands?.length ? (
@@ -365,7 +375,7 @@ export function Knowledge() {
                   <p className="text-[13px] leading-6 text-ink-2">{current.entry.description}</p>
                   {current.entry.applicability && (
                     <div className="rounded-lg border border-primary/20 bg-primary/[0.05] p-4">
-                      <h3 className="zrcin-eyebrow mb-2 normal-case tracking-normal">适用范围与前提条件</h3>
+                      <h3 className="text-meta mb-2 font-medium text-ink-3">适用范围与前提条件</h3>
                       <p className="whitespace-pre-wrap break-words text-[13px] leading-6 text-ink-2">{current.entry.applicability}</p>
                     </div>
                   )}
@@ -392,7 +402,6 @@ export function Knowledge() {
                   <EmptyState
                     icon={BookOpen}
                     title="尚无知识"
-                    description="从左侧选择条目，或点右上角「新建候选」补充事实与来源后发布。内置条目随 zrcin 二进制发布，实例条目只属于当前实例。"
                     action={<Button size="sm" variant="outline" disabled={busy} onClick={() => edit(blank())}><FilePlus2 className="h-3.5 w-3.5" />新建候选</Button>}
                   />
                 </div>

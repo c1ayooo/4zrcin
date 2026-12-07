@@ -221,7 +221,7 @@ export function RuleSourcePanel() {
           label="令牌"
           hint={form.clearToken
             ? '保存后清除已存令牌'
-            : settings.token_set ? '已存令牌；留空保持不变' : '私有仓必填；只回显是否已设置'}
+            : settings.token_set ? '已存令牌；留空保持不变' : '私有仓必填'}
         >
           <div className="flex items-center gap-2">
             <Input
@@ -248,7 +248,7 @@ export function RuleSourcePanel() {
           </div>
         </Field>
 
-        <Field label="同步代理" hint="可选；留空跟随进程环境代理">
+        <Field label="同步代理" hint="留空跟随进程环境代理">
           <Input
             value={form.proxy}
             onChange={e => change({ proxy: e.target.value })}
@@ -261,7 +261,7 @@ export function RuleSourcePanel() {
           />
         </Field>
 
-        <Field label="自动检查间隔" hint="小时；0 关闭自动检查。有更新时自动应用">
+        <Field label="自动检查间隔" hint="小时；0 关闭自动检查">
           <Input
             type="number"
             min={0}

@@ -43,7 +43,7 @@ after(async () => {
 
 test('the page body is the main landmark and the heading names it', async () => {
   await act(async () => {
-    renderer = create(React.createElement(Page, { title: '态势', subtitle: '舰队与运行态' }, '正文'))
+    renderer = create(React.createElement(Page, { title: '态势' }, '正文'))
   })
   const main = renderer!.root.findByType('main')
   assert.equal(main.props.id, 'zrcin-main')

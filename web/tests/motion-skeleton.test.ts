@@ -121,16 +121,20 @@ test('the header, three metric cards and five-row list card keep their geometry'
   const header = findAll(root, (node) => hasClass(node, 'zrcin-page-header'))[0]
   assert.ok(header, 'the header strip keeps its zrcin-page-header chrome')
   assert.ok(hasClass(header, 'shrink-0'), 'header stays a fixed-height strip')
+  // One header height for the whole site: the floor <Page> uses, imported from
+  // the same constant, so a skeleton page and its real page land identically.
+  assert.ok(
+    hasClass(header, 'min-h-[calc(var(--zrcin-control-sm,32px)+29px)]'),
+    'header keeps the shared <Page> height floor instead of its own padding scheme',
+  )
   const headerSkeletons = findAll(header, (node) => hasClass(node, 'motion-safe:animate-pulse'))
   assert.deepEqual(
     headerSkeletons.map((node) => classNames(node).filter((token) => !token.startsWith('bg-') && token !== 'motion-safe:animate-pulse' && token !== 'rounded-md')),
     [
-      ['h-3', 'w-24'],
-      ['h-7', 'w-28'],
-      ['h-3.5', 'w-32', 'sm:w-72'],
-      ['h-8', 'w-24'],
+      ['h-7', 'w-40'],
+      ['h-[var(--zrcin-control-sm,32px)]', 'w-24'],
     ],
-    'header placeholder lines and action keep their sizes',
+    'header keeps the single title line and the control-sized action block',
   )
 
   const body = findAll(root, (node) => hasClass(node, 'flex-1'))[0]

@@ -70,11 +70,11 @@ export function FileDrop({
       />
       <div className="flex flex-col gap-3 p-4">
         <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+          <div className="flex items-center gap-2 text-body font-semibold text-foreground">
             <Upload className="h-4 w-4 text-muted-foreground" />
             <span>{title}</span>
           </div>
-          {description && <p className="text-sm text-muted-foreground">{description}</p>}
+          {description && <p className="text-body text-muted-foreground">{description}</p>}
         </div>
 
         {formats.length > 0 && (
@@ -122,11 +122,11 @@ export function FileDrop({
           <Upload
             className={cn('mb-2 h-6 w-6', disabled || loading ? 'text-muted-foreground/40' : 'text-current')}
           />
-          <div className="text-sm font-medium">
+          <div className="text-body font-medium">
             {loading ? loadingText : title}
           </div>
           {hintText && (
-            <div className="mt-1 text-xs text-muted-foreground">{hintText}</div>
+            <div className="mt-1 text-caption text-muted-foreground">{hintText}</div>
           )}
           <Button
             type="button"

@@ -55,7 +55,6 @@ export function ProjectSettings({ current }: { current: string }) {
 
   return <Page
     title="项目设置"
-    subtitle="每个项目的派发默认值：执行者并发与指挥官单轮时限，留空跟随实例。"
     scroll={false}
     className="@container"
   >
@@ -95,7 +94,7 @@ export function ProjectSettings({ current }: { current: string }) {
           )}
           {index.loading && !index.data && <Skeleton className="h-40 w-full rounded-xl" />}
           {index.data && list.length === 0 && (
-            <EmptyState title="暂无项目" description="创建项目后，在这里调整它的派发默认值。" />
+            <EmptyState title="暂无项目" />
           )}
           {selected && index.data && (
             <ProjectSettingsCard

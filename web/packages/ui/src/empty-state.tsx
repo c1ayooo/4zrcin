@@ -45,14 +45,14 @@ export function EmptyState({
       <div className="space-y-1">
         <h3 className={cn(
           'font-semibold tracking-tight text-ink',
-          compact ? 'text-[13px]' : 'text-[14px]'
+          compact ? 'text-ui' : 'text-body'
         )}>
           {title}
         </h3>
         {description && (
           <p className={cn(
             'max-w-[340px] leading-relaxed text-ink-2',
-            compact ? 'text-[12px]' : 'text-[12.5px]'
+            compact ? 'text-caption' : 'text-ui'
           )}>
             {description}
           </p>

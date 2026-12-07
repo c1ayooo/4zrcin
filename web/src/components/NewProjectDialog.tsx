@@ -229,10 +229,7 @@ export function NewProjectDialog({
             </p>
           </fieldset>
 
-          <Field
-            label="项目名称（必填）"
-            hint="控制台与项目列表里的显示名，必填；目录使用与名称无关的稳定短 ID，改名不会改路径。"
-          >
+          <Field label="项目名称（必填）">
             <Input
               ref={nameRef}
               value={projectName}
@@ -249,7 +246,7 @@ export function NewProjectDialog({
 
           <Field
             label="起点（必填）"
-            hint={fieldErrors.start ? undefined : '授权范围、已知资产、背景与已经确认的部分；这段话会作为项目简报原样交给指挥官与执行者。'}
+            hint={fieldErrors.start ? undefined : '会原样交给指挥官与执行者'}
           >
             <Textarea
               ref={startRef}
@@ -269,7 +266,7 @@ export function NewProjectDialog({
 
           <Field
             label="终点（必填）"
-            hint={fieldErrors.end ? undefined : '这次测试要达成的最终状态，写成能判断真假的一句话；不会自动评分，由你（和指挥官）对照事实判断是否达成。'}
+            hint={fieldErrors.end ? undefined : '不会自动评分，由你（和指挥官）对照事实判断是否达成'}
           >
             <Textarea
               ref={endRef}

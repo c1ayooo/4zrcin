@@ -42,7 +42,7 @@ export function IntentContextEditor({
   return (
     <div className="rounded-lg border border-hairline bg-surface-2/40 px-2.5 py-2" data-intent-context-editor>
       <div className="flex items-center gap-1.5">
-        <span className="zrcin-eyebrow normal-case tracking-normal text-ink-2">上下文（引用/固定）</span>
+        <span className="text-meta font-medium text-ink-2">上下文（引用/固定）</span>
         <Badge size="sm" variant="muted" title="context_version：每次成功修改 +1；保存时带上打开时的版本">
           上下文 v{version}
         </Badge>
@@ -214,7 +214,6 @@ function ContextEditorBody({
 
       <ContextList
         title={`引用（${references.length}）`}
-        hint="这次想读的事实；不是派发门槛"
         ids={references}
         facts={factRows}
         onSelectFact={onSelectFact}
@@ -222,7 +221,6 @@ function ContextEditorBody({
       />
       <ContextList
         title={`固定（${pins.length}）`}
-        hint="操作员/指挥官希望优先出现在焦点里的上下文"
         ids={pins}
         facts={factRows}
         onSelectFact={onSelectFact}
@@ -330,7 +328,7 @@ function ContextList({
   onRemove,
 }: {
   title: string
-  hint: string
+  hint?: string
   ids: string[]
   facts: Fact[]
   onSelectFact?: (factID: string) => void
@@ -340,7 +338,7 @@ function ContextList({
     <div>
       <div className="flex items-center gap-1.5" title={hint}>
         <span className="text-[12px] font-medium text-ink-2">{title}</span>
-        <span className="truncate text-[11px] text-ink-3">{hint}</span>
+        {hint && <span className="truncate text-[11px] text-ink-3">{hint}</span>}
       </div>
       {ids.length === 0 && <div className="mt-0.5 text-[11px] text-ink-3">没有</div>}
       <div className="mt-1 space-y-1">

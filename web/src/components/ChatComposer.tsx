@@ -231,7 +231,7 @@ function Composer({ onSent, paused, runningExecutors, autoFocus = false, compact
             enterKeyHint="send"
             aria-describedby="composer-hint"
             placeholder={target === 'commander' ? '给指挥官写消息…' : '给选中的意图写消息…'}
-            className="h-12 min-h-[44px] min-w-0 flex-1 text-base leading-relaxed placeholder:text-ink-2 @sm:h-auto sm:text-[12px]"
+            className="h-12 min-h-[44px] min-w-0 flex-1 text-body leading-relaxed placeholder:text-ink-2 @sm:h-auto sm:text-[12px]"
             aria-label="下发内容"
           />
           <Button

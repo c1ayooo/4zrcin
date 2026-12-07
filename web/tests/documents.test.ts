@@ -97,7 +97,10 @@ test('the page and its nav entry are named 项目文档, and the third document 
     'utf8',
   )
   assert.match(page, /title="项目文档"/)
-  assert.match(page, /起点、终点、内置约束三份文档/)
+  // The subtitle that spelled out 「起点、终点、内置约束三份文档」 is gone; the
+  // fact now lives in the kinds list the page maps over (the exact three-kind
+  // set is pinned by the first test in this file).
+  assert.match(page, /DOCUMENT_KINDS\.map/, 'the page renders all three documents')
   assert.doesNotMatch(page, /目标（当前）/, 'the endpoint document is 终点, never 目标')
   const nav = readFileSync(fileURLToPath(new URL('../src/views/GraphView.tsx', import.meta.url)), 'utf8')
   assert.match(nav, /\{ id: 'docs', label: '项目文档'/, 'the nav entry names all three documents, not only one')

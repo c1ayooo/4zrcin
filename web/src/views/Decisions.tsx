@@ -15,7 +15,6 @@ export function Decisions({ board }: { board?: BoardResponse }) {
   return (
     <Page
       title="决策"
-      subtitle="局部意图自行推进；这里记录需要全局判断的原因、实际动作与用量。暂停或调用失败时，待处理事件会保留。"
       meta={
         d?.enabled ? (
           <>
@@ -52,7 +51,7 @@ export function Decisions({ board }: { board?: BoardResponse }) {
       {!firstLoad && !list.error && rows.length === 0 && (
         <EmptyState
           title="还没有决策记录"
-          description="指挥官每轮写一行 decisions.jsonl；没配置模型时这里是空的。配置模型并开始一轮后，这里会出现启动原因、动作与用量。"
+          description="没配置模型时为空。"
           action={<Button size="sm" variant="outline" onClick={() => list.reload()}>刷新</Button>}
         />
       )}
@@ -136,7 +135,7 @@ export function Decisions({ board }: { board?: BoardResponse }) {
                     ))}
                   </div>
                 )}
-                {(r.context_percent !== undefined || r.handoff !== undefined || r.new_facts !== undefined) && <div className="mt-2 flex flex-wrap gap-3 text-xs text-ink-3">
+                {(r.context_percent !== undefined || r.handoff !== undefined || r.new_facts !== undefined) && <div className="mt-2 flex flex-wrap gap-3 text-caption text-ink-3">
                   <span>上下文 {fmtPercent(r.context_percent)}</span><span>{r.handoff ? '交接轮' : '普通轮'}</span>
                   {r.compacted&&<span>已压缩</span>}<span>回执 {r.handoff_receipt ? '有效' : r.handoff ? '缺失' : '未要求'}</span>
                   <span>交接未回执 {r.handoff_missing ?? 0}</span>{r.handoff_released&&<span>已释放交接压力</span>}

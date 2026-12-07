@@ -47,7 +47,7 @@ export function TokenBreakdownCard({
         {view.main.map((entry) => (
           <div key={entry.key} className="min-w-0 rounded-lg border border-hairline bg-surface-2/30 px-3 py-2">
             <div className="truncate text-[11px] leading-4 text-ink-3" title={entry.label}>{entry.label}</div>
-            <div className="zrcin-nums font-mono text-[16px] font-semibold leading-6 text-ink">{entry.text}</div>
+            <div className="zrcin-nums font-mono text-h4 font-semibold leading-6 text-ink">{entry.text}</div>
             {entry.detail && <div className="zrcin-nums truncate font-mono text-[11px] leading-4 text-ink-3" title={entry.detail}>{entry.detail}</div>}
           </div>
         ))}
@@ -68,7 +68,7 @@ export function TokenBreakdownCard({
         </span>
         <span className="ml-auto inline-flex items-baseline gap-1.5">
           <span className="text-ink-3">全部（含裁判）</span>
-          <span className="zrcin-nums font-mono text-[14px] font-semibold text-ink">{view.all.text}</span>
+          <span className="zrcin-nums font-mono text-body font-semibold text-ink">{view.all.text}</span>
         </span>
       </div>
 

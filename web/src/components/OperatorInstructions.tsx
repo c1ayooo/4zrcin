@@ -302,7 +302,7 @@ export function OperatorInstructionsDialog({ onClose, onChanged }: { onClose: ()
               onChange={(event) => setText(event.target.value)}
               placeholder="例如：意图标题优先使用简体中文。"
               aria-label="持续指令正文"
-              className="min-h-[88px] text-[12.5px] leading-relaxed"
+              className="min-h-[88px] text-ui leading-relaxed"
             />
           </Field>
           <div className="flex flex-wrap items-center gap-2">
@@ -324,7 +324,7 @@ export function OperatorInstructionsDialog({ onClose, onChanged }: { onClose: ()
           </div>
         )}
         {receipt && (
-          <p data-instruction-receipt className="text-[11.5px] leading-5 text-ink-2">
+          <p data-instruction-receipt className="text-meta leading-5 text-ink-2">
             {receipt}
           </p>
         )}
@@ -442,7 +442,7 @@ function InstructionRow({
             disabled={updating}
             onChange={(event) => onDraftChange(event.target.value)}
             aria-label="修改持续指令正文"
-            className="min-h-[88px] text-[12.5px] leading-relaxed"
+            className="min-h-[88px] text-ui leading-relaxed"
           />
           <div className="flex flex-wrap items-center gap-2">
             <span className="zrcin-nums font-mono text-[11px] text-ink-3">

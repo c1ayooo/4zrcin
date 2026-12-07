@@ -102,7 +102,6 @@ export function FleetTimeline({
         compact
         icon={Activity}
         title="还没有运行时间线"
-        description="创建项目并派发意图后，每条 run 会在这里画成一根时间条。"
       />
     )
   }

@@ -72,7 +72,6 @@ export function Toolbox() {
   return (
     <Page
       title="工具与能力"
-      subtitle="查看宿主实际注册的能力、调用活跃度与本机工具文件"
       actions={
         <Button size="sm" variant="outline" disabled={refreshing} aria-label="刷新工具与能力" onClick={refresh}>
           <RefreshCw className={refreshing ? 'h-3.5 w-3.5 motion-safe:animate-spin' : 'h-3.5 w-3.5'} />
@@ -183,13 +182,7 @@ export function Toolbox() {
             <EmptyState
               icon={Wrench}
               title={query ? '没有匹配的能力' : connected ? '宿主未报告此类能力' : '暂时没有宿主目录'}
-              description={
-                query
-                  ? '尝试其他名称，或切换能力类别。'
-                  : connected
-                    ? '这里仅展示宿主已注册的项目，不从历史调用推断。'
-                    : '宿主连接恢复后刷新，项目调用记录仍可在下方查看。'
-              }
+              description={query ? undefined : connected ? undefined : '宿主连接恢复后刷新。'}
               action={query ? <Button size="sm" variant="outline" onClick={() => setQuery('')}>清除搜索</Button> : undefined}
             />
           )}
@@ -203,11 +196,7 @@ export function Toolbox() {
               <EmptyState
                 icon={Trophy}
                 title={(data.data?.runs_scanned ?? 0) === 0 ? '还没有运行日志' : '这些日志里没有工具调用'}
-                description={
-                  (data.data?.runs_scanned ?? 0) === 0
-                    ? '运行产生工具事件后，这里会显示项目调用记录。'
-                    : `已扫描 ${fmtInt(data.data?.runs_scanned ?? 0)} 份运行日志，其中没有工具调用事件。`
-                }
+                description={(data.data?.runs_scanned ?? 0) === 0 ? undefined : `已扫描 ${fmtInt(data.data?.runs_scanned ?? 0)} 份运行日志`}
               />
             ) : (
               <div>

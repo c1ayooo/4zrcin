@@ -34,7 +34,7 @@ export function RunEvidenceView({
   return (
     <div className="zrcin-inset space-y-2 rounded-md px-2.5 py-2" data-run-evidence>
       <div className="flex items-center gap-2">
-        <span className="zrcin-eyebrow normal-case tracking-normal">本次运行读到的版本</span>
+        <span className="text-meta font-medium text-ink-3">本次运行读到的版本</span>
         <span className="ml-auto min-w-0 truncate font-mono text-[11px] text-ink-3" title={run.id}>
           {run.id}
         </span>
@@ -43,7 +43,6 @@ export function RunEvidenceView({
       <div className="space-y-2 divide-y divide-hairline [&>div+div]:pt-2">
         <VersionBlock
           title="必要前提断言版本"
-          hint="冻结于派发；前提是新结论依赖的硬门槛"
           kind="premise"
           versions={run.premise_claim_versions}
           facts={facts}
@@ -53,7 +52,6 @@ export function RunEvidenceView({
         />
         <VersionBlock
           title="上下文记录版本"
-          hint="冻结于派发；引用/固定只影响阅读，不是派发门槛"
           kind="context"
           versions={run.context_fact_versions}
           facts={facts}
@@ -89,7 +87,7 @@ function VersionBlock({
   absentNote,
 }: {
   title: string
-  hint: string
+  hint?: string
   kind: EvidenceVersionKind
   versions: Record<string, number> | undefined
   facts: Pick<Fact, 'id' | 'title'>[]
@@ -104,7 +102,7 @@ function VersionBlock({
       <div className="flex items-center gap-2" title={evidenceVersionHint(kind)}>
         <span className="text-[12px] font-medium text-ink-2">{title}</span>
         <Badge size="sm" variant="muted" className="zrcin-nums font-mono">{rows.length}</Badge>
-        <span className="truncate text-[11px] text-ink-3">{hint}</span>
+        {hint && <span className="truncate text-[11px] text-ink-3">{hint}</span>}
       </div>
       {state === 'not_recorded' && (
         <div className="mt-1 rounded border border-dashed border-hairline px-2 py-1 text-[11px] text-ink-3">

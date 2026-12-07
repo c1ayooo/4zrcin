@@ -156,7 +156,7 @@ export function GlobalShell() {
           </div>
         )}
         {/* No second title bar here: every global view renders its own banner
-            (title + subtitle + actions) through <Page>, so the instance shell
+            (title + meta + actions) through <Page>, so the instance shell
             only supplies navigation. The Suspense fallback mirrors the page
             header so the banner never jumps when the lazy chunk lands. */}
         <div className="min-h-0 flex-1 overflow-hidden">

@@ -47,7 +47,7 @@ function ToggleGroupItem({ children, className, active, onClick, disabled }: Tog
       onClick={onClick}
       disabled={disabled}
       className={cn(
-        'inline-flex items-center justify-center rounded-md px-2.5 py-1 text-[12px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
+        'inline-flex items-center justify-center rounded-md px-2.5 py-1 text-caption font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
         // Selection is a raised surface, not a second brand accent: the red CTA
         // must stay the only saturated control on a page.
         active

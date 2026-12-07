@@ -190,7 +190,6 @@ export function Access({ inbox }: {
   return (
     <Page
       title="访问与交接"
-      subtitle="执行者处理登录，需要扫码或验证码时在这里接手"
       className="@container"
       actions={
         <Button
@@ -294,7 +293,7 @@ export function Access({ inbox }: {
                   <span>创建 <span className="font-mono zrcin-nums">{fmtTime(focusedRequest.created_at)}</span></span>
                   {focusedRequest.detail_requested && <span>已请求明细</span>}
                 </div>
-                <p className="text-[11.5px] leading-relaxed text-ink-3">
+                <p className="text-meta leading-relaxed text-ink-3">
                   授权本身由你在这里决定，不在这页直接放行：去概览收件箱可以「让指挥官列明细」或「标记已处理」，处理结果会回到同一条记录。
                 </p>
                 <Button size="xs" variant="outline" onClick={goInbox}>
@@ -388,12 +387,12 @@ export function Access({ inbox }: {
                       title={`打开请求 ${request.id}`}
                     >
                       <span className="flex flex-wrap items-center gap-2">
-                        <span className="line-clamp-1 text-[12.5px] font-medium text-ink">
+                        <span className="line-clamp-1 text-ui font-medium text-ink">
                           {request.action || '（没有正文）'}
                         </span>
                         <StatusIndicator compact status="warning" label={overlap.statusLabel} />
                       </span>
-                      <span className="mt-0.5 block text-[11.5px] leading-relaxed text-ink-2">
+                      <span className="mt-0.5 block text-meta leading-relaxed text-ink-2">
                         {authorizationOverlapNote(overlap)}
                       </span>
                     </button>
@@ -436,7 +435,7 @@ export function Access({ inbox }: {
                 {mode === 'cdp' ? (
                   <Field
                     label="CDP 地址"
-                    hint="连接整个浏览器，可保留多个站点的标签页。浏览器需已开启本机调试端口。"
+                    hint="浏览器需已开启本机调试端口"
                   >
                     <Input
                       required
@@ -476,7 +475,7 @@ export function Access({ inbox }: {
                     更多：命名或导入已有材料
                   </summary>
                   <div className="mt-3 space-y-3 border-t border-hairline pt-3">
-                    <Field label="名称（可选）" hint="默认自动生成；多账号时可用名称区分各自的浏览器。">
+                    <Field label="名称（可选）" hint="留空自动生成">
                       <Input
                         maxLength={100}
                         disabled={!!busy}
@@ -560,7 +559,6 @@ export function Access({ inbox }: {
               <EmptyState
                 icon={FileKey2}
                 title="还没有登录现场"
-                description="执行者申请时可以直接关联自己的浏览器，也可以手动连接。"
                 action={
                   <Button size="sm" variant="outline" onClick={() => prepare()}>
                     <Plus className="h-3.5 w-3.5" /> 连接浏览器

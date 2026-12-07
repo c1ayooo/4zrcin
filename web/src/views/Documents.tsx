@@ -36,7 +36,6 @@ export function Documents() {
   return (
     <Page
       title="项目文档"
-      subtitle="起点、终点、内置约束三份文档；模型每轮读当前版，每次保存留一版历史。"
     >
       {documents.error && (
         <Callout tone="destructive" className="mb-4">
@@ -167,7 +166,7 @@ function DocumentCard({
             onChange={(event) => setDraft(event.target.value)}
             placeholder={meta.placeholder}
             aria-label={`${title}正文`}
-            className="min-h-[220px] text-[12.5px] leading-relaxed"
+            className="min-h-[220px] text-ui leading-relaxed"
           />
           {error && (
             <p role="alert" className="text-[11px] leading-4 text-destructive">
@@ -188,7 +187,7 @@ function DocumentCard({
         </>
       ) : (
         <>
-          <div className="zrcin-break max-h-[42vh] overflow-y-auto whitespace-pre-wrap rounded-lg border border-hairline bg-surface-2/40 px-3 py-2 text-[12.5px] leading-relaxed text-ink-2">
+          <div className="zrcin-break max-h-[42vh] overflow-y-auto whitespace-pre-wrap rounded-lg border border-hairline bg-surface-2/40 px-3 py-2 text-ui leading-relaxed text-ink-2">
             {doc.text || '（空白）'}
           </div>
           <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-ink-3">

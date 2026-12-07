@@ -95,7 +95,7 @@ const GroupCard = memo(function GroupCard({ group, events, runID, sessionID, ope
         aria-expanded={open}
         onClick={() => onToggle(group.key)}
       >
-        <span className="text-xs leading-5 text-ink-3" aria-hidden="true">{open ? '▾' : '▸'}</span>
+        <span className="text-caption leading-5 text-ink-3" aria-hidden="true">{open ? '▾' : '▸'}</span>
         {/* The dot is the only live marker handed to the card: the card itself
             never animates (a whole-card effect on the highest-churn list is a
             per-frame paint cost with no extra information). */}
@@ -154,7 +154,7 @@ const GroupCard = memo(function GroupCard({ group, events, runID, sessionID, ope
             {!open && mediaPath && <MediaPreview runID={runID} path={mediaPath} />}
             {open && (
               <>
-                <div className="mb-1 flex items-center gap-2 text-xs text-ink-3">
+                <div className="mb-1 flex items-center gap-2 text-caption text-ink-3">
                   <span>{event.kind} {event.call_id}</span>
                   <Button size="xs" variant="ghost" onClick={() => onCopy(String(index), event)}>
                     {copied === String(index) ? '已复制' : '复制 JSON'}
@@ -167,13 +167,13 @@ const GroupCard = memo(function GroupCard({ group, events, runID, sessionID, ope
                 )}
                 {mediaPath && (
                   <div className="mt-2">
-                    <div className="mb-1 text-xs text-ink-3">媒体预览（点击放大）</div>
+                    <div className="mb-1 text-caption text-ink-3">媒体预览（点击放大）</div>
                     <MediaPreview runID={runID} path={mediaPath} />
                   </div>
                 )}
                 {event.raw !== undefined && (
                   <>
-                    <div className="mt-2 text-xs text-ink-3">
+                    <div className="mt-2 text-caption text-ink-3">
                       {event.kind === 'tool_call' ? '工具参数（解码）' : '原始事件 / 返回'}
                     </div>
                     <pre className="zrcin-break whitespace-pre-wrap text-[11px] text-ink-3">
@@ -263,7 +263,7 @@ export function RunEventStream({
   const latest = useLatestScroll(events.length, scope, runStreamViewport, root)
   return (
     <div ref={root} className="space-y-2">
-      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-hairline bg-card p-2 text-xs text-ink-3">
+      <div className="sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-hairline bg-card p-2 text-caption text-ink-3">
         <span className="order-last w-full text-[11px]" title="保留最近 400 条事件及本次输入">已载入 {metrics.events} 条 · {metrics.perMinute ?? '—'}/分钟 · 工具失败 {metrics.failures}/{metrics.completed}{metrics.unknown > 0 ? ` · 未知 ${metrics.unknown}` : ''}</span>
         <Button size="xs" variant="ghost" onClick={() => expand(groups.map((g) => g.key))}>全部展开</Button>
         <Button size="xs" variant="ghost" onClick={() => expand([])}>全部收起</Button>
@@ -282,12 +282,12 @@ export function RunEventStream({
           显示 {visibleGroups.length} / {groups.length} 个事件组
         </span>
       </div>
-      {error && <p role="alert" className="text-xs text-destructive">{error}</p>}
+      {error && <p role="alert" className="text-caption text-destructive">{error}</p>}
       {groups.length === 0 && (
-        <p className="px-1 py-6 text-center text-xs text-ink-3">这一条 run 还没有事件。</p>
+        <p className="px-1 py-6 text-center text-caption text-ink-3">这一条 run 还没有事件。</p>
       )}
       {groups.length > 0 && visibleGroups.length === 0 && (
-        <p className="px-1 py-6 text-center text-xs text-ink-3">当前筛选下没有事件。</p>
+        <p className="px-1 py-6 text-center text-caption text-ink-3">当前筛选下没有事件。</p>
       )}
       <div role="list" aria-label="运行事件组" className="space-y-2">
         {visibleGroups.map((group, index) => (

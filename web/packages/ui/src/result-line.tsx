@@ -24,7 +24,7 @@ export function ResultLine({ ok, title, className, children }: ResultLineProps) 
   return (
     <span
       className={cn(
-        'flex min-w-0 items-center gap-1.5 text-xs',
+        'flex min-w-0 items-center gap-1.5 text-caption',
         ok ? 'text-success' : 'text-destructive',
         className,
       )}

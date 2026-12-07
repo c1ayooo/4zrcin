@@ -43,7 +43,13 @@ export function Assets() {
   return (
     <Page
       title="资产"
-      subtitle={`${hosts.length} 主机 · ${services} 个 ip:port；报告按漏洞快照生成`}
+      meta={
+        <>
+          <span className="text-[11px] text-ink-3"><span className="font-mono zrcin-nums">{hosts.length}</span> 主机</span>
+          <span aria-hidden="true" className="text-[11px] text-ink-3/40">·</span>
+          <span className="text-[11px] text-ink-3"><span className="font-mono zrcin-nums">{services}</span> 个 ip:port</span>
+        </>
+      }
       actions={
         <Button size="sm" variant="outline" onClick={() => list.reload()} disabled={list.loading || list.refreshing}>
           <Network className="h-3.5 w-3.5" /> 刷新
@@ -80,7 +86,7 @@ export function Assets() {
               <EmptyState
                 icon={Boxes}
                 title="还没有资产"
-                description="导入 harness 的扫描结果（gogo / neutron JSONL），每个 ip:port 落一条 service 事实。"
+                description="导入扫描结果（gogo / neutron JSONL）。"
               />
             )}
 
@@ -159,8 +165,8 @@ export function Assets() {
               label="文件路径"
               hint={
                 kind === 'assets'
-                  ? '相对案例目录，或绝对路径；吃 gogo / neutron 的 JSONL'
-                  : 'HAR 文件在服务器上的位置；录制交给浏览器 / burp / mitmproxy'
+                  ? '相对案例目录，或绝对路径'
+                  : 'HAR 文件在服务器上的位置'
               }
             >
               <Input
