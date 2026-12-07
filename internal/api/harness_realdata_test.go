@@ -1,10 +1,11 @@
 package api
 
-// 真实 harness 上的产品段生效回归。产品段（fence/jev/mcp）写进 scan 与
-// Hub 的 --config 文档，Hub 分发给连接的 scan 后生效。
+// 真实 harness 上的产品段生效回归。操作员文档（含控制台写法的段）经
+// settings.Store 生成两份 --config：scan 拿全量，Hub 拿共享投影，Hub 分发给
+// 连接的 scan 后生效。
 // a. fence 裁判到达节点：bash 调用经裁判、假裁判端点收到请求，工具照常执行。
 // b. JEV 经验库经活跃会话可读。
-// c. MCP 工具名出现在模型请求的 messages（系统提示）里。
+// c. MCP 以 bash 命令（服务名=别名）暴露，执行器的 tool_result 里能看到工具清单。
 // 缺 ZRCIN_HARNESS_BIN / ZRCIN_SCAN_BIN 就跳过。
 
 import (
@@ -26,12 +27,18 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/executor"
 	"github.com/c1ayooo/4zrcin/internal/host"
 	"github.com/c1ayooo/4zrcin/internal/node"
+	"github.com/c1ayooo/4zrcin/internal/settings"
 	"github.com/c1ayooo/4zrcin/internal/skills"
 )
 
 var modelDoneCounter atomic.Int32
 
-func startRealDataHost(t *testing.T, ctx context.Context, productSections string) (*host.Host, func() []string, string) {
+const (
+	realDataFenceMarker = "TW-REALDATA-FENCE"
+	realDataMCPMarker   = "TW-REALDATA-MCP"
+)
+
+func startRealDataHost(t *testing.T, ctx context.Context, productSections, bashCmd string) (*host.Host, func() []string, string) {
 	t.Helper()
 	hubBin := os.Getenv("ZRCIN_HARNESS_BIN")
 	if hubBin == "" {
@@ -64,7 +71,7 @@ func startRealDataHost(t *testing.T, ctx context.Context, productSections string
 		w.Header().Set("Content-Type", "text/event-stream")
 		n := modelDoneCounter.Add(1)
 		if n == 1 {
-			args := quoteJSON(`{"command":"echo realdata-ok"}`)
+			args := quoteJSON(fmt.Sprintf(`{"command":"%s"}`, bashCmd))
 			fmt.Fprintf(w, "data: {\"id\":\"f\",\"object\":\"chat.completion.chunk\",\"model\":\"m\",\"choices\":[{\"index\":0,\"delta\":{\"role\":\"assistant\",\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"type\":\"function\",\"function\":{\"name\":\"bash\",\"arguments\":%s}}]},\"finish_reason\":null}]}\n\ndata: {\"id\":\"f\",\"object\":\"chat.completion.chunk\",\"choices\":[{\"index\":0,\"delta\":{},\"finish_reason\":\"tool_calls\"}]}\n\ndata: [DONE]\n\n", args)
 			return
 		}
@@ -76,13 +83,25 @@ func startRealDataHost(t *testing.T, ctx context.Context, productSections string
 		t.Fatal(err)
 	}
 	llm := fmt.Sprintf("llm:\n  provider: openai\n  base_url: %s/v1\n  api_key: k\n  model: m\n", gateway.URL)
-	scanConfig := filepath.Join(dir, "scan.yaml")
-	if err := os.WriteFile(scanConfig, []byte(llm+productSections), 0o600); err != nil {
+	// 操作员文档 → settings.Store → RuntimeConfig（scan 全量）+ SharedRuntimeConfig
+	// （Hub 共享投影）。真实 Hub 只吃投影后的文档，这条链与运行时
+	// runtimeHarnessArgs 完全一致；投影或迁移的缺口只有走这里才会暴露。
+	operator := filepath.Join(dir, "cyber.yaml")
+	if err := os.WriteFile(operator, []byte(llm+productSections), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	hubConfig := filepath.Join(dir, "hub.yaml")
-	if err := os.WriteFile(hubConfig, []byte(llm+productSections), 0o600); err != nil {
+	st, err := settings.LoadAt(filepath.Join(dir, "settings.json"), operator)
+	if err != nil {
 		t.Fatal(err)
+	}
+	cfgDir := filepath.Join(dir, "host-config")
+	scanConfig, err := st.RuntimeConfig(cfgDir)
+	if err != nil {
+		t.Fatalf("scan runtime config: %v", err)
+	}
+	hubConfig, err := st.SharedRuntimeConfig(cfgDir)
+	if err != nil {
+		t.Fatalf("hub shared config: %v", err)
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
@@ -151,11 +170,12 @@ func TestRealDataFenceJudgeReachesNode(t *testing.T) {
 		fmt.Fprint(w, `{"choices":[{"message":{"content":"ALLOW"}}]}`)
 	}))
 	defer judge.Close()
-	fence := fmt.Sprintf(`fence:
+	// 控制台写法（settings.SaveGuardrail 写出的旧键形态）：判定键在
+	// guardrail 段而不是 fence 段。投影 + 迁移后 Hub 收到的是它声明的形态。
+	fence := fmt.Sprintf(`guardrail:
   provider: llm
   mode: auto
   shadow: true
-  scope: [bash]
   llm:
     base_url: %s/v1
     model: judge
@@ -164,7 +184,7 @@ func TestRealDataFenceJudgeReachesNode(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	h, _, hostDir := startRealDataHost(t, ctx, fence)
+	h, _, hostDir := startRealDataHost(t, ctx, fence, "echo realdata-fence-ok")
 	bashExecuted, _ := runOneBashCall(t, ctx, h, hostDir)
 	if judgeHits.Load() == 0 {
 		t.Fatalf("fence judge endpoint never called (bash executed=%v)", bashExecuted)
@@ -185,7 +205,7 @@ func TestRealDataJevLibraryReadable(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	h, _, hostDir := startRealDataHost(t, ctx, jev)
+	h, _, hostDir := startRealDataHost(t, ctx, jev, "echo realdata-jev-ok")
 	bashExecuted, sessionID := runOneBashCall(t, ctx, h, hostDir)
 	if sessionID == "" {
 		t.Fatal("no session id captured")
@@ -218,16 +238,37 @@ func TestRealDataMCPToolReachesExecutor(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	h, getBodies, hostDir := startRealDataHost(t, ctx, mcp)
-	_, _ = runOneBashCall(t, ctx, h, hostDir)
+	h, _, hostDir := startRealDataHost(t, ctx, mcp, "tw-fixture --list")
 
-	bodies := getBodies()
-	for _, body := range bodies {
-		if strings.Contains(body, "tw_fixture_echo") || strings.Contains(body, "tw-fixture") {
+	// 模型回 bash tw-fixture --list；MCP 扩展拦截（服务名=别名），调
+	// tools/list；tool_result 里包含 MCP 工具名。
+	reg, err := node.New([]node.Spec{{ID: "local", AOP: h.Endpoint(), Token: h.Token(), Agent: h.Agent()}}, "local")
+	if err != nil {
+		t.Fatal(err)
+	}
+	router := reg.Executor(0)
+	work := filepath.Join(hostDir, "case")
+	os.MkdirAll(work, 0o700)
+	modelDoneCounter.Store(0)
+	var mu sync.Mutex
+	var toolTexts []string
+	req := executor.Request{IntentID: "rd-mcp", WorkDir: work, Prompt: realDataMCPMarker + " MCP tool listing", MaxTurns: 5}
+	_, _ = router.Run(ctx, req, func(ev executor.Event) {
+		if ev.Kind == "tool_result" && ev.Tool == "bash" {
+			mu.Lock()
+			toolTexts = append(toolTexts, ev.Text)
+			mu.Unlock()
+		}
+	})
+
+	mu.Lock()
+	defer mu.Unlock()
+	for _, text := range toolTexts {
+		if strings.Contains(text, "tw_fixture") {
 			return
 		}
 	}
-	t.Fatalf("MCP tool name never reached the model endpoint; %d requests, none mentioned the MCP server", len(bodies))
+	t.Fatalf("MCP tool listing never appeared in bash tool results; %d results: %v", len(toolTexts), toolTexts)
 }
 
 // ---- MCP stdio 服务端 ----
