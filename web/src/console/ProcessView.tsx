@@ -1,5 +1,5 @@
 // The exec-session process view: one row per step, expandable to the full
-// trail. Everything on the page comes from buildProcess output (ticket 01) —
+// trail. Everything on the page comes from the process model's output —
 // no content is invented here: an absent thought, output or handoff renders
 // as nothing, never as placeholder text. ConsoleView wires this in a later
 // ticket; until then the component is proven by its own tests.
@@ -201,7 +201,7 @@ function StepDetail({ step }: { step: ProcessStep }) {
 
 /**
  * One step as a row: a disclosure button whose layout is three-tier by
- * container width (实现指引 §7). At @4xl everything shares one line; from
+ * container width. At @4xl everything shares one line; from
  * @2xl the task and the result share a second line indented under the idea
  * (the success/fail mark rides the line's end); below @2xl they split again.
  * A step with no idea puts the time on the task's line instead of leaving the
@@ -239,7 +239,7 @@ function StepRow({
   const failed = step.tasks.some((t) => t.result?.ok === false)
   const settled = step.tasks.some((t) => t.result)
   const duration = taskDuration(task?.result?.duration_ms)
-  // The row's count marks (工单 3): failed tasks, facts, handoffs, artifacts —
+  // The row's count marks: failed tasks, facts, handoffs, artifacts —
   // zero reads as nothing. They sit at the end of the FIRST line (the idea
   // cell), never in the task's line: that line already carries enough chips
   // that counts squeezed the task text away (measured: 316px of a 465px row).

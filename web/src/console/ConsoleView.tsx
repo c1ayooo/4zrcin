@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Check, ChevronDown, ChevronRight, Paperclip, TriangleAlert, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Paperclip, X } from 'lucide-react'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@cyber/ui'
 import { api, ApiError } from '@/lib/api'
 import { useConsoleLocation, usePoll } from '@/lib/hooks'
@@ -7,15 +7,13 @@ import { useSessionState } from '@/lib/session-state'
 import { MiniMarkdown } from '@/components/MiniMarkdown'
 import { Page } from '@/components/Page'
 import { WorkspaceSidebar } from '@/components/WorkspaceSidebar'
-import { summarizeIntentFacts, type IntentFactRow, type IntentFactsSummary } from '@/lib/intent-detail'
+import { summarizeIntentFacts, type IntentFactsSummary } from '@/lib/intent-detail'
 import { shortAddress } from '@/lib/ioa'
-import type { ConsoleAttachment, Event, Intent, Run } from '@/lib/types'
+import type { ConsoleAttachment, Event, Intent } from '@/lib/types'
 import { isImageAttachment } from './attachment.ts'
 import {
   buildIntentGroups,
   buildFlow,
-  buildObservation,
-  buildProcess,
   consoleRounds,
   findIntent,
   findRun,
@@ -25,19 +23,15 @@ import {
   hhmm,
   intentProvenanceLine,
   groupOfIntent,
-  mergeFactsIntoFlow,
   runDuration,
   runForSession,
-  stepIdea,
-  TOOL_KINDS,
   toolCallSummary,
   type FlowItem,
   type GroupKey,
   type IntentGroup,
-  type ObsTurn,
-  type Process,
-  type ProcessStep,
 } from './model'
+import { buildProcess } from './process'
+import { ProcessView } from './ProcessView'
 import { useRunEventsStream } from './stream'
 import { SubagentsCard } from './SubagentsCard'
 
@@ -45,11 +39,13 @@ import { SubagentsCard } from './SubagentsCard'
 // ConsoleView — the runs panel as one conversation surface (docs/04 M2).
 //
 // Left column: the commander's assistant-mode session plus one group per
-// intent. Right column: structure cards (意图说明 / 交接 / 结论) and the
-// bubble flow of the selected session, with the run journal as the single
-// source the bubbles render. Bottom: a fixed composer; only the commander
-// session accepts input, and every send is one assistant round whose reply
-// streams back through the same journal the flow renders.
+// intent. Right column of an exec session: the process view — the conclusion
+// panel on top, the intent's declared facts, one row per model round-trip
+// with the full trail on expand, the collapsed event stream at the bottom.
+// The commander session keeps the bubble flow, fed by the same journal.
+// Bottom: a fixed composer; only the commander session accepts input, and
+// every send is one assistant round whose reply streams back through the
+// same journal the flow renders.
 // ---------------------------------------------------------------------------
 
 type Selection = { kind: 'commander' } | { kind: 'exec'; runID: string }
@@ -188,9 +184,6 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
   const [sending, setSending] = useState(false)
   const [composerError, setComposerError] = useState('')
   const [sessionFilter, setSessionFilter] = useSessionState('console.search', '')
-  // 执行会话右栏视图：过程（默认，人读的主线）/ 对话（气泡流）/ 观测（轮次
-  // 轨迹投影）。选择在本页持久。
-  const [execView, setExecView] = useSessionState<'process' | 'flow' | 'obs'>('console.execView', 'process')
   // 左栏分组折叠（指挥官入口除外，全部组可收可展），选择在本页持久。
   const [collapsedGroups, setCollapsedGroups] = useSessionState<Partial<Record<GroupKey, boolean>>>(
     'console.groupsCollapsed',
@@ -266,16 +259,37 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
     setShowJump(false)
   }
   // New content follows only while the operator is at the bottom; opening a
-  // session always lands on the latest content (docs/04 §1.10).
+  // session lands on the latest — except a finished exec run, which opens at
+  // the top with the follow disabled, so replays arriving later keep the
+  // conclusion on screen (and a fact-row jump stays where it jumped to).
   const flowLength = (selected.kind === 'exec' ? execEvents.length : commanderEvents.length) + drafts.length
   useEffect(() => {
     if (pinnedRef.current) scrollToLatest()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [flowLength, selected.kind, selected.kind === 'exec' ? selected.runID : 'commander'])
   useEffect(() => {
+    const finished = selected.kind === 'exec' && selectedRun && selectedRun.status !== 'running'
+    if (finished) {
+      pinnedRef.current = false
+      setShowJump(false)
+      const el = scrollRef.current
+      if (el) el.scrollTop = 0
+      return
+    }
+    pinnedRef.current = true
     requestAnimationFrame(scrollToLatest)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected.kind, selected.kind === 'exec' ? selected.runID : 'commander'])
+  // A run that turns running while watched resumes the pinned follow and
+  // jumps to the newest content.
+  useEffect(() => {
+    if (selectedRun?.status === 'running') {
+      pinnedRef.current = true
+      setShowJump(false)
+      scrollToLatest()
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedRun?.status])
 
   const uploadFiles = async (files: FileList | null) => {
     if (!files?.length) return
@@ -438,21 +452,9 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
 
   // ---- right column pieces ----
   const events = selected.kind === 'exec' ? execEvents : commanderEvents
-  // 单一时间线：journal 事件 + 意图已声明结论按时间交错（docs/04 §7）。
-  const flow = useMemo(
-    () => mergeFactsIntoFlow(buildFlow(events), selected.kind === 'exec' ? factsSummary?.rows ?? [] : []),
-    [events, selected.kind, factsSummary],
-  )
-
-  const evtBar = (
-    <EvtBar events={events} running={streamStatus === 'live'} runStatus={selectedRun?.status} />
-  )
-
-  // 观测面板：一次派生给出轮次轨迹与总览计数（docs/04 §7），只读。
-  const observation = useMemo(
-    () => (selected.kind === 'exec' ? buildObservation(events) : null),
-    [events, selected.kind],
-  )
+  // 单一时间线：journal 事件按时间交错（docs/04 §7）。事实只属于执行会话的
+  // 过程视图，气泡流不再穿插结论行。
+  const flow = useMemo(() => buildFlow(commanderEvents), [commanderEvents])
 
   // 过程视图：结论先行、一轮=一步（docs/04 §7）。事实按声明时间锚进步骤。
   const process = useMemo(
@@ -504,7 +506,10 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
             </div>
           )}
         </div>
-        {selectedRun && <SubagentsCard run={selectedRun} />}
+        {/* Subagent instances live in the registry only while the run is
+            going; after it ends the card would just occupy the space above
+            the conclusion saying nothing is running. */}
+        {selectedRun?.status === 'running' && <SubagentsCard run={selectedRun} />}
       </section>
     ) : null
 
@@ -545,21 +550,6 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
               </span>
             )}
             <span className="truncate text-[11.5px] text-ink-3">{headerMeta}</span>
-            {selected.kind === 'exec' && (
-              <div className="flex flex-none overflow-hidden rounded-md border border-[var(--border)] text-[11.5px]">
-                {([['process', '过程'], ['flow', '对话'], ['obs', '观测']] as const).map(([v, label]) => (
-                  <button
-                    key={v}
-                    onClick={() => setExecView(v)}
-                    className={`px-2.5 py-0.5 transition-colors ${
-                      execView === v ? 'bg-surface-3 font-semibold text-ink-1' : 'text-ink-3 hover:text-ink-1'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-            )}
             {streamStatus === 'live' && <span className="ml-auto whitespace-nowrap text-[11px] text-success">● SSE 已连接</span>}
             {streamStatus === 'closed' && <span className="ml-auto whitespace-nowrap text-[11px] text-ink-3">● 已结束</span>}
             {streamStatus === 'error' && <span className="ml-auto whitespace-nowrap text-[11px] text-destructive">● 流中断</span>}
@@ -568,22 +558,19 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
         <div ref={scrollRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto">
           {assistantCard}
           {cards}
-          {(selected.kind === 'commander' || execView === 'flow') && (
+          {selected.kind === 'commander' && (
             <FlowView
               items={flow}
-              empty={events.length === 0}
-              commander={selected.kind === 'commander'}
+              empty={commanderEvents.length === 0}
+              commander
               onEditLast={(t) => {
                 setText(t)
                 setComposerError('')
               }}
             />
           )}
-          {selected.kind === 'exec' && execView === 'process' && process && (
-            <ProcessView process={process} run={selectedRun} facts={factsSummary} />
-          )}
-          {selected.kind === 'exec' && execView === 'obs' && observation && (
-            <ObservationView obs={observation} run={selectedRun} facts={factsSummary} />
+          {selected.kind === 'exec' && process && (
+            <ProcessView process={process} run={selectedRun} facts={factsSummary} events={execEvents} running={selectedRun?.status === 'running'} />
           )}
           {selected.kind === 'commander' && (
             <div className="px-5 pb-2">
@@ -603,10 +590,9 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
               {adoptedFlash && <div className="mt-1 text-center text-[11.5px] text-success">已确认下发</div>}
             </div>
           )}
-          {selected.kind === 'exec' && execView === 'flow' && <div className="px-5 pb-4">{evtBar}</div>}
         </div>
 
-        {showJump && (
+        {showJump && (selected.kind === 'commander' || selectedRun?.status === 'running') && (
           <button
             onClick={scrollToLatest}
             className="absolute bottom-3 right-6 z-10 rounded-full border border-[var(--border)] bg-card px-3.5 py-1 text-[12px] font-semibold text-ink-2 shadow-lg hover:border-primary hover:text-ink-1"
@@ -943,413 +929,6 @@ function DraftCard({
           </button>
         </div>
       )}
-    </div>
-  )
-}
-
-function EvtBar({ events, running, runStatus }: { events: Event[]; running: boolean; runStatus?: string }) {
-  const [open, setOpen] = useState(false)
-  const tools = events.filter((e) => TOOL_KINDS.has(e.kind)).length
-  const failed = events.filter((e) => e.kind === 'tool_result' && e.ok === false).length
-  // The run row's own status wins: a replaying settled run must not read as
-  // 运行中 just because its stream is still open.
-  const summary = runStatus
-    ? {
-        failed: { label: '失败', cls: 'text-destructive' },
-        canceled: { label: '已取消', cls: 'text-destructive' },
-        done: { label: failed > 0 ? `${failed} 次失败` : '成功', cls: failed > 0 ? 'text-destructive' : 'text-success' },
-        running: { label: failed > 0 ? `${failed} 次失败` : '运行中', cls: failed > 0 ? 'text-destructive' : 'text-success' },
-      }[runStatus] ?? { label: runStatus, cls: 'text-ink-2' }
-    : { label: failed > 0 ? `${failed} 次失败` : running ? '运行中' : '成功', cls: failed > 0 ? 'text-destructive' : 'text-success' }
-  return (
-    <div className="overflow-hidden rounded-lg border border-[var(--border)] bg-card">
-      <button className="flex w-full flex-wrap items-center gap-2.5 px-3.5 py-2 text-left text-[12.5px] text-ink-2" onClick={() => setOpen((v) => !v)}>
-        <span className="text-[11px] text-ink-3">{open ? '▾' : '▸'}</span>
-        <b className="text-[12.5px] text-ink-1">事件流</b>
-        <span>{events.length} 条事件 · 工具 {tools} 次</span>
-        <span className={`font-semibold text-[12px] ${summary.cls}`}>{summary.label}</span>
-      </button>
-      {open && (
-        <div className="border-t border-hairline px-3.5 py-2">
-          {events.map((e, i) => {
-            const inline = TOOL_KINDS.has(e.kind)
-            return (
-              <div key={e.event_id ?? i} className={`flex items-center gap-2 rounded-md px-2 py-0.5 font-mono text-[11.5px] text-ink-2 hover:bg-surface-2 ${inline ? 'opacity-45' : ''}`}>
-                <span className="w-36 flex-none text-ink-3">
-                  {e.kind}
-                  {inline ? ' ·已内联' : ''}
-                </span>
-                <span className="min-w-0 flex-1 truncate">{(e.text ?? e.tool ?? '').slice(0, 120)}</span>
-                <span className="flex-none text-ink-3">{hhmm(e.at)}</span>
-              </div>
-            )
-          })}
-          {!events.length && <div className="py-1 text-[11.5px] text-ink-3">暂无事件</div>}
-        </div>
-      )}
-    </div>
-  )
-}
-
-function ProcessView({
-  process,
-  run,
-  facts,
-}: {
-  process: Process
-  run?: Run
-  facts: IntentFactsSummary | null
-}) {
-  const steps = process.steps
-  if (!steps.length && !facts?.rows.length) {
-    return (
-      <div className="px-5 py-10 text-center text-[11.5px] text-ink-3">
-        <span className="mx-2.5 inline-flex items-center gap-2.5 align-middle">
-          <span className="h-px w-14 bg-hairline" />
-          该会话还没有执行记录
-          <span className="h-px w-14 bg-hairline" />
-        </span>
-      </div>
-    )
-  }
-  const failures = steps.reduce((n, s) => n + s.tools.filter((t) => t.result?.ok === false).length, 0)
-  const tools = steps.reduce((n, s) => n + s.tools.length, 0)
-  const numbered = steps.filter((s) => s.id !== '')
-  const summaryFacts = process.summaryFacts
-  return (
-    <div className="flex flex-col gap-2.5 px-5 pb-4 pt-3">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-hairline bg-card px-3.5 py-2 text-[12px] text-ink-2">
-        <b className="text-[12.5px] text-ink-1">过程</b>
-        {run?.status === 'failed' || run?.status === 'canceled' ? (
-          <span className="font-semibold text-destructive">{run.status === 'failed' ? '失败' : '已取消'}</span>
-        ) : run ? (
-          <span className={`font-semibold ${failures > 0 ? 'text-destructive' : 'text-success'}`}>
-            {failures > 0 ? `${failures} 次失败` : run.status === 'running' ? '进行中' : '已完成'}
-          </span>
-        ) : null}
-        <span>{numbered.length} 步</span>
-        <span>
-          工具 {tools} 次{failures > 0 ? ` · 失败 ${failures}` : ''}
-        </span>
-        <span>
-          结论 {facts ? `${facts.active}/${facts.total}` : '—'} · 证据 {facts?.evidence ?? 0} 条
-        </span>
-        {summaryFacts.length > 0 && <span>前提/未锚定 {summaryFacts.length} 条</span>}
-      </div>
-      {summaryFacts.length > 0 && <ProcessSummaryCard rows={summaryFacts} />}
-      {steps.map((step) =>
-        step.id === '' ? <PreludeCard key={`pre-${step.at ?? '0'}`} step={step} /> : null,
-      )}
-      {numbered.map((step, i) => (
-        <StepCard key={`${step.id}-${i}`} step={step} index={i + 1} />
-      ))}
-    </div>
-  )
-}
-
-function ProcessSummaryCard({ rows }: { rows: IntentFactRow[] }) {
-  const [open, setOpen] = useState(true)
-  return (
-    <div className="overflow-hidden rounded-lg border border-hairline bg-card">
-      <button
-        className="flex w-full items-center gap-2 border-b border-hairline px-3 py-1.5 text-[11.5px] text-ink-3"
-        onClick={() => setOpen((v) => !v)}
-      >
-        <span className="text-[11px] text-ink-3">{open ? '▾' : '▸'}</span>
-        <span className="font-semibold text-ink-1">前提与未锚定记录</span>
-        <span>{rows.length} 条 · 执行前已成立或无法归属到具体步骤</span>
-      </button>
-      {open && (
-        <div className="flex flex-col gap-1 px-3 py-2">
-          {rows.map((row) => (
-            <div key={row.id} className={`flex items-center gap-2 text-[12px] ${row.withdrawn ? 'opacity-55' : ''}`}>
-              <span className={`flex-none ${row.withdrawn ? 'text-ink-3' : 'text-success'}`}>●</span>
-              <span className="min-w-0 flex-1 truncate text-ink-1">{row.title}</span>
-              {row.role === 'premise' && <Chip>前提</Chip>}
-              {row.withdrawn && <span className="flex-none text-[11px] italic text-ink-3">已撤回</span>}
-              <span className="flex-none text-[11px] text-ink-3">{row.evidence} 证据</span>
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
-  )
-}
-
-function PreludeCard({ step }: { step: ProcessStep }) {
-  const empty = !step.handoffs.length && !step.narrative && !step.tools.length && !step.artifacts.length && !step.problems.length
-  if (empty) return null
-  return (
-    <div className="overflow-hidden rounded-lg border border-dashed border-hairline bg-card">
-      <div className="flex flex-wrap items-center gap-2 border-b border-hairline px-3 py-1.5 text-[11.5px] text-ink-3">
-        <span className="font-semibold text-ink-1">开场</span>
-        <span>执行开始前注入的简报与交接</span>
-      </div>
-      <div className="flex flex-col gap-1.5 px-3 py-2">
-        {step.handoffs.map((h, i) => (
-          <div key={`ho-${i}`} className="flex gap-2 rounded-md border border-dashed border-ai/25 bg-surface-2 px-2.5 py-1.5">
-            <span className="h-fit flex-none whitespace-nowrap rounded-full bg-info/10 px-2 py-px text-[11px] font-semibold text-info">
-              {h.channel === 'peer' ? '同伴' : '注入'}
-            </span>
-            <p className="min-w-0 text-[12.5px] leading-relaxed text-ink-2">
-              <MiniMarkdown text={h.text || '（空交接）'} />
-            </p>
-          </div>
-        ))}
-        {step.artifacts.map((a, i) => (
-          <div key={`ar-${i}`} className="text-[11.5px] text-ink-2">
-            产出{a.tool ? ` · ${a.tool}` : ''}
-            {a.text ? ` · ${a.text.slice(0, 120)}` : ''}
-          </div>
-        ))}
-        {step.problems.map((p, i) => (
-          <div key={`pb-${i}`} className={`text-[11.5px] ${p.tone === 'error' ? 'text-destructive' : 'text-warning'}`}>
-            {p.tone === 'error' ? <X className="mr-1 inline size-3 -translate-y-px" aria-hidden="true" /> : <TriangleAlert className="mr-1 inline size-3 -translate-y-px" aria-hidden="true" />}
-            {p.text}
-          </div>
-        ))}
-        {step.tools.map((t, i) => (
-          <ToolBlock key={`tl-${i}`} call={t.call} result={t.result} />
-        ))}
-      </div>
-    </div>
-  )
-}
-
-function StepCard({ step, index }: { step: ProcessStep; index: number }) {
-  const [narrativeOpen, setNarrativeOpen] = useState(false)
-  const failures = step.tools.filter((t) => t.result?.ok === false).length
-  const hasNarrative = Boolean(step.narrative || step.conclusion)
-  return (
-    <div className="overflow-hidden rounded-lg border border-hairline bg-card">
-      <div className="flex flex-wrap items-center gap-2 border-b border-hairline px-3 py-1.5 text-[11.5px] text-ink-3">
-        <span className="font-semibold text-ink-1">第 {index} 步</span>
-        {step.at && (
-          <span>
-            {hhmm(step.at)}
-            {step.endedAt ? `–${hhmm(step.endedAt)}` : ''}
-          </span>
-        )}
-        {step.tools.length > 0 &&
-          (failures > 0 ? (
-            <span className="font-semibold text-destructive">· {failures} 次失败</span>
-          ) : (
-            <span className="text-success">· {step.tools.length} 次调用</span>
-          ))}
-        {step.stopReason && <span>· 结束：{step.stopReason}</span>}
-      </div>
-      <div className="flex flex-col gap-1.5 px-3 py-2">
-        {(() => {
-          const idea = stepIdea(step.narrative)
-          if (!idea && !hasNarrative) return null
-          return (
-            <div className="text-[12.5px] leading-relaxed text-ink-1">
-              <span className="mr-1.5 whitespace-nowrap rounded-full bg-surface-3 px-2 py-px text-[11px] text-ink-3">想法</span>
-              {idea || '（无文字叙述）'}
-              {hasNarrative && (
-                <button
-                  className="ml-1.5 whitespace-nowrap text-[11px] font-semibold text-info hover:underline"
-                  onClick={() => setNarrativeOpen((v) => !v)}
-                >
-                  {narrativeOpen ? '收起叙述' : '展开完整叙述'}
-                </button>
-              )}
-            </div>
-          )
-        })()}
-        {narrativeOpen && hasNarrative && (
-          <div className="rounded-md bg-surface-2 px-2.5 py-1.5 text-[12.5px] leading-relaxed text-ink-2">
-            {step.narrative && <MiniMarkdown text={step.narrative} />}
-            {step.conclusion && step.conclusion !== step.narrative && (
-              <>
-                <div className="mt-1.5 mb-0.5 text-[11px] font-bold tracking-wider text-ink-3">收尾</div>
-                <MiniMarkdown text={step.conclusion} />
-              </>
-            )}
-          </div>
-        )}
-        {step.handoffs.map((h, i) => (
-          <div key={`ho-${i}`} className="flex gap-2 rounded-md border border-dashed border-ai/25 bg-surface-2 px-2.5 py-1.5">
-            <span className="h-fit flex-none whitespace-nowrap rounded-full bg-info/10 px-2 py-px text-[11px] font-semibold text-info">
-              {h.channel === 'peer' ? '同伴' : '注入'}
-            </span>
-            <p className="min-w-0 text-[12.5px] leading-relaxed text-ink-2">
-              <MiniMarkdown text={h.text || '（空交接）'} />
-            </p>
-          </div>
-        ))}
-        {step.artifacts.map((a, i) => (
-          <div key={`ar-${i}`} className="text-[11.5px] text-ink-2">
-            产出{a.tool ? ` · ${a.tool}` : ''}
-            {a.at ? ` · ${hhmm(a.at)}` : ''}
-            {a.text ? ` · ${a.text.slice(0, 120)}` : ''}
-          </div>
-        ))}
-        {step.tools.map((t, i) => (
-          <ToolBlock key={`tl-${i}`} call={t.call} result={t.result} />
-        ))}
-        {step.problems.map((p, i) => (
-          <div key={`pb-${i}`} className={`text-[11.5px] ${p.tone === 'error' ? 'text-destructive' : 'text-warning'}`}>
-            {p.tone === 'error' ? <X className="mr-1 inline size-3 -translate-y-px" aria-hidden="true" /> : <TriangleAlert className="mr-1 inline size-3 -translate-y-px" aria-hidden="true" />}
-            {p.text}
-            {p.at ? ` · ${hhmm(p.at)}` : ''}
-          </div>
-        ))}
-        {step.facts.map((f) => (
-          <div key={f.id} className={`flex items-center gap-2 rounded-md bg-success/[0.06] px-2.5 py-1 ${f.withdrawn ? 'opacity-55' : ''}`}>
-            <span className={`flex-none ${f.withdrawn ? 'text-ink-3' : 'text-success'}`}>✔</span>
-            <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-ink-1">{f.title}</span>
-            {f.withdrawn && <span className="flex-none text-[11px] italic text-ink-3">已撤回</span>}
-            <span className="flex-none text-[11px] text-success">{f.evidence} 条证据</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  )
-}
-
-function ObservationView({
-  obs,
-  run,
-  facts,
-}: {
-  obs: ReturnType<typeof buildObservation>
-  run?: Run
-  facts: IntentFactsSummary | null
-}) {
-  const failures = obs.totals.toolFailures
-  const statusCopy =
-    run?.status === 'failed' || run?.status === 'canceled'
-      ? { label: run.status === 'failed' ? '失败' : '已取消', cls: 'text-destructive' }
-      : run
-        ? { label: failures > 0 ? `${failures} 次失败` : run.status === 'running' ? '运行中' : '成功', cls: failures > 0 ? 'text-destructive' : 'text-success' }
-        : null
-  return (
-    <div className="flex flex-col gap-2.5 px-5 pb-4 pt-3">
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-hairline bg-card px-3.5 py-2 text-[12px] text-ink-2">
-        <b className="text-[12.5px] text-ink-1">观测</b>
-        {statusCopy && <span className={`font-semibold ${statusCopy.cls}`}>{statusCopy.label}</span>}
-        <span>轮次 {obs.totals.turns}</span>
-        <span>
-          工具 {obs.totals.tools} 次{failures > 0 ? ` · 失败 ${failures}` : ''}
-        </span>
-        <span>交接 {obs.totals.handoffs}</span>
-        <span>结论 {facts ? `${facts.active}/${facts.total}` : '—'}</span>
-        <span>证据 {facts?.evidence ?? 0} 条</span>
-        {obs.totals.problems > 0 && <span className="font-semibold text-warning">问题 {obs.totals.problems}</span>}
-      </div>
-      {obs.turns.map((t, i) => (
-        <ObsTurnCard key={`${t.id}-${i}`} turn={t} index={i} />
-      ))}
-      {facts && facts.rows.length > 0 && <ObsFacts facts={facts} />}
-    </div>
-  )
-}
-
-function ObsTurnCard({ turn, index }: { turn: ObsTurn; index: number }) {
-  const empty =
-    turn.id === '' &&
-    !turn.tools.length &&
-    !turn.narrative &&
-    !turn.conclusion &&
-    !turn.handoffs.length &&
-    !turn.states.length &&
-    !turn.artifacts.length &&
-    !turn.problems.length
-  if (empty) return null
-  const prelude = turn.id === ''
-  return (
-    <div className="overflow-hidden rounded-lg border border-hairline bg-card">
-      <div className="flex flex-wrap items-center gap-2 border-b border-hairline px-3 py-1.5 text-[11.5px] text-ink-3">
-        <span className="font-semibold text-ink-1">{prelude ? '开场' : `轮 ${index}`}</span>
-        {turn.at && (
-          <span>
-            {hhmm(turn.at)}
-            {turn.endedAt ? `–${hhmm(turn.endedAt)}` : ''}
-          </span>
-        )}
-        {turn.tools.length > 0 && <span>· 工具 {turn.tools.length} 次</span>}
-        {turn.stopReason && <span>· 结束：{turn.stopReason}</span>}
-      </div>
-      <div className="flex flex-col gap-1.5 px-3 py-2">
-        {turn.narrative && (
-          <div className="text-[12.5px] leading-relaxed text-ink-1">
-            <span className="mr-1.5 rounded-full bg-surface-3 px-2 py-px text-[11px] text-ink-3">为何</span>
-            <MiniMarkdown text={turn.narrative} />
-          </div>
-        )}
-        {turn.states.map((s, i) => (
-          <div key={`st-${i}`} className="text-[11px] text-ink-3">
-            状态 {s.state}
-            {s.at ? ` · ${hhmm(s.at)}` : ''}
-          </div>
-        ))}
-        {turn.handoffs.map((h, i) => (
-          <div key={`ho-${i}`} className="flex gap-2 rounded-md border border-dashed border-ai/25 bg-surface-2 px-2.5 py-1.5">
-            <span className="h-fit flex-none whitespace-nowrap rounded-full bg-info/10 px-2 py-px text-[11px] font-semibold text-info">
-              {h.channel === 'peer' ? '同伴' : '注入'}
-            </span>
-            <p className="min-w-0 text-[12.5px] leading-relaxed text-ink-2">
-              <MiniMarkdown text={h.text || '（空交接）'} />
-            </p>
-          </div>
-        ))}
-        {turn.artifacts.map((a, i) => (
-          <div key={`ar-${i}`} className="text-[11.5px] text-ink-2">
-            产出{a.tool ? ` · ${a.tool}` : ''}
-            {a.at ? ` · ${hhmm(a.at)}` : ''}
-            {a.text ? ` · ${a.text.slice(0, 120)}` : ''}
-          </div>
-        ))}
-        {turn.tools.map((t, i) => (
-          <ToolBlock key={`tl-${i}`} call={t.call} result={t.result} />
-        ))}
-        {turn.problems.map((p, i) => (
-          <div key={`pb-${i}`} className={`text-[11.5px] ${p.tone === 'error' ? 'text-destructive' : 'text-warning'}`}>
-            {p.tone === 'error' ? <X className="mr-1 inline size-3 -translate-y-px" aria-hidden="true" /> : <TriangleAlert className="mr-1 inline size-3 -translate-y-px" aria-hidden="true" />}
-            {p.text}
-            {p.at ? ` · ${hhmm(p.at)}` : ''}
-          </div>
-        ))}
-        {turn.conclusion && turn.conclusion !== turn.narrative && (
-          <div className="mt-0.5 flex gap-2 rounded-md bg-success/[0.06] px-2.5 py-1.5 text-[12.5px] leading-relaxed text-ink-1">
-            <span className="h-fit flex-none whitespace-nowrap rounded-full bg-success/10 px-2 py-px text-[11px] font-semibold text-success">
-              结论
-            </span>
-            <p className="min-w-0">
-              <MiniMarkdown text={turn.conclusion} />
-            </p>
-          </div>
-        )}
-      </div>
-    </div>
-  )
-}
-
-function ObsFacts({ facts }: { facts: IntentFactsSummary }) {
-  return (
-    <div className="overflow-hidden rounded-lg border border-hairline bg-card">
-      <div className="flex flex-wrap items-center gap-2 border-b border-hairline px-3 py-1.5 text-[11.5px] text-ink-3">
-        <span className="font-semibold text-ink-1">事实与证据</span>
-        <span>
-          有效 {facts.active} · 撤回 {facts.withdrawn} · 证据 {facts.evidence} 条
-          {facts.truncated ? ` · 账本共 ${facts.total} 条` : ''}
-        </span>
-      </div>
-      <div className="flex flex-col gap-1 px-3 py-2">
-        {facts.rows.map((row) => (
-          <div key={row.id} className={`flex items-center gap-2 text-[12px] ${row.withdrawn ? 'opacity-55' : ''}`}>
-            <span className={`flex-none ${row.withdrawn ? 'text-ink-3' : 'text-success'}`}>●</span>
-            <span className="min-w-0 flex-1 truncate text-ink-1">{row.title}</span>
-            {row.role === 'premise' && <Chip>前提</Chip>}
-            {row.withdrawn && <span className="flex-none text-[11px] italic text-ink-3">已撤回</span>}
-            <span className="flex-none text-[11px] text-ink-3">{row.evidence} 证据</span>
-          </div>
-        ))}
-        {facts.missingPremises.length > 0 && (
-          <div className="text-[11.5px] text-warning">缺失前提 {facts.missingPremises.length} 条</div>
-        )}
-      </div>
     </div>
   )
 }

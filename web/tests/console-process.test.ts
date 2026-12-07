@@ -1,11 +1,12 @@
-// 过程模型（工单 01）：一次运行的事件序列 + 这条意图的事实行 → 一步一行
-// 所需的全部字段。纯函数，node 测试运行器直接跑，不依赖 DOM；期望值取自
-// 工单里已算好的字面量，不用与实现相同的算法重算。
+// 过程模型：一次运行的事件序列 + 这条意图的事实行 → 一步一行所需的全部
+// 字段。纯函数，node 测试运行器直接跑，不依赖 DOM；期望值取自已算好的
+// 字面量，不用与实现相同的算法重算。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   buildProcess,
   formatMs,
+  stepIdea,
   stepIdeaOf,
   taskCommand,
   taskDuration,
@@ -37,7 +38,7 @@ const fact = (id: string, over: Partial<IntentFactRow> = {}): IntentFactRow =>
     ...over,
   })
 
-/** 工单「已算好的例子」的 28 行事件，逐行照抄（时间与参数不改）。 */
+/** 主例子的 28 行事件，逐行照抄（时间与参数不改）。 */
 const mainEvents = (): Event[] => [
   event('run_started', { at: t('01:00:00.000Z') }),
   event('injected', { at: t('01:00:00.000Z'), prompt_section: 'brief', bytes: 999 } as Partial<Event>),
@@ -106,7 +107,7 @@ const mainRows = (): IntentFactRow[] => [
   fact('f_late', { createdAt: '2026-12-01T01:01:10.000Z', title: '晚到的记录' }),
 ]
 
-test('工单主例子：按模型请求切 3 步，结论提出，事实归属与合计成立', () => {
+test('主例子：按模型请求切 3 步，结论提出，事实归属与合计成立', () => {
   const p = buildProcess(mainEvents(), mainRows())
   assert.equal(p.steps.length, 3)
   assert.equal(p.prelude, undefined)
@@ -128,7 +129,7 @@ test('工单主例子：按模型请求切 3 步，结论提出，事实归属�
   assert.equal(s2.idea, 'Fetch the profile endpoint and save the body.')
   assert.equal(s2.narrative, 'Fetch the profile endpoint and save the body.\nIt needs the static token.')
   assert.equal(s2.tasks.length, 1)
-  // 验收返工 1：c2 执行期间的 http 事件给出「方法 + 路径」。
+  // c2 执行期间的 http 事件给出「方法 + 路径」。
   assert.deepEqual(s2.tasks[0].summary, {
     program: 'python3',
     label: 'python3 脚本',
@@ -164,7 +165,7 @@ test('工单主例子：按模型请求切 3 步，结论提出，事实归属�
   assert.deepEqual(p.totals, { steps: 3, tasks: 4, failedTasks: 1, problems: 1, llmMs: 55000, toolMs: 2211 })
 })
 
-test('场景 1：日志没有模型请求状态时按模型消息切步，每步没有 waitMs，结论照常', () => {
+test('日志没有模型请求状态时按模型消息切步，每步没有 waitMs，结论照常', () => {
   // 别的宿主版本不记 llm_request 状态：删除主例子的 4 条状态事件后，步骤在
   // 模型消息处打开，id 是删除后的行号；收尾的结论文本仍被提出。
   const events = mainEvents().filter((e) => !(e.kind === 'status' && e.state === 'llm_request'))
@@ -174,7 +175,7 @@ test('场景 1：日志没有模型请求状态时按模型消息切步，每步
   assert.equal(p.conclusion?.text, '## 结论\n未授权链成立。')
 })
 
-test('场景 2：模型消息既无思考也无可见文本，想法与叙述为空、fromReasoning false', () => {
+test('模型消息既无思考也无可见文本，想法与叙述为空、fromReasoning false', () => {
   // 不生成任何占位内容：模型没留下话就是空串。
   const p = buildProcess([
     event('status', { at: t('01:00:01.000Z'), state: 'llm_request' }),
@@ -186,7 +187,7 @@ test('场景 2：模型消息既无思考也无可见文本，想法与叙述为
   assert.equal(p.steps[0].fromReasoning, false)
 })
 
-test('场景 3：可见文本与思考并存，叙述取可见文本、fromReasoning false', () => {
+test('可见文本与思考并存，叙述取可见文本、fromReasoning false', () => {
   // 步骤里放一个任务，避免这一步被整步提升为结论（吸收规则由主例子覆盖）。
   const p = buildProcess([
     event('status', { at: t('01:00:01.000Z'), state: 'llm_request' }),
@@ -203,7 +204,7 @@ test('场景 3：可见文本与思考并存，叙述取可见文本、fromReaso
   assert.equal(p.steps[0].fromReasoning, false)
 })
 
-test('场景 4：原始负载缺失或形状不对时不报错，想法为空', () => {
+test('原始负载缺失或形状不对时不报错，想法为空', () => {
   // 一次性事件接口与旧日志的行没有 raw，或 raw 不是对象：读作没有思考。
   const p = buildProcess([
     event('status', { at: t('01:00:01.000Z'), state: 'llm_request' }),
@@ -216,7 +217,7 @@ test('场景 4：原始负载缺失或形状不对时不报错，想法为空', 
   assert.equal(p.steps[0].idea, '')
 })
 
-test('场景 18：思考首行超过 80 字，idea 截到 80 字以 … 结尾', () => {
+test('思考首行超过 80 字，idea 截到 80 字以 … 结尾', () => {
   const p = buildProcess([
     event('status', { at: t('01:00:01.000Z'), state: 'llm_request' }),
     modelMessage('01:00:02.000Z', [{ reasoning: { text: 'x'.repeat(90) } }]),
@@ -226,7 +227,7 @@ test('场景 18：思考首行超过 80 字，idea 截到 80 字以 … 结尾',
   assert.equal(p.steps[0].fromReasoning, true)
 })
 
-test('场景 6：没有调用 id 的结果配给最近一个还没有结果的任务', () => {
+test('没有调用 id 的结果配给最近一个还没有结果的任务', () => {
   const p = buildProcess([
     event('status', { at: t('01:00:01.000Z'), state: 'llm_request' }),
     event('tool_call', { at: t('01:00:02.000Z'), tool: 'bash', call_id: 'c1' }),
@@ -239,7 +240,7 @@ test('场景 6：没有调用 id 的结果配给最近一个还没有结果的�
   assert.equal(tasks[1].result?.text, '第二行的结果')
 })
 
-test('场景 7：没有未完成任务时的 http 事件被忽略', () => {
+test('没有未完成任务时的 http 事件被忽略', () => {
   // http 仍留在事件流里，只是不进过程：没有可挂的任务就不挂。
   const p = buildProcess([
     event('status', { at: t('01:00:01.000Z'), state: 'llm_request' }),
@@ -250,7 +251,7 @@ test('场景 7：没有未完成任务时的 http 事件被忽略', () => {
   assert.deepEqual(p.steps[0].tasks[0].http, [])
 })
 
-test('场景 5：带正文的 injected、collab_message、非信封用户消息都记交接；无正文注入不记', () => {
+test('带正文的 injected、collab_message、非信封用户消息都记交接；无正文注入不记', () => {
   // 同伴信封（记同伴、取信封正文）由主例子的第 2 步覆盖。
   const p = buildProcess([
     event('status', { at: t('01:00:01.000Z'), state: 'llm_request' }),
@@ -266,7 +267,7 @@ test('场景 5：带正文的 injected、collab_message、非信封用户消息�
   ])
 })
 
-test('场景 8：最后一步带任务且有结论文本，步骤保留、结论照常提取', () => {
+test('最后一步带任务且有结论文本，步骤保留、结论照常提取', () => {
   // 提升为结论的只有「只有文本」的最后一步；带任务的最后一步仍是步骤。
   const p = buildProcess([
     event('status', { at: t('01:00:01.000Z'), state: 'llm_request' }),
@@ -280,7 +281,7 @@ test('场景 8：最后一步带任务且有结论文本，步骤保留、结论
   assert.deepEqual(p.conclusion, { text: '## 结论\n已收口。', at: t('01:00:05.000Z'), reasoning: '收尾。' })
 })
 
-test('场景 9：整份日志没有可见文本，没有结论，最后一步保留', () => {
+test('整份日志没有可见文本，没有结论，最后一步保留', () => {
   const p = buildProcess([
     event('status', { at: t('01:00:01.000Z'), state: 'llm_request' }),
     modelMessage('01:00:02.000Z', [{ reasoning: { text: '想了一下。' } }]),
@@ -291,7 +292,7 @@ test('场景 9：整份日志没有可见文本，没有结论，最后一步保
   assert.equal(p.steps.length, 1)
 })
 
-test('场景 10：第一个模型请求之前的工具调用进开场；只有任务简报时没有开场', () => {
+test('第一个模型请求之前的工具调用进开场；只有任务简报时没有开场', () => {
   // 只有叙述不产出开场（规则 9）；用户角色的任务简报也不算交接。
   const withTool = buildProcess([
     event('run_started', { at: t('01:00:00.000Z') }),
@@ -321,18 +322,18 @@ const bashCall = (command: string): Event =>
     raw: { tool_call: { arguments: JSON.stringify({ command }) } },
   })
 
-// 场景 11：实现指引第 6 节「期望例子」表，逐行各一条（基准目录都是 /work/cases/in_1）。
+// 摘要规则的期望例子，逐行各一条（基准目录都是 /work/cases/in_1）。
 
-test('场景 11 · 表行 1：cd 掉基准目录，label 是余下命令', () => {
+test('cd 掉基准目录，label 是余下命令', () => {
   assert.deepEqual(taskSummary(bashCall('cd /work/cases/in_1 && ls -la'), '/work/cases/in_1'), {
     program: 'ls',
     label: 'ls -la',
   })
 })
 
-test('场景 11 · 表行 2：heredoc 脚本给出程序名、「脚本」标签、行数与正文 URL 的 target', () => {
+test('heredoc 脚本给出程序名、「脚本」标签、行数与正文 URL 的 target', () => {
   const command = "cd /work/cases/in_1/raw && python3 - <<'PY'\nimport requests\nr = requests.get('http://192.0.2.10:8080/api/me')\nprint(r.status_code)\nPY"
-  // 验收返工 1：没有 http 事件时，target 取正文第一个 URL 字面量（去协议）。
+  // 没有 http 事件时，target 取正文第一个 URL 字面量（去协议）。
   assert.deepEqual(taskSummary(bashCall(command), '/work/cases/in_1'), {
     program: 'python3',
     label: 'python3 脚本',
@@ -342,7 +343,7 @@ test('场景 11 · 表行 2：heredoc 脚本给出程序名、「脚本」标签
   })
 })
 
-test('场景 11 · 表行 3：分号连着的多个 cd 段，dir 取最后一个目标的相对形式', () => {
+test('分号连着的多个 cd 段，dir 取最后一个目标的相对形式', () => {
   assert.deepEqual(taskSummary(bashCall('cd /work/cases/in_1; cd raw; curl -s http://192.0.2.10:8080/me'), '/work/cases/in_1'), {
     program: 'curl',
     label: 'curl -s http://192.0.2.10:8080/me',
@@ -350,7 +351,7 @@ test('场景 11 · 表行 3：分号连着的多个 cd 段，dir 取最后一个
   })
 })
 
-test('场景 11 · 表行 4：单行解释器调用不是脚本，label 照原文', () => {
+test('单行解释器调用不是脚本，label 照原文', () => {
   assert.deepEqual(taskSummary(bashCall('cd /work/cases/in_1/raw && python3 -c "print(1)"'), '/work/cases/in_1'), {
     program: 'python3',
     label: 'python3 -c "print(1)"',
@@ -358,56 +359,56 @@ test('场景 11 · 表行 4：单行解释器调用不是脚本，label 照原�
   })
 })
 
-test('场景 11 · 表行 5：没有 cd 的命令压平空白后原样', () => {
+test('没有 cd 的命令压平空白后原样', () => {
   const command = 'curl -s -H "Accept: application/json" http://192.0.2.10:8080/api/users?limit=20'
   assert.deepEqual(taskSummary(bashCall(command), '/work/cases/in_1'), { program: 'curl', label: command })
 })
 
-test('场景 11 · 表行 6：非 shell 工具取 path 参数，并折成基准目录下的相对路径', () => {
+test('非 shell 工具取 path 参数，并折成基准目录下的相对路径', () => {
   const call = event('tool_call', { tool: 'read', raw: { tool_call: { arguments: JSON.stringify({ path: '/work/cases/in_1/raw/fetch.py' }) } } })
   assert.deepEqual(taskSummary(call, '/work/cases/in_1'), { program: 'read', label: 'raw/fetch.py' })
 })
 
-test('场景 11 · 表行 7：非 shell 工具取 query 参数', () => {
+test('非 shell 工具取 query 参数', () => {
   const call = event('tool_call', { tool: 'web_search', raw: { tool_call: { arguments: JSON.stringify({ query: 'sm4 ecb pkcs7 python' }) } } })
   assert.deepEqual(taskSummary(call, '/work/cases/in_1'), { program: 'web_search', label: 'sm4 ecb pkcs7 python' })
 })
 
-test('场景 11 · 表行 8：参数不是 JSON 时取参数文本首行', () => {
+test('参数不是 JSON 时取参数文本首行', () => {
   const call = event('tool_call', { tool: 'bash', raw: { tool_call: { arguments: 'ls -la\nexit' } } })
   assert.deepEqual(taskSummary(call, '/work/cases/in_1'), { program: 'bash', label: 'ls -la' })
 })
 
-test('场景 11 · 表行 9：没有参数时跳过「<工具> function」占位，label 为空串', () => {
+test('没有参数时跳过「<工具> function」占位，label 为空串', () => {
   assert.deepEqual(taskSummary(event('tool_call', { tool: 'bash', text: 'bash function' }), '/work/cases/in_1'), {
     program: 'bash',
     label: '',
   })
 })
 
-test('场景 11 · 另加：120 字单行命令的 label 是 101 个字符并以 … 结尾', () => {
+test('120 字单行命令的 label 是 101 个字符并以 … 结尾', () => {
   const long = taskSummary(bashCall(`ls -la ${'x'.repeat(113)}`), '/work/cases/in_1')
   assert.equal(long.label.length, 101)
   assert.ok(long.label.endsWith('…'))
 })
 
-test('场景 15：相对路径 cd 前面没有别的 cd 也没有基准目录，dir 照记录的原样', () => {
+test('相对路径 cd 前面没有别的 cd 也没有基准目录，dir 照记录的原样', () => {
   assert.deepEqual(taskSummary(bashCall('cd raw && ls')), { program: 'ls', label: 'ls', dir: 'raw' })
 })
 
-test('场景 16：cd 目标等于基准目录没有 dir；基准之外是完整路径', () => {
+test('cd 目标等于基准目录没有 dir；基准之外是完整路径', () => {
   assert.deepEqual(taskSummary(bashCall('cd /work/x && ls'), '/work/x'), { program: 'ls', label: 'ls' })
   assert.deepEqual(taskSummary(bashCall('cd /other && ls'), '/work/x'), { program: 'ls', label: 'ls', dir: '/other' })
 })
 
-test('场景 12：taskResultSummary——空、失败、首个非空行压平、60 字截断', () => {
+test('taskResultSummary——空、失败、首个非空行压平、60 字截断', () => {
   assert.equal(taskResultSummary(undefined), '')
   assert.equal(taskResultSummary(event('tool_result', { ok: false, text: 'boom' })), '失败')
   assert.equal(taskResultSummary(event('tool_result', { ok: true, text: '  \n a  b \n c' })), 'a b')
   assert.equal(taskResultSummary(event('tool_result', { ok: true, text: `${'y'.repeat(70)}\n第二行` })), `${'y'.repeat(60)}…`)
 })
 
-test('场景 13：taskDuration——1 秒以下没有、一位小数、分秒补零', () => {
+test('taskDuration——1 秒以下没有、一位小数、分秒补零', () => {
   assert.equal(taskDuration(undefined), undefined)
   assert.equal(taskDuration(999), undefined)
   assert.equal(taskDuration(1000), '1.0s')
@@ -416,7 +417,7 @@ test('场景 13：taskDuration——1 秒以下没有、一位小数、分秒补
   assert.equal(taskDuration(125000), '2m05s')
 })
 
-test('场景 14：formatMs——秒、分（向下取整）、时+分', () => {
+test('formatMs——秒、分（向下取整）、时+分', () => {
   assert.equal(formatMs(0), '0s')
   assert.equal(formatMs(59000), '59s')
   assert.equal(formatMs(60000), '1m')
@@ -424,7 +425,7 @@ test('场景 14：formatMs——秒、分（向下取整）、时+分', () => {
   assert.equal(formatMs(3720000), '1h2m')
 })
 
-test('场景 17：除模型请求外的状态变化进 states，连续相同的只记一条', () => {
+test('除模型请求外的状态变化进 states，连续相同的只记一条', () => {
   const p = buildProcess([
     event('status', { at: t('01:00:01.000Z'), state: 'llm_request' }),
     event('status', { at: t('01:00:02.000Z'), state: 'tool_exec' }),
@@ -448,7 +449,7 @@ test('buildProcess 不修改传入的事件与事实行', () => {
   assert.deepEqual(rows, rowsBefore)
 })
 
-// ---- 验收返工（第 1 轮）----
+// ---- 事实锚定与基准目录 ----
 
 /** 返工 1 的夹具：正文发布 token 的 heredoc 脚本调用。 */
 const tokenScript = (): Event =>
@@ -545,7 +546,7 @@ test('返工 3 · buildProcess 的想法取 stepIdeaOf：思考以引导语开�
   assert.equal(p.steps[0].idea, 'SM4 key: "0123456789abcdef" — used to encrypt the xh parameter')
 })
 
-// ---- 验收返工（第 2 轮 · 组件）：解析只放一处 ----
+// ---- 完整命令或参数：解析只放模型一处 ----
 // 视图展开区要显示「完整命令或参数」，解析原始负载的函数搬进模型模块导出，
 // 视图只负责显示。期望值照字面量，不与实现重算。
 
@@ -574,7 +575,7 @@ test('taskCommand · raw 缺失、不是对象或没有参数时都是空对象'
   assert.deepEqual(taskCommand(event('tool_call', { tool: 'bash', text: 'bash function', raw: { tool_call: { id: 'c' } } })), {})
 })
 
-// ---- 验收返工（工单 04 · 第 1 轮）：基准目录在运行途中不稳定 ----
+// ---- 基准目录在运行途中不稳定 ----
 // 旧规则取「出现最多的 cd 目标」：日志截到前 36 个任务时最多的恰好是子目录
 // …/raw/js，案例目录反而挂上长绝对路径芯片；日志完整后基准又漂回去。新规则：
 // 第一个绝对 cd 目标就是基准（运行从哪个目录开始，它就是基准），它覆盖的 cd
@@ -596,7 +597,7 @@ const cdFixture = (commands: string[]): Event[] => [
   ...commands.map((_, i) => cdResult(`x${i + 1}`)),
 ]
 
-test('场景 19：第一个绝对 cd 目标就是基准，子目录后来出现得更多也不改', () => {
+test('第一个绝对 cd 目标就是基准，子目录后来出现得更多也不改', () => {
   // raw/js 出现两次、案例目录一次：旧规则基准会漂到 raw/js，案例目录的 cd
   // 反而挂上绝对路径芯片。新规则基准停在案例目录，raw/js 折成相对标签。
   const p = buildProcess(
@@ -613,7 +614,7 @@ test('场景 19：第一个绝对 cd 目标就是基准，子目录后来出现�
   assert.equal(t3.summary.dir, 'raw/js')
 })
 
-test('场景 20：第一个目标覆盖不足两成，退回出现最多的', () => {
+test('第一个目标覆盖不足两成，退回出现最多的', () => {
   // 10 个绝对目标里 /elsewhere 只出现 1 次且排在最前：只覆盖一成，说明开头
   // 只是路过别处，基准改用出现最多的案例目录。
   const commands = ['cd /elsewhere && ls']
@@ -626,9 +627,19 @@ test('场景 20：第一个目标覆盖不足两成，退回出现最多的', ()
   assert.equal(tasks[9].summary.dir, 'raw', '基准之下的子目录折成相对标签')
 })
 
-test('场景 21：一条绝对 cd 目标都没有，没有基准', () => {
+test('一条绝对 cd 目标都没有，没有基准', () => {
   const p = buildProcess(cdFixture(['cd raw && ls -la', 'ls']), [])
   const [t1, t2] = p.steps[0].tasks
   assert.deepEqual(t1.summary, { program: 'ls', label: 'ls -la', dir: 'raw' }, '相对 cd 照记录的原样')
   assert.deepEqual(t2.summary, { program: 'ls', label: 'ls' })
+})
+
+// 想法首句取法（自旧控制台模型模块搬入，行为照旧）：叙述首个非空行为一句
+// 引言，剥 markdown 标记、超长截断；大段 markdown 直接怼在行首没法读。
+test('stepIdea 取叙述首个非空行为一句引言：剥 markdown 标记、超长截断', () => {
+  assert.equal(stepIdea('### 探测网段存活\n先确认哪些主机在线'), '探测网段存活')
+  assert.equal(stepIdea('  \n > 引用行\n正文'), '引用行')
+  assert.equal(stepIdea('x'.repeat(90)), `${'x'.repeat(80)}…`)
+  assert.equal(stepIdea(''), '')
+  assert.equal(stepIdea('   \n \n'), '')
 })

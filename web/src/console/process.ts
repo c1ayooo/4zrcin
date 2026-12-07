@@ -7,7 +7,7 @@
 import type { Event } from '../lib/types.ts'
 import type { IntentFactRow } from '../lib/intent-detail.ts'
 import { parsePeerDelivery } from '../lib/ioa.ts'
-import { pickArg, stepIdea } from './model.ts'
+import { pickArg } from './model.ts'
 
 /** One-line summary of a task: what it was, without the noise. */
 export interface TaskSummary {
@@ -388,6 +388,19 @@ export function stepIdeaOf(narrative: string): string {
   while (lead < lines.length && isLeadIn(lines[lead])) lead++
   if (lead === 0 || lead >= lines.length) return stepIdea(narrative)
   return stepIdea(lines.slice(lead).join('\n'))
+}
+
+// --- the step's 想法 line ---------------------------------------------------
+
+/** The narrative's first plain-text line: markdown markers stripped, clamped
+ *  to one line (80 characters, marked with …). Empty narrative → empty idea. */
+export function stepIdea(narrative: string): string {
+  const line = narrative
+    .split('\n')
+    .map((l) => l.replace(/^[#>*\-\s]+/, '').trim())
+    .find(Boolean)
+  if (!line) return ''
+  return line.length > 80 ? `${line.slice(0, 80)}…` : line
 }
 
 // --- buildProcess -----------------------------------------------------------
