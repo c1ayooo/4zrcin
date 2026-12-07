@@ -21,6 +21,10 @@ export interface TaskSummary {
   /** Directory the command cd'd into, relative to the run's base directory;
    *  absent when there was no cd or the cd landed on the base itself. */
   dir?: string
+  /** What a script task reached: the first request of its execution window
+   *  (method + path), else the first address, else the first quoted path
+   *  literal in the body. Script tasks only. */
+  target?: string
 }
 
 export interface ProcessTask {
@@ -140,15 +144,16 @@ export function messageReasoning(ev: Event): string {
   return parts.join('\n')
 }
 
-/** Result line for one task: 失败, or the output's first non-empty line
- *  flattened and clamped; empty when there is no result yet. */
+/** Result line for one task: 失败, or the output's first meaningful line
+ *  flattened and clamped; empty when there is no result yet. Separator rows
+ *  and lone symbols read as nothing; when every row does, the first non-empty
+ *  row is shown rather than an empty cell. */
 export function taskResultSummary(result?: Event): string {
   if (!result) return ''
   if (result.ok === false) return '失败'
-  const line = (result.text ?? '')
-    .split('\n')
-    .map((l) => l.trim())
-    .find(Boolean)
+  const lines = (result.text ?? '').split('\n')
+  const alnum = (line: string): number => (line.match(/[A-Za-z0-9]/g) ?? []).length
+  const line = lines.find((l) => alnum(l) >= 2) ?? lines.find((l) => l.trim())
   return line ? clamp(line, 60) : ''
 }
 
@@ -177,6 +182,43 @@ const INTERPRETERS = new Set(['python3', 'python', 'bash', 'sh', 'zsh', 'dash', 
 
 /** One leading `cd <dir> &&` / `cd <dir>;` segment. */
 const CD_SEGMENT = /^[ \t]*cd[ \t]+([^;&\n]+?)[ \t]*(?:&&|;)[ \t]*/
+
+/** A heredoc marker: `<<`, an optional `-` and quote, then a letter or
+ *  underscore — a shift like `1<<2` is not one. */
+const HEREDOC_MARKER = /<<-?["']?[A-Za-z_]/
+
+/** `GET http://host/path?x=1` reads as method + path; method or address
+ *  missing → undefined (the row text is used verbatim instead). */
+const HTTP_ROW = /^([A-Za-z]+)[ \t]+(\S+)$/
+const PROTOCOL_PREFIX = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//
+const URL_LITERAL = /https?:\/\/[^\s'"`<>]+/
+const QUOTED_PATH = /['"`](\/[^'"`\n]{2,})['"`]/
+
+const parseHttpTarget = (text: string): string | undefined => {
+  const m = HTTP_ROW.exec(text)
+  if (!m) return undefined
+  const address = m[2].replace(PROTOCOL_PREFIX, '')
+  const slash = address.indexOf('/')
+  if (slash < 0) return undefined
+  return `${m[1]} ${address.slice(slash)}`
+}
+
+/** What a script reached, for the row's target: the first http event of its
+ *  execution window, else the first URL in the body (protocol stripped), else
+ *  the first quoted path literal. Absent when none of the three exist. */
+const scriptTarget = (body: string, http: Event[]): string | undefined => {
+  let raw: string | undefined
+  const first = http[0]
+  if (first) {
+    const text = (first.text ?? '').trim()
+    raw = parseHttpTarget(text) ?? text
+  } else {
+    const url = URL_LITERAL.exec(body)
+    if (url) raw = url[0].replace(PROTOCOL_PREFIX, '')
+    else raw = QUOTED_PATH.exec(body)?.[1]
+  }
+  return raw ? clamp(raw, 80) : undefined
+}
 
 /** The harness's own tool_call text row is a placeholder, not content. */
 const TOOL_TEXT_PLACEHOLDER = /^[A-Za-z0-9_-]+ function$/
@@ -215,25 +257,29 @@ const dirOf = (resolved: string, base: string | undefined): string | undefined =
 
 const firstWord = (s: string): string => s.trim().split(/\s+/)[0] ?? ''
 
-const scriptSummary = (body: string, dir: string | undefined): TaskSummary => {
+const scriptSummary = (body: string, dir: string | undefined, http: Event[]): TaskSummary => {
   const program = firstWord(body.split('\n')[0])
   const label = INTERPRETERS.has(program) ? `${program} 脚本` : clamp(body.split('\n')[0], 100)
-  return withOptional({ program, label }, { lines: body.split('\n').length, dir })
+  return withOptional({ program, label }, { lines: body.split('\n').length, dir, target: scriptTarget(body, http) })
 }
 
 const oneLineSummary = (body: string, dir: string | undefined): TaskSummary =>
   withOptional({ program: firstWord(body), label: clamp(body, 100) }, { dir })
 
-const withOptional = (base: { program: string; label: string }, opt: { lines?: number; dir?: string }): TaskSummary => {
+const withOptional = (
+  base: { program: string; label: string },
+  opt: { lines?: number; dir?: string; target?: string },
+): TaskSummary => {
   const summary: TaskSummary = { ...base }
   if (opt.lines !== undefined) summary.lines = opt.lines
   if (opt.dir !== undefined) summary.dir = opt.dir
+  if (opt.target !== undefined) summary.target = opt.target
   return summary
 }
 
 /** Shell command summary: strip the leading cd segments, then read what is
  *  left. The full command stays on the call row; this is only the label. */
-const shellSummary = (command: string, base: string | undefined): TaskSummary => {
+const shellSummary = (command: string, base: string | undefined, http: Event[]): TaskSummary => {
   const { targets, body } = stripCd(command)
   let dir: string | undefined
   if (targets.length) {
@@ -241,8 +287,8 @@ const shellSummary = (command: string, base: string | undefined): TaskSummary =>
     for (const target of targets) resolved = resolveCdTarget(target, resolved, base)
     dir = dirOf(resolved ?? '', base)
   }
-  const isScript = body.includes('\n') || body.includes('<<')
-  return isScript ? scriptSummary(body, dir) : oneLineSummary(body, dir)
+  const isScript = body.includes('\n') || HEREDOC_MARKER.test(body)
+  return isScript ? scriptSummary(body, dir, http) : oneLineSummary(body, dir)
 }
 
 /** A tool_call's arguments row: the raw text, plus its parsed object when it
@@ -281,10 +327,10 @@ const shellCommand = (parsed: Record<string, unknown>): string | undefined => {
  *  command; anything else reads its most readable argument, then the row text
  *  (skipping the `<tool> function` placeholder the harness writes). The
  *  arguments may be missing or free text: fall back instead of throwing. */
-export function taskSummary(call: Event, base?: string): TaskSummary {
+export function taskSummary(call: Event, base?: string, http: Event[] = []): TaskSummary {
   const { argsText, parsed } = toolArgs(call)
   const command = parsed ? shellCommand(parsed) : undefined
-  if (command) return shellSummary(command, base)
+  if (command) return shellSummary(command, base, http)
   let label: string | undefined
   if (parsed) {
     const value = pickArg(parsed)
@@ -301,6 +347,27 @@ export function taskSummary(call: Event, base?: string): TaskSummary {
 
 const stripBase = (label: string, base: string | undefined): string =>
   base && label.startsWith(`${base}/`) ? label.slice(base.length + 1) : label
+
+// --- the step's 想法 line ---------------------------------------------------
+
+/** A lead-in line: short (≤24 characters) and ending in a colon. Journals
+ *  often open a round's reasoning with a `Key facts:` header before the
+ *  sentence that says why. */
+const isLeadIn = (line: string): boolean => {
+  const t = line.trim()
+  return t.length > 0 && t.length <= 24 && (t.endsWith(':') || t.endsWith('：'))
+}
+
+/** The step's 想法 line: leading lead-in lines are skipped first, then the
+ *  rest goes through stepIdea. A narrative that is only lead-ins reads as the
+ *  plain stepIdea of the whole — no content is invented either way. */
+export function stepIdeaOf(narrative: string): string {
+  const lines = narrative.split('\n')
+  let lead = 0
+  while (lead < lines.length && isLeadIn(lines[lead])) lead++
+  if (lead === 0 || lead >= lines.length) return stepIdea(narrative)
+  return stepIdea(lines.slice(lead).join('\n'))
+}
 
 // --- buildProcess -----------------------------------------------------------
 
@@ -343,7 +410,7 @@ const toStep = (b: Bucket, toTask: (draft: TaskDraft) => ProcessTask): ProcessSt
   const message = parseTime(b.firstMessageAt)
   const step: ProcessStep = {
     id: b.id,
-    idea: stepIdea(narrative),
+    idea: stepIdeaOf(narrative),
     narrative,
     fromReasoning: !b.texts.length && b.reasonings.length > 0,
     tasks: b.tasks.map(toTask),
@@ -493,7 +560,7 @@ export function buildProcess(events: Event[], rows: IntentFactRow[]): Process {
   // one pass after the traversal has seen every cd.
   const base = baseDirectory([...prelude.tasks, ...buckets.flatMap((b) => b.tasks)])
   const toTask = (draft: TaskDraft): ProcessTask => {
-    const task: ProcessTask = { call: draft.call, http: draft.http, summary: taskSummary(draft.call, base) }
+    const task: ProcessTask = { call: draft.call, http: draft.http, summary: taskSummary(draft.call, base, draft.http) }
     if (draft.result) task.result = draft.result
     return task
   }

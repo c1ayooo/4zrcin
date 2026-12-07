@@ -5,8 +5,9 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   buildProcess,
-  taskDuration,
   formatMs,
+  stepIdeaOf,
+  taskDuration,
   taskResultSummary,
   taskSummary,
 } from '../src/console/process.ts'
@@ -126,7 +127,14 @@ test('工单主例子：按模型请求切 3 步，结论提出，事实归属�
   assert.equal(s2.idea, 'Fetch the profile endpoint and save the body.')
   assert.equal(s2.narrative, 'Fetch the profile endpoint and save the body.\nIt needs the static token.')
   assert.equal(s2.tasks.length, 1)
-  assert.deepEqual(s2.tasks[0].summary, { program: 'python3', label: 'python3 脚本', lines: 5, dir: 'raw' })
+  // 验收返工 1：c2 执行期间的 http 事件给出「方法 + 路径」。
+  assert.deepEqual(s2.tasks[0].summary, {
+    program: 'python3',
+    label: 'python3 脚本',
+    lines: 5,
+    dir: 'raw',
+    target: 'GET /api/me',
+  })
   assert.equal(s2.tasks[0].http.length, 1)
   assert.equal(taskResultSummary(s2.tasks[0].result), '200')
   assert.deepEqual(s2.artifacts, [{ tool: 'spray', text: 'web', at: '2026-12-01T01:00:54.000Z' }])
@@ -321,13 +329,15 @@ test('场景 11 · 表行 1：cd 掉基准目录，label 是余下命令', () =>
   })
 })
 
-test('场景 11 · 表行 2：heredoc 脚本给出程序名、「脚本」标签与行数', () => {
+test('场景 11 · 表行 2：heredoc 脚本给出程序名、「脚本」标签、行数与正文 URL 的 target', () => {
   const command = "cd /work/cases/in_1/raw && python3 - <<'PY'\nimport requests\nr = requests.get('http://192.0.2.10:8080/api/me')\nprint(r.status_code)\nPY"
+  // 验收返工 1：没有 http 事件时，target 取正文第一个 URL 字面量（去协议）。
   assert.deepEqual(taskSummary(bashCall(command), '/work/cases/in_1'), {
     program: 'python3',
     label: 'python3 脚本',
     lines: 5,
     dir: 'raw',
+    target: '192.0.2.10:8080/api/me',
   })
 })
 
@@ -435,4 +445,93 @@ test('buildProcess 不修改传入的事件与事实行', () => {
   buildProcess(events, rows)
   assert.deepEqual(events, eventsBefore)
   assert.deepEqual(rows, rowsBefore)
+})
+
+// ---- 验收返工（第 1 轮）----
+
+/** 返工 1 的夹具：正文发布 token 的 heredoc 脚本调用。 */
+const tokenScript = (): Event =>
+  bashCall("python3 - <<'PY'\nimport requests\nrequests.post('http://192.0.2.10:8080/bio_auth/token')\nPY")
+
+test('返工 1 · target 表行 1：http 事件优先，写成「方法 + 路径」', () => {
+  const http = [event('http', { at: t('01:00:20.000Z'), text: 'POST http://192.0.2.10:8080/health' })]
+  assert.deepEqual(taskSummary(tokenScript(), '/work/cases/in_1', http), {
+    program: 'python3',
+    label: 'python3 脚本',
+    lines: 4,
+    target: 'POST /health',
+  })
+})
+
+test('返工 1 · target：http 带查询串时保留查询串', () => {
+  const http = [event('http', { text: 'GET http://192.0.2.10:8080/api/me?x=1' })]
+  const s = taskSummary(tokenScript(), '/work/cases/in_1', http)
+  assert.equal(s.target, 'GET /api/me?x=1')
+})
+
+test('返工 1 · target 表行 2：没有 http 事件取正文第一个 URL 字面量（去协议）', () => {
+  assert.equal(taskSummary(tokenScript(), '/work/cases/in_1').target, '192.0.2.10:8080/bio_auth/token')
+})
+
+test('返工 1 · target 表行 3：没有 URL 时取引号内以 / 开头的路径字面量', () => {
+  const call = bashCall("python3 - <<'PY'\nBASE + '/bio_platform/'\nPY")
+  assert.equal(taskSummary(call, '/work/cases/in_1').target, '/bio_platform/')
+})
+
+test('返工 1 · target 表行 4：正文没有 URL 也没有路径字面量就不设 target', () => {
+  const call = bashCall("python3 - <<'PY'\nprint(1 + 1)\nPY")
+  const s = taskSummary(call, '/work/cases/in_1')
+  assert.equal(s.target, undefined)
+  assert.equal(s.lines, 3)
+})
+
+test('返工 1 · target 表行 5 + 返工 4：单行位移命令不是脚本，不设 target 也没有行数', () => {
+  const call = bashCall('python3 -c "print(1<<2)"')
+  const http = [event('http', { text: 'GET http://192.0.2.10:8080/api/me' })]
+  const s = taskSummary(call, '/work/cases/in_1', http)
+  assert.deepEqual(s, { program: 'python3', label: 'python3 -c "print(1<<2)"' })
+})
+
+test('返工 1 · target：http 文本解析不出方法与地址时取事件原文', () => {
+  const http = [event('http', { text: '不是请求行' })]
+  assert.equal(taskSummary(tokenScript(), '/work/cases/in_1', http).target, '不是请求行')
+})
+
+test('返工 1 · target：超过 80 字截断加 …', () => {
+  const call = bashCall(`python3 - <<'PY'\nrequests.get('http://192.0.2.10:8080/${'x'.repeat(90)}')\nPY`)
+  const s = taskSummary(call, '/work/cases/in_1')
+  assert.equal(s.target?.length, 81)
+  assert.ok(s.target?.endsWith('…'))
+})
+
+test('返工 2 · taskResultSummary 跳过没有实义的行，全都没有时取首个非空行', () => {
+  // 分隔线、单个符号跳过；字母或数字少于 2 个的行（如「3」）也算没有实义。
+  assert.equal(taskResultSummary(event('tool_result', { ok: true, text: '----\n[x01_root] 200' })), '[x01_root] 200')
+  assert.equal(taskResultSummary(event('tool_result', { ok: true, text: '{\n  "a": 1\n}' })), '"a": 1')
+  assert.equal(taskResultSummary(event('tool_result', { ok: true, text: 'ok' })), 'ok')
+  assert.equal(taskResultSummary(event('tool_result', { ok: true, text: '3' })), '3')
+  assert.equal(taskResultSummary(event('tool_result', { ok: true, text: '\n\n' })), '')
+})
+
+test('返工 3 · stepIdeaOf 跳过开头的短引导语行，其余交给 stepIdea', () => {
+  assert.equal(
+    stepIdeaOf('Key facts:\n- SM4 key: "0123456789abcdef" — used to encrypt the xh parameter'),
+    'SM4 key: "0123456789abcdef" — used to encrypt the xh parameter',
+  )
+  assert.equal(stepIdeaOf('Fetch the profile endpoint and save the body.\nIt needs the static token.'), 'Fetch the profile endpoint and save the body.')
+  assert.equal(stepIdeaOf('Result:'), 'Result:')
+  // 开头连续的引导语都跳过；超长（>24 字）的冒号行不算引导语。
+  assert.equal(stepIdeaOf('Scope:\nPlan:\n先探测 9520 端口'), '先探测 9520 端口')
+  assert.equal(stepIdeaOf('这一行超过二十四个字符所以不算引导语尽管它以冒号结尾:\n正文'), '这一行超过二十四个字符所以不算引导语尽管它以冒号结尾:')
+})
+
+test('返工 3 · buildProcess 的想法取 stepIdeaOf：思考以引导语开头的步骤跳过它', () => {
+  const p = buildProcess([
+    event('status', { at: t('01:00:01.000Z'), state: 'llm_request' }),
+    modelMessage('01:00:02.000Z', [
+      { reasoning: { text: 'Key facts:\n- SM4 key: "0123456789abcdef" — used to encrypt the xh parameter' } },
+    ]),
+  ], [])
+  assert.equal(p.steps[0].narrative, 'Key facts:\n- SM4 key: "0123456789abcdef" — used to encrypt the xh parameter')
+  assert.equal(p.steps[0].idea, 'SM4 key: "0123456789abcdef" — used to encrypt the xh parameter')
 })
