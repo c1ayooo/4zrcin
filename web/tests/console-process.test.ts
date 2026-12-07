@@ -513,6 +513,14 @@ test('返工 2 · taskResultSummary 跳过没有实义的行，全都没有时�
   assert.equal(taskResultSummary(event('tool_result', { ok: true, text: '\n\n' })), '')
 })
 
+test('返工 2 · 第 2 轮：汉字等任何文字都算字母，中文首行不被后面的 ASCII 行顶掉', () => {
+  // 失败原因：有实义判定只数 [A-Za-z0-9]，纯中文行被当成没有实义，
+  // 行里显示的是后面的 JSON/usage 行而不是输出真正的首行。
+  assert.equal(taskResultSummary(event('tool_result', { ok: true, text: '证据缺失\n{"code":4001}' })), '证据缺失')
+  assert.equal(taskResultSummary(event('tool_result', { ok: true, text: '命令不存在\nusage: ioa send <target>' })), '命令不存在')
+  assert.equal(taskResultSummary(event('tool_result', { ok: true, text: '未找到该路径' })), '未找到该路径')
+})
+
 test('返工 3 · stepIdeaOf 跳过开头的短引导语行，其余交给 stepIdea', () => {
   assert.equal(
     stepIdeaOf('Key facts:\n- SM4 key: "0123456789abcdef" — used to encrypt the xh parameter'),

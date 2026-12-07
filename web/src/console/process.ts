@@ -152,7 +152,9 @@ export function taskResultSummary(result?: Event): string {
   if (!result) return ''
   if (result.ok === false) return '失败'
   const lines = (result.text ?? '').split('\n')
-  const alnum = (line: string): number => (line.match(/[A-Za-z0-9]/g) ?? []).length
+  // Letters means any script (汉字 included): Unicode letter/number categories,
+  // not just ASCII — otherwise a Chinese first line loses to a later JSON row.
+  const alnum = (line: string): number => (line.match(/[\p{L}\p{N}]/gu) ?? []).length
   const line = lines.find((l) => alnum(l) >= 2) ?? lines.find((l) => l.trim())
   return line ? clamp(line, 60) : ''
 }
