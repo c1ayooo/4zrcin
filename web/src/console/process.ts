@@ -1,0 +1,558 @@
+// The exec-session process model (one page, one model round-trip per step):
+// a pure pass over the run journal plus the intent's fact rows. Nothing here
+// decides whether work succeeded — the ledger stays the truth — and nothing
+// here invents content: every string is journal text or a deterministic
+// rewrite of it. The view module renders what buildProcess returns.
+
+import type { Event } from '../lib/types.ts'
+import type { IntentFactRow } from '../lib/intent-detail.ts'
+import { parsePeerDelivery } from '../lib/ioa.ts'
+import { pickArg, stepIdea } from './model.ts'
+
+/** One-line summary of a task: what it was, without the noise. */
+export interface TaskSummary {
+  /** First word: the shell program (python3, curl…) or the tool name. */
+  program: string
+  /** What the task did, one line. */
+  label: string
+  /** Line count of a multi-line shell script; absent on one-liners and
+   *  non-shell tools. */
+  lines?: number
+  /** Directory the command cd'd into, relative to the run's base directory;
+   *  absent when there was no cd or the cd landed on the base itself. */
+  dir?: string
+}
+
+export interface ProcessTask {
+  call: Event
+  /** The paired tool_result; absent while the task is still running. */
+  result?: Event
+  /** Requests recorded while this task executed. */
+  http: Event[]
+  summary: TaskSummary
+}
+
+/** One status change the step recorded (never the model request itself). */
+export interface StepState {
+  state: string
+  at?: string
+}
+
+export interface StepHandoff {
+  channel: 'peer' | 'injected'
+  text: string
+  at?: string
+}
+
+export interface StepArtifact {
+  tool?: string
+  text: string
+  at?: string
+}
+
+export interface StepProblem {
+  tone: 'error' | 'warn'
+  text: string
+  at?: string
+}
+
+export interface ProcessStep {
+  /** Stable key: the opening event's 1-based line in the journal. */
+  id: string
+  /** When this step began. */
+  at?: string
+  /** Model-wait time: step start to its first model message; absent when it
+   *  cannot be measured. */
+  waitMs?: number
+  /** First plain line of the narrative. */
+  idea: string
+  /** What the model wrote to the user, else what it thought; empty when it
+   *  left neither — no placeholder is ever generated. */
+  narrative: string
+  /** True when the narrative is the model's reasoning, not its written text. */
+  fromReasoning: boolean
+  tasks: ProcessTask[]
+  /** Status changes other than the model request, consecutive repeats collapsed. */
+  states: StepState[]
+  handoffs: StepHandoff[]
+  artifacts: StepArtifact[]
+  problems: StepProblem[]
+  /** Ledger facts declared inside this step's time span. */
+  facts: IntentFactRow[]
+}
+
+export interface Process {
+  /** Last non-empty model text of the whole journal; absent when there is none. */
+  conclusion?: { text: string; at?: string; reasoning?: string }
+  /** Readable events before the first step; absent when there were none. */
+  prelude?: ProcessStep
+  steps: ProcessStep[]
+  /** Facts no step can claim: premises, rows without a usable time, rows older
+   *  than every step. */
+  summaryFacts: IntentFactRow[]
+  totals: {
+    steps: number
+    tasks: number
+    failedTasks: number
+    problems: number
+    /** Sum of the steps' model-wait time. */
+    llmMs: number
+    /** Sum of the durations the harness reported per task. */
+    toolMs: number
+  }
+}
+
+const flatten = (s: string): string => s.replace(/\s+/g, ' ').trim()
+
+/** Flatten whitespace, then clamp by characters (not bytes), marking the cut. */
+const clamp = (s: string, max: number): string => {
+  const flat = flatten(s)
+  return flat.length > max ? `${flat.slice(0, max)}…` : flat
+}
+
+const parseTime = (at?: string): number | null => {
+  if (!at) return null
+  const ms = Date.parse(at)
+  return Number.isNaN(ms) ? null : ms
+}
+
+/**
+ * The reasoning text of one message event: the parts of raw.message.content
+ * that carry reasoning, joined. The raw payload may be missing or shaped
+ * differently (one-off event endpoints, older journals): read as none, never
+ * throw.
+ */
+export function messageReasoning(ev: Event): string {
+  const raw = ev.raw as { message?: { content?: unknown } } | undefined
+  const content = raw?.message?.content
+  if (!Array.isArray(content)) return ''
+  const parts: string[] = []
+  for (const part of content) {
+    if (!part || typeof part !== 'object') continue
+    const reasoning = (part as { reasoning?: unknown }).reasoning
+    if (typeof reasoning === 'string') {
+      if (reasoning.trim()) parts.push(reasoning)
+    } else if (reasoning && typeof reasoning === 'object') {
+      const text = (reasoning as { text?: unknown }).text
+      if (typeof text === 'string' && text.trim()) parts.push(text)
+    }
+  }
+  return parts.join('\n')
+}
+
+/** Result line for one task: 失败, or the output's first non-empty line
+ *  flattened and clamped; empty when there is no result yet. */
+export function taskResultSummary(result?: Event): string {
+  if (!result) return ''
+  if (result.ok === false) return '失败'
+  const line = (result.text ?? '')
+    .split('\n')
+    .map((l) => l.trim())
+    .find(Boolean)
+  return line ? clamp(line, 60) : ''
+}
+
+/** Human duration of a task as the harness measured it; absent below one
+ *  second (not worth a row) and when not reported. */
+export function taskDuration(durationMs?: number): string | undefined {
+  if (typeof durationMs !== 'number' || !Number.isFinite(durationMs) || durationMs < 1000) return undefined
+  if (durationMs < 60_000) return `${(durationMs / 1000).toFixed(1)}s`
+  const m = Math.floor(durationMs / 60_000)
+  const s = Math.floor((durationMs % 60_000) / 1000)
+  return `${m}m${String(s).padStart(2, '0')}s`
+}
+
+/** Human span for a whole wait: 0s / 59s / 1m / 12m / 1h2m. */
+export function formatMs(ms: number): string {
+  if (ms < 60_000) return `${Math.round(ms / 1000)}s`
+  if (ms < 3_600_000) return `${Math.floor(ms / 60_000)}m`
+  return `${Math.floor(ms / 3_600_000)}h${Math.floor((ms % 3_600_000) / 60_000)}m`
+}
+
+// --- task summaries ---------------------------------------------------------
+
+/** Programs whose script bodies read as 「<program> 脚本」 instead of their
+ *  first line. */
+const INTERPRETERS = new Set(['python3', 'python', 'bash', 'sh', 'zsh', 'dash', 'node', 'perl', 'ruby', 'php'])
+
+/** One leading `cd <dir> &&` / `cd <dir>;` segment. */
+const CD_SEGMENT = /^[ \t]*cd[ \t]+([^;&\n]+?)[ \t]*(?:&&|;)[ \t]*/
+
+/** The harness's own tool_call text row is a placeholder, not content. */
+const TOOL_TEXT_PLACEHOLDER = /^[A-Za-z0-9_-]+ function$/
+
+const stripCd = (command: string): { targets: string[]; body: string } => {
+  const targets: string[] = []
+  let rest = command
+  for (;;) {
+    const m = CD_SEGMENT.exec(rest)
+    if (!m) break
+    targets.push(m[1])
+    rest = rest.slice(m[0].length)
+  }
+  return { targets, body: rest }
+}
+
+const joinDir = (base: string, rel: string): string => `${base.replace(/\/+$/, '')}/${rel}`
+
+/** Resolve one cd target: absolute / `-` / `..` verbatim, else against the
+ *  previous target of the same command, else against the run's base. */
+const resolveCdTarget = (target: string, prev: string | undefined, base: string | undefined): string => {
+  if (target.startsWith('/') || target === '-' || target === '..') return target
+  if (prev) return joinDir(prev, target)
+  if (base) return joinDir(base, target)
+  return target
+}
+
+/** `dir` of a resolved target: relative to the base when the cd landed inside
+ *  it, absent when the cd landed on the base itself, verbatim otherwise. */
+const dirOf = (resolved: string, base: string | undefined): string | undefined => {
+  if (!base) return resolved
+  if (resolved === base) return undefined
+  if (resolved.startsWith(`${base}/`)) return resolved.slice(base.length + 1)
+  return resolved
+}
+
+const firstWord = (s: string): string => s.trim().split(/\s+/)[0] ?? ''
+
+const scriptSummary = (body: string, dir: string | undefined): TaskSummary => {
+  const program = firstWord(body.split('\n')[0])
+  const label = INTERPRETERS.has(program) ? `${program} 脚本` : clamp(body.split('\n')[0], 100)
+  return withOptional({ program, label }, { lines: body.split('\n').length, dir })
+}
+
+const oneLineSummary = (body: string, dir: string | undefined): TaskSummary =>
+  withOptional({ program: firstWord(body), label: clamp(body, 100) }, { dir })
+
+const withOptional = (base: { program: string; label: string }, opt: { lines?: number; dir?: string }): TaskSummary => {
+  const summary: TaskSummary = { ...base }
+  if (opt.lines !== undefined) summary.lines = opt.lines
+  if (opt.dir !== undefined) summary.dir = opt.dir
+  return summary
+}
+
+/** Shell command summary: strip the leading cd segments, then read what is
+ *  left. The full command stays on the call row; this is only the label. */
+const shellSummary = (command: string, base: string | undefined): TaskSummary => {
+  const { targets, body } = stripCd(command)
+  let dir: string | undefined
+  if (targets.length) {
+    let resolved: string | undefined
+    for (const target of targets) resolved = resolveCdTarget(target, resolved, base)
+    dir = dirOf(resolved ?? '', base)
+  }
+  const isScript = body.includes('\n') || body.includes('<<')
+  return isScript ? scriptSummary(body, dir) : oneLineSummary(body, dir)
+}
+
+/** A tool_call's arguments row: the raw text, plus its parsed object when it
+ *  is a JSON object. Free text keeps `argsText` without `parsed`. */
+interface ToolArgs {
+  argsText?: string
+  parsed?: Record<string, unknown>
+}
+
+const toolArgs = (call: Event): ToolArgs => {
+  const raw = call.raw as { tool_call?: { arguments?: string } } | undefined
+  const argsText = raw?.tool_call?.arguments
+  if (!argsText) return {}
+  try {
+    const value = JSON.parse(argsText) as unknown
+    if (value && typeof value === 'object' && !Array.isArray(value)) {
+      return { argsText, parsed: value as Record<string, unknown> }
+    }
+  } catch {
+    /* free text */
+  }
+  return { argsText }
+}
+
+/** `command`/`cmd` make a call a shell command (summary strips its cd; the
+ *  full command stays on the row). */
+const shellCommand = (parsed: Record<string, unknown>): string | undefined => {
+  for (const key of ['command', 'cmd']) {
+    const value = parsed[key]
+    if (typeof value === 'string' && value.trim()) return value
+  }
+  return undefined
+}
+
+/** Tool-call summary. A call whose arguments carry `command`/`cmd` is a shell
+ *  command; anything else reads its most readable argument, then the row text
+ *  (skipping the `<tool> function` placeholder the harness writes). The
+ *  arguments may be missing or free text: fall back instead of throwing. */
+export function taskSummary(call: Event, base?: string): TaskSummary {
+  const { argsText, parsed } = toolArgs(call)
+  const command = parsed ? shellCommand(parsed) : undefined
+  if (command) return shellSummary(command, base)
+  let label: string | undefined
+  if (parsed) {
+    const value = pickArg(parsed)
+    if (value) label = String(value)
+  }
+  if (label === undefined && argsText && !parsed) label = argsText.split('\n')[0]
+  if (label === undefined) {
+    const text = (call.text ?? '').trim()
+    if (text && !TOOL_TEXT_PLACEHOLDER.test(text)) label = text.split('\n')[0]
+  }
+  const final = label === undefined ? '' : clamp(stripBase(label, base), 100)
+  return { program: call.tool ?? 'tool', label: final }
+}
+
+const stripBase = (label: string, base: string | undefined): string =>
+  base && label.startsWith(`${base}/`) ? label.slice(base.length + 1) : label
+
+// --- buildProcess -----------------------------------------------------------
+
+/** A task while the traversal is still running: the summary is derived in a
+ *  second pass over the whole run (it needs the run-wide base directory). */
+interface TaskDraft {
+  call: Event
+  result?: Event
+  http: Event[]
+}
+
+/** One step's (or the prelude's) collection bucket during the traversal. */
+interface Bucket {
+  id: string
+  at?: string
+  tasks: TaskDraft[]
+  states: StepState[]
+  handoffs: StepHandoff[]
+  artifacts: StepArtifact[]
+  problems: StepProblem[]
+  texts: string[]
+  reasonings: string[]
+  firstMessageAt?: string
+}
+
+const emptyBucket = (id: string): Bucket => ({
+  id,
+  tasks: [],
+  states: [],
+  handoffs: [],
+  artifacts: [],
+  problems: [],
+  texts: [],
+  reasonings: [],
+})
+
+const toStep = (b: Bucket, toTask: (draft: TaskDraft) => ProcessTask): ProcessStep => {
+  const narrative = b.texts.length ? b.texts.join('\n') : b.reasonings.length ? b.reasonings.join('\n') : ''
+  const start = parseTime(b.at)
+  const message = parseTime(b.firstMessageAt)
+  const step: ProcessStep = {
+    id: b.id,
+    idea: stepIdea(narrative),
+    narrative,
+    fromReasoning: !b.texts.length && b.reasonings.length > 0,
+    tasks: b.tasks.map(toTask),
+    states: b.states,
+    handoffs: b.handoffs,
+    artifacts: b.artifacts,
+    problems: b.problems,
+    facts: [],
+  }
+  if (b.at) step.at = b.at
+  if (start !== null && message !== null && message - start > 0) step.waitMs = message - start
+  return step
+}
+
+/** Absolute cd targets across the run's shell commands; the most frequent one
+ *  (ties: the earlier one) is the base the `dir` labels are relative to. */
+const baseDirectory = (tasks: { call: Event }[]): string | undefined => {
+  const counts = new Map<string, number>()
+  for (const task of tasks) {
+    const { parsed } = toolArgs(task.call)
+    const command = parsed ? shellCommand(parsed) : undefined
+    if (!command) continue
+    for (const target of stripCd(command).targets) {
+      if (!target.startsWith('/')) continue
+      counts.set(target, (counts.get(target) ?? 0) + 1)
+    }
+  }
+  let base: string | undefined
+  let best = 0
+  // Map iteration follows first insertion, so ties keep the earlier target.
+  for (const [target, n] of counts) {
+    if (n > best) {
+      best = n
+      base = target
+    }
+  }
+  return base
+}
+
+/**
+ * One pass over the journal → the page's process. A step is one model
+ * round-trip: opened by a model-request status (or, on journals without that
+ * status, by a model message), closed by the next one. Callers keep ownership
+ * of their arrays; nothing here mutates them.
+ */
+export function buildProcess(events: Event[], rows: IntentFactRow[]): Process {
+  const opensOnRequest = events.some((e) => e.kind === 'status' && e.state === 'llm_request')
+  const prelude = emptyBucket('')
+  const buckets: Bucket[] = []
+  let current = prelude
+  const taskById = new Map<string, TaskDraft>()
+  let conclusion: Process['conclusion']
+
+  const openStep = (id: string, at?: string): void => {
+    const b = emptyBucket(id)
+    if (at) b.at = at
+    buckets.push(b)
+    current = b
+  }
+  const latestUnfinished = (): TaskDraft | undefined => {
+    for (let i = current.tasks.length - 1; i >= 0; i--) {
+      if (!current.tasks[i].result) return current.tasks[i]
+    }
+    return undefined
+  }
+
+  events.forEach((ev, index) => {
+    const line = String(index + 1)
+    switch (ev.kind) {
+      case 'status': {
+        if (ev.state === 'llm_request') {
+          if (opensOnRequest) openStep(line, ev.at)
+          break
+        }
+        if (!ev.state) break
+        const last = current.states[current.states.length - 1]
+        if (!last || last.state !== ev.state) current.states.push({ state: ev.state, at: ev.at })
+        break
+      }
+      case 'message': {
+        if (ev.role === 'user') {
+          // Before the first step this is the run's task brief, not a handoff.
+          if (current === prelude) break
+          const text = ev.text ?? ''
+          const delivery = parsePeerDelivery(text)
+          if (delivery) current.handoffs.push({ channel: 'peer', text: delivery.body, at: ev.at })
+          else if (text.trim()) current.handoffs.push({ channel: 'injected', text, at: ev.at })
+          break
+        }
+        if (ev.role && ev.role !== 'assistant') break
+        if (!opensOnRequest) openStep(line, ev.at)
+        const text = ev.text ?? ''
+        const reasoning = messageReasoning(ev)
+        if (text.trim()) {
+          current.texts.push(text)
+          conclusion = { text, at: ev.at }
+          if (reasoning) conclusion.reasoning = reasoning
+        }
+        if (reasoning) current.reasonings.push(reasoning)
+        if (!current.firstMessageAt) current.firstMessageAt = ev.at
+        break
+      }
+      case 'tool_call': {
+        const task: TaskDraft = { call: ev, http: [] }
+        current.tasks.push(task)
+        if (ev.call_id) taskById.set(ev.call_id, task)
+        break
+      }
+      case 'tool_result': {
+        let task: TaskDraft | undefined = ev.call_id ? taskById.get(ev.call_id) : undefined
+        if (!task) task = latestUnfinished()
+        if (task) task.result = ev
+        else current.tasks.push({ call: ev, result: ev, http: [] })
+        break
+      }
+      case 'http': {
+        const task = latestUnfinished()
+        if (task) task.http.push(ev)
+        break
+      }
+      case 'collab_message': {
+        current.handoffs.push({ channel: 'peer', text: ev.text ?? '', at: ev.at })
+        break
+      }
+      case 'injected': {
+        const text = ev.text ?? ''
+        if (text.trim()) current.handoffs.push({ channel: 'injected', text, at: ev.at })
+        break
+      }
+      case 'artifact': {
+        const artifact: { tool?: string; text: string; at?: string } = { text: ev.text ?? '', at: ev.at }
+        if (ev.tool) artifact.tool = ev.tool
+        current.artifacts.push(artifact)
+        break
+      }
+      case 'error':
+      case 'warning': {
+        current.problems.push({ tone: ev.kind === 'error' ? 'error' : 'warn', text: ev.text ?? ev.kind, at: ev.at })
+        break
+      }
+      default:
+        break
+    }
+  })
+
+  // The summary needs the run-wide base directory, so tasks are converted in
+  // one pass after the traversal has seen every cd.
+  const base = baseDirectory([...prelude.tasks, ...buckets.flatMap((b) => b.tasks)])
+  const toTask = (draft: TaskDraft): ProcessTask => {
+    const task: ProcessTask = { call: draft.call, http: draft.http, summary: taskSummary(draft.call, base) }
+    if (draft.result) task.result = draft.result
+    return task
+  }
+
+  const steps = buckets.map((b) => toStep(b, toTask))
+  // A last step that only carries the conclusion's own text becomes the
+  // conclusion instead of a row.
+  if (conclusion && steps.length) {
+    const last = steps[steps.length - 1]
+    if (
+      !last.tasks.length &&
+      !last.problems.length &&
+      !last.handoffs.length &&
+      !last.artifacts.length &&
+      !last.states.length &&
+      last.narrative === conclusion.text
+    ) {
+      steps.pop()
+    }
+  }
+
+  // Facts: the latest step that had begun when the row was declared claims it;
+  // everything older or undated stays unanchored.
+  const summaryFacts: IntentFactRow[] = []
+  for (const row of rows) {
+    const at = parseTime(row.createdAt)
+    let target = -1
+    if (at !== null) {
+      for (let i = steps.length - 1; i >= 0; i--) {
+        const start = parseTime(steps[i].at)
+        if (start !== null && start <= at) {
+          target = i
+          break
+        }
+      }
+    }
+    if (target >= 0) steps[target].facts.push(row)
+    else summaryFacts.push(row)
+  }
+
+  const hasPrelude =
+    prelude.tasks.length > 0 || prelude.handoffs.length > 0 || prelude.artifacts.length > 0 || prelude.problems.length > 0
+  const preludeStep = hasPrelude ? toStep(prelude, toTask) : undefined
+  const allTasks = [...(preludeStep?.tasks ?? []), ...steps.flatMap((s) => s.tasks)]
+
+  const totals: Process['totals'] = {
+    steps: steps.length,
+    tasks: allTasks.length,
+    failedTasks: allTasks.filter((task) => task.result?.ok === false).length,
+    problems: steps.reduce((n, s) => n + s.problems.length, 0) + (preludeStep?.problems.length ?? 0),
+    llmMs: steps.reduce((n, s) => n + (s.waitMs ?? 0), 0),
+    toolMs: allTasks.reduce((n, task) => {
+      const duration = task.result?.duration_ms
+      return typeof duration === 'number' ? n + duration : n
+    }, 0),
+  }
+
+  const process: Process = { steps, summaryFacts, totals }
+  if (conclusion) process.conclusion = conclusion
+  if (preludeStep) process.prelude = preludeStep
+  return process
+}

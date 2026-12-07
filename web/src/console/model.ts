@@ -331,7 +331,7 @@ export function toolCallSummary(call: Event): string {
 
 const ARG_KEYS = ['command', 'cmd', 'query', 'url', 'path', 'prompt', 'input', 'code', 'sql']
 
-function pickArg(parsed: Record<string, unknown>): string | undefined {
+export function pickArg(parsed: Record<string, unknown>): string | undefined {
   for (const key of ARG_KEYS) {
     const value = parsed[key]
     if (typeof value === 'string' && value.trim()) return value
