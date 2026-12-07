@@ -166,11 +166,11 @@ Hub、scan 和控制面的分工由当前构建的协议契约确定（见第 12
 
 ## 10. 工具审批
 
-工具审批由 harness 在工具执行前完成，策略在 harness 的 `cyber.yaml` 里。`guardrail`、`fence`、`jev` 段随 Hub 文档下发到每个节点（投影用的是 Hub 自己的 `SharedRootKeys()`，不是手抄清单），节点上的生效扩展段就是 Hub 下发的那一份。控制台的设置页按 `guardrail` 段（`provider`、`mode`、`on_error`、`shadow`、`scope`、`allow_prefixes`、`llm`）与 `jev` 段给出只读摘要，并可以在这里启用裁判或更新现有裁判的连接：已设裁判后只能更新它的连接，不能更换裁判类型；凭据仅写入，留空保留已保存的值；保存前由 scan 二进制离线校验。`mode`、`on_error`、`shadow`、`scope`、`allow_prefixes` 这些判定键由操作员直接编辑 `cyber.yaml`。
+工具审批由 harness 在工具执行前完成，策略在 harness 的 `cyber.yaml` 里。`guardrail`、`fence`、`jev`、`recon`、`mcp`、`search`（含 `tavily`/`duckduckgo` 网关段）随 Hub 文档下发到每个节点（投影用的是 Hub 自己的 `SharedRootKeys()`，不是手抄清单），节点上的生效扩展段就是 Hub 下发的那一份。`mcp` 段把外部 MCP 服务暴露成 bash 命令：服务名即别名，执行器用 `<别名> --list` 列出该服务的工具、`<别名> <工具>` 调用；它们不是模型工具，不进模型工具清单。控制台的设置页按 `guardrail` 段（`provider`、`mode`、`on_error`、`shadow`、`scope`、`allow_prefixes`、`llm`）与 `jev` 段给出只读摘要，并可以在这里启用裁判或更新现有裁判的连接：已设裁判后只能更新它的连接，不能更换裁判类型；凭据仅写入，留空保留已保存的值；保存前由 scan 二进制离线校验。`mode`、`on_error`、`shadow`、`scope`、`allow_prefixes` 这些判定键由操作员直接编辑 `cyber.yaml`。
 
 ### 10.1 配置段与生效
 
-scan 节点加载时，`guardrail` 段里的判定键（`on_error`、`shadow`、`scope`、`allow_prefixes`、`timeout`、`concurrency`、`llm` 以及取值为 `llm`/`hybrid` 的 `provider`）在内存里迁到 `fence` 段，已有的 `fence` 段优先，启动不改写操作员的文件。配置有变更时，本机受管宿主重启后加载新策略；页面单独报告保存和重启状态。
+scan 节点加载时，`guardrail` 段里的判定键（`on_error`、`shadow`、`scope`、`allow_prefixes`、`timeout`、`concurrency`、`llm` 以及取值为 `llm`/`hybrid` 的 `provider`）在内存里迁到 `fence` 段，已有的 `fence` 段优先，启动不改写操作员的文件。控制面生成 Hub 共享投影时也做同样的迁移：投影之后、交给 Hub 之前执行 harness 的迁移，已有的 `fence` 键优先，`guardrail.mode` 留在 `guardrail`——Hub 的严格解码器不认控制台写法的段，不迁移则 Hub 启动即退出；scan 的运行文档保持原样。配置有变更时，本机受管宿主重启后加载新策略；页面单独报告保存和重启状态。
 
 ### 10.2 provider 与 mode
 
