@@ -1185,9 +1185,11 @@ func (h *hub) serveSettings(w http.ResponseWriter, r *http.Request) {
 			})
 			return
 		}
-		// Merge over the effective config, not just the file: a key that came
-		// from the environment must survive a save that leaves the field alone.
-		next := settings.ApplyView(h.settings.Effective(), in)
+		// Per-field merge: model fields the request didn't carry keep the
+		// current effective values (a key from the environment survives a save
+		// that leaves the field alone). ApplyView's api_key special case
+		// already preserves the stored key on an empty carried value.
+		next := settings.ApplyViewPerField(h.settings.Effective(), in, carried)
 		next = h.clampMaxTokens(next)
 		if err := next.Validate(); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})

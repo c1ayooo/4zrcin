@@ -25,10 +25,15 @@ func TestOptionalToolsRegistryMatchesHarnessCallSites(t *testing.T) {
 		}
 		names[tool.Name] = true
 	}
-	for _, want := range []string{"search", "browser", "record"} {
+	// 名单就是 search 与 browser：record 的调用点在 record_linked.go 的 record
+	// 构建标签后面（要链接 librecord），出厂构建永远不生效，不进登记表。
+	for _, want := range []string{"search", "browser"} {
 		if !names[want] {
 			t.Fatalf("registry misses %q (harness pkg/assembly gates a group on it)", want)
 		}
+	}
+	if names["record"] {
+		t.Fatal(`registry must not offer "record": the group never activates without the record build tag + librecord`)
 	}
 }
 

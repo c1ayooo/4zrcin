@@ -264,7 +264,10 @@ func (c *Client) chatStreamOpenAI(ctx context.Context, msgs []Message, onDelta D
 		if chunk.Usage.TotalTokens > 0 {
 			usage = chunk.Usage
 		}
-		if chunk.Choices != nil {
+		// stream_options.include_usage 会让服务端在 [DONE] 之前多发一帧
+		// usage 有值、choices 为空数组的帧（OpenAI 规范行为）：空数组不是
+		// nil，按长度判断，跳过它的内容与 finish，usage 上面照常取。
+		if len(chunk.Choices) > 0 {
 			if fr := chunk.Choices[0].FinishReason; fr != "" {
 				finish = fr
 			}

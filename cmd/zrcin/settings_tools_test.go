@@ -9,15 +9,22 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/settings"
 )
 
-// 读面自带登记表：控制台的多选不自己持有组名单。
+// 读面自带登记表：控制台的多选不自己持有组名单。登记表就是 search 与
+// browser 两组——record 组已随构建标签问题移除，这里按名字钉住，防止
+// 报错文案或面板再把它带回来。
 func TestSettingsViewCarriesOptionalToolsRegistry(t *testing.T) {
 	h, _ := singleModelHub(t)
 	view, raw := settingsGET(t, h)
 	if len(view.OptionalTools) != 0 {
 		t.Fatalf("default optional_tools = %v, want empty (all groups enabled)", view.OptionalTools)
 	}
-	if len(view.OptionalToolsAll) < 3 {
-		t.Fatalf("optional_tools_all = %v, want the engine groups", view.OptionalToolsAll)
+	if len(view.OptionalToolsAll) != 2 {
+		t.Fatalf("optional_tools_all = %v, want exactly search and browser", view.OptionalToolsAll)
+	}
+	for i, want := range []string{"search", "browser"} {
+		if view.OptionalToolsAll[i].Name != want {
+			t.Fatalf("optional_tools_all[%d] = %q, want %q", i, view.OptionalToolsAll[i].Name, want)
+		}
 	}
 	for _, key := range []string{`"optional_tools_all":`, `"name":"search"`} {
 		if !strings.Contains(raw, key) {

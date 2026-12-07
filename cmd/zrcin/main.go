@@ -520,7 +520,14 @@ func main() {
 	h.start()
 	if observer != nil {
 		observer.OnRecord = h.onNativeIOA
-		go observer.Run(ctx, 5*time.Second, func(err error) { log.Printf("ioa observer: %v", err) })
+		// Run 按变化回调：失败首次出现或内容变化时 err 非空，恢复时 err 为 nil。
+		go observer.Run(ctx, 5*time.Second, func(err error) {
+			if err == nil {
+				log.Printf("ioa observer: IOA 观察器已恢复")
+				return
+			}
+			log.Printf("ioa observer: %v", err)
+		})
 	}
 	if localHost != nil {
 		// Wakes that were deferred because the host was restarting land here,

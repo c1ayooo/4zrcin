@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -234,5 +235,22 @@ func TestJevLibraryWithoutLiveSessionIsUnavailable(t *testing.T) {
 	}
 	if asked := hub.askedSessions(); len(asked) != 0 {
 		t.Fatalf("the hub was asked without a session: %v", asked)
+	}
+}
+
+// 节点没启用 JEV 时回的是协议错误 UNSUPPORTED_NAMESPACE，接口原样透出
+// 「aop: JEV_QUERY_FAILED：unsupported AOP namespace」——操作员看不懂。
+// 翻译成一句可行动的话；其它错误原样保留。
+func TestTranslateJevError(t *testing.T) {
+	translated := translateJevError(fmt.Errorf("aop: JEV_QUERY_FAILED：%s", "unsupported AOP namespace"))
+	if !strings.Contains(translated.Error(), "节点未启用 JEV") || !strings.Contains(translated.Error(), "cyber.yaml") {
+		t.Fatalf("unsupported namespace err = %q, want the actionable hint", translated)
+	}
+	original := fmt.Errorf("aop: JEV_QUERY_FAILED：%s", "session not found")
+	if translateJevError(original).Error() != original.Error() {
+		t.Fatalf("other errors must pass through: %q", translateJevError(original))
+	}
+	if translateJevError(nil) != nil {
+		t.Fatal("nil must pass through")
 	}
 }

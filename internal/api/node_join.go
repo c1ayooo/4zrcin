@@ -6,6 +6,7 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/executor"
 	"net/http"
 	"net/url"
+	"strings"
 )
 
 // Only the operator explicitly opening setup receives the Hub shell credential.
@@ -42,11 +43,15 @@ func (s *Server) nodeJoin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "无法生成节点标识")
 		return
 	}
-	args := []string{"agent", "--transport", "web", "--server-url", u.String(), "--node-id", hex.EncodeToString(nodeID[:]), "--node-name", "worker", "--observe", "http", "--timeout", "0"}
-	note := "在共享数据目录启动 scan；跨机器时将 server-url 主机改成 Hub 可达地址，保留凭据和 node-id 供重连复用。Hub 需监听该地址；节点须共享项目文件，--agent-api-base 指定的控制面 API 也必须可达。"
+	// IOA 跟随 Hub 内嵌服务端：与 server-url 同源推出，CLI 压过机器级配置
+	// 里的 ioa.client.url；跨机器改主机时两处地址一起改。
+	ioa := *u
+	ioa.Path = strings.TrimRight(ioa.Path, "/") + "/ioa"
+	args := []string{"agent", "--transport", "web", "--server-url", u.String(), "--ioa-url", ioa.String(), "--node-id", hex.EncodeToString(nodeID[:]), "--node-name", "worker", "--observe", "http", "--timeout", "0"}
+	note := "在共享数据目录启动 scan；跨机器时将 server-url 与 ioa-url 的主机一起改成 Hub 可达地址，保留凭据和 node-id 供重连复用。Hub 需监听该地址；节点须共享项目文件，--agent-api-base 指定的控制面 API 也必须可达。"
 	if r.URL.Query().Get("shared") == "false" {
 		args = append(args, "--evidence")
-		note = "在不共享目录启动 scan：--evidence 让节点把案例目录里的改动回传控制面；开局输入随每轮回合自动播种，无需挂载共享目录，node-id 须为十六进制。跨机器时将 server-url 主机改成 Hub 可达地址，保留凭据和 node-id 供重连复用，--agent-api-base 指定的控制面 API 也必须可达。"
+		note = "在不共享目录启动 scan：--evidence 让节点把案例目录里的改动回传控制面；开局输入随每轮回合自动播种，无需挂载共享目录，node-id 须为十六进制。跨机器时将 server-url 与 ioa-url 的主机一起改成 Hub 可达地址，保留凭据和 node-id 供重连复用，--agent-api-base 指定的控制面 API 也必须可达。"
 	}
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, 200, map[string]any{"server_url": u.String(), "args": args, "workspace": s.CaseRoot, "note": note})

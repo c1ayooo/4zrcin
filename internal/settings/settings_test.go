@@ -402,3 +402,45 @@ func TestViewOfHidesTheKey(t *testing.T) {
 		t.Fatalf("view = %+v", v)
 	}
 }
+
+// 按字段应用：请求里没带的模型字段保持当前生效值；带了（哪怕是空串）才
+// 应用；api_key 留空保留已存值。之前的 ApplyView 不看哪些字段带了——只
+// 提交 optional_tools 或 recon_write 时 provider/base_url/model 被清空，
+// 宿主重启后降级「模型不可用：model is required」。
+func TestApplyViewPerField(t *testing.T) {
+	cur := Model{Provider: "openai", BaseURL: "http://fast:8080", Model: "fast-model", APIKey: "fast-secret", ContextWindow: 32000, MaxTokens: 8192}
+
+	// 请求里没有任何模型字段：原样保留。
+	out := ApplyViewPerField(cur, View{}, ModelFields{})
+	if out != cur {
+		t.Fatalf("model fields must survive an empty save: %+v != %+v", out, cur)
+	}
+
+	// 只带 base_url：其余字段保留。
+	out = ApplyViewPerField(cur, View{BaseURL: "http://slow:9090"}, ModelFields{BaseURL: true})
+	if out.BaseURL != "http://slow:9090" {
+		t.Fatalf("base_url = %q, want the new value", out.BaseURL)
+	}
+	if out.Model != cur.Model || out.Provider != cur.Provider || out.APIKey != cur.APIKey {
+		t.Fatalf("uncarried fields must keep current values: %+v", out)
+	}
+
+	// base_url 带空串：应用（清空）。
+	out = ApplyViewPerField(cur, View{BaseURL: "  "}, ModelFields{BaseURL: true})
+	if out.BaseURL != "" {
+		t.Fatalf("explicit empty base_url must apply (clear): %q", out.BaseURL)
+	}
+
+	// api_key 留空：保留已存值。
+	out = ApplyViewPerField(cur, View{APIKey: ""}, ModelFields{APIKey: true})
+	if out.APIKey != "fast-secret" {
+		t.Fatalf("api_key empty must preserve stored value: %q", out.APIKey)
+	}
+
+	// 全带：全部替换。
+	full := View{Provider: "anthropic", BaseURL: "http://a:1", Model: "claude", APIKey: "new-key", ContextWindow: 100, MaxTokens: 50}
+	out = ApplyViewPerField(cur, full, ModelFields{BaseURL: true, APIKey: true, Model: true, Provider: true, ContextWindow: true, MaxTokens: true})
+	if out.Provider != "anthropic" || out.BaseURL != "http://a:1" || out.Model != "claude" || out.APIKey != "new-key" {
+		t.Fatalf("full replace = %+v", out)
+	}
+}

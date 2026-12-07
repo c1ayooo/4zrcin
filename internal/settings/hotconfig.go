@@ -10,9 +10,12 @@ package settings
 // back to the restart when the host is offline, refuses the update, or does not
 // report the new provider/model within the bounded wait.
 //
-// Product sections (mcp/search/guardrail/jev) are NOT shared configuration:
-// they are read by the scan node from its own runtime file. A save that changes
-// one of them therefore needs the restart and never takes the hot path.
+// The product sections (mcp/search/guardrail/jev) ride the Hub document and are
+// distributed to every node with it, so an operator edit reaches the scans even
+// without this process's own restart. But unlike the shared llm/agent/traffic
+// sections they are not hot-swappable: the scan applies them at profile build,
+// so a save that changes one of them still needs the host restart and never
+// takes the hot path.
 
 // ConnectConfig is the cyber.config.DistributeConfig payload for one model
 // connection (shared llm section). The host normalises the single entry and

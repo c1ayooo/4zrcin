@@ -817,6 +817,16 @@ function HubConfigPanel({ settings }: { settings: AsyncState<SettingsView> }) {
  </Panel>
 }
 
+/** harness 约定：agent.tools 键不存在与显式空数组都等于全部可选组启用；
+ *  面板按这个语义显示勾选与数量。 */
+function optionalToolsEnabled(data: SettingsView | undefined): string[] {
+ if (!data) return []
+ const all = (data.optional_tools_all ?? []).map(tool => tool.name)
+ if (!data.optional_tools || data.optional_tools.length === 0) return all
+ // 旧配置里已存的目录外名字（如已移除的 record）不显示，下次保存自然去掉。
+ return data.optional_tools.filter(name => all.includes(name))
+}
+
 /**
  * 可选工具组: the harness's agent.tools. The registry comes from the server
  * (the engine's assembly call sites); the selection is the full list on the
@@ -835,13 +845,13 @@ export function OptionalToolsPanel({ settings }: { settings: AsyncState<Settings
  const lock = useRef(false)
  useEffect(() => {
   if (!data) return
-  const next = data.optional_tools ?? []
+  const enabled = optionalToolsEnabled(data)
   const old = baseline.current
-  baseline.current = next
-  setSelected(current => (old === null ? [...next].sort() : current))
+  baseline.current = [...enabled].sort()
+  setSelected(current => (old === null ? [...enabled].sort() : current))
  }, [data])
  const dirty = !!data && baseline.current !== null && JSON.stringify([...selected].sort()) !== JSON.stringify(baseline.current)
- const enabledCount = data?.optional_tools?.length ?? 0
+ const enabledCount = data ? optionalToolsEnabled(data).length : 0
  function toggle(name: string, on: boolean) {
   setSelected(current => (on ? [...current, name] : current.filter(n => n !== name)))
   setError(''); setApply(null)
@@ -858,8 +868,9 @@ export function OptionalToolsPanel({ settings }: { settings: AsyncState<Settings
     optional_tools: optionalToolsPayload(selected),
    })
    settings.setData(next)
-   baseline.current = next.optional_tools ?? []
-   setSelected([...(next.optional_tools ?? [])].sort())
+   const enabled = optionalToolsEnabled(next)
+   baseline.current = [...enabled].sort()
+   setSelected([...enabled].sort())
    setApply(settingsApplyNotice(next))
   } catch (e) { setError(e instanceof Error ? e.message : String(e)) } finally { lock.current = false; setBusy(false) }
  }

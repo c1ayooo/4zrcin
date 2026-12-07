@@ -91,6 +91,20 @@ func newJevLibraryView(library *jevpb.GetLibraryResponse) *jevLibraryView {
 	return out
 }
 
+// translateJevError turns the harness's namespace error into an actionable
+// sentence. A node without the jev extension answers UNSUPPORTED_NAMESPACE;
+// the operator needs to know why (the jev section is not configured) and how
+// to fix it. Every other error passes through unchanged.
+func translateJevError(err error) error {
+	if err == nil {
+		return nil
+	}
+	if strings.Contains(err.Error(), "unsupported AOP namespace") {
+		return fmt.Errorf("节点未启用 JEV：在 cyber.yaml 配置 jev 段后重启宿主")
+	}
+	return err
+}
+
 // readJevLibrary dials the session's node once and reads the library.
 func (s *Server) readJevLibrary(ctx context.Context, sessionID string) (*jevLibraryView, string, error) {
 	run, _ := s.runForSession(sessionID)
@@ -105,7 +119,7 @@ func (s *Server) readJevLibrary(ctx context.Context, sessionID string) (*jevLibr
 	defer conn.Close()
 	library, err := conn.Library(ctx, sessionID)
 	if err != nil {
-		return nil, "", err
+		return nil, "", translateJevError(err)
 	}
 	return newJevLibraryView(library), sessionID, nil
 }
