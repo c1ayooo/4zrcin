@@ -1,0 +1,175 @@
+// MiniMarkdown 的行内解析：粗体与行内代码。
+//
+// 测试缝（已确认）：组件与导出的行内纯函数的公共接口——传入 markdown 文本，
+// 断言渲染树里的元素种类、类名与文本顺序（react-test-renderer，无 DOM）。
+// 成对且非空的 **与反引号才成元素；不成对、空标记、代码片段内容一律字面。
+import { after, afterEach, before, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { fileURLToPath } from 'node:url'
+import React from 'react'
+import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
+import react from '@vitejs/plugin-react-swc'
+import { createTestServer } from './helpers/vite.ts'
+
+let server: Awaited<ReturnType<typeof createTestServer>>
+let MiniMarkdown: React.ComponentType<{ text: string }>
+let renderer: ReactTestRenderer | undefined
+
+before(async () => {
+  server = await createTestServer({
+    configFile: false,
+    root: fileURLToPath(new URL('..', import.meta.url)),
+    plugins: [react()],
+    esbuild: false,
+    resolve: {
+      alias: [{ find: '@', replacement: fileURLToPath(new URL('../src', import.meta.url)) }],
+      dedupe: ['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime'],
+    },
+  })
+  ;({ MiniMarkdown } = await server.ssrLoadModule('/src/components/MiniMarkdown.tsx'))
+})
+
+afterEach(async () => {
+  await act(async () => {
+    renderer?.unmount()
+    renderer = undefined
+  })
+})
+after(async () => {
+  await server?.close()
+})
+
+const render = async (text: string): Promise<ReactTestInstance | null> => {
+  await act(async () => {
+    renderer = create(React.createElement(MiniMarkdown, { text }))
+  })
+  return renderer!.toJSON()
+}
+
+// 深度优先收集整棵渲染树里的所有文字（元素内外都算），用于断言字面输出。
+const flattenText = (node: ReactTestInstance | null): string => {
+  if (!node) return ''
+  if (Array.isArray(node)) return node.map(flattenText).join('')
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  const children = (node as ReactTestInstance).children
+  return Array.isArray(children) ? children.map((c) => flattenText(c as ReactTestInstance)).join('') : ''
+}
+
+// 收集树里某种标签的全部元素（含嵌套），按出现顺序。
+const collect = (node: ReactTestInstance | null, type: string, acc: ReactTestInstance[] = []): ReactTestInstance[] => {
+  if (!node) return acc
+  if (Array.isArray(node)) {
+    node.forEach((n) => collect(n as ReactTestInstance, type, acc))
+    return acc
+  }
+  if (typeof node === 'object' && (node as ReactTestInstance).type === type) acc.push(node as ReactTestInstance)
+  const children = (node as ReactTestInstance).children
+  if (Array.isArray(children)) children.forEach((c) => collect(c as ReactTestInstance, type, acc))
+  return acc
+}
+
+test('粗体与代码各自成元素，前后文字完整', async () => {
+  const bold = await render('结论 **成立**，与账本一致。')
+  const strongs = collect(bold, 'strong')
+  assert.equal(strongs.length, 1)
+  assert.equal(strongs[0].props.className, 'font-semibold')
+  assert.equal(flattenText(strongs[0]), '成立')
+  const p = collect(bold, 'p')[0]
+  assert.deepEqual(
+    p.children.map((c) => (typeof c === 'string' ? c : `?${(c as ReactTestInstance).type}?`)),
+    ['结论 ', '?strong?', '，与账本一致。'],
+  )
+
+  const code = await render('密钥取自 `getToken` 返回值。')
+  const codes = collect(code, 'code')
+  assert.equal(codes.length, 1)
+  assert.equal(codes[0].props.className, 'rounded bg-surface-2 px-1 font-mono text-caption')
+  assert.equal(flattenText(codes[0]), 'getToken')
+  const cp = collect(code, 'p')[0]
+  assert.deepEqual(
+    cp.children.map((c) => (typeof c === 'string' ? c : `?${(c as ReactTestInstance).type}?`)),
+    ['密钥取自 ', '?code?', ' 返回值。'],
+  )
+})
+
+test('一段里粗体与代码混排，顺序不乱', async () => {
+  const tree = await render('结论 **成立**，依据 `getToken` 与 `sign(v)` 判定。')
+  const p = collect(tree, 'p')[0]
+  assert.deepEqual(
+    p.children.map((c) => (typeof c === 'string' ? c : `?${(c as ReactTestInstance).type}?`)),
+    ['结论 ', '?strong?', '，依据 ', '?code?', ' 与 ', '?code?', ' 判定。'],
+  )
+  const strongs = collect(p, 'strong')
+  const codes = collect(p, 'code')
+  assert.equal(flattenText(strongs[0]), '成立')
+  assert.deepEqual(codes.map((c) => flattenText(c)), ['getToken', 'sign(v)'])
+})
+
+test('代码片段里的内容是字面量', async () => {
+  const tree = await render('模式 `**x**` 保持原样。')
+  const p = collect(tree, 'p')[0]
+  assert.deepEqual(
+    p.children.map((c) => (typeof c === 'string' ? c : `?${(c as ReactTestInstance).type}?`)),
+    ['模式 ', '?code?', ' 保持原样。'],
+  )
+  assert.equal(collect(tree, 'strong').length, 0)
+  assert.equal(flattenText(collect(tree, 'code')[0]), '**x**')
+})
+
+test('不成对的标记、空标记原样显示', async () => {
+  // 空标记用句内形式：整行只有 **** 时块级按分隔线解析，到不了行内这一层。
+  for (const literal of ['单独的 ** 星号', '单个 ` 反引号', '**只有开头没有结尾', '后缀 **', '句中 **** 空粗体', '句中 `` 空代码']) {
+    const tree = await render(literal)
+    assert.equal(collect(tree, 'strong').length, 0, literal)
+    assert.equal(collect(tree, 'code').length, 0, literal)
+    assert.equal(flattenText(tree), literal, literal)
+  }
+})
+
+test('围栏代码块里的标记原样', async () => {
+  const tree = await render('```\n**粗体** 与 `code` 都不解析\n```')
+  assert.equal(collect(tree, 'strong').length, 0)
+  assert.equal(collect(tree, 'code').length, 0)
+  const pre = collect(tree, 'pre')[0]
+  assert.equal(flattenText(pre), '**粗体** 与 `code` 都不解析')
+})
+
+test('标题、列表项、引用行里同样生效', async () => {
+  const tree = await render(
+    '# 结论 **要点**\n\n- 列表项 **粗** 与 `arg`\n\n1. 有序项 **序** 与 `key`\n\n> 引用 **注** 与 `x`',
+  )
+
+  const heading = collect(tree, 'div').find((n) => n.props.role === 'heading')
+  assert.equal(collect(heading, 'strong').length, 1)
+  assert.equal(flattenText(collect(heading, 'strong')[0]), '要点')
+
+  // ol 与 ul 是两个独立的调用点，都要解析（ol 分支回退时这条会失败）。
+  const ol = collect(tree, 'ol')[0]
+  assert.equal(collect(ol, 'strong').length, 1)
+  assert.equal(collect(ol, 'code').length, 1)
+  assert.equal(flattenText(collect(ol, 'strong')[0]), '序')
+  assert.equal(flattenText(collect(ol, 'code')[0]), 'key')
+
+  const li = collect(tree, 'li')[0]
+  assert.equal(collect(li, 'strong').length, 1)
+  assert.equal(collect(li, 'code').length, 1)
+  assert.equal(flattenText(collect(li, 'strong')[0]), '粗')
+  assert.equal(flattenText(collect(li, 'code')[0]), 'arg')
+
+  const quoteP = collect(tree, 'blockquote')[0]
+  assert.equal(collect(quoteP, 'strong').length, 1)
+  assert.equal(collect(quoteP, 'code').length, 1)
+})
+
+test('分隔线与无序列表的识别不变', async () => {
+  const hr = await render('***')
+  assert.equal(collect(hr, 'hr').length, 1)
+  assert.equal(collect(hr, 'p').length, 0)
+  assert.equal(collect(hr, 'li').length, 0)
+
+  const list = await render('* 项目 **粗**')
+  assert.equal(collect(list, 'ul').length, 1)
+  assert.equal(collect(list, 'li').length, 1)
+  assert.equal(flattenText(collect(list, 'li')[0]), '项目 粗')
+  assert.equal(collect(list, 'strong')[0].props.className, 'font-semibold')
+})
