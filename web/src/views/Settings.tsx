@@ -50,6 +50,43 @@ const SETTINGS_TABS = [
 
 type SettingsTab = (typeof SETTINGS_TABS)[number]['id']
 
+/**
+ * The text-draft panels (gateway YAML, MCP JSON, traffic retention, auxiliary
+ * concurrency) share one state machine: a baseline taken from the saved
+ * settings, a draft the operator edits, dirty tracking, a beforeunload guard
+ * while dirty, and the lock+busy pair that keeps a double submit from starting
+ * a second save. `current` is the serialised saved value (undefined until the
+ * settings load); the draft follows it until the operator types. `accept`
+ * installs a saved value as the new baseline — also after a save the node
+ * reported as saved-but-apply-failed. The save body and its notices stay in
+ * each panel.
+ */
+function useSettingsDraft(current: string | undefined) {
+  const baseline = useRef<string>()
+  const [draft, setDraft] = useState('')
+  const [busy, setBusy] = useState(false)
+  const lock = useRef(false)
+  useEffect(() => {
+    if (current === undefined) return
+    const old = baseline.current
+    baseline.current = current
+    setDraft(value => (old === undefined || value === old) ? current : value)
+  }, [current])
+  const dirty = baseline.current !== undefined && draft !== baseline.current
+  useEffect(() => {
+    // node-test renders this panel without a window; the guard is browser-only.
+    if (!dirty || typeof window === 'undefined') return
+    const prevent = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = '' }
+    window.addEventListener('beforeunload', prevent)
+    return () => window.removeEventListener('beforeunload', prevent)
+  }, [dirty])
+  const accept = (next: string) => { baseline.current = next; setDraft(next) }
+  const begin = () => { if (lock.current) return false; lock.current = true; setBusy(true); return true }
+  const end = () => { lock.current = false; setBusy(false) }
+  return { draft, setDraft, dirty, busy, accept, begin, end }
+}
+
+
 export function SettingsPage() {
  const settings = useLoad(api.settings, [])
  const runtime = useLoad(api.runtimeSettings, [])
@@ -117,34 +154,21 @@ export function SettingsPage() {
 function GatewayPanel({ settings }: { settings: AsyncState<SettingsView> }) {
  const gateway = settings.data?.gateway
  const editable = !!gateway?.editable
- const baseline = useRef<string>()
- const [draft,setDraft] = useState('')
- const [busy,setBusy] = useState(false)
+ const { draft, setDraft, dirty, busy, accept, begin, end } = useSettingsDraft(gateway ? (gateway.document ?? '') : undefined)
  const [error,setError] = useState('')
  const [apply,setApply] = useState<{tone:'success'|'warning'|'info';text:string}|null>(null)
- const lock = useRef(false)
  const uid = useId()
  const docID = `${uid}-gateway`
  const hintID = `${uid}-gateway-hint`
  const errorID = `${uid}-gateway-error`
- useEffect(()=>{
-  if(!gateway) return
-  const next = gateway.document ?? ''
-  const old = baseline.current
-  baseline.current = next
-  setDraft(current => (old === undefined || current === old) ? next : current)
- },[gateway])
- const dirty = baseline.current !== undefined && draft !== baseline.current
- useEffect(()=>{if(!dirty)return; const prevent=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''}; window.addEventListener('beforeunload',prevent); return()=>window.removeEventListener('beforeunload',prevent)},[dirty])
  function acceptSaved(next: SettingsView) {
   settings.setData(next)
-  const saved = next.gateway?.document ?? ''
-  baseline.current = saved
-  setDraft(saved)
+  accept(next.gateway?.document ?? '')
  }
  async function save(){
-  if(lock.current || !dirty || !editable) return
-  lock.current=true;setBusy(true);setError('');setApply(null)
+  if(!dirty || !editable) return
+  if(!begin()) return
+  setError('');setApply(null)
   try{
    const next = await api.saveGateway({ document: draft })
    acceptSaved(next)
@@ -159,7 +183,7 @@ function GatewayPanel({ settings }: { settings: AsyncState<SettingsView> }) {
     setError(message)
    }
   }finally{
-   lock.current=false;setBusy(false)
+   end()
   }
  }
  return <Panel
@@ -398,17 +422,14 @@ function SettingsField({ id, label, hint, hintID, error, errorID, children }: {
  */
 export function ExtensionsPanel({ settings }: { settings: AsyncState<SettingsView> }) {
  const data = settings.data
- const baseline = useRef<string>()
- const [draft,setDraft] = useState('')
+ const { draft, setDraft, dirty: draftDirty, busy, accept, begin, end } = useSettingsDraft(data ? mcpServersDraftText(data.mcp_servers) : undefined)
  const [touched,setTouched] = useState(false)
  const [searchKey,setSearchKey] = useState('')
  const [revealKey,setRevealKey] = useState(false)
  const [clearKey,setClearKey] = useState(false)
- const [busy,setBusy] = useState(false)
  const [error,setError] = useState('')
  const [warnings,setWarnings] = useState<string[]>([])
  const [apply,setApply] = useState<{tone:'success'|'warning'|'info';text:string}|null>(null)
- const lock = useRef(false)
  const uid = useId()
  const jsonID = `${uid}-mcp`
  const jsonHintID = `${uid}-mcp-hint`
@@ -417,17 +438,9 @@ export function ExtensionsPanel({ settings }: { settings: AsyncState<SettingsVie
  const keyHintID = `${uid}-tavily-hint`
  // Stored (masked) count, not the draft's: it reports what the scan will load.
  const mcpCount = Object.keys(data?.mcp_servers ?? {}).length
- useEffect(()=>{
-  if(!data) return
-  const next = mcpServersDraftText(data.mcp_servers)
-  const old = baseline.current
-  baseline.current = next
-  setDraft(current => (old === undefined || current === old) ? next : current)
- },[data])
- const dirty = !!data && (touched || (baseline.current !== undefined && draft !== baseline.current) || searchKey.trim() !== '' || clearKey)
- useEffect(()=>{if(!dirty)return; const prevent=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue=''}; window.addEventListener('beforeunload',prevent); return()=>window.removeEventListener('beforeunload',prevent)},[dirty])
+ const dirty = !!data && (touched || draftDirty || searchKey.trim() !== '' || clearKey)
  async function save(){
-  if(lock.current || !data || !dirty) return
+  if(!data || !dirty) return
   const parsed = parseMCPServersDraft(draft)
   setWarnings(parsed.warnings)
   if(parsed.error || parsed.value == null){
@@ -435,7 +448,8 @@ export function ExtensionsPanel({ settings }: { settings: AsyncState<SettingsVie
    setApply(null)
    return
   }
-  lock.current=true;setBusy(true);setError('');setApply(null)
+  if(!begin()) return
+  setError('');setApply(null)
   try{
    // A PUT applies the whole request view, so the model half must ride along:
    // sending only the product fields would clear the gateway connection.
@@ -444,11 +458,10 @@ export function ExtensionsPanel({ settings }: { settings: AsyncState<SettingsVie
    if(clearKey) body.clear_search_key = true
    const next = await api.saveSettings(body)
    settings.setData(next)
-   baseline.current = mcpServersDraftText(next.mcp_servers)
-   setDraft(baseline.current)
+   accept(mcpServersDraftText(next.mcp_servers))
    setTouched(false); setSearchKey(''); setClearKey(false)
    setApply(settingsApplyNotice(next))
-  }catch(e){setError(e instanceof Error?e.message:String(e))}finally{lock.current=false;setBusy(false)}
+  }catch(e){setError(e instanceof Error?e.message:String(e))}finally{end()}
  }
  return <Panel title="扩展工具" extra={<Badge variant="outline" size="sm">实例级</Badge>} bodyClassName="@container space-y-4">
   <p className="text-body text-ink-2">
@@ -578,35 +591,26 @@ export function ExtensionsPanel({ settings }: { settings: AsyncState<SettingsVie
  */
 export function TrafficRetentionPanel({ settings }: { settings: AsyncState<SettingsView> }) {
  const data = settings.data
- const [draft,setDraft] = useState('')
- const [busy,setBusy] = useState(false)
+ const { draft, setDraft, dirty: draftDirty, busy, accept, begin, end } = useSettingsDraft(data ? retentionDraft(data.traffic_body_retention_bytes) : undefined)
  const [error,setError] = useState('')
  const [fieldError,setFieldError] = useState('')
  const [apply,setApply] = useState<{tone:'success'|'warning'|'info';text:string}|null>(null)
- const baseline = useRef<string>()
- const lock = useRef(false)
  const uid = useId()
  const inputID = `${uid}-retention`
  const hintID = `${uid}-retention-hint`
  const errorID = `${uid}-retention-error`
  const inputRef = useRef<HTMLInputElement>(null)
- useEffect(()=>{
-  if(!data) return
-  const next = retentionDraft(data.traffic_body_retention_bytes)
-  const old = baseline.current
-  baseline.current = next
-  setDraft(current => (old === undefined || current === old) ? next : current)
- },[data])
- const dirty = !!data && baseline.current !== undefined && draft !== baseline.current
+ const dirty = !!data && draftDirty
  async function save(){
-  if(lock.current || !data || !dirty) return
+  if(!data || !dirty) return
   const problem = retentionProblem(draft)
   if(problem){
    setFieldError(problem); setError(''); setApply(null)
    inputRef.current?.focus()
    return
   }
-  lock.current=true;setBusy(true);setError('');setFieldError('');setApply(null)
+  if(!begin()) return
+  setError('');setFieldError('');setApply(null)
   try{
    // A PUT applies the whole settings view, so the model half rides along; only
    // this one traffic field is added on top of it.
@@ -615,10 +619,9 @@ export function TrafficRetentionPanel({ settings }: { settings: AsyncState<Setti
     traffic_body_retention_bytes: retentionBytesFromDraft(draft),
    })
    settings.setData(next)
-   baseline.current = retentionDraft(next.traffic_body_retention_bytes)
-   setDraft(baseline.current)
+   accept(retentionDraft(next.traffic_body_retention_bytes))
    setApply(settingsApplyNotice(next))
-  }catch(e){setError(e instanceof Error?e.message:String(e))}finally{lock.current=false;setBusy(false)}
+  }catch(e){setError(e instanceof Error?e.message:String(e))}finally{end()}
  }
  const storedBytes = data?.traffic_body_retention_bytes
  return <Panel
@@ -1165,10 +1168,8 @@ export function ObservabilityPanel({ settings }: { settings: AsyncState<Settings
  * omitted field keeps its stored value.
  */
 function RuntimeConcurrencyPanel({ runtime }: { runtime: AsyncState<RuntimeSettings> }) {
- const [draft, setDraft] = useState('')
- const baseline = useRef<string>()
- const lock = useRef(false)
- const [busy, setBusy] = useState(false)
+ const saved = runtime.data?.auxiliary_concurrency
+ const { draft, setDraft, dirty, busy, accept, begin, end } = useSettingsDraft(saved === undefined ? undefined : String(saved))
  const [error, setError] = useState('')
  const [notice, setNotice] = useState('')
  const uid = useId()
@@ -1177,37 +1178,27 @@ function RuntimeConcurrencyPanel({ runtime }: { runtime: AsyncState<RuntimeSetti
  const hintID = `${uid}-concurrency-hint`
  const errorID = `${uid}-concurrency-error`
 
- const current = runtime.data?.auxiliary_concurrency
  const max = runtime.data?.max_auxiliary_concurrency ?? 8
- const dirty = runtime.data != null && draft !== String(current)
- useEffect(() => {
-  if (current === undefined) return
-  const next = String(current)
-  const old = baseline.current
-  baseline.current = next
-  setDraft(value => old === undefined || value === old ? next : value)
- }, [current])
 
  async function save() {
-  if (lock.current || !dirty) return
+  if (!dirty) return
   const problem = concurrencyProblem(draft, max)
   if (problem) {
    setError(problem); setNotice('')
    inputRef.current?.focus()
    return
   }
-  lock.current = true
-  setBusy(true); setError(''); setNotice('')
+  if (!begin()) return
+  setError(''); setNotice('')
   try {
    const next = await api.saveRuntimeSettings({ auxiliary_concurrency: Number(draft) })
    runtime.setData(next)
-   setDraft(String(next.auxiliary_concurrency))
+   accept(String(next.auxiliary_concurrency))
    setNotice('已保存。新提交的复核与报告按此上限调度。')
   } catch (e) {
    setError(e instanceof Error ? e.message : String(e))
   } finally {
-   lock.current = false
-   setBusy(false)
+   end()
   }
  }
 
@@ -1222,7 +1213,7 @@ function RuntimeConcurrencyPanel({ runtime }: { runtime: AsyncState<RuntimeSetti
      id={inputID}
      label="同时运行的复核/报告数"
      hintID={hintID}
-     hint={runtime.loading ? '加载中…' : `当前 ${current ?? '…'}，必填，可设 1–${max}`}
+     hint={runtime.loading ? '加载中…' : `当前 ${saved ?? '…'}，必填，可设 1–${max}`}
      errorID={errorID}
      error={error}
     >
