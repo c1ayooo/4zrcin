@@ -644,40 +644,137 @@ test('步骤行计数标记：非零计数出现，全零无标记，无想法�
   assert.ok(row.includes('失败 1') && row.includes('产出 1'), '没有想法但有计数的步骤，行里能找到计数')
 })
 
-// 前提与未锚定记录块（工单 03 验收 8）：照运行页同名折叠块的行为——非空才
-// 出现、默认展开、标题带条数与说明；箭头用图标库（旧块的 ▾/▸ 字形不得沿用）。
-test('前提与未锚定记录块：非空才出现，默认展开，可折叠', async () => {
-  const events = mainEvents()
-  const withPremise = buildProcess(events, mainRows())
+// ---- 验收返工（第 1 轮）----
+
+// 「只看失败」只在至少有一步带失败任务或问题时出现（返工第 4 点）：没有可筛
+// 的步骤时不渲染开关（验收查过：没有失败的会话里点它只会让列表整个消失）。
+test('没有失败任务与问题的会话不出现「只看失败」开关，步骤全部显示', async () => {
+  const events = [
+    event('status', { at: t('01:00:01.000Z'), state: 'llm_request' }),
+    modelMessage('01:00:02.000Z', [{ reasoning: { text: '看看目录。' } }, { tool_call: { id: 'c1', name: 'bash' } }]),
+    event('tool_call', {
+      at: t('01:00:03.000Z'), tool: 'bash', call_id: 'c1', text: 'bash function',
+      raw: { tool_call: { arguments: JSON.stringify({ command: 'cd /work/cases/in_1 && ls -la' }) } },
+    }),
+    event('tool_result', { at: t('01:00:04.000Z'), call_id: 'c1', ok: true, text: 'total 0' }),
+    event('status', { at: t('01:00:05.000Z'), state: 'llm_request' }),
+    modelMessage('01:00:06.000Z', [{ reasoning: { text: '读一下。' } }, { tool_call: { id: 'c2', name: 'bash' } }]),
+    event('tool_call', {
+      at: t('01:00:07.000Z'), tool: 'bash', call_id: 'c2', text: 'bash function',
+      raw: { tool_call: { arguments: JSON.stringify({ command: 'cd /work/cases/in_1 && cat raw/token.txt' }) } },
+    }),
+    event('tool_result', { at: t('01:00:08.000Z'), call_id: 'c2', ok: true, text: 'token' }),
+  ]
+  const process = buildProcess(events, [])
   await act(async () => {
-    renderer = create(React.createElement(ProcessView, { process: withPremise, events, run: doneRun(), facts: factsSummary(mainRows()), running: false }))
+    renderer = create(React.createElement(ProcessView, { process, events, run: doneRun(), facts: null, running: false }))
   })
 
-  const header = () => renderer!.root.findAll((n) => n.type === 'button' && textOf(n).includes('前提与未锚定记录'))[0]
-  const region = () => renderer!.root.findAll((n) => (n.props as any).id === 'process-summary-facts')[0]
-  assert.ok(header(), '有前提/未锚定事实时出现')
-  assert.equal(header().props['aria-expanded'], true, '默认展开')
-  assert.ok(textOf(header()).includes('1 条'), '标题带条数')
-  assert.ok(textOf(header()).includes('执行前已成立或无法归属到具体步骤'), '标题带说明')
-  assert.ok(textOf(region()).includes('前提：授权范围'), '展开时行可见')
-  const chevron = header().findAll((n) => n.type === 'svg' && String(n.props['data-icon'] ?? '').startsWith('Chevron'))[0]
-  assert.ok(chevron, '箭头来自图标库')
-
-  await act(async () => { header().props.onClick() })
-  assert.equal(header().props['aria-expanded'], false, '点击收起')
-  assert.equal(region().props.hidden, true, '收起后列表隐藏')
-
-  await act(async () => { header().props.onClick() })
-  assert.equal(region().props.hidden, false, '再点展开')
-
-  const withoutPremise = buildProcess(events, [])
-  await act(async () => {
-    renderer = create(React.createElement(ProcessView, { process: withoutPremise, events, run: doneRun(), facts: factsSummary([]), running: false }))
-  })
-  assert.ok(
-    !renderer!.root.findAll((n) => n.type === 'button' && textOf(n).includes('前提与未锚定记录')).length,
-    '没有前提/未锚定事实时不出现',
+  assert.equal(stepRows().length, 2, '两个成功的步骤全部显示')
+  assert.equal(
+    renderer!.root.findAll((n) => n.type === 'button' && n.props['aria-pressed'] !== undefined).length,
+    0,
+    '没有可筛的步骤时不渲染开关',
   )
+})
+
+// 状态词与数字不重复（返工第 5 点）：状态词已经是「N 次失败」时数字里不带
+// 括号（同一行不说两遍）；运行本身失败（状态词是「失败」）时括号保留。
+test('状态词是「N 次失败」时数字行去掉失败括号；「失败」时保留', async () => {
+  const events = mainEvents()
+  const process = buildProcess(events, mainRows())
+  await act(async () => {
+    renderer = create(React.createElement(ProcessView, { process, events, run: doneRun(), facts: factsSummary(mainRows()), running: false }))
+  })
+
+  let text = viewText()
+  assert.ok(text.includes('1 次失败'), 'done 但有失败任务：状态词是失败次数')
+  assert.ok(text.includes('任务 4 · 事实'), '数字行不带括号')
+  assert.ok(!text.includes('（失败'), '同一行不说两遍')
+
+  const failedRun = (): any => ({ id: 'r2', intent_id: 'i1', node: 'n1', status: 'failed' })
+  await act(async () => {
+    renderer!.update(React.createElement(ProcessView, { process, events, run: failedRun(), facts: factsSummary(mainRows()), running: false }))
+  })
+  text = viewText()
+  assert.ok(text.includes('任务 4（失败 1）'), '运行本身失败时括号保留')
+})
+
+// 每条事实只出现一次（返工第 2 点）：「前提与未锚定记录」块去掉，全部行都在
+// 「登记的事实」一块里；登记了但没有一步认领的行（在 process.summaryFacts 里
+// 且不是前提）带「未归属步骤」标注，不可点。
+test('事实列表：无一步认领的行带「未归属步骤」，每条事实只出现一次', async () => {
+  const rows = [...mainRows(), fact('f_gone', { evidence: 1, withdrawn: true, createdAt: '2026-11-30T08:00:00.000Z', title: '过期的假设' })]
+  const events = mainEvents()
+  const process = buildProcess(events, rows)
+  await act(async () => {
+    renderer = create(React.createElement(ProcessView, { process, events, run: doneRun(), facts: factsSummary(rows), running: false }))
+  })
+
+  const text = viewText()
+  assert.ok(text.includes('未归属步骤'), '无一步认领的行带「未归属步骤」标注')
+  assert.ok(
+    !renderer!.root.findAll(
+      (n) => n.type === 'button' && typeof n.props['aria-label'] === 'string' && n.props['aria-label'].includes('过期的假设'),
+    ).length,
+    '未归属行不是按钮',
+  )
+  assert.equal((text.match(/前提：授权范围/g) || []).length, 1, '前提行只在事实列表出现一次')
+  assert.ok(!text.includes('前提与未锚定记录'), '前提与未锚定记录块不再出现')
+})
+
+// 事实超过 6 条先收起（返工第 3 点）：先显示前 6 行，面板底部开关
+// 「展开其余 N 条」/「收起」，长清单不把过程挤出首屏。
+test('事实超过 6 条：先显示前 6 行和「展开其余 N 条」，点开后全部出现', async () => {
+  const rows = Array.from({ length: 8 }, (_, i) =>
+    fact(`f_p${i + 1}`, { evidence: 1, createdAt: '2026-12-01T01:00:54.000Z', title: `事实行 ${i + 1}` }),
+  )
+  const events = mainEvents()
+  const process = buildProcess(events, rows)
+  await act(async () => {
+    renderer = create(React.createElement(ProcessView, { process, events, run: doneRun(), facts: factsSummary(rows), running: false }))
+  })
+
+  const toggle = () => renderer!.root.findAll((n) => n.type === 'button' && /展开其余 \d+ 条|收起/.test(textOf(n)))[0]
+  assert.ok(toggle(), '面板底部有展开开关')
+  let text = viewText()
+  for (let i = 1; i <= 6; i++) assert.ok(text.includes(`事实行 ${i}`), `前 6 行里的第 ${i} 行`)
+  assert.ok(!text.includes('事实行 7'), '第 7 行先不出现')
+  assert.ok(!text.includes('事实行 8'), '第 8 行先不出现')
+
+  await act(async () => { toggle().props.onClick() })
+  text = viewText()
+  assert.ok(text.includes('事实行 7') && text.includes('事实行 8'), '点开后全部出现')
+  assert.ok(textOf(toggle()) === '收起', '开关文字变成「收起」')
+
+  await act(async () => { toggle().props.onClick() })
+  assert.ok(!viewText().includes('事实行 7'), '再点收起，回到前 6 行')
+  assert.ok(viewText().includes('展开其余 2 条'), '开关文字回到「展开其余 2 条」')
+})
+
+// 只看失败开着时点一条被滤掉步骤登记的事实（返工第 1 点的跳转分支）：先关
+// 掉筛选，那一步出现并处于展开状态。（真实滚动在 useEffect 里，组件测试
+// 没有 document，只断言状态结果。）
+test('只看失败开着时点被滤掉步骤的事实：筛选关闭且那一步展开', async () => {
+  const events = mainEvents()
+  const process = buildProcess(events, mainRows())
+  await act(async () => {
+    renderer = create(React.createElement(ProcessView, { process, events, run: doneRun(), facts: factsSummary(mainRows()), running: false }))
+  })
+
+  const toggle = () => renderer!.root.findAll((n) => n.type === 'button' && textOf(n) === '只看失败')[0]
+  await act(async () => { toggle().props.onClick() })
+  assert.equal(toggle().props['aria-pressed'], true, '筛选先打开')
+  assert.equal(stepRows().length, 1, '第 2 步（无失败无问题）被滤掉')
+
+  const jump = renderer!.root.findAll(
+    (n) => n.type === 'button' && typeof n.props['aria-label'] === 'string' && n.props['aria-label'].includes('8080 的 /api/me 未授权可读'),
+  )[0]
+  assert.ok(jump, '被滤掉步骤的事实行仍在事实列表里')
+  await act(async () => { jump.props.onClick() })
+  assert.equal(toggle().props['aria-pressed'], false, '筛选自动关闭')
+  assert.equal(stepRows().length, 3, '全部步骤恢复')
+  assert.equal(stepRows()[1].props['aria-expanded'], true, '目标步骤处于展开状态')
 })
 
 // 验收返工第 2 轮的源码锁（照窄容器测试「芯片限宽」那条的先例：真实布局
@@ -713,4 +810,10 @@ test('行内布局源码锁：任务文字内容基准、目标格与标记芯�
   assert.match(source, /@2xl:flex-\[0_1_auto\] @2xl:max-w-\[75%\]/, '任务侧按内容宽度、最宽 75%')
   assert.match(source, /@2xl:flex-\[1_1_0%\]/, '结果侧拿剩余空间')
   assert.doesNotMatch(source, /@2xl:flex-\[3_1_0%\]/, '两行形态不再固定 3:1')
+
+  // 点事实行的滚动（返工第 1 点）：必须在提交之后（useEffect）才发生——
+  // 点击处理函数里同步调用时那一步还没渲染展开，对隐藏元素 scrollIntoView
+  // 不起作用（验收量过：点完那一步展开了，行还在视口外 4138px 处不动）。
+  assert.match(source, /useEffect\(\(\) => \{[\s\S]*?scrollIntoView\(/, 'scrollIntoView 在 useEffect 里')
+  assert.doesNotMatch(source, /onJump[\s\S]{0,300}scrollIntoView/, '点击处理函数里不再直接滚动')
 })

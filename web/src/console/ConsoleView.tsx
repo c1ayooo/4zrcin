@@ -200,8 +200,9 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
   const [drawerIntentID, setDrawerIntentID] = useState<string | null>(null)
   const toggleGroup = (key: GroupKey) =>
     setCollapsedGroups((prev) => ({ ...prev, [key]: !prev[key] }))
-  // 意图说明卡默认折成一行（spec 用户故事 32）：标题与标签一行，说明全文点开
-  // 才出现，把首屏留给过程。
+  // The intent card stays one line by default: title and tags; the
+  // description (often hundreds of characters) opens on demand so the
+  // conversation keeps the first screen.
   const [descOpen, setDescOpen] = useState(false)
   // The @ button is an intent citation picker: the chosen @id lands at the
   // composer cursor, and the round input expands the cited intent's full text
@@ -463,31 +464,43 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
     selected.kind === 'exec' && selectedIntent ? (
       <section className="flex flex-col gap-2.5 px-5 pb-1 pt-3.5">
         <div className="overflow-hidden rounded-lg border border-hairline bg-card">
-          <button
-            type="button"
-            aria-expanded={descOpen}
-            aria-controls={selectedIntent.description ? 'intent-desc' : undefined}
-            className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 px-3.5 py-2 text-left text-ui text-ink-1 transition-colors hover:bg-surface-2/50"
-            onClick={() => setDescOpen((v) => !v)}
-          >
-            {descOpen ? (
-              <ChevronDown className="size-3.5 flex-none text-ink-3" aria-hidden="true" />
-            ) : (
-              <ChevronRight className="size-3.5 flex-none text-ink-3" aria-hidden="true" />
-            )}
-            <span className="min-w-0 truncate font-semibold">{selectedIntent.title}</span>
-            <span className="ml-auto flex flex-none flex-wrap gap-1.5">
-              <Chip>{selectedIntent.status === 'draft' ? '来源：助手建议（待确认）' : `来源：${selectedIntent.created_by_participant_id ?? '操作员'}`}</Chip>
-              {selectedIntent.eval && <Chip>验收：{selectedIntent.eval}</Chip>}
-            </span>
-          </button>
-          {selectedIntent.description && (
-            <div id="intent-desc" hidden={!descOpen}>
-              {descOpen && (
-                <div className="border-t border-hairline px-3.5 py-2 text-caption text-ink-2">
-                  <MiniMarkdown text={selectedIntent.description} />
-                </div>
-              )}
+          {/* A disclosure needs something to open: without a description the
+              card is a plain row — no chevron, no button. */}
+          {selectedIntent.description ? (
+            <>
+              <button
+                type="button"
+                aria-expanded={descOpen}
+                aria-controls="intent-desc"
+                className="flex w-full flex-wrap items-center gap-x-2 gap-y-1 px-3.5 py-2 text-left text-ui text-ink-1 transition-colors hover:bg-surface-2/50"
+                onClick={() => setDescOpen((v) => !v)}
+              >
+                {descOpen ? (
+                  <ChevronDown className="size-3.5 flex-none text-ink-3" aria-hidden="true" />
+                ) : (
+                  <ChevronRight className="size-3.5 flex-none text-ink-3" aria-hidden="true" />
+                )}
+                <span className="min-w-0 truncate font-semibold">{selectedIntent.title}</span>
+                <span className="ml-auto flex flex-none flex-wrap gap-1.5">
+                  <Chip>{selectedIntent.status === 'draft' ? '来源：助手建议（待确认）' : `来源：${selectedIntent.created_by_participant_id ?? '操作员'}`}</Chip>
+                  {selectedIntent.eval && <Chip>验收：{selectedIntent.eval}</Chip>}
+                </span>
+              </button>
+              <div id="intent-desc" hidden={!descOpen}>
+                {descOpen && (
+                  <div className="border-t border-hairline px-3.5 py-2 text-caption text-ink-2">
+                    <MiniMarkdown text={selectedIntent.description} />
+                  </div>
+                )}
+              </div>
+            </>
+          ) : (
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-3.5 py-2 text-ui text-ink-1">
+              <span className="min-w-0 truncate font-semibold">{selectedIntent.title}</span>
+              <span className="ml-auto flex flex-none flex-wrap gap-1.5">
+                <Chip>{selectedIntent.status === 'draft' ? '来源：助手建议（待确认）' : `来源：${selectedIntent.created_by_participant_id ?? '操作员'}`}</Chip>
+                {selectedIntent.eval && <Chip>验收：{selectedIntent.eval}</Chip>}
+              </span>
             </div>
           )}
         </div>

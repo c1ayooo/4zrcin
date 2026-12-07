@@ -4,7 +4,7 @@
 // as nothing, never as placeholder text. ConsoleView wires this in a later
 // ticket; until then the component is proven by its own tests.
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Check, ChevronDown, ChevronRight, Terminal, TriangleAlert, Wrench, X } from 'lucide-react'
 import type { Event, Run } from '../lib/types.ts'
 import type { IntentFactRow, IntentFactsSummary } from '../lib/intent-detail.ts'
@@ -16,7 +16,7 @@ import type { Process, ProcessStep, ProcessTask, TaskSummary } from './process.t
 export interface ProcessViewProps {
   process: Process
   run?: Run
-  /** The intent's fact rows; the top facts list lands in a later ticket. */
+  /** The intent's fact rows: the facts list under the conclusion. */
   facts: IntentFactsSummary | null
   /** The full journal, for the event stream at the bottom. */
   events: Event[]
@@ -249,6 +249,7 @@ function StepRow({
   return (
     <button
       type="button"
+      id={`process-step-row-${step.id}`}
       onClick={onToggle}
       aria-expanded={open}
       aria-controls={detailId}
@@ -319,15 +320,17 @@ function StepRow({
 
 /** The run's status word. A run that did not fail but left failed tasks reads
  *  「N 次失败」 instead of a success word; with no run at all the panel makes
- *  no claim it cannot back (an exec session always has one in practice). */
+ *  no claim it cannot back (an exec session always has one in practice). The
+ *  `failed` flag marks the word that already IS the failure count — the
+ *  number line must not repeat it. */
 const runStatusWord = (
   status: string | undefined,
   failedTasks: number,
   running: boolean,
-): { label: string; cls: string } | undefined => {
+): { label: string; cls: string; failed?: boolean } | undefined => {
   if (status === 'failed') return { label: '失败', cls: 'text-destructive' }
   if (status === 'canceled') return { label: '已取消', cls: 'text-destructive' }
-  if (failedTasks > 0) return { label: `${failedTasks} 次失败`, cls: 'text-destructive' }
+  if (failedTasks > 0) return { label: `${failedTasks} 次失败`, cls: 'text-destructive', failed: true }
   if (status === 'running' || (status === undefined && running)) return { label: '进行中', cls: 'text-success' }
   if (status === 'done') return { label: '已完成', cls: 'text-success' }
   if (status === undefined) return undefined
@@ -357,7 +360,7 @@ function ConclusionPanel({ process, run, facts, running, failedOnly, onFailedOnl
   const status = runStatusWord(run?.status, totals.failedTasks, running)
   const numbers = [
     `${totals.steps} 步`,
-    `任务 ${totals.tasks}${totals.failedTasks ? `（失败 ${totals.failedTasks}）` : ''}`,
+    `任务 ${totals.tasks}${totals.failedTasks && !status?.failed ? `（失败 ${totals.failedTasks}）` : ''}`,
     `事实 ${facts ? facts.active : '—'}/${facts ? facts.total : '—'}`,
     `证据 ${facts?.evidence ?? 0} 条`,
     `等模型 ${formatMs(totals.llmMs)} / 执行 ${formatMs(totals.toolMs)}`,
@@ -367,16 +370,20 @@ function ConclusionPanel({ process, run, facts, running, failedOnly, onFailedOnl
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 px-3.5 py-2 text-caption">
         {status && <b className={`flex-none font-semibold ${status.cls}`}>{status.label}</b>}
         <span className="min-w-0 text-ink-2">{numbers}</span>
-        <button
-          type="button"
-          aria-pressed={failedOnly}
-          className={`ml-auto flex-none rounded border px-2 py-px transition-colors ${
-            failedOnly ? 'border-primary/35 bg-primary/12 text-primary' : 'border-hairline text-ink-3 hover:bg-surface-2/50'
-          }`}
-          onClick={onFailedOnly}
-        >
-          只看失败
-        </button>
+        {/* 只看失败 renders only when it could keep at least one step: on a
+            session with nothing to filter it would just empty the list. */}
+        {process.steps.some(stepWorthFailing) && (
+          <button
+            type="button"
+            aria-pressed={failedOnly}
+            className={`ml-auto flex-none rounded border px-2 py-px transition-colors ${
+              failedOnly ? 'border-primary/35 bg-primary/12 text-primary' : 'border-hairline text-ink-3 hover:bg-surface-2/50'
+            }`}
+            onClick={onFailedOnly}
+          >
+            只看失败
+          </button>
+        )}
       </div>
       {conclusion?.text ? (
         <div className="px-3.5 pb-3.5">
@@ -429,64 +436,30 @@ function ConclusionPanel({ process, run, facts, running, failedOnly, onFailedOnl
 
 // --- the facts --------------------------------------------------------------
 
-/** 前提与未锚定记录: the facts no step can claim, in their own collapsible
- *  block so they don't read as this run's output. Behavior follows the run
- *  page's ProcessSummaryCard (open by default, header with count and note,
- *  one row per fact); the old card's ▾/▸ and ● glyphs become lucide icons —
- *  Unicode glyphs must not act as icons in new code. */
-function SummaryFactsCard({ rows }: { rows: IntentFactRow[] }) {
-  const [open, setOpen] = useState(true)
-  return (
-    <div className="overflow-hidden rounded-lg border border-hairline bg-card">
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls="process-summary-facts"
-        className="flex w-full items-center gap-2 border-b border-hairline px-3.5 py-2 text-left text-caption text-ink-2 transition-colors hover:bg-surface-2/50"
-        onClick={() => setOpen((v) => !v)}
-      >
-        {open ? (
-          <ChevronDown className="size-3.5 flex-none text-ink-3" aria-hidden="true" />
-        ) : (
-          <ChevronRight className="size-3.5 flex-none text-ink-3" aria-hidden="true" />
-        )}
-        <b className="flex-none font-semibold text-ink-1">前提与未锚定记录</b>
-        <span className="min-w-0 truncate">{rows.length} 条 · 执行前已成立或无法归属到具体步骤</span>
-      </button>
-      <div id="process-summary-facts" hidden={!open}>
-        {open && (
-          <div className="flex flex-col gap-1 px-3.5 py-2">
-            {rows.map((row) => (
-              <div key={row.id} className={`flex min-w-0 items-baseline gap-2 ${row.withdrawn ? 'opacity-55' : ''}`}>
-                <span className="zrcin-break min-w-0 flex-1 truncate text-ui text-ink-1">{row.title}</span>
-                {row.role === 'premise' && <Mark>前提</Mark>}
-                {row.withdrawn && <span className="flex-none text-eyebrow italic text-ink-3">已撤回</span>}
-                <span className="flex-none text-eyebrow text-ink-3">{row.evidence} 条证据</span>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  )
-}
-
-/** The intent's declared facts, one row each — 结论下面的产出清单. A row a
- *  step can claim (its id is in that step's facts) is a button that opens and
- *  centers that step (结论 → 过程取证); premises and unanchorable rows read
- *  as what they are and are not clickable. */
-function FactsList({ rows, steps, onJump }: {
+/** The intent's declared facts, one row each — 结论下面的产出清单, and the
+ *  only place a fact appears: premises, withdrawn rows and rows no step can
+ *  claim all live here with their marks (前提 / 已撤回 / 未归属步骤, the last
+ *  read from process.summaryFacts, not re-derived). A row a step can claim
+ *  (its id is in that step's facts) is a button that opens and centers that
+ *  step (结论 → 过程取证); the other rows are not clickable. */
+function FactsList({ rows, steps, summaryIds, onJump }: {
   rows: IntentFactRow[]
   steps: ProcessStep[]
+  summaryIds: ReadonlySet<string>
   onJump: (stepId: string) => void
 }) {
   const anchorOf = new Map<string, string>()
   for (const step of steps) for (const row of step.facts) anchorOf.set(row.id, step.id)
+  // A long list would push the process off the first screen: show the first
+  // six rows, keep the rest behind the footer toggle.
+  const [showAll, setShowAll] = useState(false)
+  const rest = rows.slice(6)
   const line = (row: IntentFactRow) => (
     <>
       <span className="zrcin-break min-w-0 flex-1 truncate text-ui text-ink-1">{row.title}</span>
       {row.role === 'premise' && <Mark>前提</Mark>}
       {row.withdrawn && <span className="flex-none text-eyebrow italic text-ink-3">已撤回</span>}
+      {row.role !== 'premise' && summaryIds.has(row.id) && <Mark>未归属步骤</Mark>}
       <span className="flex-none text-eyebrow text-ink-3">{row.evidence} 条证据</span>
     </>
   )
@@ -494,7 +467,7 @@ function FactsList({ rows, steps, onJump }: {
     <div className="overflow-hidden rounded-lg border border-hairline bg-card">
       <div className="zrcin-eyebrow border-b border-hairline px-3.5 pb-1.5 pt-2">登记的事实</div>
       <div className="flex flex-col gap-0.5 px-3.5 py-2">
-        {rows.map((row) => {
+        {rows.slice(0, 6).map((row) => {
           const stepId = anchorOf.get(row.id)
           const dim = row.withdrawn ? ' opacity-55' : ''
           return stepId ? (
@@ -514,6 +487,49 @@ function FactsList({ rows, steps, onJump }: {
           )
         })}
       </div>
+      {rest.length > 0 && (
+        <>
+          <div id="process-facts-rest" hidden={!showAll}>
+            {showAll && (
+              <div className="flex flex-col gap-0.5 border-t border-hairline px-3.5 py-2">
+                {rest.map((row) => {
+                  const stepId = anchorOf.get(row.id)
+                  const dim = row.withdrawn ? ' opacity-55' : ''
+                  return stepId ? (
+                    <button
+                      key={row.id}
+                      type="button"
+                      aria-label={`跳到登记「${row.title}」的那一步`}
+                      className={`flex min-w-0 items-baseline gap-2 rounded px-1 py-0.5 text-left transition-colors hover:bg-surface-2/50${dim}`}
+                      onClick={() => onJump(stepId)}
+                    >
+                      {line(row)}
+                    </button>
+                  ) : (
+                    <div key={row.id} className={`flex min-w-0 items-baseline gap-2 px-1 py-0.5${dim}`}>
+                      {line(row)}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+          <button
+            type="button"
+            aria-expanded={showAll}
+            aria-controls="process-facts-rest"
+            className="flex w-full items-center gap-1.5 border-t border-hairline px-3.5 py-1.5 text-left text-caption text-ink-3 transition-colors hover:bg-surface-2/50"
+            onClick={() => setShowAll((v) => !v)}
+          >
+            {showAll ? (
+              <ChevronDown className="size-3.5 flex-none" aria-hidden="true" />
+            ) : (
+              <ChevronRight className="size-3.5 flex-none" aria-hidden="true" />
+            )}
+            {showAll ? '收起' : `展开其余 ${rest.length} 条`}
+          </button>
+        </>
+      )}
     </div>
   )
 }
@@ -601,6 +617,24 @@ export function ProcessView({ process, run, facts, events, running }: ProcessVie
   const [openId, setOpenId] = useState<string | null>(null)
   const [failedOnly, setFailedOnly] = useState(false)
   const visibleSteps = failedOnly ? process.steps.filter(stepWorthFailing) : process.steps
+  // Fact-row jump: remember the target step, then scroll AFTER React has
+  // rendered that step expanded — scrolling inside the click handler is a
+  // no-op (the expansion is still hidden when the handler runs). The target
+  // is the step's ROW button, not the hidden region. Without a document
+  // (react-test-renderer) there is nothing to scroll.
+  const [jumpTarget, setJumpTarget] = useState<string | null>(null)
+  useEffect(() => {
+    if (!jumpTarget || typeof document === 'undefined') return
+    document.getElementById(`process-step-row-${jumpTarget}`)?.scrollIntoView({ block: 'center' })
+    setJumpTarget(null)
+  }, [jumpTarget])
+  const jumpToStep = (stepId: string): void => {
+    setJumpTarget(stepId)
+    setOpenId(stepId)
+    // 只看失败 would keep hiding the target step: turn the filter off first.
+    const step = process.steps.find((s) => s.id === stepId)
+    if (step && !stepWorthFailing(step)) setFailedOnly(false)
+  }
   return (
     <div className="@container flex flex-col gap-2.5 px-5 pb-4 pt-3">
       <ConclusionPanel
@@ -611,19 +645,12 @@ export function ProcessView({ process, run, facts, events, running }: ProcessVie
         failedOnly={failedOnly}
         onFailedOnly={() => setFailedOnly((v) => !v)}
       />
-      {process.summaryFacts.length > 0 && <SummaryFactsCard rows={process.summaryFacts} />}
       {facts && facts.rows.length > 0 && (
         <FactsList
           rows={facts.rows}
           steps={process.steps}
-          onJump={(stepId) => {
-            setOpenId(stepId)
-            // react-test-renderer has no document; the scroll lands in a real
-            // browser only.
-            if (typeof document !== 'undefined') {
-              document.getElementById(`process-step-${stepId}`)?.scrollIntoView({ block: 'center' })
-            }
-          }}
+          summaryIds={new Set(process.summaryFacts.map((row) => row.id))}
+          onJump={jumpToStep}
         />
       )}
       {!process.steps.length && !process.prelude && (
