@@ -385,9 +385,12 @@ func TestRuntimeConfigRejectsInvalidTrafficValues(t *testing.T) {
 }
 
 // The Hub never declares the scan-side product sections, and its strict file
-// validator rejects them. SharedRuntimeConfig therefore projects the same
-// operator document down to the shared sections plus the opaque gateway section.
-func TestSharedRuntimeConfigDropsScanSections(t *testing.T) {
+// validator rejects them. SharedRuntimeConfig projects the operator document
+// down to the Hub's own SharedRootKeys: the product sections the Hub now
+// declares and distributes (guardrail, fence, jev, mcp, search, recon) ride
+// the hub document to every node, while node-only roots (ioa.client) and
+// anything foreign stay behind.
+func TestSharedRuntimeConfigKeepsProductSections(t *testing.T) {
 	dir := t.TempDir()
 	source := writeOperatorConfig(t, dir, `llm:
   base_url: http://gateway.test/v1
@@ -397,14 +400,24 @@ agent:
   timeout: 60
 traffic:
   body_storage: disk
+guardrail:
+  provider: llm
+  mode: safe
+fence:
+  provider: llm
+  on_error: review
+jev:
+  api_key: jev-key
 mcp:
   mcpServers:
     browser:
       command: npx
 search:
   tavily_keys: search-key
-guardrail:
-  provider: jev
+recon:
+  hunter_api_key: hk
+ioa.client:
+  url: http://127.0.0.1:9
 gateway:
   scan:
     base_url: http://127.0.0.1:1
@@ -418,12 +431,13 @@ gateway:
 		t.Fatal(err)
 	}
 	doc := runtimeDocument(t, path)
-	for _, kept := range []string{"llm", "agent", "traffic", "gateway"} {
+	for _, kept := range []string{"llm", "agent", "traffic", "gateway",
+		"guardrail", "fence", "jev", "mcp", "search", "recon"} {
 		runtimeSection(t, doc, kept)
 	}
-	for _, dropped := range []string{"mcp", "search", "guardrail"} {
+	for _, dropped := range []string{"ioa.client"} {
 		if _, ok := doc[dropped]; ok {
-			t.Fatalf("hub projection kept the scan-only section %q: %v", dropped, doc)
+			t.Fatalf("hub projection kept the node-only root %q: %v", dropped, doc)
 		}
 	}
 }

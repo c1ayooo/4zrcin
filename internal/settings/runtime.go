@@ -10,11 +10,13 @@ import (
 	"strconv"
 	"strings"
 
+	webhost "github.com/chainreactors/cyber/pkg/web/host"
+
 	"gopkg.in/yaml.v3"
 
+	"github.com/c1ayooo/4zrcin/internal/ws"
 	"github.com/chainreactors/cyber/pkg/assembly"
 	cfg "github.com/chainreactors/cyber/pkg/config"
-	"github.com/c1ayooo/4zrcin/internal/ws"
 )
 
 // Defaults for the harness's shared `traffic` section, written into the host
@@ -553,31 +555,32 @@ func validateTrafficFrameBudget(traffic *yaml.Node) error {
 	return nil
 }
 
-// sharedRootKeys are the root sections cyber-harness (the Hub) declares:
-// pkg/config.Option's grouped fields plus the opaque gateway section. The Hub's
-// strict file validator rejects every other root key, which is why the scan-side
-// document is projected down to this set before the Hub reads it.
-var sharedRootKeys = map[string]bool{
-	"llm": true, "traffic": true, "agent": true, "inbox": true,
-	"node": true, "output": true, "misc": true, "gateway": true, "recon": true,
-}
-
-// projectSharedDocument keeps only the sections the Hub declares. Everything
-// else belongs to the scan and is read from the full document instead.
+// projectSharedDocument keeps only the root sections the Hub declares —
+// webhost.SharedRootKeys(), the harness's own registry (the shared codec's
+// sections plus the Option config tags), not a hand-copied list: the Hub now
+// declares and distributes the product sections (guardrail, fence, jev,
+// passive-recon, mcp, search, tavily/duckduckgo), and a Web-transport node
+// takes the distributed document as its whole extension set. Everything else
+// (node-only roots like ioa.client) belongs to the scan and is read from the
+// full document instead.
 func projectSharedDocument(root *yaml.Node) (*yaml.Node, error) {
+	sharedKeys := map[string]bool{}
+	for _, key := range webhost.SharedRootKeys() {
+		sharedKeys[key] = true
+	}
 	doc := documentRoot(root)
 	if doc == nil || doc.Kind != yaml.MappingNode {
 		return nil, fmt.Errorf("harness 配置根节点必须是映射")
 	}
-	shared := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+	out := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
 	for i := 0; i+1 < len(doc.Content); i += 2 {
 		key, value := doc.Content[i], doc.Content[i+1]
-		if !sharedRootKeys[key.Value] {
+		if !sharedKeys[key.Value] {
 			continue
 		}
-		shared.Content = append(shared.Content, key, value)
+		out.Content = append(out.Content, key, value)
 	}
-	return &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{shared}}, nil
+	return &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{out}}, nil
 }
 
 // flattenLegacyExtensions promotes the old `extensions:` envelope to root

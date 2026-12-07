@@ -54,8 +54,14 @@ func TestRuntimeHarnessArgsSplitHubAndScanDocuments(t *testing.T) {
 	if !strings.Contains(string(scanData), "mcpServers") || !strings.Contains(string(scanData), "fast-model") {
 		t.Fatalf("scan document lost the product or shared sections:\n%s", scanData)
 	}
-	if strings.Contains(string(hubData), "mcpServers") || strings.Contains(string(hubData), "extensions:") {
-		t.Fatalf("hub document still carries scan-only sections:\n%s", hubData)
+	// The Hub document now carries the declared product sections too (the Web
+	// node takes the distributed document as its whole extension set), so the
+	// mcp section must reach it; node-only roots (ioa.client) stay behind.
+	if !strings.Contains(string(hubData), "mcpServers") {
+		t.Fatalf("hub document lost the distributed mcp section:\n%s", hubData)
+	}
+	if strings.Contains(string(hubData), "extensions:") || strings.Contains(string(hubData), "ioa.client") {
+		t.Fatalf("hub document carries node-only or legacy roots:\n%s", hubData)
 	}
 	if !strings.Contains(string(hubData), "fast-model") {
 		t.Fatalf("hub document lost the model binding:\n%s", hubData)

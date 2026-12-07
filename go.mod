@@ -68,7 +68,6 @@ require (
 	github.com/censys/censys-sdk-go v0.19.1 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
 	github.com/chainreactors/crtm v0.0.3-0.20260924103954-9432523918ae // indirect
-	github.com/chainreactors/cyber/aop v0.0.0 // indirect
 	github.com/chainreactors/files v0.0.0-20240716182835-7884ee1e77f0 // indirect
 	github.com/chainreactors/fingers v1.2.2-0.20260714063144-070758342f45 // indirect
 	github.com/chainreactors/gogo/v2 v2.15.1-0.20261201010853-1d3236903308 // indirect
@@ -80,7 +79,6 @@ require (
 	github.com/chainreactors/proton v0.3.3-0.20260707162538-471f99ea6131 // indirect
 	github.com/chainreactors/proxyclient v1.1.1-0.20260728110701-74504679dc47 // indirect
 	github.com/chainreactors/proxyclient/extra v0.0.0-20260527160727-36cf133952c3 // indirect
-	github.com/chainreactors/sdk v0.3.4-0.20261201014217-d0f55ab35de7 // indirect
 	github.com/chainreactors/sdk/gogo v0.0.0-20261201014217-d0f55ab35de7 // indirect
 	github.com/chainreactors/sdk/spray v0.0.0-20261201014217-d0f55ab35de7 // indirect
 	github.com/chainreactors/sdk/zombie v0.0.0-20261201014217-d0f55ab35de7 // indirect
@@ -190,6 +188,7 @@ require (
 	github.com/jackc/pgx/v5 v5.13.0 // indirect
 	github.com/jackc/puddle/v2 v2.2.3 // indirect
 	github.com/jessevdk/go-flags v1.6.1 // indirect
+	github.com/jinzhu/inflection v1.0.0 // indirect
 	github.com/jlaffaye/ftp v0.2.0 // indirect
 	github.com/json-iterator/go v1.1.12 // indirect
 	github.com/kballard/go-shellquote v0.0.0-20180428030007-95032a82bc51 // indirect
@@ -249,6 +248,7 @@ require (
 	github.com/projectdiscovery/uncover v1.2.1 // indirect
 	github.com/projectdiscovery/utils v0.11.9 // indirect
 	github.com/projectdiscovery/wappalyzergo v0.2.91 // indirect
+	github.com/puzpuzpuz/xsync/v3 v3.5.1 // indirect
 	github.com/quic-go/qpack v0.6.0 // indirect
 	github.com/quic-go/quic-go v0.57.1 // indirect
 	github.com/redis/go-redis/v9 v9.24.1 // indirect
@@ -287,13 +287,18 @@ require (
 	github.com/tidwall/tinyqueue v0.1.1 // indirect
 	github.com/tklauser/go-sysconf v0.3.16 // indirect
 	github.com/tklauser/numcpus v0.11.0 // indirect
+	github.com/tmthrgd/go-hex v0.0.0-20190904060850-447a3041c3bc // indirect
 	github.com/twmb/murmur3 v1.1.8 // indirect
 	github.com/u-root/u-root v0.16.0 // indirect
 	github.com/ulikunitz/xz v0.5.15 // indirect
+	github.com/uptrace/bun v1.3.0 // indirect
+	github.com/uptrace/bun/dialect/sqlitedialect v1.3.0 // indirect
 	github.com/valyala/bytebufferpool v1.0.0 // indirect
 	github.com/valyala/fasthttp v1.71.0 // indirect
 	github.com/valyala/fasttemplate v1.2.2 // indirect
 	github.com/vbauerster/mpb/v8 v8.12.1 // indirect
+	github.com/vmihailenco/msgpack/v5 v5.4.1 // indirect
+	github.com/vmihailenco/tagparser/v2 v2.0.0 // indirect
 	github.com/wasilibs/go-re2 v1.11.0 // indirect
 	github.com/wasilibs/wazero-helpers v0.0.0-20250123031827-cd30c44769bb // indirect
 	github.com/weppos/publicsuffix-go v0.50.3-0.20260104170930-90713dec78f2 // indirect
@@ -375,6 +380,8 @@ replace (
 require (
 	github.com/c1ayooo/4zops v0.0.0
 	github.com/chainreactors/cyber v0.0.0
+	github.com/chainreactors/cyber/aop v0.0.0
+	github.com/chainreactors/sdk v0.3.4-0.20261201014217-d0f55ab35de7
 )
 
 replace github.com/c1ayooo/4zops => ../4zops
