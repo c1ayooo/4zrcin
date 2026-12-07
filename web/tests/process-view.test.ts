@@ -1,0 +1,445 @@
+// 过程视图组件（工单 02）：一步一行，点开看全过程。
+//
+// 测试缝（已确认）：组件的公共接口——传入 buildProcess 的输出与事件流，
+// 断言渲染出的文本与 aria-* 属性（react-test-renderer，无 DOM，不断言类名，
+// 真实布局在验收时于浏览器核对）。夹具用工单 1「已算好的例子」的输入跑
+// buildProcess 得到，不手写模型输出。
+import { after, afterEach, before, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { fileURLToPath } from 'node:url'
+import React from 'react'
+import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer'
+import react from '@vitejs/plugin-react-swc'
+import { createTestServer } from './helpers/vite.ts'
+
+const uiStub = {
+  name: 'stub-cyber-ui-process-view',
+  enforce: 'pre' as const,
+  resolveId(id: string) { return id === '@cyber/ui' ? '\0stub-cyber-ui-process-view' : null },
+  load(id: string) {
+    if (id !== '\0stub-cyber-ui-process-view') return null
+    return [
+      "import React from 'react'",
+      "export const Button = ({ children, ...props }) => React.createElement('button', props, children)",
+      "export const Badge = ({ children }) => React.createElement('span', null, children)",
+    ].join('\n')
+  },
+}
+
+const themeStub = {
+  name: 'stub-cyber-theme-process-view',
+  enforce: 'pre' as const,
+  resolveId(id: string) { return id === '@cyber/theme' ? '\0stub-cyber-theme-process-view' : null },
+  load(id: string) {
+    if (id !== '\0stub-cyber-theme-process-view') return null
+    return "export const cn = (...args) => args.filter(Boolean).join(' ')"
+  },
+}
+
+// lucide-react 是普通依赖：SSR 默认把它 externalize（node 原生导入，绕过插件
+// 容器），桩拦不到。ssr.noExternal 让它回到容器里，插件桩才生效——桩给每个
+// 图标带 data-icon 名字，测试才能断言「叉/勾」用的是哪个图标。
+const LUCIDE_ICONS = ['Check', 'ChevronDown', 'ChevronRight', 'Terminal', 'TriangleAlert', 'Wrench', 'X']
+const lucideStub = {
+  name: 'stub-lucide-process-view',
+  enforce: 'pre' as const,
+  resolveId(id: string) { return id === 'lucide-react' ? '\0stub-lucide-process-view' : null },
+  load(id: string) {
+    if (id !== '\0stub-lucide-process-view') return null
+    return [
+      "import React from 'react'",
+      ...LUCIDE_ICONS.map((n) => `export const ${n} = (props) => React.createElement('svg', { 'data-icon': '${n}', ...props })`),
+    ].join('\n')
+  },
+}
+
+let server: Awaited<ReturnType<typeof createTestServer>>
+let ProcessView: React.ComponentType<any>
+let buildProcess: (events: any[], rows: any[]) => any
+let renderer: ReactTestRenderer | undefined
+
+before(async () => {
+  server = await createTestServer({
+    configFile: false,
+    root: fileURLToPath(new URL('..', import.meta.url)),
+    plugins: [react(), uiStub, themeStub, lucideStub],
+    esbuild: false,
+    ssr: { noExternal: ['lucide-react'] },
+    resolve: {
+      alias: [{ find: '@', replacement: fileURLToPath(new URL('../src', import.meta.url)) }],
+      dedupe: ['react', 'react-dom', 'react/jsx-runtime', 'react/jsx-dev-runtime'],
+    },
+  })
+  buildProcess = (await server.ssrLoadModule('/src/console/process.ts')).buildProcess
+  ProcessView = (await server.ssrLoadModule('/src/console/ProcessView.tsx')).ProcessView
+})
+
+afterEach(async () => { await act(async () => { renderer?.unmount(); renderer = undefined }) })
+after(async () => { await server?.close() })
+
+// ---- 夹具：工单 1「已算好的例子」的 28 行事件（逐行照抄），跑 buildProcess ----
+
+const t = (clock: string): string => `2026-12-01T${clock}`
+
+const event = (kind: string, over: Record<string, unknown> = {}): any =>
+  ({ kind, at: t('01:00:00.000Z'), ...over })
+
+/** 模型消息：text 是可见文本（工具轮为空串），思考在 raw.message.content。 */
+const modelMessage = (clock: string, content: unknown[], text = ''): any =>
+  event('message', { at: t(clock), role: 'assistant', text, raw: { message: { role: 'assistant', content } } })
+
+const fact = (id: string, over: Record<string, unknown> = {}): any =>
+  ({
+    id,
+    kind: 'host',
+    title: `事实 ${id}`,
+    withdrawn: false,
+    version: 1,
+    evidence: 0,
+    role: 'declared',
+    createdAt: t('01:00:00.000Z'),
+    ...over,
+  })
+
+const mainEvents = (): any[] => [
+  event('run_started', { at: t('01:00:00.000Z') }),
+  event('injected', { at: t('01:00:00.000Z'), prompt_section: 'brief', bytes: 999 }),
+  event('message', { at: t('01:00:01.000Z'), role: 'user', text: '任务简报：核查 in_1 的未授权访问链。' }),
+  event('turn_started', { at: t('01:00:01.000Z'), turn_id: 't1' }),
+  event('status', { at: t('01:00:02.000Z'), state: 'llm_request', text: 'llm_request' }),
+  modelMessage('01:00:12.000Z', [
+    { reasoning: { text: 'No raw dir yet. I need to create it before saving evidence.' } },
+    { tool_call: { id: 'c1', name: 'bash', kind: 'function' } },
+  ]),
+  event('tool_call', {
+    at: t('01:00:12.000Z'), tool: 'bash', call_id: 'c1', text: 'bash function',
+    raw: { tool_call: { id: 'c1', name: 'bash', kind: 'function', arguments: JSON.stringify({ command: 'cd /work/cases/in_1 && mkdir -p raw && ls -la' }) } },
+  }),
+  event('tool_result', {
+    at: t('01:00:12.000Z'), tool: 'bash', call_id: 'c1', ok: true, duration_ms: 8,
+    text: 'total 0\ndrwxr-xr-x 2 u u 4096 Jan 1 01:00 raw',
+  }),
+  event('usage', { at: t('01:00:12.000Z') }),
+  event('status', { at: t('01:00:13.000Z'), state: 'llm_request' }),
+  modelMessage('01:00:53.000Z', [
+    { reasoning: { text: 'Fetch the profile endpoint and save the body.\nIt needs the static token.' } },
+    { tool_call: { id: 'c2', name: 'bash', kind: 'function' } },
+  ]),
+  event('tool_call', {
+    at: t('01:00:53.000Z'), tool: 'bash', call_id: 'c2', text: 'bash function',
+    raw: { tool_call: { id: 'c2', name: 'bash', kind: 'function', arguments: JSON.stringify({ command: "cd /work/cases/in_1/raw && python3 - <<'PY'\nimport requests\nr = requests.get('http://192.0.2.10:8080/api/me')\nprint(r.status_code)\nPY" }) } },
+  }),
+  event('http', { at: t('01:00:54.000Z'), text: 'GET http://192.0.2.10:8080/api/me' }),
+  event('artifact', { at: t('01:00:54.000Z'), tool: 'spray', text: 'web', artifact_ref: 'in_1/aaa' }),
+  event('tool_result', { at: t('01:00:54.000Z'), tool: 'bash', call_id: 'c2', ok: true, duration_ms: 1200, text: '200\n' }),
+  event('usage', { at: t('01:00:54.000Z') }),
+  event('message', {
+    at: t('01:00:54.500Z'), role: 'user',
+    text: '<message origin="peer" time="2026-12-01T09:00:54+08:00" sender="abc" message_id="m1">\n[IOA source_session_id= target_session_id=xyz]\n共享发现变化：事实 f_1 的记录版本 v1（create）。\n</message>',
+  }),
+  event('status', { at: t('01:00:55.000Z'), state: 'llm_request' }),
+  modelMessage('01:01:00.000Z', [
+    { reasoning: { text: 'Token expired. Retry with the fresh one.' } },
+    { tool_call: { id: 'c3', name: 'bash', kind: 'function' } },
+    { tool_call: { id: 'c4', name: 'read', kind: 'function' } },
+  ]),
+  event('tool_call', {
+    at: t('01:01:00.000Z'), tool: 'bash', call_id: 'c3', text: 'bash function',
+    raw: { tool_call: { id: 'c3', name: 'bash', kind: 'function', arguments: JSON.stringify({ command: 'cd /work/cases/in_1; cd raw; curl -s -o /dev/null -w "%{http_code}" http://192.0.2.10:8080/api/me' }) } },
+  }),
+  event('tool_call', {
+    at: t('01:01:00.000Z'), tool: 'read', call_id: 'c4', text: 'read function',
+    raw: { tool_call: { id: 'c4', name: 'read', kind: 'function', arguments: JSON.stringify({ path: '/work/cases/in_1/raw/token.txt' }) } },
+  }),
+  event('tool_result', { at: t('01:01:01.000Z'), tool: 'read', call_id: 'c4', ok: true, duration_ms: 3, text: 'eyJfake.token.value' }),
+  event('tool_result', { at: t('01:01:02.000Z'), tool: 'bash', call_id: 'c3', ok: false, duration_ms: 1000, text: 'curl: (22) The requested URL returned error: 401' }),
+  event('error', { at: t('01:01:02.000Z'), text: '请求被拒：401' }),
+  event('usage', { at: t('01:01:02.000Z') }),
+  event('status', { at: t('01:01:03.000Z'), state: 'llm_request' }),
+  modelMessage('01:01:13.000Z', [
+    { reasoning: { text: 'Wrap up.' } },
+    { text: { text: '## 结论\n未授权链成立。' } },
+  ], '## 结论\n未授权链成立。'),
+  event('turn_ended', { at: t('01:01:13.000Z'), stop_reason: 'completed' }),
+]
+
+const mainRows = (): any[] => [
+  fact('f_new', { evidence: 3, createdAt: '2026-12-01T01:00:54.000Z', title: '8080 的 /api/me 未授权可读' }),
+  fact('f_pre', { evidence: 1, role: 'premise', createdAt: '2026-11-30T08:00:00.000Z', title: '前提：授权范围' }),
+  fact('f_late', { createdAt: '2026-12-01T01:01:10.000Z', title: '晚到的记录' }),
+]
+
+const doneRun = (): any => ({
+  id: 'r1', intent_id: 'i1', node: 'n1', status: 'done',
+  started_at: t('01:00:00.000Z'), events: 28, declared_facts: 1,
+})
+
+// ---- 渲染与取值的小工具 ----
+
+/** 深度优先拼接一棵渲染树的全部文本。 */
+const textOf = (node: unknown): string => {
+  if (node == null || typeof node === 'boolean') return ''
+  if (typeof node === 'string' || typeof node === 'number') return String(node)
+  if (Array.isArray(node)) return node.map(textOf).join('')
+  if (typeof node === 'object' && 'children' in (node as Record<string, unknown>)) {
+    return textOf((node as ReactTestInstance).children)
+  }
+  return ''
+}
+
+const viewText = (): string => textOf(renderer!.root.children)
+
+/** 步骤行：带 aria-expanded 的按钮就是步骤行（事件流头部按钮没有它）。 */
+/** 步骤行：aria-controls 指向 process-step- 前缀展开区的按钮就是步骤行
+ *  （事件流的折叠按钮也有 aria-expanded，靠前缀区分）。 */
+const stepRows = (): ReactTestInstance[] =>
+  renderer!.root.findAll(
+    (n) =>
+      n.type === 'button' &&
+      typeof n.props['aria-controls'] === 'string' &&
+      n.props['aria-controls'].startsWith('process-step-'),
+  )
+
+const rowText = (row: ReactTestInstance): string => textOf(row)
+
+// ---- 工单 02 的组件测试 ----
+
+test('三个步骤渲染三行；每行能找到时间、想法首句、任务摘要、结果摘要', async () => {
+  const process = buildProcess(mainEvents(), mainRows())
+  await act(async () => {
+    renderer = create(React.createElement(ProcessView, { process, events: mainEvents(), run: doneRun(), facts: null, running: false }))
+  })
+
+  const rows = stepRows()
+  assert.equal(rows.length, 3, '每个步骤一行')
+  const [r1, r2, r3] = rows.map(rowText)
+  for (const [i, row] of [r1, r2, r3].entries()) {
+    assert.match(row, /\d{2}:\d{2}/, `第 ${i + 1} 行有时间（本地时钟 HH:MM）`)
+  }
+  assert.ok(r1.includes('No raw dir yet. I need to create it before saving evidence.'), '第 1 行有想法首句')
+  assert.ok(r1.includes('mkdir -p raw && ls -la'), '第 1 行有任务摘要')
+  assert.ok(r1.includes('total 0'), '第 1 行有结果摘要')
+  assert.ok(r2.includes('Fetch the profile endpoint and save the body.'), '第 2 行有想法首句')
+  assert.ok(r3.includes('Token expired. Retry with the fresh one.'), '第 3 行有想法首句')
+})
+
+// 模型没留下想法时这一格留空（spec 用户故事 7）：不生成占位内容，页面上的
+// 每个字都来自日志。期望值取自工单字面量，不与实现重算。
+test('想法为空的步骤：行里没有占位文字', async () => {
+  const process = buildProcess([
+    event('status', { at: t('01:00:01.000Z'), state: 'llm_request' }),
+    modelMessage('01:00:02.000Z', [{ tool_call: { id: 'c1', name: 'bash' } }]),
+    event('tool_call', { at: t('01:00:03.000Z'), tool: 'bash', call_id: 'c1' }),
+    event('tool_result', { at: t('01:00:04.000Z'), call_id: 'c1', ok: true, text: 'total 0' }),
+  ], [])
+  await act(async () => {
+    renderer = create(React.createElement(ProcessView, { process, events: [], facts: null, running: false }))
+  })
+
+  const rows = stepRows()
+  assert.equal(rows.length, 1)
+  const row = rowText(rows[0])
+  assert.ok(!row.includes('无') && !row.includes('暂无'), '行里没有占位文字')
+  assert.ok(row.includes('total 0'), '结果摘要仍在，行不是空的')
+})
+
+test('一步多个任务：行里显示第一个并加「+1」', async () => {
+  const process = buildProcess(mainEvents(), mainRows())
+  await act(async () => {
+    renderer = create(React.createElement(ProcessView, { process, events: mainEvents(), run: doneRun(), facts: null, running: false }))
+  })
+
+  const rows = stepRows()
+  assert.equal(rows.length, 3)
+  assert.ok(!/\+\d/.test(rowText(rows[0])), '单任务行没有 +N')
+  assert.ok(/\+1/.test(rowText(rows[2])), '第 3 步有两个任务，行里出现 +1')
+})
+
+// 行内任务摘要的其余标记（工单验收：有 lines 时带「N 行」；有 dir 时带目录
+// 标签）。期望值取工单 1 主例子：第 2 步 lines 5、dir raw。
+test('收起行的任务摘要带「N 行」与目录标签', async () => {
+  const process = buildProcess(mainEvents(), mainRows())
+  await act(async () => {
+    renderer = create(React.createElement(ProcessView, { process, events: [], facts: null, running: false }))
+  })
+
+  const rows = stepRows()
+  const r2 = rowText(rows[1])
+  assert.ok(r2.includes('5 行'), '多行脚本在行里显示行数')
+  assert.ok(r2.includes('raw'), 'cd 进的目录在行里显示目录标签')
+})
+
+// 行摘要的文字规则（工单验收：不出现 python3 python3 这种相邻重复）。
+test('行内任务摘要：label 已带程序名就不重复；脚本 target 上行；read 显示成「read 路径」', async () => {
+  const process = buildProcess(mainEvents(), mainRows())
+  await act(async () => {
+    renderer = create(React.createElement(ProcessView, { process, events: [], facts: null, running: false }))
+  })
+  const rows = stepRows()
+  const r2 = rowText(rows[1])
+  assert.ok(r2.includes('python3 脚本'), '脚本任务显示 label 本身')
+  assert.ok(!r2.includes('python3 python3'), '没有相邻重复的程序名')
+  assert.ok(r2.includes('GET /api/me'), '脚本任务的 target（方法 + 路径）出现在行里')
+
+  // read 类任务：另建一次渲染（主例子里 read 是第 3 步的第二个任务，行里
+  // 只显示第一个；单独给一步以 read 开头的任务验证行内文字）。
+  const readProcess = buildProcess([
+    event('status', { at: t('01:00:01.000Z'), state: 'llm_request' }),
+    modelMessage('01:00:02.000Z', [{ reasoning: { text: '看目录。' } }, { tool_call: { id: 'c1', name: 'bash' } }]),
+    event('tool_call', {
+      at: t('01:00:03.000Z'), tool: 'bash', call_id: 'c1', text: 'bash function',
+      raw: { tool_call: { arguments: JSON.stringify({ command: 'cd /work/cases/in_1 && ls -la' }) } },
+    }),
+    event('tool_result', { at: t('01:00:04.000Z'), call_id: 'c1', ok: true, text: 'total 0' }),
+    event('status', { at: t('01:00:05.000Z'), state: 'llm_request' }),
+    modelMessage('01:00:06.000Z', [{ reasoning: { text: '读 token。' } }, { tool_call: { id: 'c2', name: 'read' } }]),
+    event('tool_call', {
+      at: t('01:00:07.000Z'), tool: 'read', call_id: 'c2', text: 'read function',
+      raw: { tool_call: { arguments: JSON.stringify({ path: '/work/cases/in_1/raw/token.txt' }) } },
+    }),
+    event('tool_result', { at: t('01:00:08.000Z'), call_id: 'c2', ok: true, text: 'token' }),
+  ], [])
+  await act(async () => {
+    renderer = create(React.createElement(ProcessView, { process: readProcess, events: [], facts: null, running: false }))
+  })
+  assert.ok(rowText(stepRows()[1]).includes('read raw/token.txt'), 'read 任务显示成「read 路径」')
+})
+
+// 成败不只靠颜色（spec 用户故事 42）：失败行有「失败」文字与叉图标。
+test('失败任务的行显示「失败」并配叉图标；成功行配勾图标', async () => {
+  const process = buildProcess(mainEvents(), mainRows())
+  await act(async () => {
+    renderer = create(React.createElement(ProcessView, { process, events: [], facts: null, running: false }))
+  })
+
+  const rows = stepRows()
+  const r3 = rowText(rows[2])
+  assert.ok(r3.includes('失败'), '失败任务的行显示「失败」')
+  // 桩给每个图标带 data-icon 名字，从渲染结果断言用的是哪个图标。
+  assert.equal(rows[2].findByType('svg').props['data-icon'], 'X', '失败行配叉图标')
+  assert.equal(rows[2].findByType('svg').props['aria-hidden'], 'true', '成败图标是装饰性的')
+  assert.equal(rows[0].findByType('svg').props['data-icon'], 'Check', '成功行配勾图标')
+})
+
+// 展开是行按钮的披露行为：aria-expanded 翻转、aria-controls 指向的元素显隐，
+// 内容按顺序出现（想法全文、任务、交接、产出、问题、状态变化、登记的事实），
+// 没有内容的小节不出现、没有占位文本。
+test('点击行展开看到全过程，再点一次收起', async () => {
+  const process = buildProcess(mainEvents(), mainRows())
+  await act(async () => {
+    renderer = create(React.createElement(ProcessView, { process, events: mainEvents(), run: doneRun(), facts: null, running: false }))
+  })
+
+  const row2 = () => stepRows()[1]
+  assert.equal(row2().props['aria-expanded'], false, '默认收起')
+  const detailId = row2().props['aria-controls']
+  assert.ok(detailId, '行按钮带指向展开区的 aria-controls')
+  const region = () => renderer!.root.findAll((n) => (n.props as any).id === detailId)[0]
+  assert.ok(region(), '展开区元素存在')
+  assert.equal(region().props.hidden, true, '收起时展开区隐藏')
+  assert.ok(!viewText().includes('It needs the static token.'), '收起时没有想法全文')
+
+  await act(async () => { row2().props.onClick() })
+  assert.equal(row2().props['aria-expanded'], true, '点击后展开')
+  assert.equal(region().props.hidden, false, '展开区不再隐藏')
+  const open = viewText()
+  assert.ok(open.includes('想法（模型思考原文）'), '来自模型思考的想法节名')
+  assert.ok(open.includes('It needs the static token.'), '想法全文（第二行也在）')
+  assert.ok(open.includes('import requests'), '完整命令是脚本原文')
+  assert.ok(!open.includes('bash function'), '不出现占位文本')
+  assert.ok(open.includes('GET http://192.0.2.10:8080/api/me'), '请求行：方法与地址')
+  assert.ok(open.includes('200'), '完整输出')
+  assert.ok(open.includes('任务'), '任务小节')
+  assert.ok(open.includes('交接'), '交接小节')
+  assert.ok(open.includes('共享发现变化：事实 f_1 的记录版本 v1（create）。'), '交接正文（信封内的正文）')
+  assert.ok(open.includes('产出'), '产出小节')
+  assert.ok(open.includes('登记的事实'), '事实小节')
+  assert.ok(open.includes('8080 的 /api/me 未授权可读'), '登记在这一步的事实标题')
+  assert.ok(open.includes('3 条证据'), '事实的证据数')
+  assert.ok(!open.includes('状态变化'), '没有内容的小节不出现（这一步没有状态变化）')
+
+  await act(async () => { row2().props.onClick() })
+  assert.equal(row2().props['aria-expanded'], false, '再点一次收起')
+  assert.ok(!viewText().includes('It needs the static token.'), '收起后全文消失')
+})
+
+test('事件流折叠块在最底部，默认收起，点击后出现全量事件行', async () => {
+  const events = mainEvents()
+  const process = buildProcess(events, mainRows())
+  await act(async () => {
+    renderer = create(React.createElement(ProcessView, { process, events, run: doneRun(), facts: null, running: false }))
+  })
+
+  const stream = () => renderer!.root.findAll((n) => n.type === 'button' && textOf(n).includes('事件流'))[0]
+  assert.ok(stream(), '事件流折叠块存在')
+  // 折叠按钮是披露控件：aria-expanded 翻转，aria-controls 指向在 DOM 里的
+  // 事件列表（UI DESIGN.md §11.5：新组件不复制已登记的 disclosure 缺口）。
+  assert.equal(stream().props['aria-expanded'], false, '默认收起')
+  const streamId = stream().props['aria-controls']
+  assert.ok(streamId, '按钮带 aria-controls')
+  const streamRegion = () => renderer!.root.findAll((n) => (n.props as any).id === streamId)[0]
+  assert.ok(streamRegion(), 'aria-controls 指向的列表元素存在')
+  assert.equal(streamRegion().props.hidden, true, '收起时列表隐藏')
+  assert.ok(viewText().indexOf('run_started') < 0, '默认收起：没有事件行')
+  assert.ok(viewText().includes(`${events.length} 条事件`), '头部有事件计数')
+
+  await act(async () => { stream().props.onClick() })
+  assert.equal(stream().props['aria-expanded'], true, '点击后展开')
+  assert.equal(streamRegion().props.hidden, false, '展开后列表显示')
+  const open = viewText()
+  assert.ok(open.includes('run_started'), '展开后出现事件行（kind 列）')
+  assert.ok(open.includes('llm_request'), '状态事件也在列表里')
+})
+
+test('steps 为空且没有 prelude 时显示空态文案', async () => {
+  const process = buildProcess([], [])
+  await act(async () => {
+    renderer = create(React.createElement(ProcessView, { process, events: [], facts: null, running: false }))
+  })
+
+  assert.ok(viewText().includes('该会话还没有执行记录'), '空态文案')
+  assert.equal(stepRows().length, 0, '没有步骤行')
+})
+
+// 行内可选标记（验收：第一个任务时长不少于 1 秒显示耗时；waitMs 不少于
+// 30000 显示「等 Ns」）。期望值取工单 1 主例子的字面量：c2 1200ms → 1.2s、
+// c3 1000ms → 1.0s、第 2 步 waitMs 40000 → 等 40s、第 1 步 10000 → 不显示。
+test('行内可选标记：任务耗时与等待时长按阈值出现', async () => {
+  const process = buildProcess(mainEvents(), mainRows())
+  await act(async () => {
+    renderer = create(React.createElement(ProcessView, { process, events: [], facts: null, running: false }))
+  })
+
+  const [r1, r2, r3] = stepRows().map(rowText)
+  assert.ok(r2.includes('1.2s'), '第二个任务 1200ms 显示耗时')
+  assert.ok(r2.includes('等 40s'), '等待 40000ms 显示「等 40s」')
+  assert.ok(r3.includes('1.0s'), '整秒耗时显示一位小数')
+  assert.ok(!/等 \d+s/.test(r1), '等待 10000ms 不到阈值，不显示')
+  assert.ok(!/\d\.\ds/.test(r1), '8ms 的任务不显示耗时')
+})
+
+test('登记的事实行带证据数；撤回的事实标注「已撤回」', async () => {
+  const process = buildProcess(
+    [
+      event('status', { at: t('01:00:01.000Z'), state: 'llm_request' }),
+      modelMessage('01:00:02.000Z', [{ reasoning: { text: '开工。' } }, { tool_call: { id: 'c1', name: 'bash' } }]),
+      event('tool_call', { at: t('01:00:03.000Z'), tool: 'bash', call_id: 'c1' }),
+      event('tool_result', { at: t('01:00:04.000Z'), call_id: 'c1', ok: true, text: 'total 0' }),
+    ],
+    [
+      fact('f_ok', { evidence: 2, createdAt: t('01:00:05.000Z'), title: '8080 开着' }),
+      fact('f_gone', { evidence: 1, withdrawn: true, createdAt: t('01:00:06.000Z'), title: '过期的假设' }),
+    ],
+  )
+  await act(async () => {
+    renderer = create(React.createElement(ProcessView, { process, events: [], facts: null, running: false }))
+  })
+
+  await act(async () => { stepRows()[0].props.onClick() })
+  const open = viewText()
+  assert.ok(open.includes('8080 开着'), '正常事实行的标题')
+  assert.ok(open.includes('2 条证据'), '事实行的证据数')
+  assert.ok(open.includes('过期的假设'), '撤回事实的标题仍在（审计材料）')
+  assert.ok(open.includes('已撤回'), '撤回事实标注「已撤回」')
+  assert.ok(open.includes('登记的事实'), '事实小节标题')
+})
