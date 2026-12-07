@@ -13,6 +13,7 @@ import {
   SlidersHorizontal,
 } from 'lucide-react'
 import {
+  Badge,
   Button,
   Chip,
   EmptyState,
@@ -113,9 +114,9 @@ function ProjectCard({ project, now }: { project: FleetProject; now: number }) {
         </span>
         {active && elapsed > 0 && <span className="zrcin-nums shrink-0 font-mono">{elapsed}s</span>}
         {dec.activity?.wake && (
-          <span className="ml-auto min-w-0 truncate rounded bg-surface-2 px-1.5 py-0.5 font-mono text-ink-3" title={dec.activity.wake}>
+          <Badge variant="outline" size="sm" className="ml-auto min-w-0 truncate font-mono text-ink-3" title={dec.activity.wake}>
             {dec.activity.wake}
-          </span>
+          </Badge>
         )}
       </div>
 
@@ -350,9 +351,9 @@ function TasksTable({
                     {title || '—'}
                   </span>
                   {node && (
-                    <span className="hidden shrink-0 rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] text-ink-3 @sm:inline">
+                    <Badge variant="outline" size="sm" className="hidden shrink-0 font-mono @sm:inline">
                       {node}
-                    </span>
+                    </Badge>
                   )}
                   {purpose && <span className="hidden shrink-0 text-[11px] text-ai @sm:inline">{purpose}</span>}
                   {row.kind !== 'done' && row.task.attempts > 1 && (

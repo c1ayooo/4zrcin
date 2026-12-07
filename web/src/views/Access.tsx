@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ArrowRight, Check, ChevronDown, FileKey2, Fingerprint, History, KeyRound, Loader2, Monitor, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { ArrowRight, Check, ChevronDown, FileKey2, Fingerprint, History, KeyRound, Monitor, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import {
   Badge,
   Button,
@@ -262,7 +262,7 @@ export function Access({ inbox }: {
                     {focusedRequest.action || '目标未达成，没有在办意图'}
                   </span>
                   {focusedRequest.generic && (
-                    <span className="rounded border border-hairline px-1.5 py-0.5 text-[11px] text-ink-3">通用请求</span>
+                    <Badge variant="outline" size="sm">通用请求</Badge>
                   )}
                   <StatusIndicator compact status="warning" label={focusedOverlap?.statusLabel ?? '状态未记录'} />
                   {focusedOverlap?.bodyState && !focusedOverlap.contradicts && (
@@ -532,9 +532,8 @@ export function Access({ inbox }: {
                     )}
                   </div>
                 </details>
-                <Button type="submit" size="sm" disabled={!!busy || reading}>
-                  {busy === 'create' ? <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" /> : null}
-                  {busy === 'create' ? '正在准备…' : browser ? '连接并打开' : '保存材料'}
+                <Button type="submit" size="sm" disabled={!!busy || reading} loading={busy === 'create'} loadingLabel="正在准备…">
+                  {browser ? '连接并打开' : '保存材料'}
                 </Button>
               </form>
             </Panel>
@@ -714,10 +713,10 @@ function OperatorCard({ item, entries, disabled, onPrepare, onComplete }: { item
         />
         {error && <p className="text-[12px] leading-relaxed text-destructive">{error}</p>}
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" disabled={busy || disabled || (skipping && !response.trim())} onClick={complete}>
-            {busy ? <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" /> : !skipping ? <Check className="h-3.5 w-3.5" /> : null}
-            {busy ? '提交中…' : skipping ? '提交无法完成，继续评估' : '已完成，继续'}
-            <ArrowRight className="h-3.5 w-3.5" />
+          <Button size="sm" disabled={disabled || (skipping && !response.trim())} onClick={complete} loading={busy} loadingLabel="提交中…">
+            {!skipping ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : null}
+            {skipping ? '提交无法完成，继续评估' : '已完成，继续'}
+            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Button>
           <Button size="sm" variant="outline" disabled={busy || disabled} onClick={() => { setSkipping(!skipping); setError('') }}>
             {skipping ? '返回' : '无法完成 / 跳过'}

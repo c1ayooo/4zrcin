@@ -10,7 +10,6 @@ import {
   Input,
   ListRow,
   SkeletonList,
-  Spinner,
   Tabs,
   TabsList,
   TabsTrigger,
@@ -323,9 +322,8 @@ export function Knowledge() {
                         <Callout tone="info">原条目包含验证命令，保存时会一并保留。发布前请核对其适用条件。</Callout>
                       ) : null}
                       <div className="flex flex-wrap items-center gap-2 border-t border-hairline pt-4">
-                        <Button disabled={busy} type="submit" size="sm" aria-busy={busy}>
-                          {busy && <Spinner size="sm" className="h-3.5 w-3.5" />}
-                          {busy ? '保存中…' : '保存候选'}
+                        <Button type="submit" size="sm" loading={busy} loadingLabel="保存中…">
+                          保存候选
                         </Button>
                         <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => setEditing(null)}>取消</Button>
                       </div>

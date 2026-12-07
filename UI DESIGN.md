@@ -14,7 +14,7 @@
   - 裁决一条 `[历史冲突]` 后，将其移入对应 `[已确认]` 章节，并在 §14 登记迁移完成情况。
   - `[已确认]` 规则必须持续附有效证据路径；证据所指代码被删除或重写时，规则降级为 `[待确认]`。每条规则都应能指出它防住的现状失败；指不出就不加，已有的删。
 - **术语固定**（正文、代码与沟通按这套词，不另造说法）：
-  - rail = `ConsoleRail`（左侧导航栏）；页头 = `Page` 的 header；面板 = `Panel`；弹窗 = `Dialog`；抽屉 = `Sheet`（侧滑形态）；浮层 = `Popover` / `DropdownMenu` / `ContextMenu` / `Tooltip` 一类非模态层。
+  - rail = `ConsoleRail`（左侧导航栏）；页头 = `Page` 的 header；面板 = `Panel`；弹窗 = `Dialog`；抽屉 = `Sheet`（侧滑形态）；浮层 = `Popover` / `DropdownMenu` 一类非模态层。
   - 语义色 = success / warning / caution / info / review / ai / stopped 七色；ink = `--ink-1/2/3` 三级文本色；token 真值 = `web/src/app.css` 的 `:root` / `.dark` / `@theme inline`。
 - **本次审计范围**：
   - 全量通读：`web/src/app.css`、`web/packages/theme/src/*`、`web/packages/ui/src/*`（34 个组件文件）、`web/src/main.tsx`、`web/src/App.tsx`、`web/index.html`、`web/prototype/console.html`。
@@ -116,24 +116,25 @@
 
 ### 5.4 尺寸、圆角、边框、阴影、层级
 
-- `[已确认]` 控件高度 token（`app.css:649-660`）：`--zrcin-control` 默认 36px，≥1440px 38px，≥2200px 40px；`--zrcin-control-sm` 32/34/36px。**全部**基础控件读该 token：Button `default/sm/icon/icon-sm` 与 `xs/lg/icon-xs`（后者为 `calc(var(--zrcin-control) ± Npx)`，`button.tsx:23-34`）、Input/Select/TabsList/ThemeToggle（`input.tsx`、`select.tsx`、`tabs.tsx`、`theme-toggle.tsx`）。禁止再引入硬编码控件高度。
+- `[已确认]` 控件高度 token（`app.css:649-660`）：`--zrcin-control` 默认 36px，≥1440px 38px，≥2200px 40px；`--zrcin-control-sm` 32/34/36px。**全部**基础控件读该 token：Button `default/sm/icon/icon-sm` 与 `xs/lg/icon-xs`（后者为 `calc(var(--zrcin-control) ± Npx)`，`button.tsx`）、Input/Select/TabsList（`input.tsx`、`select.tsx`、`tabs.tsx`）。禁止再引入硬编码控件高度。
 - `[已确认]` 圆角（`app.css:39,199-202`）：`--radius: 0.5rem`；`rounded`=4、`rounded-sm`=6、`rounded-md`=8、`rounded-lg`=10、`rounded-xl`=14。语义分层：交互控件 `md`、面板/弹窗/卡片 `xl`、菜单/浮层/列表行 `lg`、菜单项/tooltip `md`、checkbox/badge `rounded`。`rounded-full` 仅用于 Chip/圆点/滚动条。
-- `[已确认]` 边框三档：`--border`（强）、`--hairline`（弱，卡片与浮层默认）、`--input`（表单控件描边）（`app.css:70-72`）。浮层（Dialog/Sheet/Dropdown/Popover/Tooltip/Tabs 容器）一律 `border-hairline`；菜单分隔线统一 `bg-hairline`（`separator.tsx`、`dropdown-menu.tsx`、`context-menu.tsx`、`select.tsx` 的 Separator）。
+- `[已确认]` 边框三档：`--border`（强）、`--hairline`（弱，卡片与浮层默认）、`--input`（表单控件描边）（`app.css:70-72`）。浮层（Dialog/Sheet/Dropdown/Popover/Tabs 容器）一律 `border-hairline`；菜单分隔线统一 `bg-hairline`（`dropdown-menu.tsx`、`select.tsx` 的 Separator）。
 - `[已确认]` 阴影三档 token：`--shadow-soft`（卡片）、`--shadow-lifted`（tooltip）、`--shadow-elevated`（弹窗/浮层）（`app.css:236-238`）。卡片层级靠 tint + hairline，不靠阴影堆叠。列表行选中标记统一用 `.zrcin-selected`（2px inset 品牌色）与 `.zrcin-selected-info`（info 版）工具类，不再手写 `shadow-[inset_2px_0_0_var(--primary)]`（`app.css` utilities 层；`list-row.tsx:28` 与全部手写选中行已换用）。
-- `[历史冲突]` 实际阴影仍有 6 档：token 三档之外还有 `shadow-lg`（dropdown 子菜单 `dropdown-menu.tsx`）、`shadow-md`（ContextMenu `context-menu.tsx`）、`shadow-sm`（FileDrop 外框、Switch thumb）。候选：全部收敛到 token 三档；优先级待定（视觉影响小）。
+- `[历史冲突]` 实际阴影仍有 5 档：token 三档之外还有 `shadow-lg`（dropdown 子菜单 `dropdown-menu.tsx`）、`shadow-sm`（Switch thumb）。候选：全部收敛到 token 三档；优先级待定（视觉影响小）。
 - `[已确认]` z-index 现状散落（z-10 表头/列表 overlay、z-20 图 dock、z-30 hover 卡、z-50 OperatorAlerts 与 Radix 弹窗、z-[60] 时间轴 tooltip、z-[90] WelcomeTransition，见 `GraphToolbar.tsx:212`、`OperatorAlerts.tsx:84`、`FleetTimeline.tsx:209`、`WelcomeTransition.tsx:142`）但无层级表。**约定**：Radix 弹窗体系（z-50）之上不再新增同级覆盖；页面内局部叠放优先复用 z-10/z-20/z-30。`[待确认]` 是否引入 `--z-*` token 层级表（§14 待确认 5）。
 - `[已确认]` 滚动条：全局 `::-webkit-scrollbar` 10px + ink-3 30% 混色 thumb（`app.css:315-332`）；`ScrollArea` 组件内另有同视觉的实现（`web/packages/ui/src/scroll-area.tsx:32-38`）。两者视觉一致，新增滚动区二选一即可，不必两者都加。
 - `[已确认]` 间距无独立 spacing token（用 Tailwind 默认刻度）；面板 body 统一 `p-4`，弹窗 `p-6`，控件内边距跟随各组件 size（现状即规范）。
 
 ## 6. 公共组件目录、变体、状态、使用边界和复用规则
 
-组件库 `web/packages/ui/src/`，统一从 `@cyber/ui` 导入（`index.ts` 导出 120+ 名称）。以下为核心组件契约；完整清单见 `web/packages/ui/src/index.ts`。
+组件库 `web/packages/ui/src/`，统一从 `@cyber/ui` 导入（`index.ts` 导出约 80 个名称）。以下为核心组件契约；完整清单见 `web/packages/ui/src/index.ts`。
 
 ### Button（`button.tsx`）
 
 - 何时使用：所有动作。变体：`default`(实心 CTA)、`destructive`、`outline`、`secondary`、`ghost`、`link`、`soft`，以及 `active` 布尔 props（`aria-pressed`）。尺寸：`default/sm/xs/lg/icon/icon-sm/icon-xs`。
 - 禁止：用 `soft`/`active` 之外的方式自造主色 tint 按钮；用 `outline` 当 CTA；每页多个 `default` CTA（代表现状：Projects 页只有"新建项目"一个实心 CTA，`views/Projects.tsx:223-232`）。
-- 状态：`focus-visible:ring-2 ring-ring/60 ring-offset-2`、`disabled:opacity-40`、active 下沉由全局 `scale: 0.985` 承担（`app.css:345-348`）。无内建 loading；按钮忙碌时由调用方放 `Spinner`（现状 16 个文件，如刷新图标 `motion-safe:animate-spin`）。
+- 状态：`focus-visible:ring-2 ring-ring/60 ring-offset-2`、`disabled:opacity-40`、active 下沉由全局 `scale: 0.985` 承担（`app.css:345-348`）。
+- 内建忙碌态（2026-12-07）：`loading` 让按钮 disabled + `aria-busy`，内容替换为旋转指示（继承按钮文字色）；`loadingLabel` 补忙碌文案。提交/保存/上传类按钮一律用 `loading`，不再手拼 `Spinner` 进按钮（弹窗提交走 `FormDialog` 的 footer，`SubmitButton` 已退役）；按钮外的局部忙碌仍用 `Spinner`（`role=status`）。
 
 ### Input / Textarea / Select / Checkbox / Switch / Field（`input.tsx` 等）
 
@@ -143,27 +144,26 @@
 - 关键状态：hover `border-ink-3/40`；focus-visible `border-ring/60 + ring-ring/50`；disabled 统一 `opacity-40`（Input/Textarea 额外 `bg-muted` + `border-border`）。表单校验错误可见态由 `main.tsx:28-36` 的 `:user-invalid` / `[data-user-invalid]` 全局规则承担（写 `aria-invalid` 的同一更新里写 `data-user-invalid`）。
 - `[历史冲突]` Field 只渲染错误文字，不向子控件注入 `aria-invalid`/`aria-describedby`，控件自身也无 invalid 描边（`field.tsx:27-31`）；非法态视觉完全依赖全局规则被正确触发。
 
-### Dialog / Sheet / DropdownMenu / ContextMenu / Popover / Tooltip
+### Dialog / Sheet / DropdownMenu / Popover
 
 - `[已确认]` 弹窗体系零并行：`src/` 中所有弹窗走 `@cyber/ui`（9 个 `*Dialog.tsx` + 6 处非 Dialog 命名文件 + `ConfirmProvider`），无直接 Radix 导入、无 native `<dialog>` 渲染（`main.tsx:20-58` 的 native dialog CSS 是面向未来的渐进增强，当前无使用者）。侧滑一律 `Sheet`（移动导航 `ConsoleRail.tsx:54-65`、报告预览 `views/Reports.tsx`）。
-- 使用边界：模态表单/确认 → Dialog；右侧详情面板/移动导航 → Sheet；上下文操作 → ContextMenu；按钮挂菜单 → DropdownMenu；非模态富内容 → Popover；名词解释 → Tooltip。
+- 使用边界：模态表单/确认 → Dialog；右侧详情面板/移动导航 → Sheet；按钮挂菜单 → DropdownMenu；非模态富内容 → Popover。
 - 禁止：新写 overlay/backdrop/portal；在 Dialog 之外自实现 Esc/焦点圈定。
 - `[历史冲突]` Dialog 与 Sheet 成对漂移：遮罩 `bg-black/60+blur-[2px]` vs `bg-black/40+blur-sm`，背景 `bg-popover` vs `bg-surface-1`，Header 间距 `space-y-1.5` vs `space-y-2`（`dialog.tsx:18,42` vs `sheet.tsx:18,28`）。
 - `[已确认]` 全局确认走 `useConfirm()`（`confirm-dialog.tsx`），Provider 在 `main.tsx:104` 注入中文默认文案（确认/取消/关闭）。危险操作 `destructive: true`。已知实现缺陷：并发调用覆盖 resolver（§14 待确认 6）。
 
-### Chip / Badge / StatusIndicator / ResultLine / StatTile / Meter / Callout / EmptyState / Skeleton / Spinner
+### Chip / Badge / StatusIndicator / StatTile / Meter / Callout / EmptyState / Skeleton / Spinner
 
 - `[已确认]` 分工：
   - `Chip`：可点的过滤标签（active `border-primary/35 bg-primary/12 text-primary`）。
-  - `Badge`：非交互标签，语义色变体 `success/warning/caution/info/primary/danger/muted/outline`。
+  - `Badge`：非交互标签，语义色变体 `success/warning/caution/info/primary/danger/muted/outline`。根节点是 `span`（`inline-flex`），可合法放进按钮或行内文本；`size="sm"` 是紧凑方角档。手拼 pill 已退役（2026-12-07）：SideNav 计数徽章、Fleet/CommanderCard 的 wake 芯片、「通用请求」「命中」「项目已删」与依据事实 id 芯片全部换 `Badge`。
   - `StatusIndicator`/`StatusDot`：状态枚举一行（`idle/running/success/error/pending/warning/info/online`，running/pending 带 pulse）。
-  - `ResultLine`：带图标的单行结论（ok/!ok）。
   - `StatTile`：纯文本指标（无外壳）；带外壳的指标块用 `Panel` + `.zrcin-stat`。
   - `Meter`：进度/占比（`role=progressbar`）。
   - `Callout`：通知/错误/提示块（tone：info/primary/success/warning/destructive/ai），`role=status`。
   - `EmptyState`：空态（默认/`compact` 两档）。
   - `Skeleton/SkeletonList/SkeletonCard`：数据加载占位；`Spinner`：按钮/局部忙碌。
-- `[已确认]` "成功"判定色 = `--success`（绿）：`StatusIndicator.success`、`Callout.success` 与 `ResultLine` ok 一律 `text-success`（`result-line.tsx`），不再使用品牌红表达通过。
+- `[已确认]` "成功"判定色 = `--success`（绿）：`StatusIndicator.success` 与 `Callout.success` 一律 `text-success`，不再使用品牌红表达通过。
 - `[历史冲突]` 语义色变体集合不齐：Badge 无 `ai`、Callout 有 `ai` 无 `caution`、StatusIndicator 无 `caution/ai`、StatTile 无 `info/ai`（各组件 variant 定义）。新组件需要 `ai`/`caution` 时优先给对应组件补 variant，而不是局部手写 tint。
 - `[已确认]` 列表行复用 `ListRow`（active = `bg-primary/[0.09]` + inset 2px primary 左标）；大列表选中行也可手写同一 inset 阴影（现状 9 处重复，见 §14 冲突 8），新代码优先 `ListRow`。
 
@@ -188,7 +188,7 @@
 - `[合法变体]` **列表/表格**：无统一 Table 组件，现状用 `Panel` + 行元素；行 hover 用 `.zrcin-hover-row`（`app.css:545-550`），选中行样式见 §5.2。宽列在窄容器下的显隐用容器查询（图谱列表，`app.css:819-840`）。
 - `[已确认]` **导航**：rail 项 = `SideNav`（`aria-current="page"`，badge 数字 >0 才渲染，字符串 badge 表示未知态，`SideNav.tsx:53-70`）；页内 tab = `TabBar`（URL 驱动、roving tabIndex、`aria-orientation`，`TabBar.tsx:23-106`）；表单/面板内 tab = `Tabs`（Radix）。`[历史冲突]` `TabBar` 无 `aria-controls`，而 Settings 自建 `SettingsTabs` 有（`Settings.tsx:326-359`）。
 - `[已确认]` **弹窗**：见 §6 Dialog/Sheet。弹窗高度上限现状散落（`max-h-[90dvh]/[92dvh]/[85vh]/[88vh]`），新弹窗统一 `max-h-[90dvh]` 与 `max-w-lg/xl/2xl` 三档之一。
-- `[已确认]` **反馈**：操作结果用 `Callout`（tone 语义见 §6）；进行中用 `Spinner`/`motion-safe:animate-spin`；实时状态点用 `StatusIndicator`/pulse。
+- `[已确认]` **反馈**：操作结果用 `Callout`（tone 语义见 §6）；按钮忙碌用 `Button` 的 `loading`/`loadingLabel`，按钮外的局部忙碌用 `Spinner`/`motion-safe:animate-spin`；实时状态点用 `StatusIndicator`/pulse。
 - `[已确认]` **危险操作**：全局确认 `useConfirm({ destructive: true })`（如删除项目 `DeleteProjectDialog` 外的一切确认）；破坏性按钮 `Button variant="destructive"`；待执行的危险操作进度条用 `.zrcin-progress-indeterminate`（全站唯一 keyframe，`app.css:590-597`）。
 
 ## 8. 加载、空数据、错误、成功、禁用和无权限状态
@@ -212,12 +212,12 @@
 
 ### 8.4 成功
 
-- `[已确认]` 成功判定色 = `--success`（绿）。`ResultLine` 的品牌色例外见 §6 冲突。
+- `[已确认]` 成功判定色 = `--success`（绿）。
 
 ### 8.5 禁用与无权限
 
 - `[已确认]` 无页面级权限门：所有导航项都渲染；能力级限制表现为"状态 badge + 解释文案 + 禁用按钮"（`lib/access.ts` + `components/BrowserOccupancy.tsx:28-111`、`views/Access.tsx:610-624`）。
-- `[已确认]` 401 → `redirectToLogin()` 跳 `/login`（`lib/api.ts:259-260`）；403 → 按错误码映射 destructive Callout 并说明只有操作员可执行（`lib/documents.ts:64-75`、`lib/operator-instructions.ts:93-160`、`components/IntentContextEditor.tsx:310`）。
+- `[已确认]` 401 → `redirectToLogin()` 跳 `/login`（`lib/api.ts:259-260`）；403 → 按错误码映射 destructive Callout 并说明只有操作员可执行（`lib/documents.ts:64-75`、`components/IntentContextEditor.tsx:310`）。
 - `[已确认]` `lib/access.ts` 只管浏览器现场租约（`canOperateBrowser`），不是通用 RBAC；命名易误导，勿据名复用。
 
 ## 9. 桌面、平板、手机端的响应式策略
@@ -313,8 +313,8 @@
 1. ~~`@cyber/theme` 三代失效调色板~~ → 已删除：`globals.css` 与 `tailwind-preset.ts` 移除，`tokens.ts` 收敛为 `Theme`/`ThemeContext`/`useTheme`，包 exports 只剩入口（`theme/package.json`、`theme/src/*`）。
 2. ~~控件高度两套体系~~ → 全部基础控件读 `--zrcin-control`，Button 特殊尺寸用 `calc(± Npx)`（§5.4）。
 3. ~~disabled 两档 + focus 四种写法~~ → disabled 统一 `opacity-40`；focus 落地两分法：Radix 菜单/列表项保留 `focus:bg-*` 高亮，其余 `focus-visible` ring，透明度收敛为 `/50`（Input/Textarea/Select/Tabs）与 `/60`（Button）。
-4. ~~分隔线三色~~ → 全部 `bg-hairline`（`separator.tsx`、`dropdown-menu.tsx`、`context-menu.tsx`、`select.tsx`）。
-5. ~~"成功"色分裂~~ → `ResultLine` ok 改用 `text-success`（`result-line.tsx`）。
+4. ~~分隔线三色~~ → 全部 `bg-hairline`（`dropdown-menu.tsx`、`select.tsx`）。
+5. ~~"成功"色分裂~~ → 通过态一律 `text-success`（`result-line.tsx` 已随组件退役删除，现状见 §6）。
 6. ~~选中行 inset 阴影重复~~ → `.zrcin-selected` / `.zrcin-selected-info` 工具类，12 处手写全部换用（含 `console/ConsoleView.tsx`）。
 7. ~~Boot 骨架尺寸漂移~~ → 对齐真实 shell（rail `216/228px`、移动条 `52px`，`App.tsx` Boot）。
 8. ~~`cn()` 未适配 v4 自定义 token~~ → `extendTailwindMerge` 登记 + 复现测试 `web/tests/cn-merge.test.ts`。
@@ -326,6 +326,8 @@
 14. ~~空态描述复述机制与用途~~ → 已裁决落地（2026-12-07）：空态只回答「为什么是空的、下一步点哪里」（§8.2）——机制/写入者解释、用途预言、「实现由谁提供」类描述删除，下一步动作已有按钮的描述删，可照做句与必须知道的前提缩短保留；约 40 处 `<EmptyState>` 描述按此处置。
 15. ~~字号档位缺口、半像素与档位外字号散落、组件库不走档位~~ → 已裁决落地（2026-12-07）：新增 `text-meta`（11/16 无字距，eyebrow 的无字距孪生档）、删零使用的 `text-body-lg`（§5.3）；76+ 处档位外/半像素字号归档；组件库零裸像素；应用层存量三档锁增长（按文件基线）+ 9 处 `zrcin-eyebrow…tracking-normal` 变通换 `text-meta`。防回流契约在 `web/tests/ui-conventions.test.ts`（白名单最小 11px / 档位外失败 / 组件库零裸像素 / 存量只能减）。
 16. ~~已退役的页面名与内部状态名不进界面文案~~ → 已裁决落地（2026-12-07）：5 处「通信页 / 「通信」页」改「会话页」（`operator-instructions.ts` 下发入口、`GraphChatDock.tsx` 空态与按钮、`GraphToolbar.tsx` title、`Overview.tsx` 引导）；漏洞库 orphaned 徽章改「项目已删」并带 title 说明来源项目已删、条目保留在全局漏洞库（`views/Vulns.tsx` 列表与详情两处）。防回流契约：`web/tests/ui-conventions.test.ts` 源码扫描（剥注释后匹配两种变体）+ `web/tests/vulns-ui.test.ts` 渲染测试。
+
+17. ~~与组件库重复的原生实现、kit 死代码~~ → 已裁决落地（2026-12-07）：`Button` 内建 `loading`/`loadingLabel`，30+ 处手拼 `Spinner`/`Loader2` 按钮与 `SubmitButton` 全部退役；`Badge` 根节点 `div`→`span`（修复按钮内非法嵌套），SideNav 计数、wake 芯片、「通用请求」「命中」与依据事实 id 芯片等手拼 pill 换 `Badge`；`GoalPresets` 与 `CommanderCard` 换 `DisclosureCard`（kit 补 `bodyID`/`title`）。kit 清理：`card/context-menu/tooltip/collapsible/separator/result-line/file-drop/theme-toggle` 八个零消费文件与 `@radix-ui/react-context-menu/react-separator/react-tooltip` 依赖删除。防回流：`web/tests/ui-conventions.test.ts` 扫描范围含 packages/ui。
 
 **未裁决（保留现状）**：
 
@@ -355,9 +357,9 @@
 |---|---|
 | Token 真值与色板 | `web/src/app.css`（38-197 色板、199-238 圆角/字号/阴影、241-333 基础层、335-661 utilities、668-992 图谱容器） |
 | 影子调色板 | 已于 2026-12-05 删除（`theme/src/globals.css`、`tailwind-preset.ts`；历史证据见 git 记录）。现行真值 `web/src/app.css` |
-| 组件库全量 | `web/packages/ui/src/*`（button/input/select/checkbox/switch/field/chip/badge/card/callout/dialog/sheet/dropdown-menu/context-menu/popover/tabs/tooltip/collapsible/disclosure-card/empty-state/spinner/skeleton/status-indicator/stat-tile/list-row/result-line/meter/separator/file-drop/toggle-group/scroll-area/theme-toggle/confirm-dialog） |
+| 组件库全量 | `web/packages/ui/src/*`（button/input/select/checkbox/switch/field/chip/badge/callout/dialog/sheet/dropdown-menu/popover/tabs/disclosure-card/empty-state/spinner/skeleton/status-indicator/stat-tile/list-row/meter/toggle-group/scroll-area/confirm-dialog） |
 | 外壳与骨架 | `web/src/App.tsx`、`views/GlobalShell.tsx`、`views/GraphView.tsx`、`components/ConsoleRail.tsx`、`components/SideNav.tsx`、`components/Page.tsx`、`components/PageSkeleton.tsx`、`components/TabBar.tsx`、`components/WorkspaceSidebar.tsx`、`components/Brand.tsx` |
-| 导航与状态库 | `web/src/lib/navigation.ts`、`lib/hooks.ts`、`lib/api.ts`、`lib/view-memory.ts`、`lib/access.ts`、`lib/context.ts`、`lib/documents.ts`、`lib/operator-instructions.ts` |
+| 导航与状态库 | `web/src/lib/navigation.ts`、`lib/hooks.ts`、`lib/api.ts`、`lib/view-memory.ts`、`lib/access.ts`、`lib/context.ts`、`lib/documents.ts` |
 | 代表页面 | `views/Overview.tsx`、`views/Projects.tsx`、`views/Runs.tsx`、`views/Messages.tsx`、`views/Settings.tsx`、`views/Access.tsx`、`views/ProjectSettings.tsx`（项目壳分栏页，项目设置） |
 | 画布与终端 | `web/src/graph/palette.ts`、`graph/use-palette.ts`、`graph/render.ts`、`components/NodeTerminal.tsx`、`components/graph/GraphPanel.tsx`、`GraphLegend.tsx`、`GraphCanvas.tsx` |
 | 动效与无障碍 | `app.css:570-630`、`main.tsx:20-58`、`components/WelcomeTransition.tsx`、`components/OperatorAlerts.tsx` |

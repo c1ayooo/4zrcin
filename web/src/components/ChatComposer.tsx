@@ -13,7 +13,6 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-  Spinner,
   Textarea,
   ToggleGroup,
   ToggleGroupItem,
@@ -237,11 +236,12 @@ function Composer({ onSent, paused, runningExecutors, autoFocus = false, compact
           <Button
             size="sm"
             className="mb-0.5 shrink-0"
-            disabled={busy || !text.trim() || (target === 'intent' && !intentID)}
+            disabled={!text.trim() || (target === 'intent' && !intentID)}
             onClick={() => void send()}
+            loading={busy}
+            loadingLabel="处理中…"
           >
-            {busy && <Spinner size="sm" className="text-primary-foreground" />}
-            {busy ? '处理中…' : label}
+            {label}
           </Button>
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -289,11 +289,12 @@ function Composer({ onSent, paused, runningExecutors, autoFocus = false, compact
         <Button
           size="sm"
           className="ml-auto shrink-0"
-          disabled={busy || !text.trim() || (target === 'intent' && !intentID)}
+          disabled={!text.trim() || (target === 'intent' && !intentID)}
           onClick={() => void send()}
+          loading={busy}
+          loadingLabel="处理中…"
         >
-          {busy && <Spinner size="sm" className="text-primary-foreground" />}
-          {busy ? '处理中…' : label}
+          {label}
         </Button>
       </div>
       {hintLine}

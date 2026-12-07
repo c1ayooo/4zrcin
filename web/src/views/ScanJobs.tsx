@@ -24,7 +24,6 @@ import {
   SelectTrigger,
   SelectValue,
   SkeletonList,
-  Spinner,
   StatusIndicator,
   Switch,
   useConfirm,
@@ -150,8 +149,7 @@ function SubmitForm({ onSubmitted }: { onSubmitted: (job: ScanJob) => void }) {
           </div>
         )}
         <div className="sm:col-span-2">
-          <Button type="submit" disabled={busy || invalid}>
-            {busy && <Spinner className="h-3.5 w-3.5" />}
+          <Button type="submit" disabled={invalid} loading={busy} loadingLabel="提交扫描">
             提交扫描
           </Button>
         </div>
@@ -235,12 +233,10 @@ function ArtifactsDialog({ job, onClose }: { job: ScanJob; onClose: () => void }
           </div>
         )}
         <DialogFooter>
-          <Button size="sm" variant="outline" disabled={pulling} onClick={() => void pull()}>
-            {pulling && <Spinner className="h-3.5 w-3.5" />}
+          <Button size="sm" variant="outline" onClick={() => void pull()} loading={pulling} loadingLabel="拉取产物">
             拉取产物
           </Button>
-          <Button size="sm" disabled={importing || !hasGogo || artifacts.length === 0} onClick={() => void importAssets()}>
-            {importing && <Spinner className="h-3.5 w-3.5" />}
+          <Button size="sm" disabled={!hasGogo || artifacts.length === 0} onClick={() => void importAssets()} loading={importing} loadingLabel="导入为资产">
             导入为资产
           </Button>
         </DialogFooter>

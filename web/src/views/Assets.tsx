@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Boxes, Download, Loader2, Network } from 'lucide-react'
+import { Boxes, Download, Network } from 'lucide-react'
 import { Badge, Button, Callout, Chip, EmptyState, Field, Input, SkeletonList } from '@cyber/ui'
 import { Page, Panel } from '@/components/Page'
 import { api } from '@/lib/api'
@@ -181,9 +181,8 @@ export function Assets() {
                 spellCheck={false}
               />
             </Field>
-            <Button size="sm" onClick={runImport} disabled={busy}>
-              {busy ? <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" /> : <Download className="h-3.5 w-3.5" />}
-              {busy ? '导入中…' : '导入'}
+            <Button size="sm" onClick={runImport} loading={busy} loadingLabel="导入中…">
+              <Download className="h-3.5 w-3.5" aria-hidden="true" /> 导入
             </Button>
             {note && (
               <pre

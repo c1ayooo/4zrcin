@@ -8,7 +8,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@cyber/ui'
-import { SubmitButton } from './SubmitButton'
 
 export type DialogSize = 'sm' | 'md' | 'lg' | 'xl'
 
@@ -112,15 +111,15 @@ export function FormDialog({
               {cancelLabel}
             </Button>
             {onSubmit && (
-              <SubmitButton
-                busy={busy}
-                busyLabel={busyLabel}
+              <Button
+                loading={busy}
+                loadingLabel={busyLabel ?? submitLabel}
                 variant={submitVariant}
                 disabled={submitDisabled}
                 onClick={onSubmit}
               >
                 {submitLabel}
-              </SubmitButton>
+              </Button>
             )}
           </DialogFooter>
         )}

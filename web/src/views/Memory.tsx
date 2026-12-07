@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Loader2, Save } from 'lucide-react'
+import { Save } from 'lucide-react'
 import { Badge, Button, Callout, EmptyState, SkeletonList, Textarea } from '@cyber/ui'
 import { Page, Panel } from '@/components/Page'
 import { api, ApiError } from '@/lib/api'
@@ -56,9 +56,9 @@ export function Memory() {
       title="指挥官记忆"
       meta={<span className="inline-block min-w-0 max-w-[16rem] truncate font-mono text-[11px] text-ink-3" title={state.data?.path ?? 'state.md'}>{state.data?.path ?? 'state.md'}</span>}
       actions={
-        <Button size="sm" onClick={save} disabled={busy || !dirty || !state.data || !!conflict}>
-          {busy ? <Loader2 className="h-3.5 w-3.5 motion-safe:animate-spin" /> : <Save className="h-3.5 w-3.5" />}
-          {busy ? '保存中…' : '保存'}
+        <Button size="sm" onClick={save} disabled={!dirty || !state.data || !!conflict} loading={busy} loadingLabel="保存中…">
+          <Save className="h-3.5 w-3.5" aria-hidden="true" />
+          保存
         </Button>
       }
     >

@@ -608,11 +608,12 @@ export function Rules() {
                   size="sm"
                   data-testid="rule-save"
                   onClick={save}
-                  disabled={busy || !draft.content.trim() || (!draft.path && (currentKind?.identity === 'file' || currentKind?.identity === 'none') && !draft.name.trim())}
-                  aria-busy={busy}
+                  disabled={!draft.content.trim() || (!draft.path && (currentKind?.identity === 'file' || currentKind?.identity === 'none') && !draft.name.trim())}
+                  loading={busy}
+                  loadingLabel="保存中…"
                 >
-                  {busy ? <Spinner size="sm" className="h-3.5 w-3.5" /> : <SquarePen className="h-3.5 w-3.5" />}
-                  {busy ? '保存中…' : '保存'}
+                  <SquarePen className="h-3.5 w-3.5" aria-hidden="true" />
+                  保存
                 </Button>
                 <Button size="sm" variant="outline" onClick={() => setDraft(null)} disabled={busy}>取消</Button>
               </div>
@@ -793,13 +794,12 @@ export function Rules() {
             )}
             <div className="flex justify-end gap-2">
               {uploadReport && uploadReport.conflicts > 0 && uploadFile && (
-                <Button size="sm" data-testid="rule-upload-overwrite" onClick={() => runUpload(true)} disabled={busy} aria-busy={busy}>
-                  {busy ? '覆盖中…' : '覆盖冲突并重传'}
+                <Button size="sm" data-testid="rule-upload-overwrite" onClick={() => runUpload(true)} loading={busy} loadingLabel="覆盖中…">
+                  覆盖冲突并重传
                 </Button>
               )}
-              <Button size="sm" variant="outline" data-testid="rule-upload" onClick={() => runUpload(false)} disabled={busy || !uploadFile} aria-busy={busy}>
-                {busy ? <Spinner size="sm" className="h-3.5 w-3.5" /> : <Upload className="h-3.5 w-3.5" />}
-                {busy ? '上传中…' : '上传'}
+              <Button size="sm" variant="outline" data-testid="rule-upload" onClick={() => runUpload(false)} disabled={!uploadFile} loading={busy} loadingLabel="上传中…">
+                <Upload className="h-3.5 w-3.5" aria-hidden="true" /> 上传
               </Button>
             </div>
           </Panel>
@@ -817,9 +817,8 @@ export function Rules() {
               />
             </Field>
             <div className="flex justify-end">
-              <Button size="sm" variant="outline" onClick={runImport} disabled={busy || !importPath.trim()} aria-busy={busy}>
-                {busy ? <Spinner size="sm" className="h-3.5 w-3.5" /> : <Upload className="h-3.5 w-3.5" />}
-                {busy ? '导入中…' : '导入'}
+              <Button size="sm" variant="outline" onClick={runImport} disabled={!importPath.trim()} loading={busy} loadingLabel="导入中…">
+                <Upload className="h-3.5 w-3.5" aria-hidden="true" /> 导入
               </Button>
             </div>
           </Panel>

@@ -6,7 +6,7 @@
 // 把焦点还给主画布（data-testid="graph-canvas"）。不新增依赖。
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { Button, EmptyState } from '@cyber/ui'
+import { Badge, Button, EmptyState } from '@cyber/ui'
 import type { GraphModel, GraphNode } from '@/graph/model'
 import { graphNodeOrder } from '@/lib/graph-filter'
 import { INTENT_STOPPED_LABEL } from '@/graph/status'
@@ -260,7 +260,7 @@ export function GraphListView({
                 <span className="min-w-0 flex-1 truncate">
                   {node.label || '（无标题）'}
                   {isMatch && (
-                    <span className="ml-1.5 rounded bg-info/12 px-1.5 py-0.5 text-[11px] text-info">命中</span>
+                    <Badge variant="info" size="sm" className="ml-1.5">命中</Badge>
                   )}
                 </span>
                 <span className="w-[76px] shrink-0 truncate text-right text-[11px] text-ink-3">

@@ -1,6 +1,7 @@
 import { useContext } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { cn } from '@cyber/theme'
+import { Badge } from '@cyber/ui'
 import { RailCollapsedContext } from './ConsoleRail'
 
 /** One rail item: icon + label, with the active row reading as "you are here".
@@ -61,19 +62,13 @@ export function SideNav({
           must not be rendered as a zero. Both sit in the same slot so the row
           never reflows when the state changes. */}
       {!collapsed && (typeof badge === 'string' ? (
-        <span
-          className="shrink-0 rounded-full border border-hairline px-1.5 py-0.5 text-[11px] leading-none text-ink-3"
-          title={badgeTitle}
-        >
+        <Badge variant="outline" size="sm" className="shrink-0" title={badgeTitle}>
           {badge}
-        </span>
+        </Badge>
       ) : badge !== undefined && badge > 0 ? (
-        <span
-          title={badgeTitle}
-          className="zrcin-nums rounded-full bg-warning/15 px-1.5 py-0.5 font-mono text-[11px] leading-none text-warning"
-        >
+        <Badge variant="warning" className="zrcin-nums shrink-0 font-mono" title={badgeTitle}>
           {badge}
-        </span>
+        </Badge>
       ) : null)}
     </button>
   )

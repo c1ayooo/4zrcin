@@ -25,6 +25,10 @@ export interface DisclosureCardProps {
   animated?: boolean
   /** Shown in place of the body when collapsed and not `animated`. */
   collapsedPreview?: ReactNode
+  /** `id` for the body container; the header button points at it via `aria-controls` while expanded. */
+  bodyID?: string
+  /** Tooltip on the header button (e.g. what expanding reveals). */
+  title?: string
   className?: string
   headerClassName?: string
   bodyClassName?: string
@@ -51,6 +55,8 @@ export function DisclosureCard({
   onToggle,
   animated = false,
   collapsedPreview,
+  bodyID,
+  title,
   className,
   headerClassName,
   bodyClassName,
@@ -72,6 +78,8 @@ export function DisclosureCard({
       <button
         type="button"
         aria-expanded={isExpanded}
+        aria-controls={isExpanded && bodyID ? bodyID : undefined}
+        title={title}
         onClick={toggle}
         className={cn(
           'flex w-full min-w-0 cursor-pointer items-center gap-2 px-3 py-2 text-left text-caption transition-colors hover:bg-accent/50',
@@ -89,10 +97,10 @@ export function DisclosureCard({
             isExpanded ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]',
           )}
         >
-          <div className={cn('overflow-hidden', bodyClassName)}>{children}</div>
+          <div id={bodyID} className={cn('overflow-hidden', bodyClassName)}>{children}</div>
         </div>
       ) : isExpanded ? (
-        <div className={bodyClassName}>{children}</div>
+        <div id={bodyID} className={bodyClassName}>{children}</div>
       ) : (
         (collapsedPreview ?? null)
       )}

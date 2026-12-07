@@ -30,7 +30,6 @@ import {
   ListRow,
   Meter,
   SkeletonCard,
-  Spinner,
   StatTile,
   StatusIndicator,
 } from '@cyber/ui'
@@ -1308,12 +1307,14 @@ function GoalsPanel({
                                 {fid}
                               </button>
                             ) : (
-                              <span
+                              <Badge
                                 key={fid}
-                                className="rounded border border-hairline bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] leading-4 text-ink-2"
+                                variant="outline"
+                                size="sm"
+                                className="font-mono"
                               >
                                 {fid}
-                              </span>
+                              </Badge>
                             ),
                           )
                         ) : g.evidence_id ? (
@@ -1915,7 +1916,9 @@ function Onboarding({
           size="sm"
           className="ml-auto"
           onClick={onStart}
-          disabled={!canStart || starting || deciderPaused}
+          disabled={!canStart || deciderPaused}
+          loading={starting}
+          loadingLabel="已排队…"
           title={
             !canStart
               ? '还没有启用执行节点：先到「执行」页检查节点状态'
@@ -1924,14 +1927,7 @@ function Onboarding({
                 : undefined
           }
         >
-          {starting ? (
-            <>
-              <Spinner size="sm" className="mr-1.5" />
-              已排队…
-            </>
-          ) : (
-            '开始运行'
-          )}
+          开始运行
         </Button>
       </div>
       <div className="mt-2 text-[11px] text-ink-3">

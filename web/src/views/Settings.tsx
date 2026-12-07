@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { Cable, Check, Eye, EyeOff, Globe, KeyRound, Network, Plus, Puzzle, SlidersHorizontal, Trash2, TriangleAlert, Upload, X } from 'lucide-react'
-import { Badge, Button, Callout, Checkbox, EmptyState, Input, Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue, Skeleton, SkeletonList, Spinner, Textarea, useConfirm } from '@cyber/ui'
+import { Badge, Button, Callout, Checkbox, EmptyState, Input, Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue, Skeleton, SkeletonList, Textarea, useConfirm } from '@cyber/ui'
 import { Page, Panel } from '@/components/Page'
 import { GuardrailPolicyCard } from '@/components/GuardrailPolicyCard'
 import { RedlinesPanel } from '@/components/RedlinesPanel'
@@ -237,8 +237,7 @@ function GatewayPanel({ settings }: { settings: AsyncState<SettingsView> }) {
      )}
     </div>
     <div className="zrcin-settings-actions flex flex-wrap items-center gap-2">
-     <Button type="button" onClick={() => void save()} disabled={busy || !dirty} aria-busy={busy}>
-      {busy && <Spinner size="sm" />}
+     <Button type="button" onClick={() => void save()} disabled={!dirty} loading={busy} loadingLabel="保存并应用网关配置">
       保存并应用网关配置
      </Button>
      {dirty && <span className="text-caption text-ink-3">有未保存的修改</span>}
@@ -329,11 +328,12 @@ function EgressStatusPanel() {
         size="sm"
         variant="outline"
         onClick={() => void probeNow()}
-        disabled={probing || Boolean(data?.refused)}
-        aria-busy={probing}
+        disabled={Boolean(data?.refused)}
+        loading={probing}
+        loadingLabel="检测"
         title={data?.refused ? '配置会被 scan 拒绝：先修正上方问题再检测' : '按当前配置启动一次临时 scan 并发起真实外连'}
       >
-        {probing ? <Spinner /> : null}检测
+        检测
       </Button>
       <span className="text-caption text-ink-3">
         打开本页时检测一次；之后只取回上次结果，不会自动重探。点「检测」才会再发一次真实外连（默认 {probe?.target ?? 'https://example.com/'}）。
@@ -568,8 +568,8 @@ export function ExtensionsPanel({ settings }: { settings: AsyncState<SettingsVie
    {error && <Callout tone="destructive">{error}</Callout>}
   </div>
   <div className="zrcin-settings-actions flex flex-wrap items-center gap-2">
-   <Button onClick={() => void save()} disabled={busy||!data||!dirty}>
-    {busy && <Spinner size="sm" />} 保存扩展工具
+   <Button onClick={() => void save()} disabled={!data||!dirty} loading={busy} loadingLabel="保存扩展工具">
+    保存扩展工具
    </Button>
    <Button type="button" variant="outline" onClick={() => settings.reload()} disabled={busy||settings.refreshing}>
     刷新配置
@@ -676,12 +676,12 @@ export function TrafficRetentionPanel({ settings }: { settings: AsyncState<Setti
      size="sm"
      variant="secondary"
      onClick={() => void save()}
-     disabled={busy || !data || !dirty}
-     aria-busy={busy}
+     disabled={!data || !dirty}
      aria-label="保存捕获保留上限"
+     loading={busy}
+     loadingLabel="保存中…"
     >
-     {busy && <Spinner size="sm" className="h-3.5 w-3.5" />}
-     {busy ? '保存中…' : '保存保留上限'}
+     保存保留上限
     </Button>
    </div>
   </form>
@@ -765,8 +765,8 @@ function HubConfigPanel({ settings }: { settings: AsyncState<SettingsView> }) {
    </div>
   ) : null}
   <div className="flex flex-wrap items-center gap-2">
-   <Button size="sm" variant="outline" onClick={() => void test()} disabled={checking || !view.data} aria-busy={checking}>
-    {checking ? <Spinner size="sm" className="h-3.5 w-3.5" /> : <Cable className="h-3.5 w-3.5" aria-hidden="true" />}
+   <Button size="sm" variant="outline" onClick={() => void test()} disabled={!view.data} loading={checking} loadingLabel="测试连接">
+    <Cable className="h-3.5 w-3.5" aria-hidden="true" />
     测试连接
    </Button>
    {mismatch && view.data && <span className="text-caption text-warning">文件与 Hub 生效值不一致：保存设置或重启宿主后核对。</span>}
@@ -881,8 +881,8 @@ export function OptionalToolsPanel({ settings }: { settings: AsyncState<Settings
    </fieldset>
   )}
   <div className="zrcin-settings-actions flex flex-wrap items-center gap-2">
-   <Button onClick={() => void save()} disabled={busy || !data || !dirty} aria-busy={busy}>
-    {busy && <Spinner size="sm" />} 保存工具组
+   <Button onClick={() => void save()} disabled={!data || !dirty} loading={busy} loadingLabel="保存工具组">
+    保存工具组
    </Button>
    <span className="text-caption text-ink-3">保存后随宿主重启生效。</span>
   </div>
@@ -985,8 +985,8 @@ function SkillsPanel() {
    onChange={(e) => void onFile(e)}
   />
   <div className="flex flex-wrap items-center gap-2">
-   <Button size="sm" variant="outline" onClick={pickFile} disabled={busy} aria-busy={busy}>
-    {busy ? <Spinner size="sm" className="h-3.5 w-3.5" /> : <Upload className="h-3.5 w-3.5" aria-hidden="true" />}
+   <Button size="sm" variant="outline" onClick={pickFile} loading={busy} loadingLabel="上传技能包（zip）">
+    <Upload className="h-3.5 w-3.5" aria-hidden="true" />
     上传技能包（zip）
    </Button>
    <Button size="sm" variant="ghost" onClick={() => library.reload()} disabled={busy || library.refreshing}>
@@ -1146,8 +1146,7 @@ export function ObservabilityPanel({ settings }: { settings: AsyncState<Settings
    >
     <Plus className="h-3.5 w-3.5" aria-hidden="true" /> 添加变量
    </Button>
-   <Button type="button" size="sm" variant="secondary" onClick={() => void save()} disabled={busy || !dirty} aria-busy={busy}>
-    {busy && <Spinner size="sm" className="h-3.5 w-3.5" />}
+   <Button type="button" size="sm" variant="secondary" onClick={() => void save()} disabled={!dirty} loading={busy} loadingLabel="保存观测导出">
     保存观测导出
    </Button>
   </div>
@@ -1236,9 +1235,8 @@ function RuntimeConcurrencyPanel({ runtime }: { runtime: AsyncState<RuntimeSetti
      />
     </SettingsField>
     <div className="flex flex-wrap items-center gap-2 @md:pt-[26px]">
-     <Button type="button" size="sm" variant="secondary" onClick={() => void save()} disabled={busy || !runtime.data || !dirty} aria-busy={busy}>
-      {busy && <Spinner size="sm" className="h-3.5 w-3.5" />}
-      {busy ? '保存中…' : '保存并发'}
+     <Button type="button" size="sm" variant="secondary" onClick={() => void save()} disabled={!runtime.data || !dirty} loading={busy} loadingLabel="保存中…">
+      保存并发
      </Button>
      {runtime.error && <Button type="button" size="xs" variant="outline" onClick={runtime.reload}>重试读取</Button>}
     </div>
@@ -1336,8 +1334,8 @@ function AccountPanel() {
     {renameNotice && <Callout tone="success">{renameNotice}</Callout>}
     {renameError && <Callout tone="destructive">{renameError}</Callout>}
    </div>
-   <Button type="submit" disabled={renameBusy || !newName.trim() || !renamePass} aria-busy={renameBusy}>
-    {renameBusy && <Spinner size="sm" />} 修改用户名
+   <Button type="submit" disabled={!newName.trim() || !renamePass} loading={renameBusy} loadingLabel="修改用户名">
+    修改用户名
    </Button>
   </form>
   <form noValidate onSubmit={changePassword} className="space-y-4">
@@ -1354,8 +1352,8 @@ function AccountPanel() {
     {passNotice && <Callout tone="success">{passNotice}</Callout>}
     {passError && <Callout tone="destructive">{passError}</Callout>}
    </div>
-   <Button type="submit" disabled={passBusy || !currentPass || !nextPass || !confirmPass} aria-busy={passBusy}>
-    {passBusy && <Spinner size="sm" />} 修改密码
+   <Button type="submit" disabled={!currentPass || !nextPass || !confirmPass} loading={passBusy} loadingLabel="修改密码">
+    修改密码
    </Button>
   </form>
  </Panel>
@@ -1591,8 +1589,8 @@ export function ReconCard({ settings }: { settings: AsyncState<SettingsView> }) 
     {error && <Callout tone="destructive">{error}</Callout>}
    </div>
    <div className="zrcin-settings-actions flex flex-wrap items-center gap-2">
-    <Button onClick={() => void save()} disabled={busy || !data || !dirty || !limitValid}>
-     {busy && <Spinner size="sm" />} 保存测绘源
+    <Button onClick={() => void save()} disabled={!data || !dirty || !limitValid} loading={busy} loadingLabel="保存测绘源">
+     保存测绘源
     </Button>
     <Button type="button" variant="outline" onClick={() => settings.reload()} disabled={busy || settings.refreshing}>
      刷新配置

@@ -1,6 +1,7 @@
 import * as React from 'react'
 import { Slot } from '@radix-ui/react-slot'
 import { cva, type VariantProps } from 'class-variance-authority'
+import { Loader2 } from 'lucide-react'
 import { cn } from '@cyber/theme'
 
 const buttonVariants = cva(
@@ -51,10 +52,32 @@ export interface ButtonProps
    * so a `ghost` button reads as "active" without callers re-implementing it.
    */
   active?: boolean
+  /**
+   * Busy state: the button is disabled, carries `aria-busy`, and its content is
+   * replaced by a spinning indicator — no hand-assembled `Spinner` inside
+   * buttons. The spinner inherits the variant's text colour.
+   */
+  loading?: boolean
+  /** Text shown next to the spinner while loading; without it the busy state is icon-only. */
+  loadingLabel?: React.ReactNode
 }
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, variant, size, active = false, asChild = false, ...props }, ref) => {
+  (
+    {
+      className,
+      variant,
+      size,
+      active = false,
+      loading = false,
+      loadingLabel,
+      asChild = false,
+      disabled,
+      children,
+      ...props
+    },
+    ref,
+  ) => {
     const Comp = asChild ? Slot : 'button'
     return (
       <Comp
@@ -65,8 +88,19 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         )}
         ref={ref}
         aria-pressed={active || undefined}
+        aria-busy={loading || undefined}
+        disabled={loading ? true : disabled}
         {...props}
-      />
+      >
+        {loading ? (
+          <>
+            <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 motion-safe:animate-spin" />
+            {loadingLabel}
+          </>
+        ) : (
+          children
+        )}
+      </Comp>
     )
   }
 )

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { Activity, CircleAlert, Flag, KeyRound, ShieldCheck } from 'lucide-react'
 
-import { Button } from '@cyber/ui'
+import { Badge, Button } from '@cyber/ui'
 import { api } from '@/lib/api'
 import { fmtAgo, fmtTime } from '@/lib/format'
 import { GuardrailCard } from '@/components/GuardrailCard'
@@ -159,7 +159,7 @@ export function OperatorInboxCard({
               {req.action || '目标未达成，没有在办意图'}
             </button>
             {req.generic && (
-              <span className="rounded border border-hairline px-1.5 py-0.5 text-[11px] text-ink-3">通用请求</span>
+              <Badge variant="outline" size="sm">通用请求</Badge>
             )}
             {timeChip(row.at)}
           </div>

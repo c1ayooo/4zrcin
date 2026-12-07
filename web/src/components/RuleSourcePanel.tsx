@@ -277,12 +277,11 @@ export function RuleSourcePanel() {
           <Button
             size="sm"
             variant="outline"
-            disabled={busy}
             onClick={save}
-            aria-busy={busy}
+            loading={busy}
+            loadingLabel="保存"
             data-testid="rule-source-save"
           >
-            {busy ? <Spinner size="sm" className="h-3.5 w-3.5" /> : null}
             保存
           </Button>
         </div>

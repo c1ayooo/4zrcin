@@ -19,7 +19,6 @@ import {
   DialogTitle,
   Field,
   Input,
-  Spinner,
   Switch,
   Textarea,
 } from '@cyber/ui'
@@ -393,11 +392,10 @@ export function NewProjectDialog({
           </Button>
           <Button
             onClick={() => void submit(true)}
-            disabled={busy}
-            aria-busy={busy}
+            loading={busy}
+            loadingLabel="创建中…"
           >
-            {busy && <Spinner size="sm" className="h-3.5 w-3.5" />}
-            {busy ? '创建中…' : '创建并开始'}
+            创建并开始
           </Button>
         </DialogFooter>
       </DialogContent>

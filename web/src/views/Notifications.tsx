@@ -19,7 +19,6 @@ import {
   SelectTrigger,
   SelectValue,
   SkeletonList,
-  Spinner,
   Switch,
   Textarea,
   useConfirm,
@@ -451,8 +450,8 @@ function ChannelDialog({ draft, setDraft, eventKinds, kindLabel, busy, onSave, o
 
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={busy}>取消</Button>
-          <Button onClick={onSave} disabled={busy}>
-            {busy && <Spinner className="size-3.5" />} 保存
+          <Button onClick={onSave} loading={busy} loadingLabel="保存">
+            保存
           </Button>
         </DialogFooter>
       </DialogContent>

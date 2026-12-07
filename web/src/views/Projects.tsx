@@ -13,7 +13,6 @@ import {
   EmptyState,
   Input,
   SkeletonList,
-  Spinner,
   StatTile,
   StatusIndicator,
 } from '@cyber/ui'
@@ -229,9 +228,8 @@ export function Projects({
             aria-hidden="true"
             onChange={(e) => void importFile(e.target.files?.[0])}
           />
-          <Button size="sm" variant="outline" className="gap-1.5" onClick={() => fileInput.current?.click()} disabled={importing} aria-busy={importing}>
-            {importing ? <Spinner size="sm" className="h-3.5 w-3.5" /> : <Upload className="h-3.5 w-3.5" />}
-            {importing ? '导入中…' : '导入项目'}
+          <Button size="sm" variant="outline" className="gap-1.5" onClick={() => fileInput.current?.click()} loading={importing} loadingLabel="导入中…">
+            <Upload className="h-3.5 w-3.5" aria-hidden="true" /> 导入项目
           </Button>
           <Button size="sm" className="gap-1.5" onClick={() => setCreating(true)}>
             <Plus className="h-3.5 w-3.5" /> 新建项目
@@ -343,11 +341,11 @@ export function Projects({
                           size="icon-sm"
                           variant="ghost"
                           onClick={() => void exportProject(p)}
-                          disabled={exporting === p.id}
+                          loading={exporting === p.id}
                           aria-label={`导出项目「${p.name}」`}
                           title={p.running > 0 ? '导出项目（先暂停并等待运行结束）' : '导出项目为 .twproj 包'}
                         >
-                          {exporting === p.id ? <Spinner size="sm" className="h-3.5 w-3.5" /> : <Download className="h-3.5 w-3.5" />}
+                          <Download className="h-3.5 w-3.5" aria-hidden="true" />
                         </Button>
                         <Button
                           size="icon-sm"

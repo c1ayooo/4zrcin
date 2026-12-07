@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Badge, Button, Callout, Field, Input, Spinner } from '@cyber/ui'
+import { Badge, Button, Callout, Field, Input } from '@cyber/ui'
 import { Panel } from './Page'
 import { api } from '@/lib/api'
 import { durationLabel, mergeProjectSettings, projectSettingsDraft, projectSettingsPatch } from '@/lib/settings'
@@ -98,9 +98,8 @@ export function ProjectSettingsCard({ project, defaults, onSaved, onDirty }: {
         </Field>
       </div>
       <div className="flex flex-wrap items-center gap-2 border-t border-hairline pt-4">
-        <Button size="sm" variant="soft" onClick={() => void save()} disabled={busy || !dirty} aria-busy={busy}>
-          {busy && <Spinner size="sm" className="h-3.5 w-3.5" />}
-          {busy ? '保存中…' : '保存项目设置'}
+        <Button size="sm" variant="soft" onClick={() => void save()} disabled={!dirty} loading={busy} loadingLabel="保存中…">
+          保存项目设置
         </Button>
         <Button size="sm" variant="ghost" disabled={busy || !dirty} onClick={() => { setDraft(baseline.current); setFieldError(null); setError(''); setNote('') }}>撤销改动</Button>
       </div>
