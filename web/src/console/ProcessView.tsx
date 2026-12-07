@@ -224,11 +224,14 @@ function StepRow({
   step,
   open,
   detailId,
+  live,
   onToggle,
 }: {
   step: ProcessStep
   open: boolean
   detailId: string
+  /** The run's live state, passed for the last step while running. */
+  live?: 'wait' | 'progress'
   onToggle: () => void
 }) {
   const task: ProcessTask | undefined = step.tasks[0]
@@ -273,45 +276,60 @@ function StepRow({
           <Mark key={mark}>{mark}</Mark>
         ))}
       </span>
-      <span className="col-start-2 flex min-w-0 flex-col items-stretch gap-y-1 @2xl:flex-row @2xl:items-center @2xl:gap-x-3 @4xl:contents">
-        {task && (
-          <span className="flex min-w-0 items-baseline gap-1.5 @2xl:flex-[0_1_auto] @2xl:max-w-[75%] @4xl:contents">
-            <span className="zrcin-mono min-w-0 flex-[1_1_auto] @4xl:flex-[3_1_0%] truncate text-caption text-ink-2">
-              {taskRowText(task.summary)}
+      {(task || settled || live) && (
+        <span className="col-start-2 flex min-w-0 flex-col items-stretch gap-y-1 @2xl:flex-row @2xl:items-center @2xl:gap-x-3 @4xl:contents">
+          {live === 'wait' && (
+            <span className="flex min-w-0 items-center gap-2 @2xl:flex-[1_1_0%] @4xl:contents">
+              <LiveDot />
+              <span className="min-w-0 truncate text-caption text-ink-3">等模型…</span>
             </span>
-            {task.summary.target && (
-              <span className="zrcin-mono min-w-0 max-w-[10rem] @4xl:max-w-[15rem] truncate text-caption text-ink-3">→ {task.summary.target}</span>
-            )}
-            {task.summary.lines !== undefined && <Mark>{task.summary.lines} 行</Mark>}
-            {task.summary.dir && <Mark mono>{task.summary.dir}</Mark>}
-            {step.tasks.length > 1 && (
-              <span className="flex-none text-eyebrow text-ink-3">+{step.tasks.length - 1}</span>
-            )}
-          </span>
-        )}
-        {settled && (
-          <span className="flex min-w-0 items-center gap-2 @2xl:flex-[1_1_0%] @4xl:contents">
-            {resultSummary && (
-              <span
-                className={`min-w-0 flex-1 truncate text-caption ${failed ? 'font-semibold text-destructive' : 'text-ink-2'}`}
-              >
-                {resultSummary}
+          )}
+          {task && (
+            <span className="flex min-w-0 items-baseline gap-1.5 @2xl:flex-[0_1_auto] @2xl:max-w-[75%] @4xl:contents">
+              <span className="zrcin-mono min-w-0 flex-[1_1_auto] @4xl:flex-[3_1_0%] truncate text-caption text-ink-2">
+                {taskRowText(task.summary)}
               </span>
-            )}
-            {duration && <Mark mono>{duration}</Mark>}
-            {step.waitMs !== undefined && step.waitMs >= 30000 && (
-              <Mark>等 {Math.floor(step.waitMs / 1000)}s</Mark>
-            )}
-            <span className="flex-none">
-              {failed ? (
-                <X className="size-3.5 text-destructive" aria-hidden="true" />
-              ) : (
-                <Check className="size-3.5 text-success" aria-hidden="true" />
+              {task.summary.target && (
+                <span className="zrcin-mono min-w-0 max-w-[10rem] @4xl:max-w-[15rem] truncate text-caption text-ink-3">→ {task.summary.target}</span>
+              )}
+              {task.summary.lines !== undefined && <Mark>{task.summary.lines} 行</Mark>}
+              {task.summary.dir && <Mark mono>{task.summary.dir}</Mark>}
+              {step.tasks.length > 1 && (
+                <span className="flex-none text-eyebrow text-ink-3">+{step.tasks.length - 1}</span>
               )}
             </span>
-          </span>
-        )}
-      </span>
+          )}
+          {live === 'progress' ? (
+            <span className="flex min-w-0 items-center gap-2 @2xl:flex-[1_1_0%] @4xl:contents">
+              <LiveDot />
+              <span className="min-w-0 truncate text-caption text-ink-2">进行中</span>
+            </span>
+          ) : (
+            settled && (
+              <span className="flex min-w-0 items-center gap-2 @2xl:flex-[1_1_0%] @4xl:contents">
+                {resultSummary && (
+                  <span
+                    className={`min-w-0 flex-1 truncate text-caption ${failed ? 'font-semibold text-destructive' : 'text-ink-2'}`}
+                  >
+                    {resultSummary}
+                  </span>
+                )}
+                {duration && <Mark mono>{duration}</Mark>}
+                {step.waitMs !== undefined && step.waitMs >= 30000 && (
+                  <Mark>等 {Math.floor(step.waitMs / 1000)}s</Mark>
+                )}
+                <span className="flex-none">
+                  {failed ? (
+                    <X className="size-3.5 text-destructive" aria-hidden="true" />
+                  ) : (
+                    <Check className="size-3.5 text-success" aria-hidden="true" />
+                  )}
+                </span>
+              </span>
+            )
+          )}
+        </span>
+      )}
     </button>
   )
 }
@@ -613,10 +631,45 @@ function EventStream({
 const stepWorthFailing = (step: ProcessStep): boolean =>
   step.tasks.some((t) => t.result?.ok === false) || step.problems.length > 0
 
+/** The live state of the run's last step: waiting for its first model message,
+ *  or executing a task that has no result yet. Undefined when nothing is in
+ *  flight (the step settled; the next model request has not arrived). */
+const liveState = (step: ProcessStep | undefined): 'wait' | 'progress' | undefined => {
+  if (!step) return undefined
+  if (!step.narrative && !step.tasks.length) return 'wait'
+  if (step.tasks.length && step.tasks.some((t) => !t.result)) return 'progress'
+  return undefined
+}
+
+/** The pulsing dot of a live state (进行中 feedback, motion-safe by house rule). */
+const LiveDot = () => <span className="size-2 flex-none rounded-full bg-info motion-safe:animate-pulse" aria-hidden="true" />
+
+/** The earliest event time inside a step's content — the 开场 row's time, since
+ *  the prelude bucket carries none of its own. */
+const earliestAt = (step: ProcessStep): string | undefined => {
+  const times = [
+    ...step.tasks.map((t) => t.call.at),
+    ...step.handoffs.map((h) => h.at),
+    ...step.artifacts.map((a) => a.at),
+    ...step.problems.map((p) => p.at),
+    ...step.states.map((s) => s.at),
+  ].filter((at): at is string => typeof at === 'string' && !Number.isNaN(Date.parse(at)))
+  if (!times.length) return undefined
+  return times.reduce((min, at) => (Date.parse(at) < Date.parse(min) ? at : min))
+}
+
 export function ProcessView({ process, run, facts, events, running }: ProcessViewProps) {
   const [openId, setOpenId] = useState<string | null>(null)
   const [failedOnly, setFailedOnly] = useState(false)
-  const visibleSteps = failedOnly ? process.steps.filter(stepWorthFailing) : process.steps
+  // 开场 is the list's first row, the exact same row and expansion as a step —
+  // not a block of its own (152 real journals have none; its use is a session
+  // that went wrong before step one). The idea slot reads 开场; the time comes
+  // from the row itself (absent on the prelude bucket → an empty cell).
+  const preludeRow = process.prelude
+    ? { ...process.prelude, id: 'prelude', idea: '开场', at: earliestAt(process.prelude) }
+    : null
+  const allRows = preludeRow ? [preludeRow, ...process.steps] : process.steps
+  const visibleRows = failedOnly ? allRows.filter(stepWorthFailing) : allRows
   // Fact-row jump: remember the target step, then scroll AFTER React has
   // rendered that step expanded — scrolling inside the click handler is a
   // no-op (the expansion is still hidden when the handler runs). The target
@@ -635,6 +688,13 @@ export function ProcessView({ process, run, facts, events, running }: ProcessVie
     const step = process.steps.find((s) => s.id === stepId)
     if (step && !stepWorthFailing(step)) setFailedOnly(false)
   }
+  // The live state rides on the last step; the status bar repeats it at the
+  // bottom of the scroll area while the run is going (等模型… / 进行中).
+  const lastStep = process.steps[process.steps.length - 1]
+  const live = running ? liveState(lastStep) : undefined
+  const liveWord = live === 'wait' ? '等模型…' : '进行中'
+  const liveTask = lastStep?.tasks.find((t) => !t.result)
+  const liveText = liveTask ? taskRowText(liveTask.summary) : (lastStep?.idea ?? '')
   return (
     <div className="@container flex flex-col gap-2.5 px-5 pb-4 pt-3">
       <ConclusionPanel
@@ -656,9 +716,9 @@ export function ProcessView({ process, run, facts, events, running }: ProcessVie
       {!process.steps.length && !process.prelude && (
         <div className="px-5 py-10 text-center text-caption text-ink-3">该会话还没有执行记录</div>
       )}
-      {visibleSteps.length > 0 && (
+      {visibleRows.length > 0 && (
         <div className="divide-y divide-hairline overflow-hidden rounded-lg border border-hairline bg-card">
-          {visibleSteps.map((step) => {
+          {visibleRows.map((step) => {
             const open = openId === step.id
             const detailId = `process-step-${step.id}`
             return (
@@ -667,6 +727,7 @@ export function ProcessView({ process, run, facts, events, running }: ProcessVie
                   step={step}
                   open={open}
                   detailId={detailId}
+                  live={running && lastStep && step.id === lastStep.id ? live : undefined}
                   onToggle={() => setOpenId((cur) => (cur === step.id ? null : step.id))}
                 />
                 <div id={detailId} hidden={!open}>
@@ -678,6 +739,17 @@ export function ProcessView({ process, run, facts, events, running }: ProcessVie
         </div>
       )}
       <EventStream events={events} running={running} runStatus={run?.status} />
+      {running && lastStep && (
+        <div
+          role="status"
+          className="sticky bottom-0 -mx-5 -mb-4 flex items-center gap-2.5 border-t border-hairline bg-card px-5 py-2 text-caption"
+        >
+          <LiveDot />
+          <b className="flex-none font-semibold text-ink-2">{liveWord}</b>
+          <span className="zrcin-mono flex-none text-ink-3">{hhmm(lastStep.at)}</span>
+          {liveText && <span className="zrcin-break min-w-0 truncate text-ink-2">{liveText}</span>}
+        </div>
+      )}
     </div>
   )
 }

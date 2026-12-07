@@ -777,6 +777,78 @@ test('只看失败开着时点被滤掉步骤的事实：筛选关闭且那一�
   assert.equal(stepRows()[1].props['aria-expanded'], true, '目标步骤处于展开状态')
 })
 
+// ---- 工单 04 的组件测试 ----
+
+const runningRun = (): any => ({ id: 'r9', intent_id: 'i1', node: 'n1', status: 'running' })
+
+/** 吸底的当前步状态栏（role=status，读屏可感知）。 */
+const statusBar = (): ReactTestInstance | undefined =>
+  renderer!.root.findAll((n) => (n.props as any).role === 'status')[0]
+
+// 运行中、最后一步还没有模型消息（日志截在第一次模型请求状态之后）：行的
+// 第二列位置与吸底状态栏都显示「等模型…」；running 为假时两者都不出现。
+test('运行中最后一步在等模型：行与吸底状态栏显示「等模型…」，结束即消失', async () => {
+  const events = mainEvents().slice(0, 5)
+  const process = buildProcess(events, [])
+  await act(async () => {
+    renderer = create(React.createElement(ProcessView, { process, events, run: runningRun(), facts: null, running: true }))
+  })
+
+  assert.ok(rowText(stepRows()[0]).includes('等模型…'), '行的第二列位置显示等模型')
+  assert.ok(statusBar(), '底部有吸底的当前步状态栏')
+  assert.ok(textOf(statusBar()).includes('等模型…'), '状态栏的状态词')
+  assert.ok(/\d{2}:\d{2}/.test(textOf(statusBar())), '状态栏带当前步时间')
+
+  await act(async () => {
+    renderer!.update(React.createElement(ProcessView, { process, events, run: doneRun(), facts: null, running: false }))
+  })
+  assert.ok(!viewText().includes('等模型…'), 'running 为假时行不显示等模型')
+  assert.ok(!statusBar(), 'running 为假时状态栏不出现')
+})
+
+// 运行中、最后一步有任务还没有结果（日志截在工具调用之后、结果之前）：结果的
+// 位置显示「进行中」，吸底状态栏同步并带当前任务摘要。
+test('运行中最后一步在执行任务：结果位置显示「进行中」，状态栏带任务摘要', async () => {
+  const events = mainEvents().slice(0, 7)
+  const process = buildProcess(events, [])
+  await act(async () => {
+    renderer = create(React.createElement(ProcessView, { process, events, run: runningRun(), facts: null, running: true }))
+  })
+
+  assert.ok(rowText(stepRows()[0]).includes('进行中'), '结果的位置显示进行中')
+  assert.ok(statusBar(), '吸底状态栏出现')
+  assert.ok(textOf(statusBar()).includes('进行中'), '状态栏的状态词')
+  assert.ok(textOf(statusBar()).includes('mkdir -p raw && ls -la'), '状态栏带当前任务摘要')
+})
+
+// 开场（工单 04 验收）：prelude 有内容时它就是步骤列表的第一行，与步骤完全
+// 同一种行与展开区——想法位置写「开场」，时间取其中最早事件的 at；点击展开
+// 能看到其中内容。没有 prelude 就没有这一行。
+test('开场内容是步骤列表的第一行，与步骤同一种行；没有开场时没有这一行', async () => {
+  const events = [event('warning', { at: t('01:00:01.500Z'), text: '目标目录不存在' }), ...mainEvents()]
+  const process = buildProcess(events, mainRows())
+  await act(async () => {
+    renderer = create(React.createElement(ProcessView, { process, events, run: doneRun(), facts: factsSummary(mainRows()), running: false }))
+  })
+
+  assert.equal(stepRows().length, 4, '开场行 + 三个步骤行')
+  const first = rowText(stepRows()[0])
+  assert.ok(first.includes('开场'), '第一行想法位置写「开场」')
+  assert.ok(!first.includes('No raw dir yet'), '第一行不是第一步的想法')
+  assert.ok(/\d{2}:\d{2}/.test(first), '带最早事件的时间')
+  assert.equal(stepRows()[0].props['aria-expanded'], false, '开场行默认收起')
+  await act(async () => { stepRows()[0].props.onClick() })
+  assert.equal(stepRows()[0].props['aria-expanded'], true, '开场行可展开')
+  assert.ok(viewText().includes('目标目录不存在'), '展开后出现开场里的问题')
+
+  const plain = buildProcess(mainEvents(), mainRows())
+  await act(async () => {
+    renderer = create(React.createElement(ProcessView, { process: plain, events: mainEvents(), run: doneRun(), facts: null, running: false }))
+  })
+  assert.equal(stepRows().length, 3, '没有开场时只有步骤行')
+  assert.ok(stepRows().every((row) => !rowText(row).includes('开场')), '没有「开场」这一行')
+})
+
 // 验收返工第 2 轮的源码锁（照窄容器测试「芯片限宽」那条的先例：真实布局
 // 组件测试抓不到，锁验收方量过并写回实现指引 §7 的类名）。这轮修的失败
 // 数字（验收方在浏览器里对 81 行全量逐行量的）：
@@ -816,4 +888,23 @@ test('行内布局源码锁：任务文字内容基准、目标格与标记芯�
   // 不起作用（验收量过：点完那一步展开了，行还在视口外 4138px 处不动）。
   assert.match(source, /useEffect\(\(\) => \{[\s\S]*?scrollIntoView\(/, 'scrollIntoView 在 useEffect 里')
   assert.doesNotMatch(source, /onJump[\s\S]{0,300}scrollIntoView/, '点击处理函数里不再直接滚动')
+
+  // —— 工单 04：实时与边界的源码锁（组件测试抓不到的部分）——
+  // 根元素是命名容器：三档容器查询生效的前提。
+  assert.match(source, /"@container /, '根元素带 @container')
+  // 步骤行同时用到两档容器变体：三档行形态没有回退。
+  assert.match(source, /@2xl:flex-row/, '步骤行有 @2xl 档')
+  assert.match(source, /@4xl:contents/, '步骤行有 @4xl 档')
+  // 吸底状态栏与脉冲：运行中的反馈必须带 motion-safe 前缀。
+  assert.match(source, /sticky bottom-0/, '吸底行 sticky bottom-0')
+  assert.match(source, /motion-safe:animate-pulse/, '脉冲带 motion-safe 前缀')
+  assert.doesNotMatch(source, / animate-pulse/, '没有裸 animate-pulse')
+  // 第二列容器是条件渲染的（有任务、有结果或显示「等模型…」时才渲染）：
+  // 只带问题与状态变化的收尾步不留空的第二列——那份真实日志的最后一步在
+  // 880 像素下行高 48px（其他单行 41px），就是空的第二列多占了一个网格行。
+  assert.match(
+    source,
+    /\{\(task \|\| settled \|\| live\) && \(\s*<span className="col-start-2 /,
+    '第二列容器条件渲染',
+  )
 })
