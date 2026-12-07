@@ -2,8 +2,9 @@ import { Fragment } from 'react'
 
 /**
  * A deliberately small markdown reader for report files: headings, list items,
- * fenced code, quotes and paragraphs. Everything is rendered as text nodes, so a
- * report written by a model cannot inject markup into the console.
+ * fenced code, quotes and paragraphs, plus the two inline markers (**bold**,
+ * `code`). Output is React text nodes and elements only — never raw HTML — so
+ * a report written by a model cannot inject markup into the console.
  *
  * Rhythm is fixed by the design system: headings 13–15px, body 13px, and the
  * vertical gap between blocks is 8px inside a section / 12px between sections,
@@ -26,7 +27,7 @@ export function MiniMarkdown({ text }: { text: string }) {
         <ol key={key} className={`${cls} list-decimal`}>
           {items.map((li, i) => (
             <li key={i} className="zrcin-break pl-0.5">
-              {li}
+              {inlineMarkdown(li)}
             </li>
           ))}
         </ol>
@@ -34,7 +35,7 @@ export function MiniMarkdown({ text }: { text: string }) {
         <ul key={key} className={`${cls} list-disc`}>
           {items.map((li, i) => (
             <li key={i} className="zrcin-break pl-0.5">
-              {li}
+              {inlineMarkdown(li)}
             </li>
           ))}
         </ul>
@@ -52,7 +53,7 @@ export function MiniMarkdown({ text }: { text: string }) {
       >
         {quote.map((line, i) => (
           <p key={i} className="zrcin-break">
-            {line}
+            {inlineMarkdown(line)}
           </p>
         ))}
       </blockquote>,
@@ -118,7 +119,7 @@ export function MiniMarkdown({ text }: { text: string }) {
         // screen reader and by the browser's document outline; +1 keeps the
         // report's H1 below the console's page H1.
         <div key={`h${idx}`} className={cls} role="heading" aria-level={level + 1}>
-          {h[2]}
+          {inlineMarkdown(h[2])}
         </div>,
       )
       continue
@@ -158,7 +159,7 @@ export function MiniMarkdown({ text }: { text: string }) {
     flushAll(idx)
     out.push(
       <p key={`p${idx}`} className="zrcin-break my-2 text-[13px] leading-relaxed text-ink-2">
-        {line}
+        {inlineMarkdown(line)}
       </p>,
     )
   }
@@ -166,4 +167,52 @@ export function MiniMarkdown({ text }: { text: string }) {
   flushCode('ctail')
 
   return <Fragment>{out}</Fragment>
+}
+
+/**
+ * Inline pass shared by every text-bearing block (paragraph, heading, list
+ * item, quote line). Only paired, non-empty markers become elements: `**x**`
+ * a <strong>, `x` a <code>. A code span is literal — markers inside it are
+ * never parsed. Lone or empty markers (`**`, `****`, an unmatched backtick,
+ * ``) stay literal characters, so a half-written emphasis never swallows the
+ * text after it.
+ */
+export function inlineMarkdown(text: string): React.ReactNode[] {
+  const out: React.ReactNode[] = []
+  let textBuf = ''
+  let key = 0
+  const flushText = () => {
+    if (textBuf) {
+      out.push(textBuf)
+      textBuf = ''
+    }
+  }
+  let i = 0
+  while (i < text.length) {
+    if (text[i] === '`') {
+      const end = text.indexOf('`', i + 1)
+      if (end > i + 1) {
+        flushText()
+        out.push(
+          <code key={key++} className="rounded bg-surface-2 px-1 font-mono text-caption">
+            {text.slice(i + 1, end)}
+          </code>,
+        )
+        i = end + 1
+        continue
+      }
+    } else if (text.startsWith('**', i)) {
+      const end = text.indexOf('**', i + 2)
+      if (end > i + 2) {
+        flushText()
+        out.push(<strong key={key++} className="font-semibold">{text.slice(i + 2, end)}</strong>)
+        i = end + 2
+        continue
+      }
+    }
+    textBuf += text[i]
+    i++
+  }
+  flushText()
+  return out
 }
