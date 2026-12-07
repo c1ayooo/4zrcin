@@ -28,6 +28,7 @@ const uiStub = {
       "export const DialogFooter = ({ children }) => React.createElement('div', null, children)",
       "export const Textarea = (props) => React.createElement('textarea', props)",
       "export const Callout = ({ children }) => React.createElement('div', null, children)",
+      "export const Spinner = (props) => React.createElement('span', props)",
     ].join('\n')
   },
 }

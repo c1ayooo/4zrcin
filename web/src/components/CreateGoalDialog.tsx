@@ -1,18 +1,7 @@
 import { useRef, useState } from 'react'
-import {
-  Button,
-  Callout,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  Field,
-  Spinner,
-  Textarea,
-} from '@cyber/ui'
+import { Callout, Field, Textarea } from '@cyber/ui'
 import { api } from '@/lib/api'
+import { FormDialog } from './FormDialog'
 import { GoalPresets } from './GoalPresets'
 
 /**
@@ -68,73 +57,59 @@ export function CreateGoalDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next) }}>
-      <DialogContent className="max-h-[90dvh] max-w-lg overflow-y-auto overscroll-contain" aria-busy={busy}>
-        <DialogHeader>
-          <DialogTitle>新建目标</DialogTitle>
-          <DialogDescription>
-            目标由你定义：起点说明现在从哪里开始，终点写成一句可以判断真假的话。盖章（标记达成）必须挂一条真实证据，否则会被项目图谱拒绝。
-          </DialogDescription>
-        </DialogHeader>
-        <div className="space-y-3">
-          {/* Optional templates: they fill the two drafts and stop there. */}
-          <GoalPresets
+    <FormDialog
+      open={open}
+      onOpenChange={(next) => { if (!busy) onOpenChange(next) }}
+      busy={busy}
+      title="新建目标"
+      description="目标由你定义：起点说明现在从哪里开始，终点写成一句可以判断真假的话。盖章（标记达成）必须挂一条真实证据，否则会被项目图谱拒绝。"
+      onSubmit={() => void submit()}
+      submitLabel="创建"
+      busyLabel="创建中…"
+      error={error || undefined}
+    >
+      <div className="space-y-3">
+        {/* Optional templates: they fill the two drafts and stop there. */}
+        <GoalPresets
+          disabled={busy}
+          onPick={(preset) => {
+            setStart(preset.start)
+            setStatement(preset.statement)
+            setInvalid(false)
+          }}
+        />
+        <Field label="起点">
+          <Textarea
+            rows={2}
+            value={start}
+            onChange={(e) => setStart(e.target.value)}
+            placeholder="例如：已确认门户首页与登录口，有一个测试账号"
             disabled={busy}
-            onPick={(preset) => {
-              setStart(preset.start)
-              setStatement(preset.statement)
-              setInvalid(false)
-            }}
           />
-          <Field label="起点">
-            <Textarea
-              rows={2}
-              value={start}
-              onChange={(e) => setStart(e.target.value)}
-              placeholder="例如：已确认门户首页与登录口，有一个测试账号"
-              disabled={busy}
-            />
-          </Field>
-          <Field
-            label="终点"
-            hint={invalid ? undefined : '必填'}
-          >
-            <Textarea
-              ref={statementRef}
-              rows={3}
-              required
-              autoFocus
-              aria-invalid={invalid ? true : undefined} data-user-invalid={(invalid ? true : undefined) ? 'true' : undefined}
-              aria-describedby={invalid ? 'create-goal-statement-error' : undefined}
-              value={statement}
-              onChange={(e) => { setStatement(e.target.value); if (invalid) setInvalid(false) }}
-              placeholder="证明外网门户的 /admin 存在未授权访问，并留下原始响应"
-              disabled={busy}
-            />
-            {invalid && (
-              <span id="create-goal-statement-error" className="block text-[11px] leading-4 text-destructive">
-                终点不能为空：它要能判断真假
-              </span>
-            )}
-          </Field>
-          {error && <div role="alert"><Callout tone="destructive">{error}</Callout></div>}
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
-            取消
-          </Button>
-          <Button onClick={submit} disabled={busy}>
-            {busy ? (
-              <>
-                <Spinner size="sm" className="mr-1.5" />
-                创建中…
-              </>
-            ) : (
-              '创建'
-            )}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </Field>
+        <Field
+          label="终点"
+          hint={invalid ? undefined : '必填'}
+        >
+          <Textarea
+            ref={statementRef}
+            rows={3}
+            required
+            autoFocus
+            aria-invalid={invalid ? true : undefined} data-user-invalid={(invalid ? true : undefined) ? 'true' : undefined}
+            aria-describedby={invalid ? 'create-goal-statement-error' : undefined}
+            value={statement}
+            onChange={(e) => { setStatement(e.target.value); if (invalid) setInvalid(false) }}
+            placeholder="证明外网门户的 /admin 存在未授权访问，并留下原始响应"
+            disabled={busy}
+          />
+          {invalid && (
+            <span id="create-goal-statement-error" className="block text-[11px] leading-4 text-destructive">
+              终点不能为空：它要能判断真假
+            </span>
+          )}
+        </Field>
+      </div>
+    </FormDialog>
   )
 }

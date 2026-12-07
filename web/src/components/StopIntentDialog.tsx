@@ -1,17 +1,8 @@
 import { useEffect, useState } from 'react'
-import {
-  Button,
-  Callout,
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  Textarea,
-} from '@cyber/ui'
+import { Callout, Textarea } from '@cyber/ui'
 import { ApiError, api } from '@/lib/api'
 import type { Intent } from '@/lib/types'
+import { FormDialog } from './FormDialog'
 
 export interface StopTarget {
   id: string
@@ -70,60 +61,51 @@ export function StopIntentDialog({
   }
 
   return (
-    <Dialog open={!!target} onOpenChange={(next) => { if (!busy) onOpenChange(next) }}>
-      <DialogContent className="max-w-lg" aria-busy={busy}>
-        <DialogHeader>
-          <DialogTitle>停放意图</DialogTitle>
-          <DialogDescription>
-            「{target?.title ?? ''}」会被停放并移出工作视图（待办与前沿），不会记成运行失败。
-          </DialogDescription>
-        </DialogHeader>
-
-        <Callout tone="warning">
-          <div className="space-y-1 text-[12px] leading-relaxed">
-            <p>如果这条意图正在运行，控制面会先取消当前 run，结算后落为已停放。</p>
-            <p>停放不会自动恢复。之后需要继续时，在停放列表里点「重开」或「重试」显式恢复。</p>
-          </div>
-        </Callout>
-
-        <div className="space-y-1.5">
-          <label htmlFor="stop-intent-reason" className="block text-[12px] font-medium text-ink-2">
-            停放理由（必填）
-          </label>
-          <Textarea
-            id="stop-intent-reason"
-            value={reason}
-            rows={3}
-            disabled={busy}
-            aria-invalid={fieldError ? true : undefined}
-            aria-describedby={fieldError ? 'stop-intent-reason-error' : undefined}
-            placeholder="例如：意图与当前边界不符 / 前提已失效 / 已被其他意图覆盖"
-            onChange={(e) => {
-              setReason(e.target.value)
-              if (fieldError) setFieldError('')
-            }}
-          />
-          {fieldError && (
-            <p id="stop-intent-reason-error" className="text-[11px] leading-relaxed text-destructive">
-              {fieldError}
-            </p>
-          )}
-          <p className="text-[11px] leading-relaxed text-ink-3">
-            理由会写进账本；不预填自动原因，也不接受空理由。
-          </p>
+    <FormDialog
+      open={!!target}
+      onOpenChange={(next) => { if (!busy) onOpenChange(next) }}
+      busy={busy}
+      title="停放意图"
+      description={`「${target?.title ?? ''}」会被停放并移出工作视图（待办与前沿），不会记成运行失败。`}
+      onSubmit={() => void submit()}
+      submitLabel="确认停放"
+      busyLabel="停放中…"
+      submitVariant="destructive"
+      error={error || undefined}
+    >
+      <Callout tone="warning">
+        <div className="space-y-1 text-[12px] leading-relaxed">
+          <p>如果这条意图正在运行，控制面会先取消当前 run，结算后落为已停放。</p>
+          <p>停放不会自动恢复。之后需要继续时，在停放列表里点「重开」或「重试」显式恢复。</p>
         </div>
+      </Callout>
 
-        {error && <Callout tone="destructive">{error}</Callout>}
-
-        <DialogFooter>
-          <Button variant="outline" disabled={busy} onClick={() => onOpenChange(false)}>
-            取消
-          </Button>
-          <Button variant="destructive" disabled={busy} onClick={() => void submit()}>
-            {busy ? '停放中…' : '确认停放'}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+      <div className="space-y-1.5">
+        <label htmlFor="stop-intent-reason" className="block text-[12px] font-medium text-ink-2">
+          停放理由（必填）
+        </label>
+        <Textarea
+          id="stop-intent-reason"
+          value={reason}
+          rows={3}
+          disabled={busy}
+          aria-invalid={fieldError ? true : undefined}
+          aria-describedby={fieldError ? 'stop-intent-reason-error' : undefined}
+          placeholder="例如：意图与当前边界不符 / 前提已失效 / 已被其他意图覆盖"
+          onChange={(e) => {
+            setReason(e.target.value)
+            if (fieldError) setFieldError('')
+          }}
+        />
+        {fieldError && (
+          <p id="stop-intent-reason-error" className="text-[11px] leading-relaxed text-destructive">
+            {fieldError}
+          </p>
+        )}
+        <p className="text-[11px] leading-relaxed text-ink-3">
+          理由会写进账本；不预填自动原因，也不接受空理由。
+        </p>
+      </div>
+    </FormDialog>
   )
 }
