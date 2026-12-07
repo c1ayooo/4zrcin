@@ -218,7 +218,7 @@ export function GraphToolbar({
         variant="ghost"
         className={`zrcin-graph-tool-text ${BOX} ${chatDock ? ON : ''}`}
         aria-pressed={chatDock}
-        title="下发：打开通信页的下发入口（右侧面板）"
+        title="下发：打开会话页的下发入口（右侧面板）"
         aria-label="下发"
         onClick={onToggleChatDock}
       >

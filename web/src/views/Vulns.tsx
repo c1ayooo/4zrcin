@@ -463,8 +463,12 @@ export function Vulns({
                       )}
                       {v.review?.verdict === 'needs_evidence' && <ReviewChip review={v.review} />}
                       {v.orphaned && (
-                        <Badge size="sm" variant="warning">
-                          orphaned
+                        <Badge
+                          size="sm"
+                          variant="warning"
+                          title="来源项目已删除：条目保留在全局漏洞库，只能从实例页查看"
+                        >
+                          项目已删
                         </Badge>
                       )}
                       {!locked && v.project && (
@@ -650,8 +654,12 @@ function VulnSheet({
                 )}
                 {vuln.review?.verdict === 'needs_evidence' && <ReviewChip review={vuln.review} />}
                 {vuln.orphaned && (
-                  <Badge size="sm" variant="warning">
-                    orphaned
+                  <Badge
+                    size="sm"
+                    variant="warning"
+                    title="来源项目已删除：条目保留在全局漏洞库，只能从实例页查看"
+                  >
+                    项目已删
                   </Badge>
                 )}
                 {vuln.project && (

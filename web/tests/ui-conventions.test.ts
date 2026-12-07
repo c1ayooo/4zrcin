@@ -27,10 +27,45 @@ function* walk(dir: string): Generator<string> {
 
 const files = [...ROOTS.flatMap((root) => [...walk(root)])]
 const libFiles = files.filter((f) => f.includes('/packages/'))
+const appFiles = files.filter((f) => !f.includes('/packages/'))
 const FONT_LITERAL = /text-\[([0-9.]+(?:px|rem))\]/g
 /** 存量三档（UI DESIGN.md §5.3）：档位名迁移未做，新增字号必须走档位类。 */
 const LEGACY_PX = new Set(['11px', '12px', '13px'])
 const rel = (f: string) => f.replace(/^.*\/web\//, '')
+
+/** 把 TS/TSX 源码里的行注释与块注释剥掉，且感知字符串字面量：字符串里的 `//`
+ *  （URL）不能当成注释起点，字符串字面量与 JSX 文本是界面文案必须保留。
+ *  不处理正则字面量与模板插值里的引号——它们最多导致把注释当文案保留
+ *  （误报可见），不会静默漏报。 */
+function stripComments(source: string): string {
+  let out = ''
+  let quote: string | null = null
+  let inLine = false
+  let inBlock = false
+  for (let i = 0; i < source.length; i += 1) {
+    const ch = source[i]!
+    const next = source[i + 1]
+    if (inLine) {
+      if (ch === '\n') { inLine = false; out += ch }
+      continue
+    }
+    if (inBlock) {
+      if (ch === '*' && next === '/') { inBlock = false; i += 1 }
+      continue
+    }
+    if (quote) {
+      if (ch === '\\') { out += ch + (next ?? ''); i += 1; continue }
+      if (ch === quote) quote = null
+      out += ch
+      continue
+    }
+    if (ch === '/' && next === '/') { inLine = true; i += 1; continue }
+    if (ch === '/' && next === '*') { inBlock = true; i += 1; continue }
+    if (ch === "'" || ch === '"' || ch === '`') quote = ch
+    out += ch
+  }
+  return out
+}
 
 test('文字最小 11px：text-[N…] 的 N 一律不得小于 11', () => {
   // 失败原因：黑名单（9/10/10.5px）漏掉了 8.5px 的头像字母——每出现一个新
@@ -206,5 +241,20 @@ test('图标只来自 lucide-react：源码不出现 emoji 图标字形', () => 
     const text = readFileSync(f, 'utf8')
     return banned.filter((ch) => text.includes(ch)).map((ch) => `${rel(f)}: ${ch}`)
   })
+  assert.deepEqual(hits, [])
+})
+
+test('已退役的页面名「通信页」不进界面文案', () => {
+  // 失败原因：导航并入「会话」后，旧页名仍留在用户可见文案里（下发入口的说明
+  // 与按钮、图谱工具的 title、持续指令的空态提示、概览引导），且写法有变体
+  // （「通信」页），只扫一种写法会漏掉其余。
+  // 边界：只扫 web/src 的非注释文本——字符串字面量与 JSX 文本都算界面文案，
+  // 注释里的历史说明不算；packages 无中文界面文案，不扫。
+  const BANNED = /通信页|「通信」页/g
+  const hits = appFiles.flatMap((f) =>
+    (stripComments(readFileSync(f, 'utf8')).match(BANNED) ?? []).map(
+      (m) => `${rel(f)}: ${m}`,
+    ),
+  )
   assert.deepEqual(hits, [])
 })

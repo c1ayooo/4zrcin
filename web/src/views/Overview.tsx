@@ -1859,7 +1859,7 @@ function Onboarding({
             写项目简报
           </div>
           <p className="text-[12px] leading-relaxed text-ink-2">
-            目标与起点、已知资产、时间窗口与禁止动作。简报和内置约束会原样进入每次派发和决策：测试中新增或移除的资产，直接用「通信」页补充，不必回来改这里。
+            目标与起点、已知资产、时间窗口与禁止动作。简报和内置约束会原样进入每次派发和决策：测试中新增或移除的资产，直接用「会话」页补充，不必回来改这里。
           </p>
           <div className="zrcin-inset zrcin-break rounded-lg px-2.5 py-2 font-mono text-[11px] leading-relaxed text-ink-3">
             {scope || '未指定'}

@@ -24,7 +24,7 @@ export const INSTRUCTION_GUIDANCE =
   '保存给指挥官的偏好、待办和提醒，可修改、可撤销。'
 
 export const INSTRUCTION_EMPTY =
-  '单次沟通可用通信页的「下发」。'
+  '单次沟通可用会话页的「下发」。'
 
 export type InstructionScope = 'project' | 'intent'
 
