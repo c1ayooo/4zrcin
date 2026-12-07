@@ -801,6 +801,9 @@ func (s *Server) Register(mux *http.ServeMux) {
 	// Adoption is the operator's confirm on a console draft (docs/04): the only
 	// exit from draft, recorded with the operator identity.
 	mux.HandleFunc("POST /api/intents/{id}/adopt", s.adoptIntent)
+	// Dropping is the operator's rejection of a console draft (docs/04): the
+	// second exit from draft, a ledger state so a reload cannot resurrect it.
+	mux.HandleFunc("POST /api/intents/{id}/drop", s.dropIntent)
 	mux.HandleFunc("POST /api/intents/{id}/wait", s.waitIntent)
 	mux.HandleFunc("POST /api/intents/{id}/handoff", s.handoffIntent)
 	mux.HandleFunc("GET /api/intents/{id}/usage", s.intentUsage)

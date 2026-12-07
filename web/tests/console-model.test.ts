@@ -12,12 +12,12 @@ import {
   groupGroups,
   groupOfIntent,
   hhmm,
+  intentProvenanceLine,
   mergeFactsIntoFlow,
   runForSession,
   runDuration,
   stepIdea,
   toolCallSummary,
-  visibleDrafts,
 } from '../src/console/model.ts'
 import type { Intent, Run } from '../src/lib/types.ts'
 
@@ -31,6 +31,7 @@ test('a stopped pending direction groups as stopped, everything else maps by sta
   assert.equal(groupOfIntent(intent('a', 'running')), 'running')
   assert.equal(groupOfIntent(intent('a', 'waiting')), 'waiting')
   assert.equal(groupOfIntent(intent('a', 'draft')), 'draft')
+  assert.equal(groupOfIntent(intent('a', 'dropped')), 'dropped')
   assert.equal(groupOfIntent(intent('a', 'pending')), 'pending')
   assert.equal(
     groupOfIntent(intent('a', 'pending', { stopped_by: 'operator', stopped_reason: '越界' })),
@@ -84,18 +85,35 @@ test('runDuration stays human-scale and hhmm renders local clock minutes', () =>
   assert.equal(hhmm(undefined), '')
 })
 
-test('visibleDrafts drops 放弃过的草案：不再以待确认出现在任何位置，未放弃的原样保留', () => {
-  // 失败原因：草案卡上的「放弃」原来只收起右栏卡片，左栏待确认组与指挥官
-  // 计数仍读全量 drafts，操作员拒绝后「意图建议 N 条待确认」不消失。
-  // 边界：dismissed 为空集时必须原样返回，不产生新数组；放弃的 id 不在
-  // drafts 里（如页脚刷新后账本已无此草案）时是静默无害的。
-  const a = intent('in_a', 'draft')
-  const b = intent('in_b', 'draft')
-  const empty = new Set<string>()
-  assert.deepEqual(visibleDrafts([a, b], empty).map((d) => d.id), ['in_a', 'in_b'])
-  const dropped = new Set(['in_a'])
-  assert.deepEqual(visibleDrafts([a, b], dropped).map((d) => d.id), ['in_b'])
-  assert.deepEqual(visibleDrafts([a], new Set(['ghost'])).map((d) => d.id), ['in_a'])
+test('被放弃的草案不再需要前端隐藏机制：dropped 是账本状态，分组渲染自然排除', () => {
+  // 失败原因：「放弃」曾是浏览器内存里的 dismissed 集合，账本仍是 draft，
+  // 刷新后被拒的建议在待确认组复活（现场反馈）。改为 store.DropIntent 落
+  // dropped 状态后，drafts 只含 status==='draft'，分组按 status 自然分流。
+  // 边界：dropped 意图不属于 draft 组，也不进待确认计数。
+  const draftsList = [intent('in_a', 'draft'), intent('in_b', 'dropped'), intent('in_c', 'draft')]
+  const onlyDrafts = draftsList.filter((d) => d.status === 'draft')
+  assert.deepEqual(onlyDrafts.map((d) => d.id), ['in_a', 'in_c'])
+  assert.deepEqual(onlyDrafts.map((d) => groupOfIntent(d)), ['draft', 'draft'])
+  assert.equal(groupOfIntent(intent('in_b', 'dropped')), 'dropped')
+})
+
+test('intentProvenanceLine 给出放弃/采用的操作员与时间，普通意图返回空', () => {
+  // 失败原因：已放弃的卡片原来不可点，操作员看不到这条建议被谁、何时拒绝；
+  // 抽屉需要一行可读的出处记录。
+  // 边界：dropped 无 dropped_by（旧数据/异常路径）返回空；pending 无采用
+  // 记录返回空；时间解析失败时只省略时间不报错。
+  const droppedAt = new Date('2026-12-07T02:30:00Z').toISOString()
+  const dropped = intent('in_d', 'dropped', { dropped_by: 'op-1', dropped_at: droppedAt } as Partial<Intent>)
+  const line = intentProvenanceLine(dropped)
+  assert.ok(line.startsWith('放弃：op-1'), line)
+  assert.ok(line.includes(new Date(droppedAt).toLocaleString()), line)
+  assert.equal(intentProvenanceLine(intent('in_x', 'dropped')), '')
+  assert.equal(intentProvenanceLine(intent('in_p', 'pending')), '')
+  assert.equal(
+    intentProvenanceLine(intent('in_a', 'pending', { adopted_by: 'op-2', adopted_at: droppedAt } as Partial<Intent>)).startsWith('采用：op-2'),
+    true,
+  )
+  assert.equal(intentProvenanceLine(intent('in_run', 'running')), '')
 })
 
 // ---- exec-session timeline（docs/04 §7：意图 → 事件 → 结论 → 交接 循环）----

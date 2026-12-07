@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Check, Paperclip, TriangleAlert, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Paperclip, TriangleAlert, X } from 'lucide-react'
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@cyber/ui'
 import { api, ApiError } from '@/lib/api'
 import { useConsoleLocation, usePoll } from '@/lib/hooks'
 import { useSessionState } from '@/lib/session-state'
@@ -22,13 +23,14 @@ import {
   GROUP_LABEL,
   GROUP_ORDER,
   hhmm,
+  intentProvenanceLine,
+  groupOfIntent,
   mergeFactsIntoFlow,
   runDuration,
   runForSession,
   stepIdea,
   TOOL_KINDS,
   toolCallSummary,
-  visibleDrafts,
   type FlowItem,
   type GroupKey,
   type IntentGroup,
@@ -60,7 +62,6 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
   const [selected, setSelected] = useSessionState<Selection>('console.selection', { kind: 'commander' })
   // 窄容器（<@3xl）下会话列表是 disclosure：默认收起，点开看列表，选中即收。
   const [listOpen, setListOpen] = useState(false)
-  const [dismissed, setDismissed] = useState<Set<string>>(() => new Set())
   const [adoptedFlash, setAdoptedFlash] = useState<string>('')
   const [roundEvents, setRoundEvents] = useState<Record<string, Event[]>>({})
 
@@ -73,9 +74,9 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
     () => allIntents.filter((i) => i.status === 'draft').sort((a, b) => String(b.created_at).localeCompare(String(a.created_at))),
     [allIntents],
   )
-  // 「放弃」收起的草案在本页所有位置一起隐藏（草案卡、指挥官入口计数、左栏
-  // 待确认组）；账本里它仍是 draft 意图（docs/04 §3）。
-  const shownDrafts = useMemo(() => visibleDrafts(drafts, dismissed), [drafts, dismissed])
+  // 放弃是账本状态（dropped，docs/04 §3）：放弃过的草案落到左栏「已放弃」
+  // 组，不再出现在待确认计数里，刷新也不会回来。
+  const shownDrafts = drafts
 
   // ---- deep links: run / session / intent / participant → selection ----
   const params = new URLSearchParams(location.search)
@@ -190,6 +191,15 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
   // 执行会话右栏视图：过程（默认，人读的主线）/ 对话（气泡流）/ 观测（轮次
   // 轨迹投影）。选择在本页持久。
   const [execView, setExecView] = useSessionState<'process' | 'flow' | 'obs'>('console.execView', 'process')
+  // 左栏分组折叠（指挥官入口除外，全部组可收可展），选择在本页持久。
+  const [collapsedGroups, setCollapsedGroups] = useSessionState<Partial<Record<GroupKey, boolean>>>(
+    'console.groupsCollapsed',
+    {},
+  )
+  // 草案/已放弃意图没有可执行的 run：整卡点开右侧抽屉读建议全文与放弃记录。
+  const [drawerIntentID, setDrawerIntentID] = useState<string | null>(null)
+  const toggleGroup = (key: GroupKey) =>
+    setCollapsedGroups((prev) => ({ ...prev, [key]: !prev[key] }))
   // Real intent descriptions run to hundreds of characters (docs/04 §1.5 keeps
   // the card, real data demands it does not push the conversation off screen):
   // clamped by default, one expansion per selection.
@@ -224,14 +234,20 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
     try {
       await api.adoptIntent(id)
       setAdoptedFlash(id)
-      setDismissed((prev) => {
-        const next = new Set(prev)
-        next.delete(id)
-        return next
-      })
       await Promise.all([intents.reload(), runs.reload()])
     } catch (e) {
       setComposerError(e instanceof ApiError ? e.message : '采用失败')
+    }
+  }
+
+  // 放弃落账本（dropped，docs/04 §3）：草案从待确认消失，出现在左栏「已放弃」
+  // 组；没有本地隐藏状态，刷新不会让被拒的建议复活。
+  const dropDraft = async (id: string) => {
+    try {
+      await api.dropIntent(id)
+      await Promise.all([intents.reload(), runs.reload()])
+    } catch (e) {
+      setComposerError(e instanceof ApiError ? e.message : '放弃失败')
     }
   }
 
@@ -351,40 +367,68 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
           )}
         </button>
         {GROUP_ORDER.map((key) => {
-          // 放弃的草案不再出现在「意图建议（待确认）」组里。
+          // 放弃过的草案是 dropped 意图，走「已放弃」组，不进待确认。
           const list: IntentGroup[] = key === 'draft' ? shownDrafts.map((d) => ({ intent: d, runs: [] })) : grouped[key]
           if (!list.length) return null
           const visible = filterGroups(list)
           if (!visible.length) return null
+          const collapsed = Boolean(collapsedGroups[key])
           return (
             <div key={key} className="mt-1">
-              <div className="zrcin-eyebrow px-1.5 pb-1 pt-2">{GROUP_LABEL[key]}</div>
-              {visible.map(({ intent, runs: intentRuns }) => (
-                <div key={intent.id} className="mb-1 rounded-md border border-hairline bg-card">
-                  <div className="flex items-center gap-1.5 px-2.5 pb-0.5 pt-1.5">
-                    <StatusDot group={key} />
-                    <span className="truncate text-[12.5px] font-medium text-ink-1">{intent.title}</span>
-                  </div>
-                  {intentRuns.map((r) => (
+              <button
+                onClick={() => toggleGroup(key)}
+                aria-expanded={!collapsed}
+                className="flex w-full items-center gap-1 rounded-md px-1.5 pb-1 pt-2 text-left transition-colors hover:bg-surface-2"
+              >
+                {collapsed ? (
+                  <ChevronRight className="size-3 flex-none text-ink-3" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="size-3 flex-none text-ink-3" aria-hidden="true" />
+                )}
+                <span className="zrcin-eyebrow">{GROUP_LABEL[key]}</span>
+                <span className="zrcin-nums ml-auto text-[11px] text-ink-3">{visible.length}</span>
+              </button>
+              {!collapsed &&
+                visible.map(({ intent, runs: intentRuns }) =>
+                  // 草案与已放弃意图没有可执行的 run：整卡点开抽屉读建议全文。
+                  intentRuns.length === 0 ? (
                     <button
-                      key={r.id}
-                      onClick={() => selectSession({ kind: 'exec', runID: r.id })}
-                      className={`w-full rounded-md px-2.5 py-1.5 text-left transition-colors ${
-                        selected.kind === 'exec' && selected.runID === r.id
-                          ? 'bg-surface-3 zrcin-selected'
-                          : 'hover:bg-surface-2'
-                      }`}
+                      key={intent.id}
+                      onClick={() => setDrawerIntentID(intent.id)}
+                      className="mb-1 w-full rounded-md border border-hairline bg-card px-2.5 py-1.5 text-left transition-colors hover:bg-surface-2"
                     >
-                      <div className="truncate text-[11.5px] text-ink-2">
-                        {r.id} · {r.events ?? 0} 条
-                      </div>
-                      <div className="truncate text-[11px] text-ink-3">
-                        {r.model || r.provider || r.node} · {runDuration(r)}
+                      <div className="flex items-center gap-1.5">
+                        <StatusDot group={key} />
+                        <span className="truncate text-[12.5px] font-medium text-ink-1">{intent.title}</span>
                       </div>
                     </button>
-                  ))}
-                </div>
-              ))}
+                  ) : (
+                    <div key={intent.id} className="mb-1 rounded-md border border-hairline bg-card">
+                      <div className="flex items-center gap-1.5 px-2.5 pb-0.5 pt-1.5">
+                        <StatusDot group={key} />
+                        <span className="truncate text-[12.5px] font-medium text-ink-1">{intent.title}</span>
+                      </div>
+                      {intentRuns.map((r) => (
+                        <button
+                          key={r.id}
+                          onClick={() => selectSession({ kind: 'exec', runID: r.id })}
+                          className={`w-full rounded-md px-2.5 py-1.5 text-left transition-colors ${
+                            selected.kind === 'exec' && selected.runID === r.id
+                              ? 'bg-surface-3 zrcin-selected'
+                              : 'hover:bg-surface-2'
+                          }`}
+                        >
+                          <div className="truncate text-[11.5px] text-ink-2">
+                            {r.id} · {r.events ?? 0} 条
+                          </div>
+                          <div className="truncate text-[11px] text-ink-3">
+                            {r.model || r.provider || r.node} · {runDuration(r)}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  ),
+                )}
             </div>
           )
         })}
@@ -540,13 +584,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
                     onRewrite={() => {
                       setText(`${d.title}\n${d.description ?? ''}`.trim())
                     }}
-                    onDrop={() =>
-                      setDismissed((prev) => {
-                        const next = new Set(prev)
-                        next.add(d.id)
-                        return next
-                      })
-                    }
+                    onDrop={() => void dropDraft(d.id)}
                   />
                 ))}
               {adoptedFlash && <div className="mt-1 text-center text-[11.5px] text-success">已确认下发</div>}
@@ -604,6 +642,10 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
             e.target.value = ''
           }}
         />
+        <IntentDrawer
+          intent={drawerIntentID ? findIntent(allIntents, drawerIntentID) : undefined}
+          onClose={() => setDrawerIntentID(null)}
+        />
         </div>
       </div>
     </Page>
@@ -620,12 +662,40 @@ function Chip({ children }: { children: ReactNode }) {
   )
 }
 
+// 草案/已放弃意图的抽屉：左栏没有可执行 run 的卡片点开这里，读建议全文与
+// 放弃/采用记录。内容全部来自账本的 intent 行，不新增解释。
+function IntentDrawer({ intent, onClose }: { intent: Intent | undefined; onClose: () => void }) {
+  const provenance = intent ? intentProvenanceLine(intent) : ''
+  return (
+    <Sheet open={Boolean(intent)} onOpenChange={(open) => !open && onClose()}>
+      <SheetContent side="right" closeLabel="关闭" className="flex flex-col gap-3 overflow-y-auto sm:max-w-md">
+        <SheetHeader>
+          <SheetTitle>{intent?.title ?? ''}</SheetTitle>
+          <SheetDescription className="font-mono text-[11px]">{intent?.id ?? ''}</SheetDescription>
+        </SheetHeader>
+        {intent && (
+          <>
+            <div className="flex flex-wrap gap-1.5">
+              <Chip>{GROUP_LABEL[groupOfIntent(intent)]}</Chip>
+              {provenance && <Chip>{provenance}</Chip>}
+              {intent.eval && <Chip>验收：{intent.eval}</Chip>}
+            </div>
+            {intent.description && <MiniMarkdown text={intent.description} />}
+            <div className="mt-auto text-[11px] text-ink-3">创建于 {new Date(intent.created_at).toLocaleString()}</div>
+          </>
+        )}
+      </SheetContent>
+    </Sheet>
+  )
+}
+
 function StatusDot({ group }: { group: GroupKey }) {
   const cls: Record<GroupKey, string> = {
     running: 'bg-success motion-safe:animate-pulse',
     waiting: 'bg-warning',
     pending: 'bg-ink-3 opacity-50',
     draft: 'bg-ai',
+    dropped: 'bg-ink-3 opacity-50',
     stopped: 'bg-stopped',
     done: 'bg-success',
     parked: 'bg-warning',

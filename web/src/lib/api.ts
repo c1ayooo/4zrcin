@@ -685,6 +685,10 @@ export const api = {
   // recorded with the operator identity. Non-draft is 409 intent_not_draft.
   adoptIntent: (id: string) =>
     post<{ intent: Intent }>(`${pbase()}/api/intents/${encodeURIComponent(id)}/adopt`).then((r) => r.intent),
+  // Dropping is the operator's rejection of a draft: the second exit from
+  // draft, a ledger state (dropped) so a reload cannot resurrect it.
+  dropIntent: (id: string) =>
+    post<{ intent: Intent }>(`${pbase()}/api/intents/${encodeURIComponent(id)}/drop`).then((r) => r.intent),
   // One operator message → one assistant round (Purpose:"console" run). The
   // reply streams from that run's journal via runEventsStreamURL.
   consoleMessage: (body: ConsoleMessageRequest, options?: RequestOptions) =>

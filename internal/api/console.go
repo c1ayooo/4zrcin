@@ -76,6 +76,18 @@ func (s *Server) adoptIntent(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"intent": in})
 }
 
+// dropIntent is the operator's rejection of a suggestion: the second exit from
+// draft, persisted in the ledger as dropped so a reload cannot resurrect the
+// draft (docs/04).
+func (s *Server) dropIntent(w http.ResponseWriter, r *http.Request) {
+	in, err := s.Store.DropIntent(r.PathValue("id"), collab.OperatorID)
+	if err != nil {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "code": "intent_not_draft"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"intent": in})
+}
+
 // nowStamp stamps journal events in UTC RFC3339Nano so a round's time-to-first
 // token and total duration are measurable from the journal alone (docs/04 §4).
 func nowStamp() string { return time.Now().UTC().Format(time.RFC3339Nano) }

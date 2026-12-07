@@ -59,8 +59,14 @@ const (
 	// StatusDraft is a suggestion, not a work item: the console assistant writes
 	// intent drafts and the operator adopts them one by one (docs/04). A draft
 	// is invisible to dispatch (store.StartIntentRun refuses it) and never
-	// settles; adopting is the only way out, and it records who did it.
+	// settles; adopting or dropping is the way out, and either records who did
+	// it.
 	StatusDraft = "draft"
+	// StatusDropped is a draft the operator rejected. It is as invisible to
+	// dispatch as a draft, and the record stays in the ledger so the console
+	// can show what was proposed and refused instead of resurrecting it on the
+	// next reload (docs/04).
+	StatusDropped = "dropped"
 	StatusPending = "pending"
 	StatusRunning = "running"
 	// StatusWaiting is a business state: the direction's current turn yielded
@@ -253,6 +259,10 @@ type Intent struct {
 	// the dispatchable queue (docs/04). Empty on intents that never were drafts.
 	AdoptedBy string     `json:"adopted_by,omitempty"`
 	AdoptedAt *time.Time `json:"adopted_at,omitempty"`
+	// DroppedBy/DroppedAt record the operator that rejected a console draft
+	// (docs/04). The dropped intent stays in the ledger as a visible record.
+	DroppedBy string     `json:"dropped_by,omitempty"`
+	DroppedAt *time.Time `json:"dropped_at,omitempty"`
 	// Wait is set while the direction is waiting for children. It is business
 	// state, not a sleep: the run ends, the slot is released, and a result event
 	// (or the deadline) moves the direction back to pending.

@@ -4,6 +4,7 @@
 
 export type IntentStatus =
   | 'draft'
+  | 'dropped'
   | 'pending'
   | 'running'
   | 'waiting'
@@ -430,6 +431,10 @@ export interface Intent {
   /** Set when a console draft was adopted by the operator (docs/04). */
   adopted_by?: string
   adopted_at?: string
+  /** Set when a console draft was rejected by the operator: the intent is
+   *  dropped, a ledger state so a reload cannot resurrect it (docs/04). */
+  dropped_by?: string
+  dropped_at?: string
   /** Acceptance criterion handed to the harness's own goal evaluator (-e). */
   eval?: string
   /** Evaluator pacing spec: a hard round cap (number) or "keep going" prose.

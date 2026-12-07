@@ -27,8 +27,8 @@
 助手回合产出的每条建议落成一条 `draft` 状态的意图（`internal/model/model.go`）：
 
 - 草案带标题、描述（目标、来源行与验收标准列表）、来源里事实类的 `from_fact_ids`，`created_by` 记为操作员加 `_assistant` 后缀。创建时照常挂载前提事实。
-- store 只允许 `draft → pending` 一条出口：`POST /api/intents/{id}/adopt` 把草案置为待派发并记 `AdoptedBy` / `AdoptedAt`；非草案返回 409 `intent_not_draft`。派发认领不接受 `draft`。
-- 确认前草案出现在左栏「意图建议（待确认）」组里，不进入派发队列。建议卡上的「改写」把草案的标题与描述回填输入框；「放弃」在本页收起这张卡片，草案卡、指挥官入口计数与左栏待确认组都不再显示它（刷新后恢复），草案仍是账本里的 `draft` 意图。
+- store 只允许 `draft` 两条出口：`POST /api/intents/{id}/adopt` 把草案置为待派发并记 `AdoptedBy` / `AdoptedAt`；`POST /api/intents/{id}/drop` 把草案置为 `dropped` 并记 `DroppedBy` / `DroppedAt`。非草案一律 409 `intent_not_draft`。派发认领只接受 `pending` / `parked`，`draft` 与 `dropped` 都不可派发。
+- 确认前草案出现在左栏「意图建议（待确认）」组里，不进入派发队列。建议卡上的「改写」把草案的标题与描述回填输入框；「放弃」调用 drop 接口，草案落到左栏「已放弃」组作为可见记录，待确认计数随之减少，刷新不会让被拒建议复活（放弃是账本状态，不是页面偏好）。
 
 ## 4. 助手回合
 
@@ -91,7 +91,7 @@ web/src/console/
   stream.ts            # EventSource 消费 events/stream（Last-Event-ID 续传）
 ```
 
-**左栏**：搜索框、常驻的指挥官入口（带待确认草案计数）、按七组渲染的意图分组——运行中、等待结果、待派发、意图建议（待确认）、已停止、完成、已停放。窄容器（<@3xl）下左栏收成 disclosure：默认收起、按钮带会话数摘要，展开后是有限高度、自己滚动的列表，选中一个会话即收；≥@3xl 仍是常驻两栏。每个意图是一张卡片：状态点与意图标题在卡片内，执行会话行是「run id · 事件数」与「model | provider | node · 时长」。状态点：`draft` 紫、`pending` 灰、`running` 脉冲绿、`done` 绿、`waiting` 与 `parked` 黄、`stopped` 用停止色。
+**左栏**：搜索框、常驻的指挥官入口（带待确认草案计数）、按八组渲染的意图分组——运行中、等待结果、待派发、意图建议（待确认）、已放弃、已停止、完成、已停放。分组头是可折叠按钮（箭头 + 组内计数），收展状态经 sessionState 持久；指挥官入口不受折叠影响。窄容器（<@3xl）下左栏收成 disclosure：默认收起、按钮带会话数摘要，展开后是有限高度、自己滚动的列表，选中一个会话即收；≥@3xl 仍是常驻两栏。每个意图是一张卡片：状态点与意图标题在卡片内，执行会话行是「run id · 事件数」与「model | provider | node · 时长」；没有可执行 run 的卡片（草案、已放弃）整卡可点，打开右侧抽屉读建议全文与放弃/采用记录（`intentProvenanceLine`），内容全部来自账本 intent 行。状态点：`draft` 紫、`pending` 与 `dropped` 灰、`running` 脉冲绿、`done` 绿、`waiting` 与 `parked` 黄、`stopped` 用停止色。
 
 **右栏（指挥官会话）**：一行只读上下文说明（回合携带：项目三份文档原文、账本摘要、被 `@` 引用的意图全文）、气泡流、意图建议卡（确认下发 / 改写 / 放弃）。
 

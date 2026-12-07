@@ -6,15 +6,16 @@ import type { IntentFactRow } from '../lib/intent-detail.ts'
 // session list. The ledger endpoints stay the only truth; nothing here copies
 // fields the server did not send.
 
-export type GroupKey = 'running' | 'waiting' | 'pending' | 'draft' | 'stopped' | 'done' | 'parked'
+export type GroupKey = 'running' | 'waiting' | 'pending' | 'draft' | 'dropped' | 'stopped' | 'done' | 'parked'
 
-export const GROUP_ORDER: GroupKey[] = ['running', 'waiting', 'pending', 'draft', 'stopped', 'done', 'parked']
+export const GROUP_ORDER: GroupKey[] = ['running', 'waiting', 'pending', 'draft', 'dropped', 'stopped', 'done', 'parked']
 
 export const GROUP_LABEL: Record<GroupKey, string> = {
   running: '运行中',
   waiting: '等待结果',
   pending: '待派发',
   draft: '意图建议（待确认）',
+  dropped: '已放弃',
   stopped: '已停止',
   done: '完成',
   parked: '已停放',
@@ -54,6 +55,8 @@ export function groupOfIntent(intent: Intent): GroupKey {
       return 'waiting'
     case 'draft':
       return 'draft'
+    case 'dropped':
+      return 'dropped'
     case 'done':
       return 'done'
     case 'parked':
@@ -100,6 +103,21 @@ export function findIntent(intents: Intent[], id: string): Intent | undefined {
   return intents.find((i) => i.id === id)
 }
 
+/** One-line provenance for the intent drawer: who rejected (or adopted) a
+ *  console suggestion and when. Empty on intents that never were drafts. */
+export function intentProvenanceLine(intent: Intent): string {
+  const at = (t?: string | null) => {
+    if (!t) return ''
+    const d = new Date(t)
+    return Number.isNaN(d.getTime()) ? '' : ` · ${d.toLocaleString()}`
+  }
+  if (intent.status === 'dropped' && intent.dropped_by)
+    return `放弃：${intent.dropped_by}${at(intent.dropped_at)}`
+  if (intent.status === 'pending' && intent.adopted_by)
+    return `采用：${intent.adopted_by}${at(intent.adopted_at)}`
+  return ''
+}
+
 /** Run for a ?session= deep link: harness session ids are opaque, so match
  *  what the ledger recorded on the run row. */
 export function runForSession(runs: Run[], sessionID: string): Run | undefined {
@@ -120,16 +138,6 @@ export function hhmm(at?: string): string {
   const d = new Date(at)
   if (Number.isNaN(d.getTime())) return ''
   return d.toTimeString().slice(0, 5)
-}
-
-/** Drafts the operator still sees as 意图建议（待确认）. 「放弃」 hides the
- *  draft everywhere on this page — the draft card, the commander entry count
- *  and the left column's draft group — while the ledger keeps the intent in
- *  `draft` status (docs/04 §3). A dropped draft must not resurface as
- *  待确认 until the page reloads. */
-export function visibleDrafts(drafts: Intent[], dismissed: Set<string>): Intent[] {
-  if (dismissed.size === 0) return drafts
-  return drafts.filter((d) => !dismissed.has(d.id))
 }
 
 // ---------------------------------------------------------------------------
