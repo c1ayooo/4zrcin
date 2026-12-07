@@ -573,3 +573,62 @@ test('taskCommand · raw 缺失、不是对象或没有参数时都是空对象'
   assert.deepEqual(taskCommand(event('tool_call', { tool: 'bash', raw: '不是对象' })), {})
   assert.deepEqual(taskCommand(event('tool_call', { tool: 'bash', text: 'bash function', raw: { tool_call: { id: 'c' } } })), {})
 })
+
+// ---- 验收返工（工单 04 · 第 1 轮）：基准目录在运行途中不稳定 ----
+// 旧规则取「出现最多的 cd 目标」：日志截到前 36 个任务时最多的恰好是子目录
+// …/raw/js，案例目录反而挂上长绝对路径芯片；日志完整后基准又漂回去。新规则：
+// 第一个绝对 cd 目标就是基准（运行从哪个目录开始，它就是基准），它覆盖的 cd
+// 不到全部两成才退回「出现最多的」。期望值照字面量，不与实现重算。
+
+const cdCall = (id: string, command: string): Event =>
+  event('tool_call', {
+    at: t('01:00:03.000Z'), tool: 'bash', call_id: id, text: 'bash function',
+    raw: { tool_call: { id, name: 'bash', kind: 'function', arguments: JSON.stringify({ command }) } },
+  })
+
+const cdResult = (id: string): Event =>
+  event('tool_result', { at: t('01:00:04.000Z'), tool: 'bash', call_id: id, ok: true, text: 'ok' })
+
+const cdFixture = (commands: string[]): Event[] => [
+  event('status', { at: t('01:00:01.000Z'), state: 'llm_request' }),
+  modelMessage('01:00:02.000Z', [{ tool_call: { id: 'x0', name: 'bash' } }]),
+  ...commands.map((command, i) => cdCall(`x${i + 1}`, command)),
+  ...commands.map((_, i) => cdResult(`x${i + 1}`)),
+]
+
+test('场景 19：第一个绝对 cd 目标就是基准，子目录后来出现得更多也不改', () => {
+  // raw/js 出现两次、案例目录一次：旧规则基准会漂到 raw/js，案例目录的 cd
+  // 反而挂上绝对路径芯片。新规则基准停在案例目录，raw/js 折成相对标签。
+  const p = buildProcess(
+    cdFixture([
+      'cd /work/cases/in_1 && ls -la',
+      "cd /work/cases/in_1/raw/js && python3 - <<'PY'\nprint(1)\nPY",
+      "cd /work/cases/in_1/raw/js && python3 - <<'PY'\nprint(2)\nPY",
+    ]),
+    [],
+  )
+  const [t1, t2, t3] = p.steps[0].tasks
+  assert.deepEqual(t1.summary, { program: 'ls', label: 'ls -la' }, '案例目录的 cd 等于基准，没有目录标签')
+  assert.equal(t2.summary.dir, 'raw/js', '基准之下的子目录折成相对标签')
+  assert.equal(t3.summary.dir, 'raw/js')
+})
+
+test('场景 20：第一个目标覆盖不足两成，退回出现最多的', () => {
+  // 10 个绝对目标里 /elsewhere 只出现 1 次且排在最前：只覆盖一成，说明开头
+  // 只是路过别处，基准改用出现最多的案例目录。
+  const commands = ['cd /elsewhere && ls']
+  for (let i = 0; i < 8; i++) commands.push('cd /work/cases/in_1 && ls')
+  commands.push('cd /work/cases/in_1/raw && ls')
+  const p = buildProcess(cdFixture(commands), [])
+  const tasks = p.steps[0].tasks
+  assert.deepEqual(tasks[0].summary, { program: 'ls', label: 'ls', dir: '/elsewhere' }, '基准之外的 cd 是完整路径')
+  assert.deepEqual(tasks[1].summary, { program: 'ls', label: 'ls' }, '基准目录的 cd 没有目录标签')
+  assert.equal(tasks[9].summary.dir, 'raw', '基准之下的子目录折成相对标签')
+})
+
+test('场景 21：一条绝对 cd 目标都没有，没有基准', () => {
+  const p = buildProcess(cdFixture(['cd raw && ls -la', 'ls']), [])
+  const [t1, t2] = p.steps[0].tasks
+  assert.deepEqual(t1.summary, { program: 'ls', label: 'ls -la', dir: 'raw' }, '相对 cd 照记录的原样')
+  assert.deepEqual(t2.summary, { program: 'ls', label: 'ls' })
+})

@@ -446,19 +446,35 @@ const toStep = (b: Bucket, toTask: (draft: TaskDraft) => ProcessTask): ProcessSt
   return step
 }
 
-/** Absolute cd targets across the run's shell commands; the most frequent one
- *  (ties: the earlier one) is the base the `dir` labels are relative to. */
+/** The run's base directory: the FIRST absolute cd target — the run starts
+ *  where it starts, and a subdirectory that merely turns up more often later
+ *  must not move it mid-run (partial journals used to flip the base to that
+ *  subdirectory, hanging absolute-path chips on every earlier task). Only when
+ *  the first target covers less than a fifth of all cd segments (targets equal
+ *  to it or under it count as covered) does the run read as just passing
+ *  through somewhere else, and the most frequent target (ties: the earlier
+ *  one) becomes the base. No absolute targets at all → no base. */
 const baseDirectory = (tasks: { call: Event }[]): string | undefined => {
   const counts = new Map<string, number>()
+  let first: string | undefined
+  let total = 0
   for (const task of tasks) {
     const { parsed } = toolArgs(task.call)
     const command = parsed ? shellCommand(parsed) : undefined
     if (!command) continue
     for (const target of stripCd(command).targets) {
       if (!target.startsWith('/')) continue
+      if (!first) first = target
       counts.set(target, (counts.get(target) ?? 0) + 1)
+      total++
     }
   }
+  if (!first) return undefined
+  let covered = 0
+  for (const [target, n] of counts) {
+    if (target === first || target.startsWith(`${first}/`)) covered += n
+  }
+  if (covered / total >= 0.2) return first
   let base: string | undefined
   let best = 0
   // Map iteration follows first insertion, so ties keep the earlier target.

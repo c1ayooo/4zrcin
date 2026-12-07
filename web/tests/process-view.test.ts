@@ -849,6 +849,92 @@ test('开场内容是步骤列表的第一行，与步骤同一种行；没有�
   assert.ok(stepRows().every((row) => !rowText(row).includes('开场')), '没有「开场」这一行')
 })
 
+// ---- 验收返工（工单 04 · 第 1 轮）----
+
+// 运行中带失败任务（返工第 2 点）：状态词永远是「进行中」，失败次数写在
+// 数字里；「N 次失败」这个状态词只给已结束的运行。状态词是 b 元素，事件流
+// 头部的同类信息是 span——按元素区分两处。
+test('运行中带失败任务：结论区状态词是进行中，失败次数在数字里', async () => {
+  const events = mainEvents()
+  const process = buildProcess(events, mainRows())
+  await act(async () => {
+    renderer = create(React.createElement(ProcessView, { process, events, run: runningRun(), facts: null, running: true }))
+  })
+
+  const words = renderer!.root.findAll((n) => n.type === 'b' && textOf(n))
+  assert.ok(words.some((n) => textOf(n) === '进行中'), '结论区状态词是进行中')
+  assert.ok(!words.some((n) => /次失败/.test(textOf(n))), '运行中不显示「N 次失败」状态词')
+  assert.ok(viewText().includes('任务 4（失败 1）'), '失败次数写在数字里')
+})
+
+// 结论正文的小标题（返工第 3 点）：结束是「结论」，运行中是「最近的模型
+// 文本」；显示最后一条问题时是「最后一条问题」；「没有结论文本」不加小标题。
+test('结论正文带小标题，按运行状态与正文类型变化', async () => {
+  const events = mainEvents()
+  const doneProcess = buildProcess(events, mainRows())
+  await act(async () => {
+    renderer = create(React.createElement(ProcessView, { process: doneProcess, events, run: doneRun(), facts: null, running: false }))
+  })
+  let text = viewText()
+  assert.ok((text.match(/结论/g) ?? []).length >= 2, '结束语下面有小标题「结论」（正文标题之外再加一处）')
+  assert.ok(!text.includes('最近的模型文本'), '结束时不是「最近的模型文本」')
+
+  await act(async () => {
+    renderer!.update(React.createElement(ProcessView, { process: doneProcess, events, run: runningRun(), facts: null, running: true }))
+  })
+  assert.ok(viewText().includes('最近的模型文本'), '运行中正文是最近的模型文本')
+  // 模型原话里可以出现「结论」二字（原样显示，不改写）；断言只看小标题本身。
+
+  const problemEvents = [
+    event('status', { at: t('01:00:01.000Z'), state: 'llm_request' }),
+    modelMessage('01:00:02.000Z', [{ tool_call: { id: 'c1', name: 'bash' } }]),
+    event('tool_call', { at: t('01:00:03.000Z'), tool: 'bash', call_id: 'c1' }),
+    event('tool_result', { at: t('01:00:04.000Z'), call_id: 'c1', ok: false, text: 'boom' }),
+    event('error', { at: t('01:00:05.000Z'), text: '请求被拒：401' }),
+  ]
+  const problemProcess = buildProcess(problemEvents, [])
+  await act(async () => {
+    renderer!.update(React.createElement(ProcessView, { process: problemProcess, events: problemEvents, run: doneRun(), facts: null, running: false }))
+  })
+  assert.ok(viewText().includes('最后一条问题'), '问题正文的小标题')
+
+  const emptyEvents = [
+    event('status', { at: t('01:00:01.000Z'), state: 'llm_request' }),
+    modelMessage('01:00:02.000Z', [{ tool_call: { id: 'c1', name: 'bash' } }]),
+    event('tool_call', { at: t('01:00:03.000Z'), tool: 'bash', call_id: 'c1' }),
+    event('tool_result', { at: t('01:00:04.000Z'), call_id: 'c1', ok: true, text: 'total 0' }),
+  ]
+  const emptyProcess = buildProcess(emptyEvents, [])
+  await act(async () => {
+    renderer!.update(React.createElement(ProcessView, { process: emptyProcess, events: emptyEvents, run: doneRun(), facts: null, running: false }))
+  })
+  text = viewText()
+  assert.ok(text.includes('没有结论文本'), '写明没有结论文本')
+  // 「没有结论文本」文案本身含「结论」子串，无法按子串断言它缺席；两个小
+  // 标题的缺席即可说明没有加小标题。
+  assert.ok(!text.includes('最后一条问题') && !text.includes('最近的模型文本'), '此时不加小标题')
+})
+
+// 展开区（返工第 4 点）：容器带 role="region" 和可读的 aria-label（带这一步
+// 的时间），读屏能定位到每一步的全过程区域。
+test('展开区带 role=region 与带时间的 aria-label', async () => {
+  const events = mainEvents()
+  const process = buildProcess(events, mainRows())
+  await act(async () => {
+    renderer = create(React.createElement(ProcessView, { process, events, run: doneRun(), facts: null, running: false }))
+  })
+
+  const regions = () => renderer!.root.findAll((n) => (n.props as any).role === 'region')
+  assert.equal(regions().length, 3, '每个步骤一个展开区容器')
+  assert.equal(regions()[1].props.hidden, true, '收起时展开区隐藏')
+  for (const region of regions()) {
+    assert.match(String(region.props['aria-label']), /\d{2}:\d{2}/, 'aria-label 带这一步的时间')
+  }
+
+  await act(async () => { stepRows()[1].props.onClick() })
+  assert.equal(regions()[1].props.hidden, false, '展开后区域显示')
+})
+
 // 验收返工第 2 轮的源码锁（照窄容器测试「芯片限宽」那条的先例：真实布局
 // 组件测试抓不到，锁验收方量过并写回实现指引 §7 的类名）。这轮修的失败
 // 数字（验收方在浏览器里对 81 行全量逐行量的）：

@@ -336,11 +336,12 @@ function StepRow({
 
 // --- the conclusion ---------------------------------------------------------
 
-/** The run's status word. A run that did not fail but left failed tasks reads
- *  「N 次失败」 instead of a success word; with no run at all the panel makes
- *  no claim it cannot back (an exec session always has one in practice). The
- *  `failed` flag marks the word that already IS the failure count — the
- *  number line must not repeat it. */
+/** The run's status word. A running session always reads 进行中 — its failed
+ *  tasks live in the number line; 「N 次失败」 is a word for ended runs that
+ *  did not fail outright. With no run at all the panel makes no claim it
+ *  cannot back (an exec session always has one in practice). The `failed`
+ *  flag marks the word that already IS the failure count — the number line
+ *  must not repeat it. */
 const runStatusWord = (
   status: string | undefined,
   failedTasks: number,
@@ -348,8 +349,9 @@ const runStatusWord = (
 ): { label: string; cls: string; failed?: boolean } | undefined => {
   if (status === 'failed') return { label: '失败', cls: 'text-destructive' }
   if (status === 'canceled') return { label: '已取消', cls: 'text-destructive' }
-  if (failedTasks > 0) return { label: `${failedTasks} 次失败`, cls: 'text-destructive', failed: true }
-  if (status === 'running' || (status === undefined && running)) return { label: '进行中', cls: 'text-success' }
+  const inFlight = status === 'running' || (status === undefined && running)
+  if (failedTasks > 0 && !inFlight) return { label: `${failedTasks} 次失败`, cls: 'text-destructive', failed: true }
+  if (inFlight) return { label: '进行中', cls: 'text-success' }
   if (status === 'done') return { label: '已完成', cls: 'text-success' }
   if (status === undefined) return undefined
   return { label: status, cls: 'text-ink-2' }
@@ -405,6 +407,9 @@ function ConclusionPanel({ process, run, facts, running, failedOnly, onFailedOnl
       </div>
       {conclusion?.text ? (
         <div className="px-3.5 pb-3.5">
+          {/* While the run is going this text is just the model's most recent
+              words, not the conclusion — the label says which it is. */}
+          <div className="zrcin-eyebrow mb-1.5">{running ? '最近的模型文本' : '结论'}</div>
           <div className="zrcin-break text-ui text-ink-1">
             <MiniMarkdown text={conclusion.text} />
           </div>
@@ -436,6 +441,7 @@ function ConclusionPanel({ process, run, facts, running, failedOnly, onFailedOnl
         </div>
       ) : lastProblem ? (
         <div className="px-3.5 pb-3.5">
+          <div className="zrcin-eyebrow mb-1.5">最后一条问题</div>
           <div className={`flex items-baseline gap-1.5 text-caption ${lastProblem.tone === 'error' ? 'text-destructive' : 'text-warning'}`}>
             {lastProblem.tone === 'error' ? (
               <X className="size-3.5 flex-none translate-y-px" aria-hidden="true" />
@@ -730,7 +736,7 @@ export function ProcessView({ process, run, facts, events, running }: ProcessVie
                   live={running && lastStep && step.id === lastStep.id ? live : undefined}
                   onToggle={() => setOpenId((cur) => (cur === step.id ? null : step.id))}
                 />
-                <div id={detailId} hidden={!open}>
+                <div id={detailId} role="region" aria-label={`${hhmm(step.at)} 这一步的展开区`} hidden={!open}>
                   {open && <StepDetail step={step} />}
                 </div>
               </div>
