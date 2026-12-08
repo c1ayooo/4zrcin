@@ -418,3 +418,12 @@ test('the tools tab stacks panels in columns instead of leaving a grid-row gap',
     tools.indexOf('</SettingsColumn>', optional) > skills,
     'optional tools and skills share the other column with no row gap')
 })
+test('the retention cap row wraps instead of squeezing the number field', async () => {
+  // 回归：单位“MiB”和「默认 2 GiB（未显式设置）」曾与输入框同一行，280px 的字段
+  // 列里数字框只剩约 109px。状态说明移到 hint 行后，输入框独占整行宽度。
+  const source = await readFile(fileURLToPath(new URL('../src/views/Settings.tsx', import.meta.url)), 'utf8')
+  const input = source.indexOf('aria-label="捕获保留上限（MiB）"')
+  assert.ok(input >= 0)
+  const row = source.slice(source.lastIndexOf('<div', input), source.indexOf('</div>', input))
+  assert.doesNotMatch(row, /retentionStatusText/, 'the saved/default note must not share the input row')
+})

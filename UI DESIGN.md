@@ -56,7 +56,7 @@
   - 移动 `<1024px`：52px 顶栏 + `Sheet side="left"` 抽屉（宽 280px，最大 85vw），点击导航项/视图变宽自动关闭，抽屉不提供收缩形态。
   - rail 内容自上而下：Brand（84px 宽）→ 收起开关 → 标题 → context（项目壳）→ 导航项 → footer（`mt-auto`，收起时隐藏）。
 - `[已确认]` 全局壳导航是扁平 7 项（态势/项目/世界知识/漏洞库/规则库/通知中心/设置，`GlobalShell.tsx:28-36`）；项目壳导航 11 项分 3 组（项目现场/发现与证据/指挥与运行，`GraphView.tsx:124-145`）。会话页并入会话对话面（`web/src/console/ConsoleView.tsx`）；3 个合并页通过 `?tab=` 二级切换：执行环境 6 tab（节点/会话/终端/REPL/工具与能力/扫描作业，`GraphView.tsx:153`、`views/ExecutionEnv.tsx:15`）、决策 2 tab（`GraphView.tsx:154`）、证据 3 tab（`GraphView.tsx:155`）。战场知识页另有页内两级 tab（打法知识/经验库，`views/Playbooks.tsx:71,217-228`）。
-- `[已确认]` 项目壳的「项目设置」页只呈现当前项目：项目概览（范围、简报、账本计数、生效默认值）与该项目派发默认值汇总在同一页；不列实例全部项目，也不读 `?project=`。跨项目切换由外壳的项目选择器负责（`views/ProjectSettings.tsx`、`tests/project-settings-view.test.ts`）。
+- `[已确认]` 项目壳的「项目设置」页只呈现当前项目：项目概览（范围、简报、账本计数、生效默认值）与该项目派发默认值汇总在同一页；不列实例全部项目，也不读 `?project=`。跨项目切换由外壳的项目选择器负责。页头不再用 meta 重复项目名（外壳选择器、面包屑与概览都已指明）；概览指标是六项三列（`@md` 起），两行排满，不留空格子，「执行中」只由标题徽标表达（`views/ProjectSettings.tsx`、`tests/project-settings-view.test.ts`）。
 - `[已确认]` 页面 chunk 一律 `lazy` 加载，`Suspense` fallback 为 `PageSkeleton`，hover/focus 预取（`GlobalShell.tsx:43-66,120-163`）。
 
 ### 4.2 Page 契约
@@ -186,7 +186,7 @@
 
 ## 7. 表单、表格、导航、弹窗、反馈与危险操作规则
 
-- `[已确认]` **表单**：`Field` 包裹 + `Input/Textarea/Select`；**hint 只写四类内容**——格式与取值约束（「逗号分隔」「每行一条」）、单位（「小时；0 关闭自动检查」）、留空/0 等特殊取值的含义（「留空跟随实例」）、生效前提（「仅对「漏洞入库」生效」）；机制解释（是否派发门槛、数据给谁看）与写法教学不进 hint，一句话混两类时只留约束那半句，label 已带的信息（必填、单位）不重复。校验错误用 `[data-user-invalid]`（与 `aria-invalid` 同步写，`main.tsx:28-36`）；只读配置态显示"配置由操作员直接写在 cyber.yaml"文案（`views/Settings.tsx:222`、`components/GuardrailPolicyCard.tsx:62`）。设置页大表单区用 `.zrcin-settings` 容器（控件高度对齐 token，`app.css:652-673`）。
+- `[已确认]` **表单**：`Field` 包裹 + `Input/Textarea/Select`；**hint 只写四类内容**——格式与取值约束（「逗号分隔」「每行一条」）、单位（「小时；0 关闭自动检查」）、留空/0 等特殊取值的含义（「留空跟随实例」）、生效前提（「仅对「漏洞入库」生效」）；机制解释（是否派发门槛、数据给谁看）与写法教学不进 hint，一句话混两类时只留约束那半句，label 已带的信息（必填、单位）不重复。校验错误用 `[data-user-invalid]`（与 `aria-invalid` 同步写，`main.tsx:28-36`）；只读配置态显示"配置由操作员直接写在 cyber.yaml"文案（`views/Settings.tsx:222`、`components/GuardrailPolicyCard.tsx:62`）。输入行只放控件与单位，「当前值/默认值」这类状态句子进 hint 行——它曾与数字框抢同一行，把 280px 字段列里的输入框压到 109px（`views/Settings.tsx` 的流量捕获上限，回归测试 `tests/fa1-settings-ui.test.ts`）。设置页大表单区用 `.zrcin-settings` 容器（控件高度对齐 token，`app.css:652-673`）。
 - `[合法变体]` **列表/表格**：无统一 Table 组件，现状用 `Panel` + 行元素；行 hover 用 `.zrcin-hover-row`（`app.css:545-550`），选中行样式见 §5.2。宽列在窄容器下的显隐用容器查询（图谱列表，`app.css:819-840`）。
 - `[已确认]` **导航**：rail 项 = `SideNav`（`aria-current="page"`，badge 数字 >0 才渲染，字符串 badge 表示未知态，`SideNav.tsx:53-70`）；页内 tab = `TabBar`（URL 驱动、roving tabIndex、`aria-orientation`，`TabBar.tsx:23-106`）；表单/面板内 tab = `Tabs`（Radix）。`[历史冲突]` `TabBar` 无 `aria-controls`，而 Settings 自建 `SettingsTabs` 有（`Settings.tsx:326-359`）。
 - `[已确认]` **弹窗**：见 §6 Dialog/Sheet。弹窗高度上限现状散落（`max-h-[90dvh]/[92dvh]/[85vh]/[88vh]`），新弹窗统一 `max-h-[90dvh]` 与 `max-w-lg/xl/2xl` 三档之一。

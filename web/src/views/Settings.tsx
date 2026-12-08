@@ -669,7 +669,6 @@ export function TrafficRetentionPanel({ settings }: { settings: AsyncState<Setti
       className="min-w-0 flex-1"
      />
      <span className="shrink-0 text-[11px] text-ink-3">MiB</span>
-     <span className="zrcin-nums shrink-0 font-mono text-[11px] text-ink-3">{retentionStatusText(storedBytes)}</span>
     </div>
     {fieldError ? (
      <span id={errorID} className="flex items-start gap-1 text-[11px] leading-4 text-destructive">
@@ -678,7 +677,8 @@ export function TrafficRetentionPanel({ settings }: { settings: AsyncState<Setti
      </span>
     ) : (
      <span id={hintID} className="block text-[11px] leading-4 text-ink-3">
-      范围为 {TRAFFIC_RETENTION_MIN_MIB}–1,048,576 MiB。留空恢复默认值（2 GiB）。
+      范围为 {TRAFFIC_RETENTION_MIN_MIB}–1,048,576 MiB；留空恢复默认值（2{'\u00A0'}GiB）。
+      <span className="zrcin-nums"> 当前：{retentionStatusText(storedBytes)}。</span>
      </span>
     )}
    </div>

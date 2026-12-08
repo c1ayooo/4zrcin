@@ -4,7 +4,7 @@
 
 import { useCallback, useEffect, useState } from 'react'
 import { Badge, Button, Callout, EmptyState, Skeleton, StatTile } from '@cyber/ui'
-import { Page, Panel, pageGutter } from '@/components/Page'
+import { Page, Panel } from '@/components/Page'
 import { ProjectSettingsCard } from '@/components/ProjectSettingsCard'
 import { api } from '@/lib/api'
 import { useLoad } from '@/lib/hooks'
@@ -33,8 +33,10 @@ export function ProjectSettings({ current }: { current: string }) {
     round_timeout_seconds: index.data?.round_timeout_seconds ?? 0,
   }
 
-  return <Page title="项目设置" meta={project ? `当前项目 ${project.name}` : undefined}>
-    <div className={`mx-auto w-full max-w-[64rem] space-y-4 ${pageGutter}`}>
+  // 页头不再重复项目名：外壳的项目选择器、面包屑与下面的概览都已指明这是哪个
+  // 项目，窄屏上那一行只会把标题挤成两行。
+  return <Page title="项目设置">
+    <div className="mx-auto w-full max-w-[64rem] space-y-4">
       {index.error && (
         <Callout tone="destructive">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -80,9 +82,11 @@ function ProjectOverview({ project, defaults }: {
   project: ProjectInfo
   defaults: { max_runs: number; round_timeout_seconds: number }
 }) {
-  const roundTimeout = project.round_timeout || durationLabel(defaults.round_timeout_seconds)
+  const roundTimeout = project.round_timeout === '0'
+    ? '不限'
+    : project.round_timeout || durationLabel(defaults.round_timeout_seconds)
   return <Panel
-    title="当前项目"
+    title="项目概览"
     extra={<Badge variant={project.running > 0 ? 'primary' : 'muted'} size="sm">
       {project.running > 0 ? `执行中 ${project.running}` : '未在执行'}
     </Badge>}
@@ -94,11 +98,10 @@ function ProjectOverview({ project, defaults }: {
     </div>
     {project.scope && <p className="zrcin-break text-caption text-ink-2"><span className="text-ink-3">范围：</span>{project.scope}</p>}
     {project.description && <p className="zrcin-break text-body text-ink-2">{project.description}</p>}
-    <div className="grid grid-cols-2 gap-x-4 gap-y-4 border-t border-hairline pt-4 @md:grid-cols-4">
+    <div className="grid grid-cols-2 gap-x-4 gap-y-4 border-t border-hairline pt-4 @md:grid-cols-3">
       <StatTile label="意图" value={project.intents} />
       <StatTile label="事实" value={project.facts} />
       <StatTile label="证据" value={project.evidence} />
-      <StatTile label="执行中" value={project.running} />
       <StatTile
         label="生效并发"
         value={project.max_runs_effective || '不限'}

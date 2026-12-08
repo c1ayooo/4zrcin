@@ -111,10 +111,12 @@ if (themeArg && themeArg !== 'dark' && themeArg !== 'light') throw Error('bad --
 // Page table used by both the original gallery and the parameterized runs.
 const PAGES = {
   fleet: { route: '/g/?view=fleet', expected: '运行时间线', name: 'fleet.png', height: 900 },
-  settings: { route: '/g/?view=settings', expected: '统一模型连接', name: 'models.png', height: 1000 },
+  settings: { route: '/g/?view=settings', expected: 'LLM 供应商', name: 'models.png', height: 1000 },
   workers: { route: '/p/fixture/?view=runs&tab=workers', expected: '核对账户访问边界', name: 'workers.png', height: 1000 },
   projects: { route: '/g/?view=projects', expected: '应用安全评估示例', name: 'projects.png', height: 640 },
   overview: { route: '/p/fixture/?view=overview', expected: '项目状态', name: 'overview.png', height: 900 },
+  // 项目设置只汇总 shell 所在的这个项目：概览在上、派发默认值在下，没有项目列表。
+  'settings-project': { route: '/p/fixture/?view=settings', expected: '派发默认值', name: 'settings-project.png', height: 900 },
   state: { route: '/p/fixture/?view=state', expected: '核对账户访问边界', name: 'state.png', height: 900 },
   runs: { route: '/p/fixture/?view=runs', expected: '事件流', name: 'runs.png', height: 900 },
   messages: { route: '/p/fixture/?view=messages', expected: '事实质量修正已完成', name: 'messages.png', height: 900 },
@@ -166,6 +168,9 @@ const project = { id: 'fixture', name: '应用安全评估示例', created: at, 
   intents: 3, facts: 6, evidence: 4, running: 1, max_runs_effective: 3,
   // No override: this project follows the instance default (on).
   reviews_disabled: null, reviews_disabled_effective: true };
+// 单独渲染项目设置页时给这个项目两条覆盖值：并发表明「项目覆盖」，单轮时限
+// 用 0（不限）。截图与单元测试都要覆盖非默认分支，而不是只拍到「跟随实例」。
+if (selectedPages.includes('settings-project')) Object.assign(project, { max_runs: 2, max_runs_effective: 2, round_timeout: '0' });
 // Historical per-run model metadata (profile/resolved_profile) is not part of
 // current runs; synthetic rows carry only what the console still shows today.
 const workers = [
@@ -637,6 +642,15 @@ function api(url) {
       provider:'openai', base_url:'https://gateway.example.test/v1', context_window:128000, path: '~/.cyber/cyber.yaml',
       // Instance default for reviews; per-project overrides are separate.
       reviews_disabled: false };
+    // 模型连接现在是账号链：缺 `run`/`current` 会让设置页在渲染时抛错。
+    case 'llm-route': return {
+      connections: [{ id: 'c_fixture', label: '示例网关', base_url: 'https://gateway.example.test/v1',
+        provider: 'openai', model: 'example-model', context_window: 128000 }],
+      keys: [{ id: 'k_fixture', connection_id: 'c_fixture', label: '示例账号', hint: '····0000' }],
+      run: {}, managed: true,
+      current: { key_id: 'k_fixture', label: '示例账号', base_url: 'https://gateway.example.test/v1',
+        model: 'example-model', provider: 'openai', key_hint: '····0000', configured: true },
+    };
     case 'workers': return { workers, count: workers.length };
     case 'peers': return { mode: 'open', peer_policy: { mode: 'open', allow: [] } };
     case 'participants': return { participants: [

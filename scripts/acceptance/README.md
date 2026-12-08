@@ -39,6 +39,7 @@ node scripts/acceptance/console-gallery.cjs
 
 - `messages-ui.cjs` 针对的通信页在当前构建里不存在，`?view=messages` 跳到运行页。
 - `nav-ui.cjs` 断言 12 个导航项，项目内导航现在是 11 项。
+- `settings-ui.cjs` 针对已移除的单连接模型表单与设置页里的「项目设置」分栏；模型连接现在是账号链，项目设置是项目壳的独立页。
 - `chat-ui.cjs` 假定统一下发框在通信页，下发框现在在概览页。
 - `focus-context-ui.cjs` 针对的焦点面板不被任何页面引用。
 - `upgrade-ui.cjs` 含针对通信页的检查（发件人、收件人与群发）。

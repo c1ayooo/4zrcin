@@ -63,16 +63,10 @@ export function ProjectSettingsCard({ project, defaults, onSaved, onDirty }: {
   }
 
   return <Panel
-    title={<span className="break-all">{project.name}</span>}
-    extra={
-      <div className="flex flex-wrap items-center justify-end gap-1.5">
-        <Badge variant="muted" size="sm">执行中 {project.running}</Badge>
-        {dirty && <Badge variant="warning" size="sm">未保存</Badge>}
-      </div>
-    }
+    title="派发默认值"
+    extra={dirty ? <Badge variant="warning" size="sm">未保存</Badge> : undefined}
     bodyClassName="@container space-y-4"
   >
-    <div className="break-all font-mono text-[11px] leading-4 text-ink-3">{project.id}</div>
     <fieldset disabled={busy} className="min-w-0 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-hairline bg-surface-2/40 px-3 py-2 text-caption text-ink-2">
         <span>在项目文档中编辑起点、终点与内置约束。</span>
