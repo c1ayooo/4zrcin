@@ -947,7 +947,9 @@ export const api = {
   /** Generation-time check: the same evidence verification the report itself
    *  runs, so a missing original or altered digest is shown before the run. */
   reportPrecheckEvidence: () => get<ReportPrecheck>(`${pbase()}/api/reports/precheck?evidence=1`),
-  createReport: () => post<{ queued: boolean; run_id: string }>(`${pbase()}/api/reports`),
+  /** push=true 走自动入口：落盘后由自动报告编排发布到开启 auto_report 的通道。 */
+  createReport: (push?: boolean) =>
+    post<{ queued: boolean; run_id: string }>(`${pbase()}/api/reports`, push ? { push: true } : undefined),
   report: (id: string) => get<ReportMeta>(`${pbase()}/api/reports/${encodeURIComponent(id)}`),
   // A body is only served for a report that passed its own checks and still
   // matches the ledger; anything else comes back as 409 with the reason, which

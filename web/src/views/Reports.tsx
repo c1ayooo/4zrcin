@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUpRight, CheckCircle2, Download, FileText, Plus, XCircle } from 'lucide-react'
+import { ArrowUpRight, CheckCircle2, Download, FileText, Plus, Send, XCircle } from 'lucide-react'
 import {
   Badge,
   Button,
@@ -94,16 +94,19 @@ export function Reports({
   const [evidenceIssue, setEvidenceIssue] = useState<EvidenceProblemView[]>([])
   const queueLock = useRef(false)
 
-  /** Queue the actual report run (the "生成报告" path, and "仍然生成"). */
-  async function queueReport() {
+  /** Queue the actual report run (the "生成报告" path, and "仍然生成").
+   *  push=true 时走自动入口，落盘后发布到开启自动报告的 IM 通道。 */
+  async function queueReport(push = false) {
     if (queueLock.current) return
     queueLock.current = true
     setBusy(true)
     setNote('')
     setFailure('')
     try {
-      const { run_id } = await api.createReport()
-      setNote('已排入生成队列：一次独立的报告撰写运行（不占用指挥官/执行者），写完才出现在列表里。')
+      const { run_id } = await api.createReport(push)
+      setNote(push
+        ? '已排入生成队列：报告写完后会发布到开启了自动报告的通知通道（如飞书知识库）。'
+        : '已排入生成队列：一次独立的报告撰写运行（不占用指挥官/执行者），写完才出现在列表里。')
       setPendingReport(run_id)
       list.reload()
       progress.reload()
@@ -188,9 +191,14 @@ export function Reports({
     <Page
       title="报告"
       actions={
-        <Button size="sm" onClick={generate} disabled={busy || !!generating || !!pendingReport}>
-          <Plus className="h-3.5 w-3.5" /> {busy ? '提交中…' : generating ? '生成中…' : pendingReport ? '已排队' : '生成报告'}
-        </Button>
+        <>
+          <Button size="sm" variant="outline" onClick={() => queueReport(true)} disabled={busy || !!generating || !!pendingReport}>
+            <Send className="h-3.5 w-3.5" /> 生成并推送
+          </Button>
+          <Button size="sm" onClick={generate} disabled={busy || !!generating || !!pendingReport}>
+            <Plus className="h-3.5 w-3.5" /> {busy ? '提交中…' : generating ? '生成中…' : pendingReport ? '已排队' : '生成报告'}
+          </Button>
+        </>
       }
     >
       {/* The page never presents the current entries as a finished report

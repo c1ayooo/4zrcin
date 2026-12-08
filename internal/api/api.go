@@ -3369,12 +3369,28 @@ func (s *Server) listReviews(w http.ResponseWriter, r *http.Request) {
 // createReport starts one report run. Generating a report is a real harness run,
 // so the caller gets 202 and polls the list; preflight failures are answered
 // synchronously because they need a fix in the ledger, not a poll.
+//
+// body {"push":true} 走自动入口（StartProjectAuto）：落盘后由自动报告编排把
+// 报告发布到开启 auto_report 的通道并推送。默认 false 保持「手动出稿只落
+// 平台」——连带推送是明确选择，不是副作用。
 func (s *Server) createReport(w http.ResponseWriter, r *http.Request) {
 	if s.Reports == nil {
 		writeErr(w, 503, "报告未启用（未找到 harness）")
 		return
 	}
-	runID, err := s.Reports.Start(s.Ctx, func(err error) { log.Printf("report: %v", err) })
+	var in struct {
+		Push bool `json:"push"`
+	}
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&in) // 空 body 合法：默认不推送
+	}
+	start := func() (string, error) { return s.Reports.Start(s.Ctx, func(err error) { log.Printf("report: %v", err) }) }
+	if in.Push {
+		start = func() (string, error) {
+			return s.Reports.StartProjectAuto(s.Ctx, func(err error) { log.Printf("report: %v", err) })
+		}
+	}
+	runID, err := start()
 	if err != nil {
 		writeErr(w, 409, err.Error())
 		return
