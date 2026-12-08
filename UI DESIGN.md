@@ -56,6 +56,7 @@
   - 移动 `<1024px`：52px 顶栏 + `Sheet side="left"` 抽屉（宽 280px，最大 85vw），点击导航项/视图变宽自动关闭，抽屉不提供收缩形态。
   - rail 内容自上而下：Brand（84px 宽）→ 收起开关 → 标题 → context（项目壳）→ 导航项 → footer（`mt-auto`，收起时隐藏）。
 - `[已确认]` 全局壳导航是扁平 7 项（态势/项目/世界知识/漏洞库/规则库/通知中心/设置，`GlobalShell.tsx:28-36`）；项目壳导航 11 项分 3 组（项目现场/发现与证据/指挥与运行，`GraphView.tsx:124-145`）。会话页并入会话对话面（`web/src/console/ConsoleView.tsx`）；3 个合并页通过 `?tab=` 二级切换：执行环境 6 tab（节点/会话/终端/REPL/工具与能力/扫描作业，`GraphView.tsx:153`、`views/ExecutionEnv.tsx:15`）、决策 2 tab（`GraphView.tsx:154`）、证据 3 tab（`GraphView.tsx:155`）。战场知识页另有页内两级 tab（打法知识/经验库，`views/Playbooks.tsx:71,217-228`）。
+- `[已确认]` 项目壳的「项目设置」页只呈现当前项目：项目概览（范围、简报、账本计数、生效默认值）与该项目派发默认值汇总在同一页；不列实例全部项目，也不读 `?project=`。跨项目切换由外壳的项目选择器负责（`views/ProjectSettings.tsx`、`tests/project-settings-view.test.ts`）。
 - `[已确认]` 页面 chunk 一律 `lazy` 加载，`Suspense` fallback 为 `PageSkeleton`，hover/focus 预取（`GlobalShell.tsx:43-66,120-163`）。
 
 ### 4.2 Page 契约
@@ -67,6 +68,7 @@
   - `chrome.error`（项目级错误）渲染在 header 下方，destructive Callout（`Page.tsx:155-159`）。
 - `[已确认]` **页面左右留白统一**：`pageGutter = 'px-3.5 sm:px-6 lg:px-8 min-[2200px]:px-10'`（`Page.tsx:29`）。
 - `[已确认]` `Panel` 是唯一卡片配方：`section.zrcin-panel`（card 底 + hairline 边 + 1px 阴影）+ 可选 `zrcin-panel-header`（surface-2 42% 混色条）+ `p-4` body（`Page.tsx:186-210`；`app.css:379-394`）。
+- `[已确认]` 设置页多面板 tab 用显式列容器承载同列面板（当前「工具与扩展」「运行与围栏」）：列内纵向堆叠，不让 CSS Grid 行高把短面板顶到行首形成空档（`views/Settings.tsx` 的 `SettingsColumn`、`tests/fa1-settings-ui.test.ts`）。
 - `[合法变体]` **页面最大宽度逐页设定**（信息密度不同）：Overview 1680px、Projects/Fleet 1440px、Messages 96rem、Settings 104rem、Access 1200px（`views/Overview.tsx:200-237`、`views/Projects.tsx:208-298`、`views/Settings.tsx:60-101` 等）。新页面按内容密度自选一个相近值，不必对齐到单一数字。
 
 ### 4.3 信息层级（文字角色）

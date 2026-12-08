@@ -395,3 +395,26 @@ test('every select label is inside a select group', async () => {
   // SelectLabel currently has no user (the model card moved to the route card);
   // the scan stays so a future label cannot reintroduce the crash.
 })
+
+test('the tools tab stacks panels in columns instead of leaving a grid-row gap', async () => {
+  // 回归：四个面板曾是四个直接 grid 子项，items-start 让“可选工具”停在行首，
+  // 行高却由左侧“扩展工具”撑高，红框里出现大块空白。显式两列把同列面板首尾
+  // 相接，短面板不再被兄弟面板的行高拖出空档。
+  const source = await readFile(fileURLToPath(new URL('../src/views/Settings.tsx', import.meta.url)), 'utf8')
+  const start = source.indexOf('id="settings-panel-tools"')
+  const end = source.indexOf('id="settings-panel-recon"')
+  assert.ok(start >= 0 && end > start)
+  const tools = source.slice(start, end)
+  assert.equal((tools.match(/<SettingsColumn>/g) ?? []).length, 2,
+    'tools panels must be grouped into two explicit columns')
+  const extensions = tools.indexOf('<ExtensionsPanel')
+  const gateway = tools.indexOf('<GatewayPanel')
+  const optional = tools.indexOf('<OptionalToolsPanel')
+  const skills = tools.indexOf('<SkillsPanel')
+  const firstColumnEnd = tools.indexOf('</SettingsColumn>', extensions)
+  assert.ok(extensions >= 0 && gateway > extensions && gateway < firstColumnEnd,
+    'the tall gateway belongs under the extensions panel in one column')
+  assert.ok(optional > firstColumnEnd && skills > optional &&
+    tools.indexOf('</SettingsColumn>', optional) > skills,
+    'optional tools and skills share the other column with no row gap')
+})

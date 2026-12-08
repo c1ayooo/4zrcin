@@ -204,7 +204,7 @@ const VIEW_ALIASES: Record<string, { view: ViewID; tab?: TabID }> = {
 // authorization request (Access), a stale goal receipt (状态) and one fact's
 // claim/review/evidence panel (图谱). All are the same param-on-existing-view
 // pattern as `run`/`intent` — no new route.
-const RECORD_KEYS = ['run', 'run_group', 'intent', 'vuln', 'call', 'session', 'id', 'goal', 'fact', 'report', 'participant', 'project'] as const
+const RECORD_KEYS = ['run', 'run_group', 'intent', 'vuln', 'call', 'session', 'id', 'goal', 'fact', 'report', 'participant'] as const
 type RecordKey = (typeof RECORD_KEYS)[number]
 
 const RECORD_OWNERS: Record<RecordKey, ViewID> = {
@@ -227,8 +227,6 @@ const RECORD_OWNERS: Record<RecordKey, ViewID> = {
   // entry, so Back reopens the same report instead of the bare list.
   report: 'reports',
   participant: 'runs',
-  // 项目设置页编辑的项目：缺省是当前项目，侧栏可换，切走时由 openView 清理。
-  project: 'settings',
 }
 
 /** `#new` opens the create-intent dialog; it is not a node selection. */

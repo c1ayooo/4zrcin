@@ -86,6 +86,10 @@ function useSettingsDraft(current: string | undefined) {
   return { draft, setDraft, dirty, busy, accept, begin, end }
 }
 
+/** 多面板 tab 的显式列：同列面板纵向堆叠，不让 CSS Grid 的行高把短面板顶到行首。 */
+function SettingsColumn({ children }: { children: ReactNode }) {
+  return <div className="flex min-w-0 flex-col gap-4">{children}</div>
+}
 
 export function SettingsPage() {
  const settings = useLoad(api.settings, [])
@@ -112,10 +116,14 @@ export function SettingsPage() {
     <HubConfigPanel settings={settings} />
    </div>
    <div role="tabpanel" id="settings-panel-tools" aria-labelledby="settings-tab-tools" hidden={tab !== 'tools'} className="grid items-start gap-4 @min-[70rem]:grid-cols-2">
-    <ExtensionsPanel settings={settings} />
-    {settings.data && <OptionalToolsPanel settings={settings} />}
-    {settings.data?.gateway && <GatewayPanel settings={settings} />}
-    <SkillsPanel />
+    <SettingsColumn>
+     <ExtensionsPanel settings={settings} />
+     {settings.data?.gateway && <GatewayPanel settings={settings} />}
+    </SettingsColumn>
+    <SettingsColumn>
+     {settings.data && <OptionalToolsPanel settings={settings} />}
+     <SkillsPanel />
+    </SettingsColumn>
    </div>
    <div role="tabpanel" id="settings-panel-recon" aria-labelledby="settings-tab-recon" hidden={tab !== 'recon'} className="grid items-start gap-4 @min-[70rem]:grid-cols-2">
     <ReconCard settings={settings} />
@@ -125,13 +133,17 @@ export function SettingsPage() {
     {settings.data && <TrafficRetentionPanel settings={settings} />}
    </div>
    <div role="tabpanel" id="settings-panel-ops" aria-labelledby="settings-tab-ops" hidden={tab !== 'ops'} className="grid items-start gap-4 @min-[70rem]:grid-cols-2">
-    <RuntimeConcurrencyPanel runtime={runtime} />
-    {settings.data && <ObservabilityPanel settings={settings} />}
-    <RedlinesPanel />
-    {settings.data?.guardrail && <GuardrailPolicyCard
-     guardrail={settings.data.guardrail}
-     onSaved={settings.data.guardrail_editable ? settings.setData : undefined}
-    />}
+    <SettingsColumn>
+     <RuntimeConcurrencyPanel runtime={runtime} />
+     {settings.data && <ObservabilityPanel settings={settings} />}
+    </SettingsColumn>
+    <SettingsColumn>
+     <RedlinesPanel />
+     {settings.data?.guardrail && <GuardrailPolicyCard
+      guardrail={settings.data.guardrail}
+      onSaved={settings.data.guardrail_editable ? settings.setData : undefined}
+     />}
+    </SettingsColumn>
    </div>
    <div role="tabpanel" id="settings-panel-account" aria-labelledby="settings-tab-account" hidden={tab !== 'account'} className="space-y-4">
     <AccountPanel />
