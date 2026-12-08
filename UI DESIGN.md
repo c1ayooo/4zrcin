@@ -50,11 +50,11 @@
 ### 4.1 应用外壳
 
 - `[已确认]` 无路由库，URL 是唯一状态源：`/p/<id>/` 进项目壳（`GraphView`），否则 `/g/` 进全局壳（`GlobalShell`）；视图切换 = `?view=` / `?tab=` 参数，导航走 `history.pushState` + 自定义事件 `zrcin:navigate`，React 用 `useSyncExternalStore` 订阅（`web/src/App.tsx:60-68`；`web/src/lib/navigation.ts:28-33`；`web/src/lib/hooks.ts:16-19`；`web/src/lib/api.ts:220-223`）。
-- `[已确认]` 两个外壳同构：`flex h-full flex-col lg:flex-row`，左侧 `ConsoleRail`，右侧内容列（`web/src/views/GlobalShell.tsx:103-189`；`web/src/views/GraphView.tsx:908-1039`）。
+- `[已确认]` 两个外壳同构：根容器 `flex h-full w-full flex-col gap-3 overflow-hidden p-3 lg:flex-row`（先给四周 12px，侧栏与内容列都不贴屏幕边），左侧 `ConsoleRail`，右侧内容列（`web/src/views/GlobalShell.tsx`；`web/src/views/GraphView.tsx`）。
 - `[已确认]` `ConsoleRail` 三形态（`web/src/components/ConsoleRail.tsx`）：
-  - 桌面 `≥1024px`：`<aside>` 宽 216px，`xl` 起 228px；可收起为 56px 图标条（品牌字标、组标题、项目切换与页脚隐藏，`SideNav` 退化为居中图标、label 转 title 提示），偏好存 `localStorage['zrcin-rail-collapsed']`，两个壳共享；
-  - 移动 `<1024px`：52px 顶栏 + `Sheet side="left"` 抽屉（宽 280px，最大 85vw），点击导航项/视图变宽自动关闭，抽屉不提供收缩形态。
-  - rail 内容自上而下：Brand（84px 宽）→ 收起开关 → 标题 → context（项目壳）→ 导航项 → footer（`mt-auto`，收起时隐藏）。
+  - 桌面 `≥1024px`：`<aside>` 是浮置卡片——`rounded-xl border border-hairline shadow-soft` + `overflow-hidden`，宽 216px、`xl` 起 228px；可收起为 56px 图标条（品牌字标、组标题、项目切换与页脚隐藏，`SideNav` 退化为居中图标、label 转 title 提示），偏好存 `localStorage['zrcin-rail-collapsed']`，两个壳共享；
+  - 移动 `<1024px`：顶栏也是浮置圆角卡片（`mx` 与页头同边），高度与页头一致（`pageHeaderMinHeight`），加 `Sheet side="left"` 抽屉（宽 280px，最大 85vw），点击导航项/视图变宽自动关闭，抽屉不提供收缩形态。
+  - rail 内容自上而下：Brand（84px 宽）→ 收起开关 → 标题 → context（项目壳）→ 导航项 → footer（`mt-auto`，收起时隐藏）。品牌行直接复用 `pageHeaderMinHeight`，与工作区页头同高、同一条顶边（基础 61px、≥1440px 63px、≥2200px 65px）。
 - `[已确认]` 全局壳导航是扁平 7 项（态势/项目/世界知识/漏洞库/规则库/通知中心/设置，`GlobalShell.tsx:28-36`）；项目壳导航 11 项分 3 组（项目现场/发现与证据/指挥与运行，`GraphView.tsx:124-145`）。会话页并入会话对话面（`web/src/console/ConsoleView.tsx`）；3 个合并页通过 `?tab=` 二级切换：执行环境 6 tab（节点/会话/终端/REPL/工具与能力/扫描作业，`GraphView.tsx:153`、`views/ExecutionEnv.tsx:15`）、决策 2 tab（`GraphView.tsx:154`）、证据 3 tab（`GraphView.tsx:155`）。战场知识页另有页内两级 tab（打法知识/经验库，`views/Playbooks.tsx:71,217-228`）。
 - `[已确认]` 项目壳的「项目设置」页只呈现当前项目，按「起飞前检查」的顺序排：项目概览（名称、围栏与目标状态徽标、范围、简报、三项派发参数）→ 任务定义摘要（起点/目标/约束，只读，目标行带状态）→ 围栏编辑器与出口代理 → 派发默认值；不列实例全部项目，也不读 `?project=`。跨项目切换由外壳的项目选择器负责。页头不再用 meta 重复项目名（外壳选择器、面包屑与概览都已指明）；概览指标只留派发参数三项（生效并发/单轮时限/创建日期，`@sm` 起一行三列），账本计数在页头条、不重复，「执行中」只由标题徽标表达；围栏与目标的状态句先于任何计数，因为这一页先回答「能不能继续跑」（`views/ProjectSettings.tsx`、`tests/project-settings-view.test.ts`）。
 - `[已确认]` 页面 chunk 一律 `lazy` 加载，`Suspense` fallback 为 `PageSkeleton`，hover/focus 预取（`GlobalShell.tsx:43-66,120-163`）。
@@ -63,14 +63,14 @@
 
 - `[已确认]` 所有页面头部走 `Page` 组件（`web/src/components/Page.tsx:57-175`）：
   - 提供 全站唯一 `<main id="zrcin-main" tabIndex={-1}>` landmark，skip link 指向它（`main.tsx:37-57`；`ConsoleRail.tsx:8-14`）。
-  - 头部一行：eyebrow（11px，项目名或「全局控制台」）+ `/` + `<h1>`（20px/600，2200px+ 24px）+ status；右侧账本计数 → meta → controls → actions。**页头高度全站唯一**：唯一来源 `pageHeaderMinHeight = min-h-[calc(var(--zrcin-control-sm,32px)+29px)]`（`Page.tsx:38`，即 control-sm 内容行 + 上下 14px 内边距 + 1px 边线：基础 61px、≥1440px 63px、≥2200px 65px），内容行垂直居中，不随内容变高。**≥1024px（lg，桌面 rail 布局）页头永远一行**：header 从 lg 起 `flex-nowrap`，账本计数、meta、actions 是 header 的直接子项（不嵌套右列——嵌套层的 min-content 会让 flexbox 对「谁还能让」说谎），让位顺序就是兄弟收缩权重，由 flexbox 直接执行：① 页面 meta 从 lg 起常驻行上且不换行——没有任何「到某个宽度才出现」的开关，放得下完整显示，放不下最先让光（`shrink-10`、下限为零），有多少余量显示多少，逐项截断出省略号、完整文字进 title（`Page` 把每个 meta 项包进 `min-w-0 truncate` 的壳并从节点取纯文本作 title，fragment 逐层拆开到叶子）；② 账本计数（`BoardCounters`）xl 以下自折进下拉、只留「在跑 N」——xl 以下含 1024px 以下的移动布局都折叠，下拉面板锚在触发器右侧（窄视口下触发器贴近行尾，左锚会把 240px 面板伸出屏幕）；两态都 `shrink-0`，只在断点处切换，不被逐像素压扁；③ eyebrow 项目名在 meta 让光后收缩（名字列 `shrink-1`、下限为网格 min-content），全名进 title；④ 「指挥官请求停止」等宽徽章截断，全文在 title。标题与状态徽章永不收缩：标题组在 lg 是一张网格（`grid-cols-[minmax(0,auto)_auto_max-content]`）——eyebrow 轨道 `minmax(0,auto)` 对列下限贡献为零，标题轨道 `auto`、状态轨道 `max-content`（CJK 的 min-content 是单字，`auto` 会把「运行中」挤成竖排），名字列的下限因此精确等于「斜线+标题+状态」；h1 `lg:whitespace-nowrap`，controls/actions 组 `shrink-0` 且不带 `min-w-0`（组的 min-content 就是按钮全宽，是诚实的收缩终点）。<1024px 的移动布局（顶栏 + 抽屉）仍允许整行换行（meta 行在移动端跟随基线换行显示），是换行撑高的唯一合法场景。`Page` 没有 `subtitle` / `headerClassName`——副标题一律删除（数据迁 `meta`、说明直接删），页头也不能被单独压矮。回归测试 `web/tests/page-header.test.ts`。
+  - 头部一行：eyebrow（11px，项目名或「全局控制台」）+ `/` + `<h1>`（20px/600，2200px+ 24px）+ status；右侧账本计数 → meta → controls → actions → 主题开关 → 登出。**页头高度全站唯一**：唯一来源 `pageHeaderMinHeight = min-h-[calc(var(--zrcin-control-sm,32px)+29px)]`（`Page.tsx:38`，即 control-sm 内容行 + 上下 14px 内边距 + 1px 高度余量：基础 61px、≥1440px 63px、≥2200px 65px），内容行垂直居中，不随内容变高。**页头是浮置卡片**：`rounded-xl` + `ring-1 ring-hairline` + `shadow-soft`，左右 `mx-3.5 sm:mx-6 lg:mx-8 min-[2200px]:mx-10` 与 body 的 `pageGutter` 同值，外沿和内容卡片重合；`ring` 是阴影不占布局高度；顶部留白由外壳根容器的 `p-3` 提供，页头自己不加 `mt`。卡片内 `px-4`，标题与卡片正文落在同一条内边线。**≥1024px（lg，桌面 rail 布局）页头永远一行**：header 从 lg 起 `flex-nowrap`，账本计数、meta、actions 是 header 的直接子项（不嵌套右列——嵌套层的 min-content 会让 flexbox 对「谁还能让」说谎），让位顺序就是兄弟收缩权重，由 flexbox 直接执行：① 页面 meta 从 lg 起常驻行上且不换行——没有任何「到某个宽度才出现」的开关，放得下完整显示，放不下最先让光（`shrink-10`、下限为零），有多少余量显示多少，逐项截断出省略号、完整文字进 title（`Page` 把每个 meta 项包进 `min-w-0 truncate` 的壳并从节点取纯文本作 title，fragment 逐层拆开到叶子）；② 账本计数（`BoardCounters`）xl 以下自折进下拉、只留「在跑 N」——xl 以下含 1024px 以下的移动布局都折叠，下拉面板锚在触发器右侧（窄视口下触发器贴近行尾，左锚会把 240px 面板伸出屏幕）；两态都 `shrink-0`，只在断点处切换，不被逐像素压扁；③ eyebrow 项目名在 meta 让光后收缩（名字列 `shrink-1`、下限为网格 min-content），全名进 title；④ 「指挥官请求停止」等宽徽章截断，全文在 title。标题与状态徽章永不收缩：标题组在 lg 是一张网格（`grid-cols-[minmax(0,auto)_auto_max-content]`）——eyebrow 轨道 `minmax(0,auto)` 对列下限贡献为零，标题轨道 `auto`、状态轨道 `max-content`（CJK 的 min-content 是单字，`auto` 会把「运行中」挤成竖排），名字列的下限因此精确等于「斜线+标题+状态」；h1 `lg:whitespace-nowrap`，controls/actions 组 `shrink-0` 且不带 `min-w-0`（组的 min-content 就是按钮全宽，是诚实的收缩终点）。<1024px 的移动布局（顶栏 + 抽屉）仍允许整行换行（meta 行在移动端跟随基线换行显示），是换行撑高的唯一合法场景。`Page` 没有 `subtitle` / `headerClassName`——副标题一律删除（数据迁 `meta`、说明直接删），页头也不能被单独压矮。回归测试 `web/tests/page-header.test.ts`。
   - `scroll` 默认 `true`：Page body 承担滚动并按 URL 记忆阅读位置（`useScrollMemory`，`web/src/lib/view-memory.ts:85-98`）；`scroll={false}` 时页面自管滚动（现状使用者：Overview、Runs、Messages、GraphPanel 等，见 `views/*.tsx`）。
   - `chrome.error`（项目级错误）渲染在 header 下方，destructive Callout（`Page.tsx:155-159`）。
 - `[已确认]` **页面左右留白统一**：`pageGutter = 'px-3.5 sm:px-6 lg:px-8 min-[2200px]:px-10'`（`Page.tsx:29`）。
 - `[已确认]` `Panel` 是唯一卡片配方：`section.zrcin-panel`（card 底 + hairline 边 + 1px 阴影）+ 可选 `zrcin-panel-header`（surface-2 42% 混色条）+ `p-4` body（`Page.tsx:186-210`；`app.css:379-394`）。
 - `[已确认]` 设置页多面板 tab 用显式列容器承载同列面板（当前「工具与扩展」「运行与围栏」）：列内纵向堆叠，不让 CSS Grid 行高把短面板顶到行首形成空档（`views/Settings.tsx` 的 `SettingsColumn`、`tests/fa1-settings-ui.test.ts`）。
 - `[已确认]` 只有一个面板的 tab（测绘源）让它占满两列，卡内再分「来源密钥」与「出网与限额」两段并排；所有凭据来源（hunter/tavily 与引擎声明的其余来源）共用一种行——标签 + 密钥框 + 行尾清除，明文开关只有一个、作用于整张表（`views/Settings.tsx` 的 `credentialRow`、`tests/recon-card.test.ts`）。
-- `[合法变体]` **页面最大宽度逐页设定**（信息密度不同）：Overview 1680px、Projects/Fleet 1440px、Messages 96rem、Settings 104rem、Access 1200px（`views/Overview.tsx:200-237`、`views/Projects.tsx:208-298`、`views/Settings.tsx:60-101` 等）。新页面按内容密度自选一个相近值，不必对齐到单一数字。
+- `[合法变体]` **页面最大宽度逐页设定**（信息密度不同）：Overview 1680px、Projects/Fleet 1440px、Messages 96rem、Settings 104rem；项目壳的内容页（项目文档、规则库、访问与交接等）不设居中限宽，直接用 `Page` 的左右边，内容与页头标题同一条左边缘（`views/Overview.tsx:200-237`、`views/Projects.tsx:208-298`、`views/Settings.tsx:60-101` 等）。新页面按内容密度自选一个相近值，不必对齐到单一数字；确需限宽时用左对齐的 `max-w`，不写 `mx-auto` 居中缩进。
 
 ### 4.3 信息层级（文字角色）
 
@@ -91,6 +91,8 @@
   - 深色：accent ink / 2px 标记 / focus ring 用 `--primary: #f2554d`；CTA 实心用 `--primary-solid: #c93430`（白字 AA 4.9:1）、hover `#d63a35`（`app.css:110-116`）。
   - 浅色：`--primary: #c92a2a`，solid/hover `#c92a2a`/`#b32525`（`app.css:53-58`）。
 - `[已确认]` 文本只用四级 ink：`--ink-1`（主文）、`--ink-2`（次文）、`--ink-3`（caption/eyebrow/占位）、`--ink-disabled` 场景由 opacity 表达（`app.css:75-79`、`133-135`）。
+- `[已确认]` **亮色是象牙白纸面（2026-12-08）**：`--background: #faf6ec`、`--card: #fffdf6`、`--popover: #fffdf6`；surface 阶梯 `#f2ede1 / #fbf7ee / #e9e2d3`；border 阶梯 `#ddd5c4 / #ece5d7 / #d4cbb9`；ink 阶梯 `#1a1815 / #45403a / #6b6458`。所有中性色带一点暖黄，不回到冷蓝灰；`--primary` 仍是 `#c92a2a`（白字 CTA `#c92a2a`/hover `#b32525`）。`ink-3` 在象牙白上 ≥4.5:1，11px meta 也达 AA。
+- `[已确认]` **主题开关只有一个**：`Page` 页头右侧的 `ThemeToggle`（`data-testid="theme-toggle"`，日/月图标，`aria-label` 说明下一步切到哪）；状态由 `ThemeProvider`（`@cyber/theme`）管理，存储键 `aspect-theme`，默认 `dark`，切换时同步 `<html class="dark">` 与 `color-scheme`。`web/index.html` 在首帧前读取同一键：保存为 `light` 时先移除 `.dark`，避免亮色用户看到一帧暗色；`theme-color` 为暗 `#0a0c10` / 亮 `#faf6ec` 两档。回归测试 `web/tests/theme-toggle.test.ts`。
 - `[已确认]` 语义色集合：success / warning / caution / info / review / ai / stopped。其中 `review`（teal）= 独立复核进行中；`stopped`（rose）= 显式停止，不是失败（`app.css:27-32`）。派生半透明一律 `color-mix(in oklab, <token> N%, transparent)`。
 - `[已确认]` 画布状态色映射：意图 running/pending/waiting/done/parked/stopped 与事实类型（vuln/cred/host/service/loot/artifact/note）各有独立色（`web/src/graph/palette.ts:49-98`）。
 - `[合法变体]` 选中态高亮三种形态按控件语义区分：导航当前页 = `aria-current` + 左侧 3px primary 条（`app.css:360-372`）；列表行选中 = `bg-primary/[0.09]` + 左侧 inset 2px primary（`web/packages/ui/src/list-row.tsx:28`）；tab 选中 = `bg-surface-3` + `shadow-soft`，**不用强调色**以保持 CTA 唯一强调（`web/src/components/TabBar.tsx:94-99`）。三类不可互换。
@@ -135,7 +137,7 @@
 1. **固定间距刻度**：只用 4 / 8 / 12 / 16 / 24 / 32px（Tailwind `1/2/3/4/6/8`）。面板 body `p-4`，块间 `gap-4`，卡内行间 `gap-2`/`gap-3`；态势页新增块不再用 `clamp()` 或任意 `[Npx]` 间距。
 2. **文字无衬线、数字等宽**：标签与说明走上表 sans 档位（`text-meta/caption/body`）；计数、日期、比例一律 `font-mono zrcin-nums`，同一列数字右对齐。
 3. **灰阶分层只用一个强调色**：底色 `card/surface-*`、分隔 `hairline`、文字 `ink-1/2/3`；`primary` 只给「正在发生」与「最大一类」（在跑执行、今天那根柱、构成最大条）。趋势不按成功/失败另上红绿——失败数只在 `title` 与读屏摘要里说。
-4. **所有元素共用对齐边**：工具条、指标条、两张图与外层内容列共用 `pageGutter` 与 `gap-4`；构成图标签列固定 72px、计数列 40px；主内容两行从 `xl` 起按 2:1 分。
+4. **所有元素共用对齐边**：工具条、指标条、两张图与外层内容列共用 `pageGutter` 与 `gap-4`；内容列不写 `mx-auto max-w`（宽屏会把整页推到页头右侧），构成图标签列固定 72px、计数列 40px；主内容两行从 `xl` 起按 2:1 分。
 
 四个组件的尺寸：
 

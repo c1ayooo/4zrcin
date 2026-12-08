@@ -3,7 +3,7 @@
 // 曾经每个页面的页头高度随内容走：带副标题的页 80px、副标题折行的页 99px、
 // GraphPanel 用 headerClassName 压到 45px、骨架屏又是第三种 padding —— 切页时
 // 横幅每次都跳。现在高度只有一个来源 `pageHeaderMinHeight`
-// （control-sm 行 + 上下 14px 内边距 + 1px 边线 = calc(var(--zrcin-control-sm,32px)+29px)），
+// （control-sm 行 + 上下 14px 内边距 + 1px 余量 = calc(var(--zrcin-control-sm,32px)+29px)），
 // `Page` 与 `PageSkeleton` 共用；`Page` 不再接受 `subtitle` / `headerClassName`，
 // 「页头带副标题」和「单独压矮某个页头」这两种状态在类型与源码层面都无法表达。
 //
@@ -134,6 +134,43 @@ test('the header height has one source, consumed by Page, PageSkeleton and Boot'
   }
 })
 
+test('the floating header shares the card edges, and the rail logo block shares its height', async () => {
+  // 失败原因：页头曾是一条通栏的底边线，内容卡片却在 pageGutter 之内——宽屏上
+  // 标题比卡片多出一个页边；侧栏贴边站立，logo 区与页头高度各写各的。
+  const page = await readSource('../src/components/Page.tsx')
+  const skeleton = await readSource('../src/components/PageSkeleton.tsx')
+  const rail = await readSource('../src/components/ConsoleRail.tsx')
+  const graph = await readSource('../src/views/GraphView.tsx')
+  const global = await readSource('../src/views/GlobalShell.tsx')
+
+  assert.ok(
+    page.includes("export const pageGutter = 'px-3.5 sm:px-6 lg:px-8 min-[2200px]:px-10'"),
+    'the body still owns the one horizontal gutter',
+  )
+  for (const [name, source] of [['Page.tsx', page], ['PageSkeleton.tsx', skeleton]] as const) {
+    for (const edge of ['mx-3.5', 'sm:mx-6', 'lg:mx-8', 'min-[2200px]:mx-10']) {
+      assert.ok(source.includes(edge), `${name} floats the header on the same ${edge} edge as the cards`)
+    }
+    assert.equal(source.includes('border-b border-hairline py-3.5'), false, `${name} no longer paints a full-bleed divider`)
+  }
+
+  assert.ok(rail.includes('pageHeaderMinHeight'), 'the rail reads the header height from Page')
+  assert.ok(
+    (rail.match(/pageHeaderMinHeight/g) ?? []).length >= 3,
+    'the desktop brand block and the mobile bar both use the shared height',
+  )
+  assert.ok(
+    rail.includes('overflow-hidden rounded-xl border border-hairline shadow-soft'),
+    'the rail is a floating card rounded on all four corners',
+  )
+  for (const [name, source] of [['GraphView.tsx', graph], ['GlobalShell.tsx', global]] as const) {
+    assert.ok(
+      source.includes('gap-3 overflow-hidden p-3 lg:flex-row'),
+      `${name} insets the rail and the work column by the same shell padding`,
+    )
+  }
+})
+
 test('from lg up the header is one line, and the title is the slot that never yields', async () => {
   // 失败原因：1024–1439 宽的页头会在三层各自换行（标题组内、meta 行内、右列整列
   // 掉下去），每种页面换与不换取决于自己内容的宽度——页头高度重新随页面漂移。
@@ -141,7 +178,11 @@ test('from lg up the header is one line, and the title is the slot that never yi
   // 边界：只锁 Page 的结构类；各页传进来的 meta/actions 内容写法由量尺实测把关。
   const source = await readSource('../src/components/Page.tsx')
   assert.ok(
-    source.includes('border-b border-hairline py-3.5 lg:flex-nowrap'),
+    source.includes('rounded-xl px-4 py-3.5 shadow-soft ring-1 ring-hairline'),
+    'the header is a floating card; ring draws the edge without changing the height',
+  )
+  assert.ok(
+    source.includes('lg:flex-nowrap'),
     'the header row itself is nowrap from lg (1024px) up',
   )
   assert.ok(

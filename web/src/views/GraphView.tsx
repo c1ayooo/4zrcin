@@ -868,7 +868,7 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
   )
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden lg:flex-row">
+    <div className="flex h-full w-full flex-col gap-3 overflow-hidden p-3 lg:flex-row">
       {/* ---- left rail ---- */}
       <ConsoleRail
         title="项目工作区"

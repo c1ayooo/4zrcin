@@ -36,12 +36,14 @@ function token(name: string, scope: 'light' | 'dark'): string | null {
 test('the component-library tokens keep their exact values in both themes', () => {
   // A representative cross-section: background/card/primary/ink/radius. If a
   // component pass ever needs a new colour it adds one; it never retunes these.
+  // The light theme is the ivory daylight palette (warm canvas, warm white
+  // cards), so its surface values are pinned as warm hex, not cool grey.
   assert.equal(token('--radius', 'light'), '0.5rem')
-  assert.equal(token('--background', 'light'), '#f4f5f7')
-  assert.equal(token('--card', 'light'), '#ffffff')
+  assert.equal(token('--background', 'light'), '#faf6ec')
+  assert.equal(token('--card', 'light'), '#fffdf6')
   assert.equal(token('--primary', 'light'), '#c92a2a')
-  assert.equal(token('--ink-1', 'light'), '#14161b')
-  assert.equal(token('--border', 'light'), '#dfe2e8')
+  assert.equal(token('--ink-1', 'light'), '#1a1815')
+  assert.equal(token('--border', 'light'), '#ddd5c4')
 
   assert.equal(token('--background', 'dark'), '#0a0c10')
   assert.equal(token('--surface-1', 'dark'), '#0d1015')

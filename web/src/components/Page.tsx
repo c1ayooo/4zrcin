@@ -1,6 +1,6 @@
 import { Children, Fragment, createContext, isValidElement, useContext, useId, type ReactNode } from 'react'
-import { LogOut } from 'lucide-react'
-import { cn } from '@cyber/theme'
+import { LogOut, Moon, Sun } from 'lucide-react'
+import { cn, useTheme } from '@cyber/theme'
 import { buttonVariants, Callout } from '@cyber/ui'
 import { useScrollMemory } from '@/lib/view-memory'
 
@@ -62,6 +62,28 @@ function flattenMeta(nodes: ReactNode): ReactNode[] {
   return out
 }
 
+/** 全站唯一的主题开关：放在页头右侧，两个 shell 的每个页面都带着它。
+ *  ThemeProvider 负责持久化与 `.dark` class，这里只说明「下一步切到哪」。 */
+function ThemeToggle() {
+  const { isDark, toggle } = useTheme()
+  const label = isDark ? '切换到亮色' : '切换到暗色'
+  return (
+    <button
+      type="button"
+      onClick={toggle}
+      aria-label={label}
+      title={label}
+      data-testid="theme-toggle"
+      className={cn(
+        buttonVariants({ variant: 'outline', size: 'icon-sm' }),
+        'shrink-0 border-hairline text-ink-3 hover:border-ink-3/50 hover:bg-transparent hover:text-ink',
+      )}
+    >
+      {isDark ? <Sun className="size-4" aria-hidden="true" /> : <Moon className="size-4" aria-hidden="true" />}
+    </button>
+  )
+}
+
 interface PageProps {
   title: string
   /** The project's live stance, in the one slot that never moves: immediately
@@ -104,7 +126,10 @@ export function Page({ title, status, meta, actions, children, scroll = true, cl
           the actions. From lg up the row is nowrap — the height floor
           (pageHeaderMinHeight) is then also the exact height, because nothing
           can wrap; the yieldable slots give way in the order documented below. */}
-      <header className={cn('zrcin-page-header flex shrink-0 flex-wrap items-center gap-x-6 gap-y-2 border-b border-hairline py-3.5 lg:flex-nowrap lg:gap-x-2', pageGutter, pageHeaderMinHeight)}>
+      {/* 浮置页头：与内容卡片共用 pageGutter 的左右边（mx 与 body 的 px 同值），
+          自身是一张圆角卡片。用 ring 而不是 border 画边，布局高度仍只由
+          pageHeaderMinHeight 决定；根壳的 p-3 已给四周留白，这里不再加 mt。 */}
+      <header className={cn('zrcin-page-header mx-3.5 flex shrink-0 flex-wrap items-center gap-x-6 gap-y-2 rounded-xl px-4 py-3.5 shadow-soft ring-1 ring-hairline sm:mx-6 lg:mx-8 lg:flex-nowrap lg:gap-x-2 min-[2200px]:mx-10', pageHeaderMinHeight)}>
         {/* A floor on the name column below lg: without it the right-hand
             counters and actions (533px wide) keep their place and squeeze this
             column to 35px at 640, which printed the project name as 「应用…」.
@@ -193,6 +218,7 @@ export function Page({ title, status, meta, actions, children, scroll = true, cl
               {actions}
             </>
           )}
+          <ThemeToggle />
           <a
             href="/logout"
             aria-label="退出登录"

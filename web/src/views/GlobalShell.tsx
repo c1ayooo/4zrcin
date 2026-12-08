@@ -101,7 +101,7 @@ export function GlobalShell() {
   }
 
   return (
-    <div className="flex h-full w-full flex-col overflow-hidden lg:flex-row">
+    <div className="flex h-full w-full flex-col gap-3 overflow-hidden p-3 lg:flex-row">
       {/* An in-place route change does not re-announce the document title, so the
           current page gets one polite announcement after the view swaps. */}
       <span className="sr-only" role="status" aria-live="polite">

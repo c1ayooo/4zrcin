@@ -3,12 +3,22 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="color-scheme" content="dark" />
-    <meta name="theme-color" content="#0a0c10" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a0c10" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#faf6ec" />
     <title>4zrcin</title>
     <link rel="icon" type="image/svg+xml" href="/static/zrcin-favicon.svg" />
-    <script type="module" crossorigin src="/static/assets/index-CfFd6GWy.js"></script>
-    <link rel="stylesheet" crossorigin href="/static/assets/index-v3IuO5-Q.css">
+    <script>
+      // ThemeProvider 在挂载后才同步 .dark；先按已保存的选择定稿首帧，避免亮色
+      // 用户先看到一帧暗色。键名与 packages/theme/src/ThemeProvider.tsx 一致。
+      try {
+        if (localStorage.getItem('aspect-theme') === 'light') {
+          document.documentElement.classList.remove('dark')
+        }
+      } catch (error) {}
+    </script>
+    <script type="module" crossorigin src="/static/assets/index-Bk_0uU_P.js"></script>
+    <link rel="stylesheet" crossorigin href="/static/assets/index-Bb2osgXL.css">
   </head>
   <body>
     <div id="root"></div>

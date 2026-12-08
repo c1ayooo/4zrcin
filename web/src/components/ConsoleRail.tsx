@@ -3,6 +3,7 @@ import { Menu, PanelLeftClose, PanelLeftOpen } from 'lucide-react'
 import { Button, Sheet, SheetContent, SheetDescription, SheetTitle, SheetTrigger } from '@cyber/ui'
 import { cn } from '@cyber/theme'
 import { Brand } from './Brand'
+import { pageHeaderMinHeight } from './Page'
 
 /** Desktop rail collapse state. The shells' nav pieces (group labels, items)
  *  read it to drop their labels; the drawer never collapses. */
@@ -108,7 +109,7 @@ export function ConsoleRail({ title, active, context, children, footer }: {
   </>
   return <>
     <SkipLink />
-    <header className="zrcin-rail flex h-[52px] shrink-0 items-center justify-between border-b border-hairline px-3.5 lg:hidden">
+    <header className={cn('zrcin-rail mx-3.5 flex shrink-0 items-center justify-between rounded-xl border border-hairline px-4 shadow-soft sm:mx-6 lg:hidden', pageHeaderMinHeight)}>
       <Brand width={104} />
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger asChild><Button size="sm" variant="outline" className="gap-1.5" aria-label="打开导航"><Menu className="h-4 w-4" />导航</Button></SheetTrigger>
@@ -123,10 +124,10 @@ export function ConsoleRail({ title, active, context, children, footer }: {
     </header>
     <aside
       aria-label={`${title}导航`}
-      className={cn('zrcin-rail hidden shrink-0 flex-col border-r border-hairline lg:flex', collapsed ? 'w-14' : 'w-[216px] xl:w-[228px]')}
+      className={cn('zrcin-rail hidden shrink-0 flex-col overflow-hidden rounded-xl border border-hairline shadow-soft lg:flex', collapsed ? 'w-14' : 'w-[216px] xl:w-[228px]')}
       style={{ paddingBottom: 'env(safe-area-inset-bottom, 0px)' }}
     >
-      <div className={cn('flex shrink-0 items-center pb-4 pt-6', collapsed ? 'justify-center px-1' : 'justify-between px-4')}>
+      <div className={cn('flex shrink-0 items-center px-4', pageHeaderMinHeight, collapsed ? 'justify-center px-1' : 'justify-between')}>
         {!collapsed && <Brand width={84} />}
         <CollapseToggle collapsed={collapsed} onToggle={toggleCollapsed} />
       </div>

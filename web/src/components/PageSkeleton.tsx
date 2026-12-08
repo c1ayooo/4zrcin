@@ -21,7 +21,7 @@ export function PageSkeleton() {
       {/* Header strip: the title line and the action block, at the sizes <Page>
           uses. The height is the same site-wide floor (pageHeaderMinHeight), so
           the lazy page lands on an identical banner. */}
-      <div className={cn('zrcin-page-header flex shrink-0 items-center gap-3 border-b border-hairline py-3.5', pageGutter, pageHeaderMinHeight)}>
+      <div className={cn('zrcin-page-header mx-3.5 flex shrink-0 items-center gap-3 rounded-xl px-4 py-3.5 shadow-soft ring-1 ring-hairline sm:mx-6 lg:mx-8 min-[2200px]:mx-10', pageHeaderMinHeight)}>
         <Skeleton className="h-7 w-40" />
         <div className="ml-auto shrink-0">
           <Skeleton className="h-[var(--zrcin-control-sm,32px)] w-24" />

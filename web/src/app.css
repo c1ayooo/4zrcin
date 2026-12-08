@@ -43,17 +43,20 @@
 :root {
   --radius: 0.5rem;
 
-  --background: #f4f5f7;
-  --foreground: #14161b;
+  /* Ivory paper: warm off-white canvas, warm white cards. The light theme is a
+     daylight surface, not a desaturated version of the dark one — every surface
+     step keeps a little yellow so the greys never turn blue. */
+  --background: #faf6ec;
+  --foreground: #1a1815;
 
-  --surface-1: #eef0f4; /* rail / inset strip */
-  --surface-2: #f7f8fa; /* inner block, hover wash */
-  --surface-3: #e8ebf0; /* selected / pressed wash */
+  --surface-1: #f2ede1; /* rail / inset strip */
+  --surface-2: #fbf7ee; /* inner block, hover wash */
+  --surface-3: #e9e2d3; /* selected / pressed wash */
 
-  --card: #ffffff;
-  --card-foreground: #14161b;
-  --popover: #ffffff;
-  --popover-foreground: #14161b;
+  --card: #fffdf6;
+  --card-foreground: #1a1815;
+  --popover: #fffdf6;
+  --popover-foreground: #1a1815;
 
   --primary: #c92a2a;
   --primary-foreground: #ffffff;
@@ -62,25 +65,25 @@
   --primary-solid: #c92a2a;
   --primary-solid-hover: #b32525;
 
-  --secondary: #eceef2;
-  --secondary-foreground: #1a1d24;
-  --muted: #eef0f4;
-  --muted-foreground: #5a6270;
-  --accent: #e6e9ef;
-  --accent-foreground: #14161b;
+  --secondary: #efe9db;
+  --secondary-foreground: #1f1c18;
+  --muted: #f2ede1;
+  --muted-foreground: #5d564a;
+  --accent: #e7dfcf;
+  --accent-foreground: #1a1815;
 
   --destructive: #c92a2a;
   --destructive-foreground: #ffffff;
 
-  --border: #dfe2e8;
-  --hairline: #e9ebf0;
-  --input: #d7dbe2;
+  --border: #ddd5c4;
+  --hairline: #ece5d7;
+  --input: #d4cbb9;
   --ring: #c92a2a;
 
   /* Ink levels: the only four text colours the UI may use. */
-  --ink-1: #14161b;
-  --ink-2: #3f4653;
-  --ink-3: #6a7280;
+  --ink-1: #1a1815;
+  --ink-2: #45403a;
+  --ink-3: #6b6458;
 
   --success: #147a41;
   --success-foreground: #ffffff;
