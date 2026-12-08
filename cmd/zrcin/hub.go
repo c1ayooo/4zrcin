@@ -657,6 +657,10 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 	}
 	if srv.Reports != nil {
 		srv.Reports.FenceExtensions = fenceExts
+		// 自动触发的报告走「暂停不取消」的登记通道：完成报告是目标达成的
+		// 交付物，不能被达成触发的 AutoPause 杀掉（与复核运行同一语义——
+		// 只有删除/停机会停它）。手动报告照旧可被暂停取消。
+		srv.Reports.TrackAuto = srv.TrackReviewRun
 		// 自动报告的落盘钩子：OnAutoReady 只在 StartVulnAuto/StartProjectAuto
 		// 发起的运行上触发，操作员手动出稿不被连带推送（见 report.Generator）。
 		if h.notifier != nil {
@@ -749,10 +753,12 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 		// project to paused with a reason that says it was completion, not the
 		// operator. New work still needs an explicit 「继续项目」.
 		r.Settled = func() {
-			srv.AutoPause("目标已完成：项目自动暂停；新增工作后点「继续项目」重新派发")
-			// 目标达成同时是自动报告的触发点：事件先落通知队列，报告运行
-			// 只对开启 auto_report 的通道启动（见 feishu_report.go）。
+			// 先启动完成报告再 AutoPause：暂停会取消在跑的 purpose run，若先
+			// 暂停，完成报告会撞上互斥窗口（真实发生过：同一秒里漏洞报告被
+			// pause 取消、完成报告报「已有报告在生成中」）。完成报告经
+			// TrackAuto 登记，随后的暂停取消不到它。
 			h.onProjectCompleted(p, srv)
+			srv.AutoPause("目标已完成：项目自动暂停；新增工作后点「继续项目」重新派发")
 		}
 		r.OnWake = func(reasons []string, heartbeat bool, promptBytes int) {
 			if srv.Metrics != nil {

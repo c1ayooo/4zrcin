@@ -1,6 +1,7 @@
 package report
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -541,5 +542,26 @@ func TestSelectFacts(t *testing.T) {
 		t.Fatal("目标不存在必须报错")
 	} else if !strings.Contains(err.Error(), "f_gone") {
 		t.Errorf("错误信息应点名目标 id，得到 %v", err)
+	}
+}
+
+// TestTrackForPrefersAutoChannel 锁住自动报告的登记通道选择：自动运行走
+// TrackAuto（暂停不取消），手动运行走 Track。完成报告曾被达成触发的
+// AutoPause 取消（cancel(pause)），根因就是自动运行错走了可被暂停取消的
+// 通道——这条测试防它回归。
+func TestTrackForPrefersAutoChannel(t *testing.T) {
+	track := func(string, context.CancelFunc) func() string { return func() string { return "track" } }
+	trackAuto := func(string, context.CancelFunc) func() string { return func() string { return "" } }
+	g := &Generator{Track: track, TrackAuto: trackAuto, autoRun: false}
+	if got := g.trackFor(); got == nil {
+		t.Fatal("手动运行应回落到 Track")
+	}
+	g.autoRun = true
+	if got := g.trackFor(); got == nil {
+		t.Fatal("自动运行应使用 TrackAuto")
+	}
+	g.TrackAuto = nil
+	if got := g.trackFor(); got == nil {
+		t.Fatal("TrackAuto 未配置时自动运行应回落到 Track")
 	}
 }

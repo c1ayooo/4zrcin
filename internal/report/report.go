@@ -130,6 +130,11 @@ type Generator struct {
 	// canceled it). Without this the run kept writing into a project that was
 	// stopping, and its row said failed when the control plane stopped it.
 	Track func(runID string, cancel context.CancelFunc) func() string
+	// TrackAuto 只对自动触发的运行（StartVulnAuto/StartProjectAuto）生效，替代
+	// Track。完成报告是目标达成的交付物，不该被达成触发的 AutoPause 杀掉——
+	// 宿主给它注册「暂停不取消、仅删除/停机取消」的通道（如 TrackReviewRun），
+	// 让报告跑完。nil 时自动运行与手动运行同走 Track。
+	TrackAuto func(runID string, cancel context.CancelFunc) func() string
 	// Log opens the run's event journal and returns its appender and closer. It
 	// is optional: a generator without it still writes the report, it just keeps
 	// no `runs/<id>.jsonl`. The control plane supplies it so the writing pass is
@@ -155,6 +160,15 @@ type Generator struct {
 
 	mu      sync.Mutex
 	running bool
+}
+
+// trackFor 返回本次运行应使用的登记通道：自动运行优先 TrackAuto（暂停不
+// 取消，宿主接 TrackReviewRun 语义），手动/未配置时回落 Track。
+func (g *Generator) trackFor() func(runID string, cancel context.CancelFunc) func() string {
+	if g.autoRun && g.TrackAuto != nil {
+		return g.TrackAuto
+	}
+	return g.Track
 }
 
 func (g *Generator) Busy() bool {
@@ -196,6 +210,11 @@ func (g *Generator) release() {
 	g.running = false
 }
 
+// ErrBusy 表示生成器已被一份报告占用（一次一份，reserve 互斥）。宿主用
+// errors.Is 区分「值得等它跑完再重试」与其他启动失败——目标达成时先一步
+// 占住生成器的单漏洞报告跑完后，完成报告应接着出，而不是报失败收场。
+var ErrBusy = errors.New("已有报告在生成中")
+
 // Start reserves the generator and persists a run before returning its receipt.
 func (g *Generator) Start(ctx context.Context, onError func(error)) (string, error) {
 	return g.start(ctx, "", false, onError)
@@ -217,7 +236,7 @@ func (g *Generator) StartProjectAuto(ctx context.Context, onError func(error)) (
 
 func (g *Generator) start(ctx context.Context, factID string, auto bool, onError func(error)) (string, error) {
 	if !g.reserve() {
-		return "", fmt.Errorf("已有报告在生成中")
+		return "", ErrBusy
 	}
 	if err := g.preflight(); err != nil {
 		g.release()
@@ -247,7 +266,7 @@ func (g *Generator) start(ctx context.Context, factID string, auto bool, onError
 
 func (g *Generator) Generate(ctx context.Context) (Meta, error) {
 	if !g.reserve() {
-		return Meta{}, fmt.Errorf("已有报告在生成中")
+		return Meta{}, ErrBusy
 	}
 	defer g.release()
 	run, err := g.prepareRun()
@@ -388,8 +407,8 @@ func (g *Generator) generate(ctx context.Context, run model.Run) (Meta, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	settle := func() string { return "" }
-	if g.Track != nil {
-		settle = g.Track(run.ID, cancel)
+	if track := g.trackFor(); track != nil {
+		settle = track(run.ID, cancel)
 	}
 	if g.Timeout > 0 {
 		var tcancel context.CancelFunc
@@ -854,7 +873,7 @@ func evidenceProblemText(i EvidenceIssue) string {
 // spending a model run. The API uses it to fail fast with a useful message.
 func (g *Generator) Preflight() error {
 	if g.Busy() {
-		return fmt.Errorf("已有报告在生成中")
+		return ErrBusy
 	}
 	return g.preflight()
 }

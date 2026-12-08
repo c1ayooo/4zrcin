@@ -19,6 +19,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -70,15 +71,44 @@ func (h *hub) maybeAutoVulnReport(p *project.Project, srv *api.Server, factID, s
 	}); !ok {
 		return
 	}
-	// 已有报告在生成中时这次触发会失败：错误经 onError 变成 attention_required，
-	// 不做静默丢弃，也不排内部队列——队列是又一层状态，操作员看得到失败即可。
-	if _, err := srv.Reports.StartVulnAuto(context.Background(), factID, func(err error) {
-		log.Printf("project %s: 单漏洞自动报告 %s 启动失败：%v", p.ID, factID, err)
-		h.notifier.Emit(notify.EventAttentionRequired, factID, p.ID,
-			"自动报告未生成", "漏洞 "+factID+" 触发了自动报告，但报告运行启动失败："+err.Error(), "")
-	}); err != nil {
-		log.Printf("project %s: 单漏洞自动报告 %s 未启动：%v", p.ID, factID, err)
+	start := func() error {
+		_, err := srv.Reports.StartVulnAuto(context.Background(), factID, func(err error) {
+			log.Printf("project %s: 单漏洞自动报告 %s 生成失败：%v", p.ID, factID, err)
+			h.notifier.Emit(notify.EventAttentionRequired, factID, p.ID,
+				"自动报告未生成", "漏洞 "+factID+" 触发了自动报告，但报告运行失败："+err.Error(), "")
+		})
+		return err
 	}
+	// 生成器一次只跑一份报告：撞上别的报告在跑（比如操作员手动出的稿）就
+	// 等它，不为这次触发排内部队列。非 busy 的失败立刻上报。
+	h.startAutoReportWithRetry(p.ID, "单漏洞报告 "+factID, start)
+}
+
+// startAutoReportWithRetry 对 ErrBusy（生成器互斥）做有限退避重试：占着生成
+// 器的运行少则几秒（取消收尾）多则几分钟（模型在写），30 秒一档等它。重试
+// 耗尽仍 busy 才留 attention_required——漏洞已达标、目标已达成这两个事实
+// 不会消失，失败必须可见，但不该因几秒的互斥窗口就放弃出稿。
+func (h *hub) startAutoReportWithRetry(projectID, label string, start func() error) {
+	const attempts = 20
+	for i := 0; i < attempts; i++ {
+		if i > 0 {
+			time.Sleep(30 * time.Second)
+		}
+		err := start()
+		if err == nil {
+			return
+		}
+		if !errors.Is(err, report.ErrBusy) {
+			log.Printf("project %s: %s 未启动：%v", projectID, label, err)
+			h.notifier.Emit(notify.EventAttentionRequired, projectID, projectID,
+				"自动报告未启动", label+" 启动失败："+err.Error(), "")
+			return
+		}
+		log.Printf("project %s: %s 暂不能启动（生成器占用，第 %d/%d 次等待）", projectID, label, i+1, attempts)
+	}
+	log.Printf("project %s: %s 等待生成器空闲超时，放弃", projectID, label)
+	h.notifier.Emit(notify.EventAttentionRequired, projectID, projectID,
+		"自动报告未启动", label+" 等待报告生成器空闲超时，未出稿；可在报告页手动生成。", "")
 }
 
 // onProjectCompleted 在目标全部达成、项目自动暂停的时点调用：发出
@@ -95,13 +125,15 @@ func (h *hub) onProjectCompleted(p *project.Project, srv *api.Server) {
 	if _, ok := h.autoReportChannel(notify.Snapshot{Kind: notify.EventProjectCompleted, ProjectID: p.ID}); !ok {
 		return
 	}
-	if _, err := srv.Reports.StartProjectAuto(context.Background(), func(err error) {
-		log.Printf("project %s: 整项目自动报告生成失败：%v", p.ID, err)
-		h.notifier.Emit(notify.EventAttentionRequired, p.ID, p.ID,
-			"自动报告未生成", "项目 "+p.Name+" 目标达成后的自动报告运行失败："+err.Error(), "")
-	}); err != nil {
-		log.Printf("project %s: 整项目自动报告未启动：%v", p.ID, err)
+	start := func() error {
+		_, err := srv.Reports.StartProjectAuto(context.Background(), func(err error) {
+			log.Printf("project %s: 整项目自动报告生成失败：%v", p.ID, err)
+			h.notifier.Emit(notify.EventAttentionRequired, p.ID, p.ID,
+				"自动报告未生成", "项目 "+p.Name+" 目标达成后的自动报告运行失败："+err.Error(), "")
+		})
+		return err
 	}
+	h.startAutoReportWithRetry(p.ID, "完成报告 "+p.Name, start)
 }
 
 // publishAutoReady 是 Generator.OnAutoReady：报告落盘后把发布流程放到独立
