@@ -69,6 +69,7 @@
 - `[已确认]` **页面左右留白统一**：`pageGutter = 'px-3.5 sm:px-6 lg:px-8 min-[2200px]:px-10'`（`Page.tsx:29`）。
 - `[已确认]` `Panel` 是唯一卡片配方：`section.zrcin-panel`（card 底 + hairline 边 + 1px 阴影）+ 可选 `zrcin-panel-header`（surface-2 42% 混色条）+ `p-4` body（`Page.tsx:186-210`；`app.css:379-394`）。
 - `[已确认]` 设置页多面板 tab 用显式列容器承载同列面板（当前「工具与扩展」「运行与围栏」）：列内纵向堆叠，不让 CSS Grid 行高把短面板顶到行首形成空档（`views/Settings.tsx` 的 `SettingsColumn`、`tests/fa1-settings-ui.test.ts`）。
+- `[已确认]` 只有一个面板的 tab（测绘源）让它占满两列，卡内再分「来源密钥」与「出网与限额」两段并排；所有凭据来源（hunter/tavily 与引擎声明的其余来源）共用一种行——标签 + 密钥框 + 行尾清除，明文开关只有一个、作用于整张表（`views/Settings.tsx` 的 `credentialRow`、`tests/recon-card.test.ts`）。
 - `[合法变体]` **页面最大宽度逐页设定**（信息密度不同）：Overview 1680px、Projects/Fleet 1440px、Messages 96rem、Settings 104rem、Access 1200px（`views/Overview.tsx:200-237`、`views/Projects.tsx:208-298`、`views/Settings.tsx:60-101` 等）。新页面按内容密度自选一个相近值，不必对齐到单一数字。
 
 ### 4.3 信息层级（文字角色）

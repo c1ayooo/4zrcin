@@ -1453,54 +1453,54 @@ export function ReconCard({ settings }: { settings: AsyncState<SettingsView> }) 
   }catch(e){setError(e instanceof Error?e.message:String(e))}finally{setBusy(false)}
  }
 
- const keyField = (id: string, label: string, value: string, onValue: (v: string) => void, clear: boolean, onClear: (next: boolean) => void, hasStored: boolean | undefined, savedLabel: string) => (
-  <div className="block space-y-1.5">
-   <label htmlFor={id} className="block text-[12px] font-medium leading-4 text-ink-2">{label}</label>
-   <div className="flex flex-wrap gap-1.5">
-    <div className="flex min-w-0 flex-1 gap-1.5">
-     <Input
-      id={id}
-      aria-label={label}
-      type={revealKeys ? 'text' : 'password'}
-      autoComplete="new-password"
-      spellCheck={false}
-      autoCapitalize="none"
-      value={value}
-      onChange={(e) => { onValue(e.target.value); if (e.target.value) onClear(false) }}
-      placeholder={hasStored ? '留空保留已保存的 key' : `填写 ${savedLabel}`}
-      className="min-w-0 flex-1"
-     />
-     <Button
-      type="button"
-      size="icon-sm"
-      variant="ghost"
-      aria-pressed={revealKeys}
-      aria-label={revealKeys ? '隐藏新输入的密钥' : '显示新输入的密钥'}
-      title={revealKeys ? '隐藏新输入的密钥' : '显示新输入的密钥'}
-      onClick={() => setRevealKeys((current) => !current)}
-     >
-      {revealKeys ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
-     </Button>
-    </div>
-    <Button
-     type="button"
-     size="sm"
-     variant={clear ? 'destructive' : 'outline'}
-     disabled={!hasStored}
-     aria-pressed={clear}
-     onClick={() => { onClear(!clear); onValue('') }}
-    >
-     <KeyRound className="h-3.5 w-3.5" aria-hidden="true" /> {clear ? '取消清除' : '清除'}
-    </Button>
-   </div>
+ // 一行一个来源：名字在左、输入在右、清除在行尾。hunter/tavily 与引擎声明的
+ // 其余来源共用同一种行——旧版一套是「标签在上 + 文字清除按钮 + 共用显示开关」，
+ // 另一套是「11px 等宽标签 + 只有图标」，同一张卡里两种写法。
+ const credentialRow = ({ id, label, placeholder, value, setValue, stored, clearing, setClearing }: {
+  id: string
+  label: string
+  placeholder: string
+  value: string
+  setValue: (value: string) => void
+  stored: boolean | undefined
+  clearing: boolean
+  setClearing: (next: boolean) => void
+ }) => (
+  <div key={id} className="flex flex-wrap items-center gap-2 py-2 @md:flex-nowrap">
+   <label htmlFor={id} title={label} className="w-full shrink-0 truncate text-caption text-ink-2 @md:w-32">{label}</label>
+   <Input
+    id={id}
+    aria-label={label}
+    type={revealKeys ? 'text' : 'password'}
+    autoComplete="new-password"
+    spellCheck={false}
+    autoCapitalize="none"
+    value={value}
+    onChange={(e) => { setValue(e.target.value); if (e.target.value) setClearing(false) }}
+    placeholder={stored ? '留空保留已保存的 key' : placeholder}
+    className="h-8 min-w-0 flex-1 font-mono text-caption"
+   />
+   <Button
+    type="button"
+    size="icon-sm"
+    variant={clearing ? 'destructive' : 'ghost'}
+    disabled={!stored && !clearing}
+    aria-pressed={clearing}
+    aria-label={clearing ? `取消清除 ${label}` : `清除 ${label}`}
+    title={clearing ? `取消清除 ${label}` : `清除 ${label}`}
+    onClick={() => { setClearing(!clearing); setValue('') }}
+   >
+    <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+   </Button>
   </div>
  )
 
  return (
   <Panel
    title="测绘源"
-   extra={<Badge variant="outline" size="sm">recon</Badge>}
-   bodyClassName="space-y-3"
+   extra={dirty ? <Badge variant="warning" size="sm">未保存</Badge> : undefined}
+   className="@min-[70rem]:col-span-2"
+   bodyClassName="@container space-y-4"
   >
    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
     {/* Unconfigured, the engine's status sentence starts with「未配置：」and
@@ -1512,95 +1512,96 @@ export function ReconCard({ settings }: { settings: AsyncState<SettingsView> }) 
     {view?.source && <span className="text-caption text-ink-3">{view.source}</span>}
    </div>
    <p className="text-caption text-ink-3">
-    passive 测绘在模型回合的 bash 里可用，命令菜单不出现；配置在 scan 启动时读取，保存后需重启本机宿主。
+    passive 测绘共用这些来源；配置在 scan 启动时读取，保存后需重启本机宿主。
    </p>
    {data?.recon_error && <Callout tone="destructive">已存的 recon 段引擎不接受：<span className="zrcin-break">{data.recon_error}</span></Callout>}
-   <div className="space-y-3">
-    {keyField(`${uid}-hunter`, 'Hunter API Key', hunterKey, setHunterKey, clearHunter, setClearHunter, view?.hunter_key_set, 'Hunter key（64 位十六进制）')}
-    {keyField(`${uid}-tavily`, 'Tavily Key', tavilyKey, setTavilyKey, clearTavily, setClearTavily, view?.tavily_key_set, 'Tavily key')}
-    {(view?.sources?.length ?? 0) > 0 && (
-     <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
-      {(view?.sources ?? []).map(source => {
-       const clearing = !!sourceClears[source.name]
-       return (
-        <div key={source.name} className="flex items-center gap-1.5">
-         <label htmlFor={`${uid}-src-${source.name}`} className="w-24 shrink-0 truncate font-mono text-[11px] leading-4 text-ink-2">{source.name}</label>
-         <Input
-          id={`${uid}-src-${source.name}`}
-          aria-label={`${source.name} key`}
-          type={revealKeys ? 'text' : 'password'}
-          autoComplete="new-password"
-          spellCheck={false}
-          autoCapitalize="none"
-          value={clearing ? '' : (sourceKeys[source.name] ?? '')}
-          onChange={(e) => { setSourceKeys(c => ({ ...c, [source.name]: e.target.value })); if (e.target.value) setSourceClears(c => ({ ...c, [source.name]: false })) }}
-          placeholder={source.key_set ? '留空保留已保存的 key' : `填写 ${source.name} key`}
-          className="h-8 min-w-0 flex-1 font-mono text-caption"
-         />
-         <Button
-          type="button"
-          size="icon-sm"
-          variant={clearing ? 'destructive' : 'ghost'}
-          disabled={!source.key_set && !clearing}
-          aria-pressed={clearing}
-          aria-label={clearing ? `取消清除 ${source.name} key` : `清除 ${source.name} key`}
-          title={clearing ? `取消清除 ${source.name} key` : `清除 ${source.name} key`}
-          onClick={() => { setSourceClears(c => ({ ...c, [source.name]: !clearing })); setSourceKeys(c => ({ ...c, [source.name]: '' })) }}
-         >
-          <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
-         </Button>
-        </div>
-       )
+   <div className="grid gap-x-8 gap-y-5 @3xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
+    <section aria-label="来源密钥" className="min-w-0">
+     <div className="flex items-center justify-between gap-2">
+      <h3 className="text-ui font-semibold text-ink-2">来源密钥</h3>
+      <Button
+       type="button"
+       size="sm"
+       variant="ghost"
+       aria-pressed={revealKeys}
+       aria-label={revealKeys ? '隐藏新输入的密钥' : '显示新输入的密钥'}
+       title={revealKeys ? '隐藏新输入的密钥' : '显示新输入的密钥'}
+       onClick={() => setRevealKeys((current) => !current)}
+      >
+       {revealKeys ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+       {revealKeys ? '隐藏' : '显示'}
+      </Button>
+     </div>
+     <div className="divide-y divide-hairline">
+      {credentialRow({
+       id: `${uid}-hunter`, label: 'Hunter API Key', placeholder: '64 位十六进制',
+       value: hunterKey, setValue: setHunterKey,
+       stored: view?.hunter_key_set, clearing: clearHunter, setClearing: setClearHunter,
       })}
+      {credentialRow({
+       id: `${uid}-tavily`, label: 'Tavily Key', placeholder: '填写 Tavily key',
+       value: tavilyKey, setValue: setTavilyKey,
+       stored: view?.tavily_key_set, clearing: clearTavily, setClearing: setClearTavily,
+      })}
+      {(view?.sources ?? []).map(source => credentialRow({
+       id: `${uid}-src-${source.name}`, label: source.name, placeholder: `填写 ${source.name} key`,
+       value: sourceClears[source.name] ? '' : (sourceKeys[source.name] ?? ''),
+       setValue: (next) => setSourceKeys(c => ({ ...c, [source.name]: next })),
+       stored: source.key_set, clearing: !!sourceClears[source.name],
+       setClearing: (next) => setSourceClears(c => ({ ...c, [source.name]: next })),
+      }))}
      </div>
-    )}
-    <div className="block space-y-1.5">
-     <label htmlFor={`${uid}-proxy`} className="block text-[12px] font-medium leading-4 text-ink-2">测绘出网代理（可选）</label>
-     <Input
-      id={`${uid}-proxy`}
-      aria-label="测绘出网代理"
-      autoComplete="off"
-      spellCheck={false}
-      value={proxy}
-      onChange={(e) => { setProxy(e.target.value); setProxyTouched(true) }}
-      placeholder="socks5://host:port；留空保持不变，清空 = 直连"
-      className="font-mono text-caption"
-     />
-     <span className="block text-[11px] leading-4 text-ink-3">已存凭据按 *** 显示；保存回 *** 沿用已存凭据。</span>
-    </div>
-    <div className="block space-y-1.5">
-     <label htmlFor={`${uid}-limit`} className="block text-[12px] font-medium leading-4 text-ink-2">单次查询限额（可选）</label>
-     <div className="flex flex-wrap gap-1.5">
+    </section>
+    <section aria-label="出网与限额" className="min-w-0 space-y-3">
+     <h3 className="text-ui font-semibold text-ink-2">出网与限额</h3>
+     <div className="block space-y-1.5">
+      <label htmlFor={`${uid}-proxy`} className="block text-caption font-medium leading-4 text-ink-2">测绘出网代理（可选）</label>
       <Input
-       id={`${uid}-limit`}
-       aria-label="单次查询限额"
-       type="number"
-       min={0}
-       value={clearLimit ? '' : limit}
-       onChange={(e) => { setLimit(e.target.value); setClearLimit(false) }}
-       placeholder="0 = 不限量"
-       className={`w-32 ${limitValid ? '' : 'border-destructive'}`}
+       id={`${uid}-proxy`}
+       aria-label="测绘出网代理"
+       autoComplete="off"
+       spellCheck={false}
+       value={proxy}
+       onChange={(e) => { setProxy(e.target.value); setProxyTouched(true) }}
+       placeholder="socks5://host:port"
+       className="font-mono text-caption"
       />
-      {view?.limit != null && (
-       <Button
-        type="button"
-        size="sm"
-        variant={clearLimit ? 'destructive' : 'outline'}
-        aria-pressed={clearLimit}
-        onClick={() => { setClearLimit((current)=>!current); setLimit('') }}
-       >
-        {clearLimit ? '取消清除' : '清除限额'}
-       </Button>
-      )}
+      <span className="block text-[11px] leading-4 text-ink-3">留空保持不变，清空 = 直连；已存代理按 *** 显示，原样保存 *** 表示沿用。</span>
      </div>
-     {!limitValid && <span className="block text-[11px] leading-4 text-destructive">限额是非负整数。</span>}
-    </div>
+     <div className="block space-y-1.5">
+      <label htmlFor={`${uid}-limit`} className="block text-caption font-medium leading-4 text-ink-2">单次查询限额（可选）</label>
+      <div className="flex flex-wrap items-center gap-1.5">
+       <Input
+        id={`${uid}-limit`}
+        aria-label="单次查询限额"
+        type="number"
+        min={0}
+        value={clearLimit ? '' : limit}
+        onChange={(e) => { setLimit(e.target.value); setClearLimit(false) }}
+        placeholder="0 = 不限量"
+        className={`w-32 ${limitValid ? '' : 'border-destructive'}`}
+       />
+       {view?.limit != null && (
+        <Button
+         type="button"
+         size="sm"
+         variant={clearLimit ? 'destructive' : 'outline'}
+         aria-pressed={clearLimit}
+         onClick={() => { setClearLimit((current)=>!current); setLimit('') }}
+        >
+         {clearLimit ? '取消清除' : '清除限额'}
+        </Button>
+       )}
+      </div>
+      {!limitValid && <span className="block text-[11px] leading-4 text-destructive">限额是非负整数。</span>}
+     </div>
+    </section>
    </div>
    <div aria-live="polite" className="space-y-2">
     {notice && <Callout tone={notice.tone}>{notice.text}</Callout>}
     {error && <Callout tone="destructive">{error}</Callout>}
    </div>
-   <div className="zrcin-settings-actions flex flex-wrap items-center gap-2">
+   <div className="zrcin-settings-actions flex flex-wrap items-center gap-2 border-t border-hairline pt-3">
     <Button onClick={() => void save()} disabled={!data || !dirty || !limitValid} loading={busy} loadingLabel="保存测绘源">
      保存测绘源
     </Button>

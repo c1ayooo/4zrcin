@@ -641,7 +641,13 @@ function api(url) {
     case 'settings': return { configured: true, model: 'example-model', api_key_set: true,
       provider:'openai', base_url:'https://gateway.example.test/v1', context_window:128000, path: '~/.cyber/cyber.yaml',
       // Instance default for reviews; per-project overrides are separate.
-      reviews_disabled: false };
+      reviews_disabled: false,
+      // 测绘源凭据：hunter 已存、tavily 未存，加三个引擎声明的来源（一存两空），
+      // 代理按 *** 读回，限额 0（不限量）。
+      recon: { hunter_key_set: true, tavily_key_set: false,
+        proxy: 'socks5://***@127.0.0.1:1080', limit: 0, source: '已配置：hunter、fofa',
+        sources: [{ name: 'fofa', key_set: true }, { name: 'shodan', key_set: false },
+          { name: 'quake', key_set: false }] } };
     // 模型连接现在是账号链：缺 `run`/`current` 会让设置页在渲染时抛错。
     case 'llm-route': return {
       connections: [{ id: 'c_fixture', label: '示例网关', base_url: 'https://gateway.example.test/v1',
