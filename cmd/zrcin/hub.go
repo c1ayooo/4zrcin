@@ -174,6 +174,7 @@ type hub struct {
 	// IM 通知：notifyStore 持通道配置（data/notify.json），notifier 是投递引擎。
 	// 两者都可能为 nil（配置文件不可写时降级为无通知，控制台相应报错）。
 	notifyStore *notify.Store
+	deliveryLog *deliveryLog
 	notifier    *notify.Engine
 }
 
@@ -203,6 +204,24 @@ func newHub(ctx context.Context, cfg hubConfig, mgr *project.Manager,
 			return ""
 		}
 		notifier = notify.NewEngine(ns, names, notifyLink(cfg.APIBase))
+		// 投递历史随项目落 JSONL（项目删除即消失；实例级事件落实例根），
+		// 重启不再清空——历史是操作员要留的，不是引擎调度态。
+		notifier.Sink = newDeliveryLog(
+			filepath.Join(cfg.DataDir, "notify-deliveries.jsonl"),
+			func(projectID string) string {
+				if p := mgr.Get(projectID); p != nil {
+					return p.Dir
+				}
+				return ""
+			},
+			func() []string {
+				var dirs []string
+				for _, p := range mgr.All() {
+					dirs = append(dirs, p.Dir)
+				}
+				return dirs
+			},
+		)
 		go notifier.Run(ctx, 3)
 	}
 	h := &hub{
@@ -221,6 +240,7 @@ func newHub(ctx context.Context, cfg hubConfig, mgr *project.Manager,
 		modelLimits:   map[string]int{},
 		notifyStore:   notifyStore,
 		notifier:      notifier,
+		deliveryLog:   notifier.Sink.(*deliveryLog),
 	}
 	// The rule mirror (internal/rulesync): library writes push to every
 	// full-engine node, a node coming back online reconciles at once. nil

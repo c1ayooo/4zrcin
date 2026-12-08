@@ -296,7 +296,7 @@ export function Notifications() {
         )}
       </Panel>
 
-      <Panel title="投递历史" extra={<span className="text-[12px] text-ink-3">最多保留 500 条 · 显示最近 100 条 · 重启清空</span>}>
+      <Panel title="投递历史" extra={<span className="text-[12px] text-ink-3">最多保留 500 条 · 显示最近 100 条 · 随项目保存，项目删除才清除</span>}>
         {note?.scope === 'deliveries' && (
           <Callout tone={note.tone === 'success' ? 'success' : 'destructive'} className="mb-3">
             {note.text}

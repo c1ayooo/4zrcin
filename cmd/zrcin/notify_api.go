@@ -355,7 +355,12 @@ func (h *hub) notifyDeliveries(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	state := r.URL.Query().Get("state")
-	all := h.notifier.Deliveries()
+	// 历史真值在持久层（随项目落 JSONL，重启不清）；引擎内存只是当前进程
+	// 的调度态。nil（通知不可用之外持久层也未初始化）时回退内存。
+	all := h.deliveryLog.All()
+	if all == nil && h.deliveryLog == nil {
+		all = h.notifier.Deliveries()
+	}
 	// 新→旧返回，控制台历史区总是最新的在前面。
 	out := make([]notify.Delivery, 0, len(all))
 	for i := len(all) - 1; i >= 0; i-- {
