@@ -626,128 +626,134 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
 
   return (
     <Page title="会话" scroll={false} className="@container">
-      <div className="flex h-full min-h-0 flex-col @3xl:flex-row">
-        <WorkspaceSidebar label="会话" summary={`${sessionCount} 条`} expanded={listOpen} onToggle={() => setListOpen((v) => !v)} className="@3xl:w-[clamp(240px,26%,300px)]">
-          {sessionList}
-        </WorkspaceSidebar>
-        <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-          <div className="flex min-h-[44px] flex-none items-center gap-2.5 border-b border-hairline bg-card px-5 py-2.5">
-            <h1 className="truncate text-h4 font-semibold text-ink-1">
-              {selected.kind === 'exec'
-                ? selectedIntent?.title ?? selectedRun?.id ?? '执行会话'
-                : selected.kind === 'intent'
-                  ? sessionlessIntent?.title ?? '意图'
-                  : '指挥官'}
-            </h1>
-            {selected.kind === 'exec' && selectedRun && (
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-                  selectedRun.status === 'running' ? 'bg-success/10 text-success' : 'bg-surface-3 text-ink-2'
-                }`}
-              >
-                {selectedRun.status === 'running' ? '运行中' : selectedRun.status ?? ''}
-              </span>
+      {/* 会话页是一整块工作面：左右与外层同一条边（根壳 p-3 + gap-3 就是
+          唯一页边，页头也落在这一条边上），卡片本身圆角、发丝边与
+          shadow-soft，和页头同一种浮置语言。顶部 pt-3 是页头与工作面之间的
+          块间距；底部交给根壳留白。 */}
+      <div className="flex h-full min-h-0 flex-col pt-3">
+        <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-hairline bg-card shadow-soft @3xl:flex-row">
+          <WorkspaceSidebar label="会话" summary={`${sessionCount} 条`} expanded={listOpen} onToggle={() => setListOpen((v) => !v)} className="@3xl:w-[clamp(240px,26%,300px)]">
+            {sessionList}
+          </WorkspaceSidebar>
+          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+            <div className="flex min-h-[44px] flex-none items-center gap-2.5 border-b border-hairline bg-card px-5 py-2.5">
+              <h1 className="truncate text-h4 font-semibold text-ink-1">
+                {selected.kind === 'exec'
+                  ? selectedIntent?.title ?? selectedRun?.id ?? '执行会话'
+                  : selected.kind === 'intent'
+                    ? sessionlessIntent?.title ?? '意图'
+                    : '指挥官'}
+              </h1>
+              {selected.kind === 'exec' && selectedRun && (
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                    selectedRun.status === 'running' ? 'bg-success/10 text-success' : 'bg-surface-3 text-ink-2'
+                  }`}
+                >
+                  {selectedRun.status === 'running' ? '运行中' : selectedRun.status ?? ''}
+                </span>
+              )}
+              {/* 没有执行会话的意图：页头状态标签用所在分组的状态标签。 */}
+              {selected.kind === 'intent' && sessionlessIntent && (
+                <span className="rounded-full bg-surface-3 px-2.5 py-0.5 text-[11px] font-semibold text-ink-2">
+                  {GROUP_LABEL[groupOfIntent(sessionlessIntent)]}
+                </span>
+              )}
+              <span className="truncate text-meta text-ink-3">{headerMeta}</span>
+              {streamStatus === 'live' && <span className="ml-auto whitespace-nowrap text-[11px] text-success">● SSE 已连接</span>}
+              {streamStatus === 'closed' && <span className="ml-auto whitespace-nowrap text-[11px] text-ink-3">● 已结束</span>}
+              {streamStatus === 'error' && <span className="ml-auto whitespace-nowrap text-[11px] text-destructive">● 流中断</span>}
+            </div>
+
+          <div ref={scrollRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto">
+            {assistantCard}
+            {cards}
+            {sessionlessCard}
+            {selected.kind === 'commander' && (
+              <FlowView
+                items={flow}
+                empty={commanderEvents.length === 0}
+                commander
+                onEditLast={(t) => {
+                  setText(t)
+                  setComposerError('')
+                }}
+              />
             )}
-            {/* 没有执行会话的意图：页头状态标签用所在分组的状态标签。 */}
-            {selected.kind === 'intent' && sessionlessIntent && (
-              <span className="rounded-full bg-surface-3 px-2.5 py-0.5 text-[11px] font-semibold text-ink-2">
-                {GROUP_LABEL[groupOfIntent(sessionlessIntent)]}
-              </span>
+            {selected.kind === 'exec' && process && (
+              <ProcessView process={process} run={selectedRun} facts={factsSummary} events={execEvents} running={selectedRun?.status === 'running'} />
             )}
-            <span className="truncate text-meta text-ink-3">{headerMeta}</span>
-            {streamStatus === 'live' && <span className="ml-auto whitespace-nowrap text-[11px] text-success">● SSE 已连接</span>}
-            {streamStatus === 'closed' && <span className="ml-auto whitespace-nowrap text-[11px] text-ink-3">● 已结束</span>}
-            {streamStatus === 'error' && <span className="ml-auto whitespace-nowrap text-[11px] text-destructive">● 流中断</span>}
+            {selected.kind === 'commander' && (
+              <div className="px-5 pb-2">
+                {shownDrafts
+                  .map((d) => (
+                    <DraftCard
+                      key={d.id}
+                      intent={d}
+                      adopted={adoptedFlash === d.id}
+                      onAdopt={() => adoptDraft(d.id)}
+                      onRewrite={() => {
+                        setText(`${d.title}\n${d.description ?? ''}`.trim())
+                      }}
+                      onDrop={() => void dropDraft(d.id)}
+                    />
+                  ))}
+                {adoptedFlash && <div className="mt-1 text-center text-meta text-success">已确认下发</div>}
+              </div>
+            )}
           </div>
 
-        <div ref={scrollRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto">
-          {assistantCard}
-          {cards}
-          {sessionlessCard}
-          {selected.kind === 'commander' && (
-            <FlowView
-              items={flow}
-              empty={commanderEvents.length === 0}
-              commander
-              onEditLast={(t) => {
-                setText(t)
-                setComposerError('')
-              }}
-            />
+          {showJump && (selected.kind === 'commander' || selectedRun?.status === 'running') && (
+            <button
+              onClick={scrollToLatest}
+              className="absolute bottom-3 right-6 z-10 rounded-full border border-[var(--border)] bg-card px-3.5 py-1 text-[12px] font-semibold text-ink-2 shadow-lg hover:border-primary hover:text-ink-1"
+            >
+              ↓ 回到最新
+            </button>
           )}
-          {selected.kind === 'exec' && process && (
-            <ProcessView process={process} run={selectedRun} facts={factsSummary} events={execEvents} running={selectedRun?.status === 'running'} />
-          )}
-          {selected.kind === 'commander' && (
-            <div className="px-5 pb-2">
-              {shownDrafts
-                .map((d) => (
-                  <DraftCard
-                    key={d.id}
-                    intent={d}
-                    adopted={adoptedFlash === d.id}
-                    onAdopt={() => adoptDraft(d.id)}
-                    onRewrite={() => {
-                      setText(`${d.title}\n${d.description ?? ''}`.trim())
-                    }}
-                    onDrop={() => void dropDraft(d.id)}
-                  />
-                ))}
-              {adoptedFlash && <div className="mt-1 text-center text-meta text-success">已确认下发</div>}
-            </div>
-          )}
-        </div>
 
-        {showJump && (selected.kind === 'commander' || selectedRun?.status === 'running') && (
-          <button
-            onClick={scrollToLatest}
-            className="absolute bottom-3 right-6 z-10 rounded-full border border-[var(--border)] bg-card px-3.5 py-1 text-[12px] font-semibold text-ink-2 shadow-lg hover:border-primary hover:text-ink-1"
-          >
-            ↓ 回到最新
-          </button>
-        )}
-
-        <Composer
-          enabled={selected.kind === 'commander'}
-          placeholder={selected.kind === 'intent' ? '意图只读' : '执行会话只读'}
-          text={text}
-          onText={setText}
-          attached={attached}
-          thumbs={thumbs}
-          onRemoveAttachment={(i) => {
-            const removed = attached[i]
-            if (removed) {
-              const url = thumbs[removed.path]
-              if (url) URL.revokeObjectURL(url)
-              setThumbs((prev) => {
-                if (!url) return prev
-                const next = { ...prev }
-                delete next[removed.path]
-                return next
-              })
-            }
-            setAttached((prev) => prev.filter((_, idx) => idx !== i))
-          }}
-          onPickFiles={() => fileInputRef.current?.click()}
-          onSend={send}
-          sending={sending}
-          error={composerError}
-          mentionOpen={mentionOpen}
-          mentionIntents={mentionIntents}
-          onOpenMentions={openMentions}
-          onPickMention={pickMention}
-          onCloseMentions={() => setMentionOpen(false)}
-        />
-        <input
-          ref={fileInputRef}
-          type="file"
-          multiple
-          className="hidden"
-          onChange={(e) => {
-            void uploadFiles(e.target.files)
-            e.target.value = ''
-          }}
-        />
+          <Composer
+            enabled={selected.kind === 'commander'}
+            placeholder={selected.kind === 'intent' ? '意图只读' : '执行会话只读'}
+            text={text}
+            onText={setText}
+            attached={attached}
+            thumbs={thumbs}
+            onRemoveAttachment={(i) => {
+              const removed = attached[i]
+              if (removed) {
+                const url = thumbs[removed.path]
+                if (url) URL.revokeObjectURL(url)
+                setThumbs((prev) => {
+                  if (!url) return prev
+                  const next = { ...prev }
+                  delete next[removed.path]
+                  return next
+                })
+              }
+              setAttached((prev) => prev.filter((_, idx) => idx !== i))
+            }}
+            onPickFiles={() => fileInputRef.current?.click()}
+            onSend={send}
+            sending={sending}
+            error={composerError}
+            mentionOpen={mentionOpen}
+            mentionIntents={mentionIntents}
+            onOpenMentions={openMentions}
+            onPickMention={pickMention}
+            onCloseMentions={() => setMentionOpen(false)}
+          />
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            className="hidden"
+            onChange={(e) => {
+              void uploadFiles(e.target.files)
+              e.target.value = ''
+            }}
+          />
+          </div>
         </div>
       </div>
     </Page>

@@ -198,10 +198,10 @@ test('the fence and egress editors live on this page, not on 项目文档', asyn
 })
 
 test('the page uses Page’s own gutter instead of adding a second one', async () => {
-  // Page 默认滚动容器已经带 pageGutter；页面内容再加一次会把左右留白翻倍，
+  // 横向页边只有外壳一处；页面内容再加一次会把左右留白翻倍，
   // 和别的页面错位。旧实现用 scroll={false} 才需要自己补 gutter。
   const source = await readFile(fileURLToPath(new URL('../src/views/ProjectSettings.tsx', import.meta.url)), 'utf8')
-  assert.doesNotMatch(source, /\bpageGutter\b/, 'Page scroll already supplies the horizontal gutter')
+  assert.doesNotMatch(source, /\bpageGutter\b/, 'the shell supplies the horizontal edge; a page must not add one')
 })
 
 test('a shell project missing from the index shows an empty state, not another project', async () => {

@@ -109,7 +109,7 @@ export function ConsoleRail({ title, active, context, children, footer }: {
   </>
   return <>
     <SkipLink />
-    <header className={cn('zrcin-rail mx-3.5 flex shrink-0 items-center justify-between rounded-xl border border-hairline px-4 shadow-soft sm:mx-6 lg:hidden', pageHeaderMinHeight)}>
+    <header className={cn('zrcin-rail flex shrink-0 items-center justify-between rounded-xl border border-hairline px-4 shadow-soft lg:hidden', pageHeaderMinHeight)}>
       <Brand width={104} />
       <Sheet open={open} onOpenChange={setOpen}>
         <SheetTrigger asChild><Button size="sm" variant="outline" className="gap-1.5" aria-label="打开导航"><Menu className="h-4 w-4" />导航</Button></SheetTrigger>

@@ -26,8 +26,6 @@ export interface ProjectChrome {
 
 export const ProjectChromeContext = createContext<ProjectChrome | null>(null)
 
-export const pageGutter = 'px-3.5 sm:px-6 lg:px-8 min-[2200px]:px-10'
-
 /** The one header height for the whole site: the tallest row a header may hold
  *  (`--zrcin-control-sm`) plus the two 14px paddings and the 1px border, so
  *  every page — and the skeleton that stands in for it — lands on the same
@@ -126,10 +124,11 @@ export function Page({ title, status, meta, actions, children, scroll = true, cl
           the actions. From lg up the row is nowrap — the height floor
           (pageHeaderMinHeight) is then also the exact height, because nothing
           can wrap; the yieldable slots give way in the order documented below. */}
-      {/* 浮置页头：与内容卡片共用 pageGutter 的左右边（mx 与 body 的 px 同值），
-          自身是一张圆角卡片。用 ring 而不是 border 画边，布局高度仍只由
-          pageHeaderMinHeight 决定；根壳的 p-3 已给四周留白，这里不再加 mt。 */}
-      <header className={cn('zrcin-page-header mx-3.5 flex shrink-0 flex-wrap items-center gap-x-6 gap-y-2 rounded-xl px-4 py-3.5 shadow-soft ring-1 ring-hairline sm:mx-6 lg:mx-8 lg:flex-nowrap lg:gap-x-2 min-[2200px]:mx-10', pageHeaderMinHeight)}>
+      {/* 浮置页头：与内容卡片共用外壳给的那条边（根壳 p-3 + gap-3），页头
+          自己不写左右外边距——会话页的工作面就落在这一条边上，页头与它重合
+          才不会比内容多缩进一截。ring 是阴影不占布局高度，布局高度仍只由
+          pageHeaderMinHeight 决定；顶部留白由根壳的 p-3 提供，这里不加 mt。 */}
+      <header className={cn('zrcin-page-header flex shrink-0 flex-wrap items-center gap-x-6 gap-y-2 rounded-xl px-4 py-3.5 shadow-soft ring-1 ring-hairline lg:flex-nowrap lg:gap-x-2', pageHeaderMinHeight)}>
         {/* A floor on the name column below lg: without it the right-hand
             counters and actions (533px wide) keep their place and squeeze this
             column to 35px at 640, which printed the project name as 「应用…」.
@@ -238,7 +237,7 @@ export function Page({ title, status, meta, actions, children, scroll = true, cl
 
       </header>
       {chrome?.error && (
-        <div className={cn('shrink-0 pt-4', pageGutter)} role="alert">
+        <div className="shrink-0 pt-4" role="alert">
           <Callout tone="destructive">{chrome.error}</Callout>
         </div>
       )}
@@ -249,7 +248,7 @@ export function Page({ title, status, meta, actions, children, scroll = true, cl
         data-testid={scroll ? 'page-scroll' : undefined}
         className={cn(
           'min-h-0 min-w-0 flex-1',
-          scroll ? cn('overflow-y-auto py-4 sm:py-5 min-[2200px]:py-6', pageGutter) : 'overflow-hidden',
+          scroll ? 'overflow-y-auto pt-3' : 'overflow-hidden',
           className,
         )}
       >

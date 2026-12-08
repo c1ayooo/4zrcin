@@ -118,7 +118,9 @@ const PAGES = {
   // 项目设置只汇总 shell 所在的这个项目：概览在上、派发默认值在下，没有项目列表。
   'settings-project': { route: '/p/fixture/?view=settings', expected: '派发默认值', name: 'settings-project.png', height: 900 },
   state: { route: '/p/fixture/?view=state', expected: '核对账户访问边界', name: 'state.png', height: 900 },
-  runs: { route: '/p/fixture/?view=runs', expected: '事件流', name: 'runs.png', height: 900 },
+  // 会话页：页头标题是「会话」；「事件流」只在选中执行会话时出现在过程视图里，
+  // 没有会话数据时这行字不存在，所以等待的锚点是页面标题。
+  runs: { route: '/p/fixture/?view=runs', expected: '会话', name: 'runs.png', height: 900 },
   messages: { route: '/p/fixture/?view=messages', expected: '事实质量修正已完成', name: 'messages.png', height: 900 },
   graph: { route: '/p/fixture/?view=graph#f:f_a', expected: '事实', name: 'graph-node.png', height: 900 },
   'graph-map': { route: '/p/fixture/?view=graph', expected: '快照已载', name: 'graph-map.png', height: 900 },
@@ -976,19 +978,20 @@ function api(url) {
         assert.ok(await evaluate(`document.querySelector('[aria-label="对话记录"]').clientHeight >= 144`), 'conversation has a readable log');
       }
       if (id === 'runs') {
-        await checkDisclosure('运行列表', 'main > .\\@container', 768);
+        await checkDisclosure('会话', 'main > .\\@container', 768);
+        // 会话页的左右两栏现在包在同一张浮置卡片里，卡片必须和页头共用左右边。
         assert.ok(await evaluate(`(() => {
-          const viewport = document.querySelector('.zrcin-run-stream [data-radix-scroll-area-viewport]');
-          return viewport && viewport.clientWidth > 0 && viewport.scrollWidth <= viewport.clientWidth;
-        })()`), 'run events fit their scroll pane');
-        // Event prose used to follow an inline strip of raw metadata at the same weight.
+          const header = document.querySelector('header.zrcin-page-header');
+          const card = document.querySelector(${JSON.stringify('main > .\\@container')} + ' > div > div');
+          if (!header || !card) return false;
+          const h = header.getBoundingClientRect();
+          const c = card.getBoundingClientRect();
+          return Math.abs(h.left - c.left) <= 1 && Math.abs(h.right - c.right) <= 1;
+        })()`), 'session workspace shares the page header edges');
         assert.ok(await evaluate(`(() => {
-          const row = document.querySelector('[aria-label="运行事件组"] article button');
-          const summary = row.querySelector('.line-clamp-2');
-          const rawKind = row.querySelector('.font-mono');
-          return summary.getBoundingClientRect().top < rawKind.getBoundingClientRect().top
-            && parseFloat(getComputedStyle(summary).fontSize) > parseFloat(getComputedStyle(rawKind).fontSize);
-        })()`), 'event summary precedes and outweighs the raw event kind');
+          const ta = document.querySelector('main textarea[placeholder="向指挥官描述下一步…"]');
+          return Boolean(ta && !ta.disabled);
+        })()`), 'the commander composer accepts input');
       }
       if (id === 'state') await checkDisclosure('意图列表', 'main > .\\@container', 768);
       if (id === 'overview') {

@@ -134,23 +134,24 @@ test('the header height has one source, consumed by Page, PageSkeleton and Boot'
   }
 })
 
-test('the floating header shares the card edges, and the rail logo block shares its height', async () => {
-  // 失败原因：页头曾是一条通栏的底边线，内容卡片却在 pageGutter 之内——宽屏上
-  // 标题比卡片多出一个页边；侧栏贴边站立，logo 区与页头高度各写各的。
+test('the header and the cards share the one edge the shell supplies', async () => {
+  // 失败原因：页头曾自己带一套 mx（14/24/32/40），内容卡片带另一套 px，会话页
+  // 的工作面又贴在根壳的 p-3 上——三种左边缘，宽屏最外两条差出 40px。现在页边
+  // 只有一处：根壳的 p-3 与 gap-3（12px）。页头不写左右外边距，Page body 不写
+  // 横向内边距，卡片和会话工作面落在同一条线上。
   const page = await readSource('../src/components/Page.tsx')
   const skeleton = await readSource('../src/components/PageSkeleton.tsx')
   const rail = await readSource('../src/components/ConsoleRail.tsx')
   const graph = await readSource('../src/views/GraphView.tsx')
   const global = await readSource('../src/views/GlobalShell.tsx')
 
-  assert.ok(
-    page.includes("export const pageGutter = 'px-3.5 sm:px-6 lg:px-8 min-[2200px]:px-10'"),
-    'the body still owns the one horizontal gutter',
-  )
-  for (const [name, source] of [['Page.tsx', page], ['PageSkeleton.tsx', skeleton]] as const) {
+  assert.equal(page.includes('pageGutter'), false, 'Page no longer exports a second page margin')
+  for (const [name, source] of [['Page.tsx', page], ['PageSkeleton.tsx', skeleton], ['ConsoleRail.tsx', rail]] as const) {
     for (const edge of ['mx-3.5', 'sm:mx-6', 'lg:mx-8', 'min-[2200px]:mx-10']) {
-      assert.ok(source.includes(edge), `${name} floats the header on the same ${edge} edge as the cards`)
+      assert.equal(source.includes(edge), false, `${name} must not reintroduce a private ${edge} margin`)
     }
+  }
+  for (const [name, source] of [['Page.tsx', page], ['PageSkeleton.tsx', skeleton]] as const) {
     assert.equal(source.includes('border-b border-hairline py-3.5'), false, `${name} no longer paints a full-bleed divider`)
   }
 

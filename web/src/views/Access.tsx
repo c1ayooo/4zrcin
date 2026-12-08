@@ -205,8 +205,8 @@ export function Access({ inbox }: {
         </Button>
       }
     >
-      {/* 与项目文档、规则库同一条页边：Page 已经给了 pageGutter 和上下留白，
-          这里不再居中限宽、不再补 pb，块间距用统一的 16px 档。 */}
+      {/* 与项目文档、规则库同一条页边：横向页边只有外壳一处，Page 只给上下
+          留白；这里不再居中限宽、不再补 pb，块间距用统一的 16px 档。 */}
       <div className="space-y-4">
         <Panel
           title={

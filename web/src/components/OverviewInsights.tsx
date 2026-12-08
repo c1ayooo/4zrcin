@@ -7,7 +7,7 @@
 // 3. 灰阶分层（surface/ink 阶梯）只留一个强调色：趋势的今天、构成的最大一类
 //    用 primary，其余一律灰阶，不给失败另上红色；
 // 4. 所有元素共用同一组对齐边：工具条、指标、两张图与外层内容列同一条
-//    pageGutter 与 gap-4，图内标签列宽固定。
+//    内容边（外壳 p-3 + gap-3）与 gap-4，图内标签列宽固定。
 
 import { RefreshCw } from 'lucide-react'
 import { Button } from '@cyber/ui'

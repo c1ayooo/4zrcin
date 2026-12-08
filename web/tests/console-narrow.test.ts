@@ -107,8 +107,9 @@ test('运行页装配：容器查询、默认收起、选中收起、芯片限�
 
   // 命名容器是 @3xl: 生效的前提：没有 @container，所有容器变体都是死类。
   assert.match(source, /<Page title="会话" scroll=\{false\} className="@container">/)
-  // 根布局：<@3xl 单栏（列表折叠、对话区占满），≥@3xl 两栏。
-  assert.match(source, /flex h-full min-h-0 flex-col @3xl:flex-row/)
+  // 根布局：<@3xl 单栏（列表折叠、对话区占满），≥@3xl 两栏；分栏本身是一张
+  // 与页头同边的浮置卡片（console-layout.test.ts 锁页边），这里只关心断点。
+  assert.match(source, /flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-hairline bg-card shadow-soft @3xl:flex-row/)
   // 列表经 WorkspaceSidebar 折叠，默认收起（390 首屏是对话而不是列表）。
   assert.match(source, /<WorkspaceSidebar label="会话" summary=\{.*?\} expanded=\{listOpen\} onToggle=/)
   assert.match(source, /const \[listOpen, setListOpen\] = useState\(false\)/)
