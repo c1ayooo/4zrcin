@@ -28,6 +28,24 @@ const defaultProjects = [project('p_alpha', 'Alpha'), project('p_beta', 'Beta')]
 const projectIndex = (list = defaultProjects) => ({
   projects: list, max_runs: 4, round_timeout_seconds: 900,
 })
+// 页面现在还会读三份文档、目标、围栏与出口：各自一个接口，测试里逐项给答案。
+const documents = () => ({ documents: {
+  scope: { revision: 2, updated_at: '2026-01-02T00:00:00Z', updated_by: 'operator',
+    text: 'portal.example.test\n只读账号，测试窗口在工作时间外。' },
+  goal: { revision: 3, goal_id: 'g_alpha', text: '拿到至少一个可复现的控制点。' },
+  constraints: { revision: 1, text: '不要删除或修改真实数据。' },
+} })
+const goals = () => [{ id: 'g_alpha', statement: '拿到至少一个可复现的控制点。', met: false }]
+const fenceRules = (overrides: Record<string, unknown> = {}) => ({
+  configured: true, revision: 5,
+  set: {
+    enabled: true, shadow: false, default_action: 'record',
+    rules: [{ id: 'r1', action: 'block', method: '*', host: 'outside.test', path_prefix: '/' }],
+    command: { enabled: false, default_action: 'review', rules: [] },
+    ...overrides,
+  },
+})
+const egressProxy = () => ({ configured: false, revision: 0, enabled: false })
 
 before(async () => {
   server = await createTestServer({
@@ -36,6 +54,10 @@ before(async () => {
   ProjectSettings = (await server.ssrLoadModule('/src/views/ProjectSettings.tsx')).ProjectSettings
   api = (await server.ssrLoadModule('/src/lib/api.ts')).api
   api.projectIndex = async () => projectIndex()
+  api.documents = async () => documents()
+  api.goals = async () => goals()
+  api.scopeRules = async () => fenceRules()
+  api.egressProxy = async () => egressProxy()
   const applyURL = (url: string) => {
     const next = new URL(url, 'http://console.test')
     window.location.pathname = next.pathname
@@ -65,6 +87,10 @@ afterEach(async () => {
   storage.clear()
   listeners.clear()
   api.projectIndex = async () => projectIndex()
+  api.documents = async () => documents()
+  api.goals = async () => goals()
+  api.scopeRules = async () => fenceRules()
+  api.egressProxy = async () => egressProxy()
   window.location.pathname = '/p/alpha/'
   window.location.search = '?view=settings'
   window.location.hash = ''
@@ -95,13 +121,15 @@ test('project settings shows only the shell project even when ?project= names an
   assert.doesNotMatch(pageText(), /Beta 简报/)
 })
 
-test('the current project page aggregates ledger counts and effective defaults', async () => {
+test('the current project page shows the effective dispatch defaults', async () => {
   await act(async () => { renderer = create(React.createElement(ProjectSettings, {current: 'p_alpha'})) })
   const page = pageText()
-  for (const label of ['项目概览', '派发默认值', '意图', '事实', '证据', '执行中', '生效并发', '单轮时限', '创建日期']) {
+  for (const label of ['项目概览', '派发默认值', '生效并发', '单轮时限', '创建日期']) {
     assert.match(page, new RegExp(label), `${label} must be visible on the current-project page`)
   }
   assert.match(page, /15m/, 'the instance round timeout is shown when the project inherits it')
+  // 账本计数留在页头条里，概览不再排一遍同一组数字。
+  assert.doesNotMatch(page, /"意图"/, 'the overview must not repeat the header counters')
 })
 
 test('a zero project round-timeout override is shown as unlimited', async () => {
@@ -111,15 +139,62 @@ test('a zero project round-timeout override is shown as unlimited', async () => 
   assert.match(pageText(), /项目覆盖/, 'the overview must say the unlimited value is a project override')
 })
 
-test('the overview metrics fill two rows of three instead of leaving a ragged cell', async () => {
-  // 七个指标放在四列里会让最后一行只剩一个，宽屏上右边空一格。执行中已由页头
-  // 徽标表达，这里保持六个指标、三列两行。
+test('the overview keeps one row of three policy tiles', async () => {
+  // 六块指标里前三块和页头条的意图/事实/证据重复；概览只留派发参数与创建日期，
+  // 三列一行排满，不留空格子。
   await act(async () => { renderer = create(React.createElement(ProjectSettings, {current: 'p_alpha'})) })
   const page = pageText()
-  for (const label of ['意图', '事实', '证据', '生效并发', '单轮时限', '创建日期']) {
+  for (const label of ['生效并发', '单轮时限', '创建日期']) {
     assert.equal(page.split(`"${label}"`).length - 1, 1, `${label} must be one metric tile`)
   }
-  assert.equal(page.split('执行中').length - 1, 1, '执行中 stays the header badge, not a seventh tile')
+  assert.equal(page.split('执行中').length - 1, 1, '执行中 stays the header badge, not a metric tile')
+})
+
+test('the page gathers the task definition, the fence and the egress proxy', async () => {
+  // 这一页回答的是"这单是什么、会拒绝什么、从哪出去"：三份文本给摘要，
+  // 围栏与出口给状态，各自一个接口。
+  await act(async () => { renderer = create(React.createElement(ProjectSettings, {current: 'p_alpha'})) })
+  const page = pageText()
+  for (const label of ['任务定义', '起点', '目标', '约束', '范围规则', '出口代理', '派发默认值']) {
+    assert.match(page, new RegExp(label), `${label} must be on the page`)
+  }
+  assert.match(page, /portal\.example\.test/, 'the 起点 summary shows the brief text')
+  assert.match(page, /拿到至少一个可复现的控制点/, 'the 目标 summary shows the goal statement')
+  assert.match(page, /第 2 版/, 'each document names the revision it read')
+})
+
+test('the overview says whether the fence is actually enforcing', async () => {
+  // 未配置 = 节点拿不到任何围栏扩展，这是"能不能继续跑"的第一条事实。
+  api.scopeRules = async () => ({ configured: false, revision: 0 })
+  await act(async () => { renderer = create(React.createElement(ProjectSettings, {current: 'p_alpha'})) })
+  assert.match(pageText(), /"children":\["围栏 ","未配置"\]/, 'an unconfigured fence must be called out')
+
+  await act(async () => { renderer?.unmount() })
+  api.scopeRules = async () => fenceRules({ enabled: false })
+  await act(async () => { renderer = create(React.createElement(ProjectSettings, {current: 'p_alpha'})) })
+  assert.match(pageText(), /"children":\["围栏 ","已停用"\]/, 'a disabled table must not read as enforcing')
+})
+
+test('the overview carries the current goal status', async () => {
+  await act(async () => { renderer = create(React.createElement(ProjectSettings, {current: 'p_alpha'})) })
+  assert.match(pageText(), /"children":\["目标 ","进行中"\]/,
+    'an open goal is 进行中, not silently green')
+
+  await act(async () => { renderer?.unmount() })
+  api.goals = async () => [{ id: 'g_alpha', statement: '拿到至少一个可复现的控制点。', met: true, receipt_stale: true }]
+  await act(async () => { renderer = create(React.createElement(ProjectSettings, {current: 'p_alpha'})) })
+  assert.match(pageText(), /"children":\["目标 ","收据失效"\]/,
+    'a met goal whose cited facts changed must say so')
+})
+
+test('the fence and egress editors live on this page, not on 项目文档', async () => {
+  // 一份资源一个编辑入口：设置页拿页面已经取到的数据渲染卡片本体，文档页只剩
+  // 三份文本，不再挂第二份围栏/出口编辑器。
+  const page = await readFile(fileURLToPath(new URL('../src/views/ProjectSettings.tsx', import.meta.url)), 'utf8')
+  assert.match(page, /<ScopeRulesPanel scope=\{scope\}/)
+  assert.match(page, /<EgressProxyPanel egress=\{egress\}/)
+  const docs = await readFile(fileURLToPath(new URL('../src/views/Documents.tsx', import.meta.url)), 'utf8')
+  assert.doesNotMatch(docs, /ScopeRulesCard|EgressProxyCard/, 'the documents page must not mount a second editor')
 })
 
 test('the page uses Page’s own gutter instead of adding a second one', async () => {

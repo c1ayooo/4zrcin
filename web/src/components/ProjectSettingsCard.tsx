@@ -68,15 +68,6 @@ export function ProjectSettingsCard({ project, defaults, onSaved, onDirty }: {
     bodyClassName="@container space-y-4"
   >
     <fieldset disabled={busy} className="min-w-0 space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-hairline bg-surface-2/40 px-3 py-2 text-caption text-ink-2">
-        <span>在项目文档中编辑起点、终点与内置约束。</span>
-        <a
-          href={`/p/${encodeURIComponent(project.id)}/?view=docs`}
-          className="text-info underline decoration-hairline underline-offset-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-        >
-          打开项目文档
-        </a>
-      </div>
       <div className="grid min-w-0 gap-4 @md:grid-cols-2">
         <Field
           label="执行者并发"

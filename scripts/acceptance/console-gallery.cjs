@@ -657,6 +657,20 @@ function api(url) {
       current: { key_id: 'k_fixture', label: '示例账号', base_url: 'https://gateway.example.test/v1',
         model: 'example-model', provider: 'openai', key_hint: '····0000', configured: true },
     };
+    // 项目设置页的四块数据：围栏（启用、默认记录、三条请求规则 + 一条命令规则）、
+    // 每项目出口代理（掩码地址）。合成值，不含真实主机或凭据。
+    case 'scope-rules': return { configured: true, revision: 5, updated_at: at, updated_by: 'operator',
+      set: { enabled: true, shadow: false, default_action: 'record',
+        rules: [
+          { id: 'r1', action: 'block', method: '*', host: '*', path_prefix: '/admin' },
+          { id: 'r2', action: 'review', method: 'POST', host: 'portal.example.test', path_prefix: '/' },
+          { id: 'r3', action: 'record', method: 'GET', host: '10.0.0.0/24', path_prefix: '/' },
+        ],
+        command: { enabled: true, default_action: 'review', rules: [
+          { id: 'c1', action: 'block', target: '*', content: 'rm\\s+-rf', desc: '示例：禁止删除' },
+        ] } } };
+    case 'egress-proxy': return { configured: true, revision: 2, enabled: true,
+      url: 'socks5://***@127.0.0.1:1080', updated_at: at, updated_by: 'operator' };
     case 'workers': return { workers, count: workers.length };
     case 'peers': return { mode: 'open', peer_policy: { mode: 'open', allow: [] } };
     case 'participants': return { participants: [

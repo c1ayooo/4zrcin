@@ -8,7 +8,6 @@ import { useState } from 'react'
 import { History, Pencil, Save, X } from 'lucide-react'
 import { Badge, Button, Callout, SkeletonCard, Textarea } from '@cyber/ui'
 import { Page, Panel } from '@/components/Page'
-import { EgressProxyCard, ScopeRulesCard } from '@/components/ScopeRulesCard'
 import { api } from '@/lib/api'
 import {
   DOCUMENT_KINDS,
@@ -53,8 +52,6 @@ export function Documents() {
             onSaved={documents.reload}
           />
         ))}
-        <ScopeRulesCard />
-        <EgressProxyCard />
       </div>
     </Page>
   )

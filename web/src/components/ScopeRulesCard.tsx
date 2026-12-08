@@ -21,6 +21,7 @@ import { Panel } from '@/components/Page'
 import { api, ApiError } from '@/lib/api'
 import { revisionLine } from '@/lib/documents'
 import { useLoad } from '@/lib/hooks'
+import type { AsyncState } from '@/lib/hooks'
 import { actionBadgeVariant, emptyScopeRulesSet, errorMap, fieldError, nextRowID, saveErrorMessage } from '@/lib/scope-fence'
 import type { EgressProxyView, ScopeCommandRule, ScopeRulesSet, ScopeRulesView, ScopeRuleRow } from '@/lib/types'
 
@@ -43,6 +44,11 @@ function stateBadge(configured: boolean, on: boolean) {
 
 export function ScopeRulesCard() {
   const scope = useLoad(api.scopeRules, [])
+  return <ScopeRulesPanel scope={scope} />
+}
+
+/** 卡片本体。项目设置页自己取一次数后传进来，避免同一页再发一遍请求。 */
+export function ScopeRulesPanel({ scope }: { scope: AsyncState<ScopeRulesView> }) {
   const [editing, setEditing] = useState(false)
   const view = scope.data
 
@@ -402,6 +408,11 @@ function CommandRuleEditorRow({
 
 export function EgressProxyCard() {
   const egress = useLoad(api.egressProxy, [])
+  return <EgressProxyPanel egress={egress} />
+}
+
+/** 卡片本体。项目设置页自己取一次数后传进来。 */
+export function EgressProxyPanel({ egress }: { egress: AsyncState<EgressProxyView> }) {
   const view = egress.data
   const [editing, setEditing] = useState(false)
 
