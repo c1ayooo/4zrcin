@@ -42,6 +42,8 @@ import { StopIntentButton } from '@/components/StopIntentButton'
 import { StopIntentDialog, type StopTarget } from '@/components/StopIntentDialog'
 import { api } from '@/lib/api'
 import { OperatorInboxCard } from '@/components/OperatorInboxCard'
+import { DashboardToolbar, FactCompositionChart, RunTrendChart } from '@/components/OverviewInsights'
+import { TREND_WINDOWS, type TrendWindow } from '@/lib/overview-insights'
 import { usageBreakdownView } from '@/lib/usage-breakdown'
 import { PHASE_LABEL, deadlineLabel, isPhaseActive, phaseDetail, phaseOf } from '@/lib/decider'
 import {
@@ -149,6 +151,13 @@ export function Overview({
   const [editingGoal,setEditingGoal]=useState<Goal|null>(null)
   // Reference material, not the foreground: closed unless the operator opens it.
   const [diagnosticsOpen,setDiagnosticsOpen]=useSessionState('overview.diagnostics',false)
+  // The trend window survives page switches. A stored value outside the three
+  // offered windows falls back to 30 — a remembered typo must not draw a chart
+  // over an unasked range.
+  const [savedTrendWindow, setTrendWindow] = useSessionState<number>('overview.trend-window', 30)
+  const trendWindow: TrendWindow = (TREND_WINDOWS as readonly number[]).includes(savedTrendWindow)
+    ? savedTrendWindow as TrendWindow
+    : 30
   const [metGoal, setMetGoal] = useState<Goal | null>(null)
   const [starting, setStarting] = useState(false)
   const [startNote, setStartNote] = useState('')
@@ -314,6 +323,15 @@ export function Overview({
                 the goals are (目标进度), and why work is not moving (阻塞原因).
                 Ledger totals that no action depends on live behind the panels
                 and the 诊断 expander instead of competing here. */}
+            {/* The page's own control bar: every control reads the 40px token
+                override, and the strip shares the content column's edges. */}
+            <DashboardToolbar
+              windowDays={trendWindow}
+              onWindowChange={setTrendWindow}
+              onRefresh={refreshAll}
+              refreshing={runs.refreshing}
+            />
+
             <ProjectStatusSection board={board} project={project} onNavigate={onNavigate} />
 
             <PendingSection
@@ -326,7 +344,15 @@ export function Overview({
               onOpenGoal={onOpenGoal}
             />
 
-            <div className="grid shrink-0 items-start gap-4 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+            {/* Reference reads, after the work that needs a decision: 2:1 so the
+                trend owns the width and the composition stays a sidebar read.
+                Both share the same top and bottom edges with the row below. */}
+            <div className="grid shrink-0 items-stretch gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+              <RunTrendChart runs={runList} windowDays={trendWindow} />
+              <FactCompositionChart board={board} />
+            </div>
+
+            <div className="grid shrink-0 items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
               {/* 目标进度 and 阻塞原因 pair up from 1024px so all four first-screen
                   blocks fit one row; below that they stack in the same order. */}
               <div className="grid min-w-0 gap-4 lg:grid-cols-2">
@@ -545,13 +571,13 @@ function KeyMetrics({
   const limit = project?.max_runs_effective
   return (
     <section className="zrcin-panel shrink-0 overflow-hidden rounded-xl" aria-label="关键指标">
-      <div className="zrcin-metric-grid grid-cols-3">
+      <div className="zrcin-metric-grid zrcin-dashboard-metrics grid-cols-3">
         <StatTile
           size="lg"
           label="待派意图"
           icon={<CircleDashed aria-hidden="true" className="size-3.5" />}
           value={<MetricCount value={pending} />}
-          tone={pending > 0 ? 'warning' : 'muted'}
+          tone={pending > 0 ? 'default' : 'muted'}
           hint={pending > 0 ? '指挥官将派发' : '没有排队意图'}
         />
         <StatTile
@@ -559,19 +585,19 @@ function KeyMetrics({
           label="被挡意图"
           icon={<Target aria-hidden="true" className="size-3.5" />}
           value={<MetricCount value={blocked} />}
-          tone={blocked > 0 ? 'caution' : 'muted'}
+          tone={blocked > 0 ? 'default' : 'muted'}
           hint={blocked > 0 ? '详见阻塞原因' : '当前列表无阻塞'}
         />
         <StatTile
           size="lg"
           label="在跑执行"
-          icon={<Activity aria-hidden="true" className={cn('size-3.5', board.runs.running > 0 && 'text-info')} />}
+          icon={<Activity aria-hidden="true" className={cn('size-3.5', board.runs.running > 0 && 'text-primary')} />}
           value={
             <>
               <MetricCount value={board.runs.running} />/{limit ? <MetricCount value={limit} /> : '∞'}
             </>
           }
-          tone={board.runs.running > 0 ? 'default' : 'muted'}
+          tone={board.runs.running > 0 ? 'primary' : 'muted'}
           hint="当前 / 上限"
         />
       </div>

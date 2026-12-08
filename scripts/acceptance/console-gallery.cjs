@@ -694,7 +694,7 @@ function api(url) {
     case 'board': {
       const board = { generated_at: at, case: 'fixture', project_paused: true,
       intents: { total: 4, running: 1, waiting: 1, done: 1, pending: 1, held: 0, failed: 0, parked: 0 },
-      facts: { total: 6, verified: 4, by_kind: {}, by_origin: {}, with_evidence: 5, reviewable_unverified: 1, notes: 1 }, evidence: 4,
+      facts: { total: 6, verified: 4, by_kind: { vuln: 2, host: 2, cred: 1, note: 1 }, by_origin: {}, with_evidence: 5, reviewable_unverified: 1, notes: 1 }, evidence: 4,
       runs: { total: 4, running: 1, done: 3, failed: 0, canceled: 1 }, goals: { total: 2, met: 1, open: [] },
       decider: { enabled: true, paused: true, paused_reason: '操作员暂停', rounds: 3, tokens_total: 3200,
         model: 'example-model', context_percent: 42, handoff_missing: 1 },

@@ -119,7 +119,7 @@
 
 ### 5.4 尺寸、圆角、边框、阴影、层级
 
-- `[已确认]` 控件高度 token（`app.css:649-660`）：`--zrcin-control` 默认 36px，≥1440px 38px，≥2200px 40px；`--zrcin-control-sm` 32/34/36px。**全部**基础控件读该 token：Button `default/sm/icon/icon-sm` 与 `xs/lg/icon-xs`（后者为 `calc(var(--zrcin-control) ± Npx)`，`button.tsx`）、Input/Select/TabsList（`input.tsx`、`select.tsx`、`tabs.tsx`）。禁止再引入硬编码控件高度。
+- `[已确认]` 控件高度 token（`app.css:649-660`）：`--zrcin-control` 默认 36px，≥1440px 38px，≥2200px 40px；`--zrcin-control-sm` 32/34/36px。**全部**基础控件读该 token：Button `default/sm/icon/icon-sm` 与 `xs/lg/icon-xs`（后者为 `calc(var(--zrcin-control) ± Npx)`，`button.tsx`）、Input/Select/TabsList（`input.tsx`、`select.tsx`、`tabs.tsx`）。禁止再引入硬编码控件高度。唯一的页面级 token 覆盖是态势页工具条：`.zrcin-dashboard-toolbar` 把两个 token 都置为 40px，控件本身仍读 token（§5.5）。
 - `[已确认]` 圆角（`app.css:39,199-202`）：`--radius: 0.5rem`；`rounded`=4、`rounded-sm`=6、`rounded-md`=8、`rounded-lg`=10、`rounded-xl`=14。语义分层：交互控件 `md`、面板/弹窗/卡片 `xl`、菜单/浮层/列表行 `lg`、菜单项/tooltip `md`、checkbox/badge `rounded`。`rounded-full` 仅用于 Chip/圆点/滚动条。
 - `[已确认]` 边框三档：`--border`（强）、`--hairline`（弱，卡片与浮层默认）、`--input`（表单控件描边）（`app.css:70-72`）。浮层（Dialog/Sheet/Dropdown/Popover/Tabs 容器）一律 `border-hairline`；菜单分隔线统一 `bg-hairline`（`dropdown-menu.tsx`、`select.tsx` 的 Separator）。
 - `[已确认]` 阴影三档 token：`--shadow-soft`（卡片）、`--shadow-lifted`（tooltip）、`--shadow-elevated`（弹窗/浮层）（`app.css:236-238`）。卡片层级靠 tint + hairline，不靠阴影堆叠。列表行选中标记统一用 `.zrcin-selected`（2px inset 品牌色）与 `.zrcin-selected-info`（info 版）工具类，不再手写 `shadow-[inset_2px_0_0_var(--primary)]`（`app.css` utilities 层；`list-row.tsx:28` 与全部手写选中行已换用）。
@@ -127,6 +127,26 @@
 - `[已确认]` z-index 现状散落（z-10 表头/列表 overlay、z-20 图 dock、z-30 hover 卡、z-50 OperatorAlerts 与 Radix 弹窗、z-[60] 时间轴 tooltip、z-[90] WelcomeTransition，见 `GraphToolbar.tsx:212`、`OperatorAlerts.tsx:84`、`FleetTimeline.tsx:209`、`WelcomeTransition.tsx:142`）但无层级表。**约定**：Radix 弹窗体系（z-50）之上不再新增同级覆盖；页面内局部叠放优先复用 z-10/z-20/z-30。`[待确认]` 是否引入 `--z-*` token 层级表（§14 待确认 5）。
 - `[已确认]` 滚动条：全局 `::-webkit-scrollbar` 10px + ink-3 30% 混色 thumb（`app.css:315-332`）；`ScrollArea` 组件内另有同视觉的实现（`web/packages/ui/src/scroll-area.tsx:32-38`）。两者视觉一致，新增滚动区二选一即可，不必两者都加。
 - `[已确认]` 间距无独立 spacing token（用 Tailwind 默认刻度）；面板 body 统一 `p-4`，弹窗 `p-6`，控件内边距跟随各组件 size（现状即规范）。
+
+### 5.5 态势页统一规则与四个组件（2026-12-08）
+
+四条规则（新代码按此写，旧页面存量不强行回改）：
+
+1. **固定间距刻度**：只用 4 / 8 / 12 / 16 / 24 / 32px（Tailwind `1/2/3/4/6/8`）。面板 body `p-4`，块间 `gap-4`，卡内行间 `gap-2`/`gap-3`；态势页新增块不再用 `clamp()` 或任意 `[Npx]` 间距。
+2. **文字无衬线、数字等宽**：标签与说明走上表 sans 档位（`text-meta/caption/body`）；计数、日期、比例一律 `font-mono zrcin-nums`，同一列数字右对齐。
+3. **灰阶分层只用一个强调色**：底色 `card/surface-*`、分隔 `hairline`、文字 `ink-1/2/3`；`primary` 只给「正在发生」与「最大一类」（在跑执行、今天那根柱、构成最大条）。趋势不按成功/失败另上红绿——失败数只在 `title` 与读屏摘要里说。
+4. **所有元素共用对齐边**：工具条、指标条、两张图与外层内容列共用 `pageGutter` 与 `gap-4`；构成图标签列固定 72px、计数列 40px；主内容两行从 `xl` 起按 2:1 分。
+
+四个组件的尺寸：
+
+| 组件 | 尺寸规范 |
+|---|---|
+| 侧边栏 `ConsoleRail` | 桌面 216px、≥1440px 228px、收起 56px；移动顶栏 52px、抽屉 280px（上限 85vw）。 |
+| 指标卡 `StatTile`（态势页） | 内边距 16px；数值 26/1.1 等宽，标签与说明 11/16；三列一格，1px hairline 分隔（`.zrcin-dashboard-metrics` 覆盖 fluid 版）。 |
+| 趋势图 `RunTrendChart` | 绘图区 112px、轴标签 16px、卡片 body 最小 208px；7 天逐柱标日期，30/90 天只标首/中/尾；柱距 8px（>7 天收到 1px）；今天 `primary`，其余 `ink-3/45`。 |
+| 构成图 `FactCompositionChart` | 卡片 body 最小 208px；最多 5 行 + 「其余 N 类」合并行；行距 8px、条高 6px，标签列 72px、计数列 40px；最大一类 `primary`，其余 `ink-3/45`。 |
+
+工具条与布局：`.zrcin-dashboard-toolbar` 把 `--zrcin-control(-sm)` 覆盖为 40px，控件仍读 token；工具条 `p-2`、`gap-2`，高 56px。态势页「趋势 : 构成」与「目标/阻塞 : 下发」两行从 `xl` 起按 2:1，窄于 `xl` 单列。实现：`views/Overview.tsx`、`components/OverviewInsights.tsx`、`lib/overview-insights.ts`，回归测试 `tests/overview-insights.test.ts` 与 `tests/overview-insights-view.test.ts`。
 
 ## 6. 公共组件目录、变体、状态、使用边界和复用规则
 

@@ -630,6 +630,22 @@
   }
 }
 
+/* 态势页内容工具条：本页控件统一 40px（窄屏也一致）。只覆盖 token，控件本身
+   仍读 --zrcin-control，不在组件里写死高度。全局页头高度不受影响。 */
+.zrcin-dashboard-toolbar {
+  --zrcin-control: 40px;
+  --zrcin-control-sm: 40px;
+}
+/* 态势页指标卡：固定刻度——16px 内边距、26px 数值、11px 标签与说明，
+   不随视口用 clamp 漂移（其它页的 fluid 版本保持不变）。 */
+.zrcin-dashboard-metrics > * {
+  padding: 1rem;
+}
+.zrcin-dashboard-metrics > * > .zrcin-nums {
+  font-size: 1.625rem;
+  line-height: 1.1;
+}
+
 .zrcin-settings .zrcin-panel-header {
   min-block-size: 3.25rem;
   padding-inline: 1.125rem;
