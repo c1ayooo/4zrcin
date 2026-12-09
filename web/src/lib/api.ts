@@ -54,6 +54,7 @@ import type {
   AssetMembersResponse,
   AssetCandidate,
   AssetTreeResponse,
+  AssetUnit,
   AssetSourceRow,
   AssetReviewHit,
   HTTPFlowRecord,
@@ -563,6 +564,11 @@ export const api = {
   assetLibraryDetail: (id: number) =>
     get<{ id: number; sources: AssetSourceRow[] }>(`/api/assets/${encodeURIComponent(String(id))}`),
   assetLibraryRebuild: () => post<{ rebuilt: boolean; facts: number; projects: number }>('/api/assets/rebuild?confirm=assets'),
+  assetUnits: () => get<{ units: AssetUnit[] }>('/api/assets/units'),
+  assetUnitCreate: (name: string) => post<AssetUnit>('/api/assets/units', { name }),
+  assetUnitDelete: (id: number) => del<{ id: number; deleted: boolean }>(`/api/assets/units/${id}`),
+  assetUnitAssign: (id: number, unitId: number) => post<{ id: number; unit_id: number }>(`/api/assets/${encodeURIComponent(String(id))}/unit`, { unit_id: unitId }),
+  assetLibraryExport: (expr: string) => `/api/assets/export${expr ? `?expr=${encodeURIComponent(expr)}` : ''}`,
   // 评分是操作员手工字段：非法向量 400 带库的原因上屏，合法返回保存后的整条
   // 条目（规范化向量、分数、等级一起），界面只渲染服务端算出的那份。
   vulnSetVector: (id: string, vector: string) =>

@@ -284,7 +284,7 @@ harness 还提供少量控制面没有接线的载荷与服务：节点路由、
 
 **世界知识**分两层：内置条目随二进制分发，启动时物化到 `kb/builtin`；操作员与模型的条目在 `kb/entries`，同 id 覆盖内置。每次派发把合并后的快照复制进案例目录的 `.zrcin/kb`，执行者直接读副本；指挥官经项目面 `GET /api/kb` 检索。模型经参与者面提交晋升候选（`POST /api/kb/candidates`），必须写明为什么这条知识可以跨项目使用，由操作员发布。语义检索需要单独的 embedding 连接（环境变量 `ZRCIN_EMBEDDING_URL`、`ZRCIN_EMBEDDING_MODEL`、`ZRCIN_EMBEDDING_KEY`），未配置时语义接口回 501；索引经 `POST /api/retrieval/index` 分页建立，每次 embedding 调用记为一条 `purpose` 为 `embedding` 的 run。
 
-**资产库**（[docs/assets.md](assets.md)）在数据目录的 `assets/assets.db`（4zassets 模块的 SQLite，schema 带版本号，版本不符拒绝打开）：实例级的实体索引，账本是事实真值、库回答「是不是同一个东西、在层级里的位置、谁见过它、测过没有」。事实只进不出——库里的东西要成为项目事实，只能走现有导入入口；库可以随时显式重建（`POST /api/assets/rebuild`，带确认），首次建库自动回填全部项目的 host/service 事实（只读账本、只写库）。候选（将来的自动测绘来源）先评估再登记，登记前按项目范围规则表与实例红线复核。打开失败降级为无库（资产接口 503），不阻断启动。
+**资产库**（[docs/assets.md](assets.md)）在数据目录的 `assets/assets.db`（4zassets 模块的 SQLite，schema 带版本号，版本不符拒绝打开）：实例级的实体索引，账本是事实真值、库回答「是不是同一个东西、在层级里的位置、谁见过它、测过没有」。事实只进不出——库里的东西要成为项目事实，只能走现有导入入口；库可以随时显式重建（`POST /api/assets/rebuild`，带确认），首次建库自动回填全部项目的 host/service 事实（只读账本、只写库）。候选（将来的自动测绘来源）先评估再登记，登记前按项目范围规则表与实例红线复核。资产可归属到操作员定义的单位（子公司/部门/业务线，显式指派，查询语言 `unit` 字段可筛）；`GET /api/assets/export` 把服务资产导出为 gogo 形 JSONL 供引擎 Hub 资产面板（CSTX）导入。打开失败降级为无库（资产接口 503），不阻断启动。
 
 **规则库**、**通知中心**、**受管 webshell** 与**远程操作**各有专门的文档：
 

@@ -1,16 +1,15 @@
 import { useState } from 'react'
-import { Boxes, RefreshCw } from 'lucide-react'
-import { Badge, Button, Callout, Chip, EmptyState, Field, Input, Sheet, SheetContent, SheetHeader, SheetTitle, SkeletonList } from '@cyber/ui'
+import { Boxes, Download, RefreshCw } from 'lucide-react'
+import { Badge, Button, Callout, Chip, EmptyState, Field, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Sheet, SheetContent, SheetHeader, SheetTitle, SkeletonList } from '@cyber/ui'
 import { Page, Panel } from '@/components/Page'
 import { useLoad } from '@/lib/hooks'
 import { api } from '@/lib/api'
-import type { AssetSourceRow, AssetTreeResponse, LibraryAsset } from '@/lib/types'
+import type { AssetSourceRow, AssetTreeResponse, AssetUnit, LibraryAsset } from '@/lib/types'
 
 /**
- * 全局资产库（4zassets）：整库读——查询语言搜索框、类型 Chip、按根资产分组
- * 的可折叠列表；点行开右侧 DetailSheet 看来源（项目、事实 ID、断言版本、
- * 证据引用列表）与下级。页头「未镜像 N」只在有不可解析事实时出现。判定都在
- * 服务端；本页只是读。
+ * 全局资产库（4zassets）：整库读——查询语言搜索框（`unit==…` 按单位筛）、
+ * 类型 Chip、按根资产分组的可折叠列表；点行开右侧 DetailSheet 看来源与
+ * 下级，单位在库里指派。页头「未镜像 N」只在有不可解析事实时出现。
  */
 
 
@@ -46,6 +45,10 @@ export function AssetLibrary() {
   const [sourceError, setSourceError] = useState('')
   const [rebuilding, setRebuilding] = useState(false)
   const [rebuildNote, setRebuildNote] = useState('')
+  const [exporting, setExporting] = useState(false)
+  const [exportNote, setExportNote] = useState('')
+  const [newUnit, setNewUnit] = useState('')
+  const [unitNote, setUnitNote] = useState('')
 
   const tree = useLoad<AssetTreeResponse>(async () => {
     const clauses: string[] = []
@@ -53,6 +56,65 @@ export function AssetLibrary() {
     if (expr.trim()) clauses.push(expr.trim())
     return api.assetLibraryTree(clauses.join(' and '))
   }, [expr, typeFilter])
+
+  const units = useLoad<{ units: AssetUnit[] }>(() => api.assetUnits(), [])
+  const unitRows = units.data?.units ?? []
+
+  async function createUnit() {
+    if (!newUnit.trim()) return
+    try {
+      await api.assetUnitCreate(newUnit.trim())
+      setNewUnit('')
+      setUnitNote('')
+      units.reload()
+    } catch (e) {
+      setUnitNote(e instanceof Error ? e.message : String(e))
+    }
+  }
+
+  async function removeUnit(id: number) {
+    try {
+      await api.assetUnitDelete(id)
+      setUnitNote('')
+      units.reload()
+      tree.reload()
+    } catch (e) {
+      setUnitNote(e instanceof Error ? e.message : String(e))
+    }
+  }
+
+  async function assignUnit(assetId: number, unitId: number) {
+    try {
+      await api.assetUnitAssign(assetId, unitId)
+      setUnitNote('')
+      tree.reload()
+      units.reload()
+    } catch (e) {
+      setUnitNote(e instanceof Error ? e.message : String(e))
+    }
+  }
+
+  async function exportJSONL() {
+    setExporting(true)
+    setExportNote('')
+    try {
+      const res = await fetch(api.assetLibraryExport(expr.trim()))
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}))
+        throw new Error(body.error || String(res.status))
+      }
+      const url = URL.createObjectURL(await res.blob())
+      const a = document.createElement('a')
+      a.href = url
+      a.download = 'assets-gogo.jsonl'
+      a.click()
+      URL.revokeObjectURL(url)
+    } catch (e) {
+      setExportNote(e instanceof Error ? e.message : String(e))
+    } finally {
+      setExporting(false)
+    }
+  }
 
   const roots = tree.data?.roots ?? []
   const skipped = tree.data?.meta.skipped ?? 0
@@ -113,6 +175,9 @@ export function AssetLibrary() {
           <Button size="sm" variant="outline" onClick={() => tree.reload()} disabled={tree.loading}>
             <RefreshCw className="h-3.5 w-3.5" /> 刷新
           </Button>
+          <Button size="sm" variant="outline" onClick={() => void exportJSONL()} disabled={exporting} loading={exporting} loadingLabel="导出中…">
+            <Download className="h-3.5 w-3.5" /> 导出
+          </Button>
           <Button size="sm" variant="outline" onClick={() => void rebuild()} disabled={rebuilding} loading={rebuilding} loadingLabel="重建中…">
             重建资产库
           </Button>
@@ -121,6 +186,7 @@ export function AssetLibrary() {
     >
       <div className="mx-auto w-full max-w-[88rem] space-y-4">
         {rebuildNote && <Callout tone={rebuildNote.startsWith('重建完成') ? 'success' : 'destructive'}>{rebuildNote}</Callout>}
+        {exportNote && <Callout tone="destructive">{exportNote}</Callout>}
         <Panel title="搜索" bodyClassName="space-y-3">
           <Field label="查询" hint={`例如 type=="service" and port==443；留空看整库`}>
             <Input value={expr} onChange={(e) => setExpr(e.target.value)} placeholder='type=="service" and port==443'
@@ -130,6 +196,29 @@ export function AssetLibrary() {
             {TYPE_CHIPS.map((chip) => (
               <Chip key={chip.id} active={typeFilter === chip.id} onClick={() => setTypeFilter(chip.id)}>{chip.label}</Chip>
             ))}
+          </div>
+        </Panel>
+
+        <Panel title="单位" bodyClassName="space-y-2">
+          {unitNote && <Callout tone="destructive">{unitNote}</Callout>}
+          {unitRows.length === 0 && <p className="text-caption text-ink-2">还没有单位。</p>}
+          {unitRows.length > 0 && (
+            <ul role="list" className="divide-y divide-hairline">
+              {unitRows.map((u) => (
+                <li key={u.id} className="flex items-center gap-2 px-1 py-1.5 text-caption">
+                  <span className="text-ink">{u.name}</span>
+                  <span className="zrcin-nums text-ink-3">{u.assets}</span>
+                  <Button size="xs" variant="ghost" className="ml-auto" disabled={u.assets > 0} onClick={() => void removeUnit(u.id)}>
+                    删除
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="flex gap-2">
+            <Input value={newUnit} onChange={(e) => setNewUnit(e.target.value)} placeholder="单位名称"
+              className="h-8" onKeyDown={(e) => e.key === 'Enter' && void createUnit()} />
+            <Button size="sm" variant="outline" onClick={() => void createUnit()}>新建</Button>
           </div>
         </Panel>
 
@@ -150,6 +239,7 @@ export function AssetLibrary() {
                   >
                     <span className="min-w-0 truncate font-mono text-ui font-medium text-ink">{root.asset.label}</span>
                     <Badge size="sm" variant="muted">{typeLabel(root.asset.type)}</Badge>
+                    {root.asset.unit && <Badge size="sm" variant="muted">{root.asset.unit}</Badge>}
                     <span className="ml-auto shrink-0 font-mono text-meta text-ink-3 zrcin-nums">
                       {root.asset.last_seen.slice(0, 10)}
                     </span>
@@ -185,6 +275,15 @@ export function AssetLibrary() {
                 <div className="mt-1 flex flex-wrap items-center gap-2">
                   <Badge size="sm" variant="muted">{typeLabel(selected.type)}</Badge>
                   <span className="font-mono text-meta text-ink-3">{selected.key}</span>
+                  <Select value={selected.unit_id ? String(selected.unit_id) : '0'} onValueChange={(v) => void assignUnit(selected.id, Number(v))}>
+                    <SelectTrigger className="ml-auto h-7 w-[160px] text-caption"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="0">未归属</SelectItem>
+                      {unitRows.map((u) => (
+                        <SelectItem key={u.id} value={String(u.id)}>{u.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               </SheetHeader>
               <div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-4">

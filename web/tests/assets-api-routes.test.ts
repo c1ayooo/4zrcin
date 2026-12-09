@@ -56,6 +56,23 @@ test('the instance library methods stay on the instance face', async () => {
   assert.deepEqual(sent, ['GET /api/assets/tree', 'GET /api/assets/9'])
 })
 
+// 单位归属与 CSTX 导出是库级操作，只挂实例面；项目页只读（行上带单位徽标，
+// 筛选走查询语言），不存在项目面的单位路由可混用。
+test('unit and export methods stay on the instance face', async () => {
+  const sent = await requestsWhileOnProject(async () => {
+    await api.assetUnits()
+    await api.assetUnitCreate('星澜科技')
+    await api.assetUnitDelete(1)
+    await api.assetUnitAssign(9, 1)
+  })
+  assert.deepEqual(sent, [
+    'GET /api/assets/units',
+    'POST /api/assets/units',
+    'DELETE /api/assets/units/1',
+    'POST /api/assets/9/unit',
+  ])
+})
+
 // 对抗（review-supervisor-fixes）：URL 形状的边角——无尾斜杠、带 query、
 // id 恰为 "p"、地址栏里的编码字符往返。pbase 用 encodeURIComponent 重编码
 // projectID 解码后的 id，这些形状都必须原样成立。
