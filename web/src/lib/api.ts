@@ -15,7 +15,6 @@ import type {
   AccessEntry, BrowserLease, OperatorRequest, AuthorizationRequest, OperatorInbox, NativeArtifact,
   NotifyChannel, NotifyDelivery, NotifyMeta,
   AppendGoalRequest, AppendGoalResult,
-  AssetHost,
   BoardResponse,
   ChatResult,
   ChatTarget,
@@ -38,8 +37,8 @@ import type {
   Fact,
   FleetResponse,
   Goal,
-  GuardrailRecordsPage,
   GuardrailPending,
+  GuardrailRecordsPage,
   HubConfigView,
   HubConnectionCheck,
   GuardrailResolveResult,
@@ -50,6 +49,13 @@ import type {
   IntentPlanEdit,
   KBResponse,
   HTTPFlow,
+  SideQuestionAnswer,
+  SideQuestionList,
+  AssetMembersResponse,
+  AssetCandidate,
+  AssetTreeResponse,
+  AssetSourceRow,
+  AssetReviewHit,
   HTTPFlowRecord,
   KBEntry,
   KBCandidate,
@@ -81,6 +87,7 @@ import type {
   ProjectExportResult,
   ProjectImportResult,
   ProjectInfo,
+  WafPolicyConfig,
   SkippedProject,
   VulnLibraryQuarantine,
   CreateProjectOptions,
@@ -88,7 +95,7 @@ import type {
   ReportFinding,
   ReportPrecheck,
   FactReview,
-  WafPolicyConfig,
+  FactRetest,
   RetryPreview,
   RetryResult,
   Run,
@@ -97,7 +104,6 @@ import type {
   RunSubagentsResponse,
   Notebook,
   NoteRef,
-  FactRetest,
   RunContext,
   RuntimeSettings,
   AccountUpdateResult,
@@ -337,6 +343,29 @@ export const api = {
   // "no guardrail configured" renders as a state instead of an error.
   guardrailPending: (session = '', options?: RequestOptions) =>
     get<GuardrailPending>(`${pbase()}/api/guardrail/pending${queryString({ session })}`, options),
+  // 旁路提问（docs/04「旁路提问」）：操作员专用；会话 id 路由到节点。
+  sideQuestionAsk: (sessionID: string, question: string, options?: RequestOptions) =>
+    post<SideQuestionAnswer>(`${pbase()}/api/sessions/${encodeURIComponent(sessionID)}/side-question`, { question }, options),
+  sideQuestions: (sessionID: string, options?: RequestOptions) =>
+    get<SideQuestionList>(`${pbase()}/api/sessions/${encodeURIComponent(sessionID)}/side-questions`, options),
+  sideQuestionSettings: (options?: RequestOptions) =>
+    get<{ per_session_quota: number }>(`/api/settings/side-question`, options),
+  // 资产库（docs/assets.md）：项目面成员/覆盖/候选；注册与确认走项目面，
+  // 参与者面另有只读查询与评估。
+  assetMembers: () =>
+    get<AssetMembersResponse>(`${pbase()}/api/assets/members`),
+  assetCandidates: (status: string) =>
+    get<{ candidates: AssetCandidate[] }>(`${pbase()}/api/assets/candidates${status ? `?status=${encodeURIComponent(status)}` : ''}`),
+  evaluateAssetCandidate: (id: number, body: { priority: number; reason: string; enqueued: boolean }) =>
+    post<{ id: number; status: string }>(`${pbase()}/api/assets/candidates/${id}/evaluate`, body),
+  registerAssetCandidate: (id: number, confirm: boolean) =>
+    post<{ status: string; checked?: string[]; recorded?: unknown[]; pending?: unknown[]; rejected?: unknown[]; review_hits?: AssetReviewHit[] }>(
+      `${pbase()}/api/assets/candidates/${id}/register${confirm ? '?confirm=1' : ''}`,
+    ),
+  dropAssetCandidate: (id: number) =>
+    post<{ id: number; status: string }>(`${pbase()}/api/assets/candidates/${id}/drop`),
+  saveSideQuestionSettings: (per_session_quota: number, options?: RequestOptions) =>
+    put<{ per_session_quota: number }>(`/api/settings/side-question`, { per_session_quota }, options),
   // A 409 (state "failed" | "unavailable") is an answer, not a transport error:
   // it still carries the host's reason and the console shows it in place.
   guardrailResolve: async (body: { session_id: string; operation_id: string; approve: boolean; reason?: string }) => {
@@ -349,6 +378,10 @@ export const api = {
       throw e
     }
   },
+  // 已做出的审批决定（operator-only，来源是各运行日志的 resolve 事件）。
+  // 无游标：翻页把 limit 抬高一档重取，服务端重扫本地日志文件，成本低。
+  guardrailRecords: (limit = 50, options?: RequestOptions) =>
+    get<GuardrailRecordsPage>(`${pbase()}/api/guardrail/records${queryString({ limit })}`, options),
   updateOperatorRequest: (id: string, body: {action: string; asset: string; impact: string; authorization: string}) =>
     put<{request: AuthorizationRequest}>(`${pbase()}/api/operator-requests/${encodeURIComponent(id)}`, body).then(r => r.request),
   resolveOperatorRequest: (id: string, resolution: string) =>
@@ -378,10 +411,6 @@ export const api = {
   // The LLM settings are instance-level: the decider and every local harness
   // run read them, so they are not under /p/<id>/.
   settings: () => get<SettingsView>('/api/settings'),
-  // 已做出的审批决定（operator-only，来源是各运行日志的 resolve 事件）。
-  // 无游标：翻页把 limit 抬高一档重取，服务端重扫本地日志文件，成本低。
-  guardrailRecords: (limit = 50, options?: RequestOptions) =>
-    get<GuardrailRecordsPage>(`${pbase()}/api/guardrail/records${queryString({ limit })}`, options),
   saveSettings: (body: Partial<SettingsView>) => put<SettingsView>('/api/settings', body),
   saveGuardrail: (body: SettingsGuardrailInput) => put<SettingsView>('/api/settings/guardrail', body),
   // The tool API gateway: the `gateway` section plus `cyberhub.proxy` as YAML.
@@ -498,6 +527,8 @@ export const api = {
     body: {
       max_runs?: number | null
       round_timeout?: string
+      run_window?: RunWindowConfig | null
+      waf_policy?: WafPolicyConfig | null
     },
   ) => put<ProjectInfo>(`/api/projects/${encodeURIComponent(id)}`, body),
   deleteProject: (id: string) =>
@@ -525,6 +556,17 @@ export const api = {
     return get<{ vulns: VulnEntry[]; total: number; matched?: number }>(`/api/vulns${suffix}`)
   },
   vulnEvidenceURL: (path: string) => `/api/vulns/evidence/${path.split('/').map(encodeURIComponent).join('/')}`,
+  // 实例资产库（docs/assets.md）：tree/detail/rebuild。rebuild 的 ?confirm=assets
+  // 是服务端的确认门（409 带说明），这里原样透传。
+  assetLibraryTree: (expr: string) =>
+    get<AssetTreeResponse>(`/api/assets/tree${expr ? `?expr=${encodeURIComponent(expr)}` : ''}`),
+  assetLibraryDetail: (id: number) =>
+    get<{ id: number; sources: AssetSourceRow[] }>(`/api/assets/${encodeURIComponent(String(id))}`),
+  assetLibraryRebuild: () => post<{ rebuilt: boolean; facts: number; projects: number }>('/api/assets/rebuild?confirm=assets'),
+  // 评分是操作员手工字段：非法向量 400 带库的原因上屏，合法返回保存后的整条
+  // 条目（规范化向量、分数、等级一起），界面只渲染服务端算出的那份。
+  vulnSetVector: (id: string, vector: string) =>
+    put<VulnEntry>(`/api/vulns/${encodeURIComponent(id)}/vector`, { vector }),
   // Saving a library evidence copy is an explicit second request: the plain URL
   // answers inline (preview), this one asks the server for an attachment.
   vulnEvidenceDownloadURL: (path: string) => `${api.vulnEvidenceURL(path)}${queryString({ download: 1 })}`,
@@ -970,6 +1012,14 @@ export const api = {
   },
   reportFileURL: (id: string, path: string) =>
     `${pbase()}/api/reports/${encodeURIComponent(id)}/file${queryString({ path })}`,
+  // 复现包：report.json 的 has_replay 为真才值得点；服务端组装时没有完整
+  // 请求会回 404，前端不预检第二次。
+  reportReplayURL: (id: string) => `${pbase()}/api/reports/${encodeURIComponent(id)}/replay.zip`,
+  // 修复后复测：发起是 202 排队（409/404 带原因）；台账按事实读回。
+  factRetests: (id: string) =>
+    get<{ retests: FactRetest[] }>(`${pbase()}/api/facts/${encodeURIComponent(id)}/retests`).then(r => r.retests),
+  startFactRetest: (id: string) =>
+    post<{ queued: boolean; fact_id: string }>(`${pbase()}/api/facts/${encodeURIComponent(id)}/retest`),
   // The narrowed rows a ready report actually carries — description,
   // reproduction, evidence paths and the assertion's review record — read from
   // the same deliverable file the operator can download. The console shows those
@@ -1018,14 +1068,6 @@ export const api = {
     }, true),
   // An explicit operator action: move an executioner's entry out of
   // <kind>/gen/. The revision guards against a stale list; a target with
-  // 复现包：report.json 的 has_replay 为真才值得点；服务端组装时没有完整
-  // 请求会回 404，前端不预检第二次。
-  reportReplayURL: (id: string) => `${pbase()}/api/reports/${encodeURIComponent(id)}/replay.zip`,
-  // 修复后复测：发起是 202 排队（409/404 带原因）；台账按事实读回。
-  factRetests: (id: string) =>
-    get<{ retests: FactRetest[] }>(`${pbase()}/api/facts/${encodeURIComponent(id)}/retests`).then(r => r.retests),
-  startFactRetest: (id: string) =>
-    post<{ queued: boolean; fact_id: string }>(`${pbase()}/api/facts/${encodeURIComponent(id)}/retest`),
   // different bytes comes back as a conflict.
   promoteRule: (path: string, revision: string) =>
     post<RulePromotion>('/api/rules/promote', { path, revision }),
@@ -1100,8 +1142,6 @@ export const api = {
   // 节点没配 JEV 或会话不在节点上时 state=unavailable，reason 是节点的原话。
   jevLibrary: (session = '', options?: RequestOptions) =>
     get<JevLibraryView>(`${pbase()}/api/jev/library${queryString({ session })}`, options),
-
-  assets: () => get<{ hosts: AssetHost[] }>(`${pbase()}/api/assets`).then((r) => r.hosts ?? []),
 
   exportBundle: () =>
     post<{ name: string; path: string; size: number; files: number; missing: number }>(

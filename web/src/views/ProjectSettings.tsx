@@ -11,6 +11,8 @@ import { Badge, Button, Callout, EmptyState, Skeleton, StatTile } from '@cyber/u
 import { Page, Panel } from '@/components/Page'
 import { ProjectSettingsCard } from '@/components/ProjectSettingsCard'
 import { EgressProxyPanel, ScopeRulesPanel } from '@/components/ScopeRulesCard'
+import { RunWindowPanel } from '@/components/RunWindowPanel'
+import { WafPolicyPanel } from '@/components/WafPolicyPanel'
 import { api } from '@/lib/api'
 import { documentRevisionNote } from '@/lib/documents'
 import { useLoad } from '@/lib/hooks'
@@ -91,6 +93,8 @@ export function ProjectSettings({ current }: { current: string }) {
                 onDirty={onDirty}
               />
               <EgressProxyPanel egress={egress} />
+              <RunWindowPanel key={`window-${project.id}`} project={project} onSaved={index.reload} onDirty={onDirty} />
+              <WafPolicyPanel project={project} onSaved={index.reload} onDirty={onDirty} />
             </div>
           </div>
         </>

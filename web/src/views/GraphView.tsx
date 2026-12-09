@@ -735,10 +735,10 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
     : false
   // A closeout in flight is not "parked": resume resumes the closeout's outcome.
   const resumeBlocked = paused && resumeAction ? !resumeAction.enabled : false
-
   const modelFaultPaused = paused && pauseKind === 'provider_fault'
   const modelFaultLabel = modelFaultBadgeText(pauseKind, contract?.state.model_fault_class)
   const runWindowLabel = runWindowBadgeText(pauseKind)
+
   // The board counters are a quiet meta line, not chips: label at 11px ink-3,
   // the number mono/tabular at ink-2, groups separated by a hairline. They sit
   // on the header's lower row next to the snapshot/live/token meta, so the top
@@ -757,7 +757,6 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
   // outline/ghost so the header has one thing to click first.
   const controls = (
     <>
-      {commanderStoodBy && (
       {runWindowLabel && (
         <Badge size="sm" variant="warning" title={pauseReason} className="min-w-0">
           <span className="min-w-0 truncate">{runWindowLabel}</span>
@@ -768,6 +767,7 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
           {modelFaultLabel}
         </Badge>
       )}
+      {commanderStoodBy && (
         <Badge size="sm" variant="warning" title={pauseReason} className="min-w-0">
           {/* The header's last yield before the untouchables: when the one-line
               row is squeezed this badge truncates instead of wrapping, and the

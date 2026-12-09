@@ -992,17 +992,6 @@ type Review struct {
 	Notes        string    `json:"notes,omitempty"`
 	VerifierRun  string    `json:"verifier_run,omitempty"`
 	CreatedAt    time.Time `json:"created_at"`
-}
-
-// Usage is the token accounting of one turn. Known=false means the harness did
-// not report usage at all (do not print 0 as if it were measured); Missing counts
-// model calls inside the turn that returned no usage.
-type Usage struct {
-	InputTokens       int  `json:"input_tokens,omitempty"`
-	OutputTokens      int  `json:"output_tokens,omitempty"`
-	CachedInputTokens int  `json:"cached_input_tokens,omitempty"`
-	CacheWriteTokens  int  `json:"cache_write_tokens,omitempty"`
-	TotalTokens       int  `json:"total_tokens,omitempty"`
 	// QuoteCheck 是复核侧的确定性旁证：结论文本（Summary+Doc）里围栏代码块
 	// 的逐行原文，能否在通过完整性校验的证据文件中逐字定位。nil 表示没有
 	// 提取到任何引用——「没有可查的」不等于「查过都通过」。它是记录，不是
@@ -1055,6 +1044,17 @@ type ReviewQuoteItem struct {
 	EvidenceID string `json:"evidence_id,omitempty"`
 	Start      int64  `json:"start,omitempty"`
 	End        int64  `json:"end,omitempty"`
+}
+
+// Usage is the token accounting of one turn. Known=false means the harness did
+// not report usage at all (do not print 0 as if it were measured); Missing counts
+// model calls inside the turn that returned no usage.
+type Usage struct {
+	InputTokens       int  `json:"input_tokens,omitempty"`
+	OutputTokens      int  `json:"output_tokens,omitempty"`
+	CachedInputTokens int  `json:"cached_input_tokens,omitempty"`
+	CacheWriteTokens  int  `json:"cache_write_tokens,omitempty"`
+	TotalTokens       int  `json:"total_tokens,omitempty"`
 	Requests          int  `json:"requests,omitempty"`
 	Missing           int  `json:"missing,omitempty"`
 	Known             bool `json:"known"`
@@ -1455,4 +1455,3 @@ type RedispatchDisposition struct {
 	State  string `json:"state"`
 	Reason string `json:"reason"`
 }
-

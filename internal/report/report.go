@@ -154,17 +154,11 @@ type Generator struct {
 	// Optional (nil): nothing rides. A returned error fails the run with the
 	// field named.
 	FenceExtensions func() ([]*anypb.Any, error)
-	// FactID 把报告限定为这一条漏洞事实（单漏洞自动报告）。空 = 整项目报告：
-	// 体例用 zrcin-report，提示词列全部结论；非空时体例换成 zrcin-vuln-report，
-	// 快照与证据只冻结目标事实，失败也只算目标那一份的失败。
-	FactID string
 	// OnAutoReady 只在**自动触发**的运行（StartVulnAuto / StartProjectAuto）
 	// 落盘后调用，同一 goroutine 内同步执行；手动发起的报告（操作员 API）
 	// 不经过它——自动报告的 wiki 推送编排挂这里，操作员手动出稿不被连带推送。
 	// 生成失败不调。
 	OnAutoReady func(Meta)
-	// autoRun 标记当前独占期内是否为自动触发的运行；与 FactID 同锁同生命周期。
-	autoRun bool
 
 	mu      sync.Mutex
 	running bool
@@ -296,23 +290,7 @@ func (g *Generator) start(ctx context.Context, spec runSpec, onError func(error)
 		g.release()
 		return "", err
 	}
-	g.mu.Lock()
-	g.FactID, g.autoRun = factID, auto
-	g.mu.Unlock()
-	defer func() {
-		g.mu.Lock()
-		g.FactID, g.autoRun = "", false
-		g.mu.Unlock()
-	}()
-// Generate writes one whole-project manual report synchronously and returns
-// its meta.
 	run, err := g.prepareRun()
-	return g.generateRun(ctx, runSpec{})
-}
-
-// generateRun is the synchronous body of one run, for callers that need a
-// trigger other than manual without going through start's goroutine.
-func (g *Generator) generateRun(ctx context.Context, spec runSpec) (Meta, error) {
 	if err != nil {
 		g.release()
 		return "", err
@@ -326,7 +304,15 @@ func (g *Generator) generateRun(ctx context.Context, spec runSpec) (Meta, error)
 	return run.ID, nil
 }
 
+// Generate writes one whole-project manual report synchronously and returns
+// its meta.
 func (g *Generator) Generate(ctx context.Context) (Meta, error) {
+	return g.generateRun(ctx, runSpec{})
+}
+
+// generateRun is the synchronous body of one run, for callers that need a
+// trigger other than manual without going through start's goroutine.
+func (g *Generator) generateRun(ctx context.Context, spec runSpec) (Meta, error) {
 	if !g.reserve() {
 		return Meta{}, ErrBusy
 	}
@@ -434,8 +420,13 @@ func (g *Generator) generate(ctx context.Context, run model.Run, spec runSpec) (
 		Findings:     len(facts),
 		RunID:        run.ID,
 	}
-	if g.FactID != "" {
-		meta.VulnRef = g.FactID
+	// has_replay 与下载端点同口径：现在数一遍写死进 report.json，之后证据
+	// 目录不再重读两次。
+	if replayRequests, err := ReplayRequests(dir, db); err == nil && len(replayRequests) > 0 {
+		meta.HasReplay = true
+	}
+	if spec.factID != "" {
+		meta.VulnRef = spec.factID
 	}
 	if err := writeMeta(dir, meta); err != nil {
 		fail(err.Error())

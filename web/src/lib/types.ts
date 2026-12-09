@@ -820,6 +820,41 @@ export interface FactReview {
   notes?: string
   verifier_run?: string
   created_at: string
+  /** 复核侧的确定性旁证：结论文本里围栏代码块的逐行原文能否在通过完整性
+   *  校验的证据中逐字定位。缺省 = 没有提取到引用（旧记录或无围栏），不是
+   *  「查过都通过」。它不改裁决，只是记录上多一条结论。 */
+  quote_check?: FactQuoteCheck
+}
+
+/** 修复后复测的台账行（GET /api/facts/{id}/retests）。状态是封闭枚举：
+ *  in_progress / reproduced / fixed / inconclusive。 */
+export interface FactRetest {
+  id: string
+  fact_id: string
+  /** 发起时的断言版本——结论永远绑定它，即使断言后来变了。 */
+  assertion_version: number
+  status: 'in_progress' | 'reproduced' | 'fixed' | 'inconclusive' | string
+  started_at: string
+  finished_at?: string
+  run_id?: string
+  note?: string
+  assertion_changed?: boolean
+}
+
+export interface FactQuoteCheck {
+  matched: number
+  unmatched: number
+  not_checked: number
+  items: FactQuoteItem[]
+}
+
+export interface FactQuoteItem {
+  quote: string
+  verdict: 'matched' | 'unmatched' | 'not_checked' | string
+  /** 命中时的证据行 id 与字节偏移（End 不含）。 */
+  evidence_id?: string
+  start?: number
+  end?: number
 }
 
 /** Provider-reported token accounting. Fields absent/zero are not a measured 0
@@ -879,41 +914,6 @@ export interface UsageSummary {
 
 /** One side of the project token accounting (model-reported usage only). */
 export interface UsageBucket {
-  /** 复核侧的确定性旁证：结论文本里围栏代码块的逐行原文能否在通过完整性
-   *  校验的证据中逐字定位。缺省 = 没有提取到引用（旧记录或无围栏），不是
-   *  「查过都通过」。它不改裁决，只是记录上多一条结论。 */
-  quote_check?: FactQuoteCheck
-}
-
-/** 修复后复测的台账行（GET /api/facts/{id}/retests）。状态是封闭枚举：
- *  in_progress / reproduced / fixed / inconclusive。 */
-export interface FactRetest {
-  id: string
-  fact_id: string
-  /** 发起时的断言版本——结论永远绑定它，即使断言后来变了。 */
-  assertion_version: number
-  status: 'in_progress' | 'reproduced' | 'fixed' | 'inconclusive' | string
-  started_at: string
-  finished_at?: string
-  run_id?: string
-  note?: string
-  assertion_changed?: boolean
-}
-
-export interface FactQuoteCheck {
-  matched: number
-  unmatched: number
-  not_checked: number
-  items: FactQuoteItem[]
-}
-
-export interface FactQuoteItem {
-  quote: string
-  verdict: 'matched' | 'unmatched' | 'not_checked' | string
-  /** 命中时的证据行 id 与字节偏移（End 不含）。 */
-  evidence_id?: string
-  start?: number
-  end?: number
   runs?: number
   /** Judge buckets count calls, not runs. */
   calls?: number
@@ -2049,6 +2049,14 @@ export interface VulnEntry {
   /** dynamic|static, mirrored from the source fact; absent falls back to the
    *  fact default (dynamic), same as the graph inspector reads it. */
   proof?: 'dynamic' | 'static'
+  /** Operator-maintained CVSS 4.0 vector, stored in the normalized form the
+   *  server's Evaluate returns (default-valued metrics dropped). Score and
+   *  rating come from that one evaluation, so the three never disagree, and a
+   *  fact re-declaration never wipes them. */
+  cvss_vector?: string
+  cvss_score?: number
+  /** none|low|medium|high|critical */
+  cvss_rating?: string
   /** One independent review record copied from the project ledger. It is a
    *  record, not the entry's state: it changes no field of the entry. */
   review?: VulnReview
@@ -2065,6 +2073,10 @@ export interface ReportCheck {
   rule: string
   ok: boolean
   detail?: string
+  /** evidence_quotes only: the counts the console renders, so the文案 comes
+   *  from fields instead of parsing the free-form detail. */
+  quotes_total?: number
+  quotes_unmatched?: number
 }
 
 export interface ReportMeta {
@@ -2080,6 +2092,25 @@ export interface ReportMeta {
   findings: number
   run_id?: string
   checks?: ReportCheck[]
+  /** The evidence copies hold at least one full HTTP request packet, so the
+   *  replay.zip download is worth offering; stamped at generation time from
+   *  the same classifier the download endpoint re-runs. */
+  has_replay?: boolean
+  /** Which cited conclusions moved after a stale report was written (stale
+   *  reports only; ready/draft omit the field entirely). */
+  changed_facts?: ReportChangedFact[]
+  changed_facts_truncated?: boolean
+}
+
+/** One report citation that no longer matches the ledger. A fact the ledger
+ *  no longer holds carries removed: true and no ledger_version — 0 is not a
+ *  legal assertion version and must not stand in as one. */
+export interface ReportChangedFact {
+  fact: string
+  title?: string
+  report_version: number
+  ledger_version?: number
+  removed?: boolean
 }
 
 /**
@@ -2108,14 +2139,6 @@ export interface ReviewRecord {
  * report-side grade and no confirmed/candidate state — the console renders these
  * four things and never re-grades or fills a missing value.
  *
-  /** Operator-maintained CVSS 4.0 vector, stored in the normalized form the
-   *  server's Evaluate returns (default-valued metrics dropped). Score and
-   *  rating come from that one evaluation, so the three never disagree, and a
-   *  fact re-declaration never wipes them. */
-  cvss_vector?: string
-  cvss_score?: number
-  /** none|low|medium|high|critical */
-  cvss_rating?: string
  * Rows written before 4.1b may still carry `verdict`/`severity`/`location`/
  * `preconditions`/`impact`/`trace`; they are ignored (the fields do not exist on
  * this type) and the four fields below are rendered with fallbacks.
@@ -2132,10 +2155,6 @@ export interface ReportFinding {
   evidence: string[]
   /** The current assertion's review record, when one exists. */
   review?: ReviewRecord
-  /** evidence_quotes only: the counts the console renders, so the文案 comes
-   *  from fields instead of parsing the free-form detail. */
-  quotes_total?: number
-  quotes_unmatched?: number
 }
 
 /** Something the review queue accepted: how many were queued, how many were
@@ -2151,25 +2170,6 @@ export interface ReportCitationRef {
   report: string
   claim_version?: number
 }
-  /** The evidence copies hold at least one full HTTP request packet, so the
-   *  replay.zip download is worth offering; stamped at generation time from
-   *  the same classifier the download endpoint re-runs. */
-  has_replay?: boolean
-  /** Which cited conclusions moved after a stale report was written (stale
-   *  reports only; ready/draft omit the field entirely). */
-  changed_facts?: ReportChangedFact[]
-  changed_facts_truncated?: boolean
-}
-
-/** One report citation that no longer matches the ledger. A fact the ledger
- *  no longer holds carries removed: true and no ledger_version — 0 is not a
- *  legal assertion version and must not stand in as one. */
-export interface ReportChangedFact {
-  fact: string
-  title?: string
-  report_version: number
-  ledger_version?: number
-  removed?: boolean
 
 /** One live conclusion no delivered report cites at its current claim
  *  version (`unreported.items`). `previous` keeps the reports that cite an older
@@ -2240,65 +2240,6 @@ export interface ReportPrecheck {
   evidence?: ReportEvidencePrecheck
 }
 
-export interface ProjectInfo {
-  id: string
-  name: string
-  scope?: string
-  description?: string
-  created: string
-  intents: number
-  facts: number
-  evidence: number
-  running: number
-  /** This project's own concurrency cap; null = inherit the instance default. */
-  max_runs?: number | null
-  /** The cap dispatch actually enforces (the override, or --max-runs when none). */
-  max_runs_effective: number
-  /** This project's own commander round wall clock ("15m"); empty = inherit the
-   *  instance --round-timeout, "0" = no cap (D91). */
-  round_timeout?: string
-}
-
-/** Options accepted by project creation, applied before the first dispatch so the
- *  operator never has to "create → pause → edit settings → resume". Every key is
- *  optional: an absent key keeps the instance default for that project. */
-export interface CreateProjectOptions {
-  /** The 创建并开始 / 只创建 choice. `true` creates a live project and asks the
-   *  commander for its first round; `false` creates it paused as not_started, so
-   *  nothing runs until the operator starts it. */
-  start?: boolean
-  /** This project's own executor concurrency; 0 = unlimited, absent = inherit. */
-  max_runs?: number
-  /** Commander round wall clock ("15m", "0"); absent = inherit --round-timeout. */
-  round_timeout?: string
-}
-
-/** A directory under the data root that did not load. The instance still serves
- *  every project that did load; these are listed so the operator can see which
- *  one is missing and why instead of silently losing it. The directory is never
- *  deleted or rewritten by the loader. */
-export interface SkippedProject {
-  id: string
-  /** Absolute path of the directory that failed to load. */
-  dir: string
-  /** The loader's own error text, verbatim. */
-  error: string
-}
-
-/** One vuln-library index that was set aside at boot because it could not be
- *  read as a valid index. The file is renamed (never truncated or deleted) and
- *  the instance keeps running with an empty library, so the operator has to learn
- *  about it from the UI, not from a log line. `null` means this boot
- *  quarantined nothing; an absent field means an older build answered, which
- *  must not be read as "nothing was quarantined". */
-export interface VulnLibraryQuarantine {
-  /** Absolute path the broken index was moved to (`…vulns.json.corrupt-<stamp>`). */
-  path: string
-  /** The parser's own error text, verbatim. */
-  reason: string
-  /** When the boot quarantined it (RFC 3339, instance clock). */
-  quarantined_at: string
-}
 // ---- 资产库（4zassets；docs/assets.md）----
 
 export type AssetCoverageState = 'tested' | 'untested' | 'outside'
@@ -2382,6 +2323,83 @@ export interface AssetCandidate {
   review_hits?: AssetReviewHit[]
 }
 
+export interface ProjectInfo {
+  id: string
+  name: string
+  scope?: string
+  description?: string
+  created: string
+  intents: number
+  facts: number
+  evidence: number
+  running: number
+  /** This project's own concurrency cap; null = inherit the instance default. */
+  max_runs?: number | null
+  /** The cap dispatch actually enforces (the override, or --max-runs when none). */
+  max_runs_effective: number
+  /** This project's own commander round wall clock ("15m"); empty = inherit the
+   *  instance --round-timeout, "0" = no cap (D91). */
+  round_timeout?: string
+  /** The project's daily authorised execution window; absent = no window. The
+   *  server validates the shape (4zcontrol/runwindow.Validate) before storing. */
+  run_window?: RunWindowConfig
+  /** The manifest's own WAF identification policy, verbatim; the judgment side
+   *  re-validates it on read. Absent = configured off. */
+  waf_policy?: WafPolicyConfig | null
+  /** The stored policy failed its own validation (a hand-edited manifest): the
+   *  judgment answers nil and this carries why, so the panel can say the
+   *  stored value is not being enforced. */
+  waf_policy_error?: string
+}
+
+export interface RunWindowConfig {
+  version: number
+  enabled: boolean
+  start_time: string
+  pause_time: string
+  time_zone: string
+}
+
+/** Options accepted by project creation, applied before the first dispatch so the
+ *  operator never has to "create → pause → edit settings → resume". Every key is
+ *  optional: an absent key keeps the instance default for that project. */
+export interface CreateProjectOptions {
+  /** The 创建并开始 / 只创建 choice. `true` creates a live project and asks the
+   *  commander for its first round; `false` creates it paused as not_started, so
+   *  nothing runs until the operator starts it. */
+  start?: boolean
+  /** This project's own executor concurrency; 0 = unlimited, absent = inherit. */
+  max_runs?: number
+  /** Commander round wall clock ("15m", "0"); absent = inherit --round-timeout. */
+  round_timeout?: string
+}
+
+/** A directory under the data root that did not load. The instance still serves
+ *  every project that did load; these are listed so the operator can see which
+ *  one is missing and why instead of silently losing it. The directory is never
+ *  deleted or rewritten by the loader. */
+export interface SkippedProject {
+  id: string
+  /** Absolute path of the directory that failed to load. */
+  dir: string
+  /** The loader's own error text, verbatim. */
+  error: string
+}
+
+/** One vuln-library index that was set aside at boot because it could not be
+ *  read as a valid index. The file is renamed (never truncated or deleted) and
+ *  the instance keeps running with an empty library, so the operator has to learn
+ *  about it from the UI, not from a log line. `null` means this boot
+ *  quarantined nothing; an absent field means an older build answered, which
+ *  must not be read as "nothing was quarantined". */
+export interface VulnLibraryQuarantine {
+  /** Absolute path the broken index was moved to (`…vulns.json.corrupt-<stamp>`). */
+  path: string
+  /** The parser's own error text, verbatim. */
+  reason: string
+  /** When the boot quarantined it (RFC 3339, instance clock). */
+  quarantined_at: string
+}
 
 /** One whole-project transfer archive. Files carries a SHA-256 per entry; the
  *  console shows the summary, never the file list. */
@@ -2680,19 +2698,6 @@ export interface AccountUpdateResult {
   token: string
   expires_at: number
   user: { uid: number; username: string }
-}
-
-/** One honeypot badge: the ledger note's own summary, verbatim. */
-export interface AssetHoneypot {
-  target: string
-  note_id?: string
-  summary?: string
-}
-
-export interface AssetHost {
-  host: string
-  honeypot?: AssetHoneypot
-  ports: { port: string; summary?: string; honeypot?: AssetHoneypot }[]
 }
 
 export interface ImportResult {

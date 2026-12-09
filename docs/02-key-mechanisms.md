@@ -9,7 +9,7 @@
 | 记录 | 约定 |
 | --- | --- |
 | 项目文档 | 起点与内置约束在首次编辑前读取清单，编辑后读取账本中的当前修订。 |
-| 意图 | 状态为 `draft`、`pending`、`running`、`waiting`、`done` 或 `parked`。`draft` 是控制台助手的建议，对派发不可见，只能经确认（adopt）到 `pending`。启动时，认领与创建运行记录在同一事务提交。 |
+| 意图 | 状态为 `draft`、`pending`、`running`、`waiting`、`done`、`parked` 或 `dropped`。`draft` 是控制台助手的建议，对派发不可见，只能经确认（adopt）到 `pending`；`dropped` 是被操作员放弃的草案，只作可见记录。启动时，认领与创建运行记录在同一事务提交。 |
 | 正文与挂载 | 意图正文的更新带版本校验，只在派发前允许。启动记录保留采用的正文版本，并固定挂载事实的断言版本。普通引用和置顶提供阅读上下文。 |
 | 运行结算 | [`SettleIntentForRun`](../internal/store/collab.go) 收敛终态。失败原因归运行与停止字段，停止来源与原因可追溯。 |
 | 外部动作回执 | 用幂等键识别同一动作。完全相同的结论按成功处理；不同结论、已完成后的重置与非当前运行的写入返回冲突。结果未知时保留未知。 |
@@ -22,6 +22,7 @@
 | --- | --- | --- |
 | 派发 | `POST /api/intents/{id}/run` | 起跑，仍走同一套派发检查 |
 | 确认建议 | `POST /api/intents/{id}/adopt` | 把 `draft` 置为 `pending` 并记确认人；非草案返回 409 |
+| 放弃建议 | `POST /api/intents/{id}/drop` | 把 `draft` 置为 `dropped` 并记放弃人；非草案返回 409 |
 | 登记等待 | `POST /api/intents/{id}/wait` | 等待一个外部动作或人工操作 |
 | 请求接班 | `POST /api/intents/{id}/handoff` | 当前承接者请求更换会话 |
 | 中止并续起 | `POST /api/intents/{id}/steer` | 停掉正在跑的那一轮，以备注为整段提示、从案例轨迹续起一轮；与指挥官的 steer 是同一个调用 |
