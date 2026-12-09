@@ -203,7 +203,7 @@ func (s *Store) PreparePurposeInput(runID string) (DB, []model.Instruction, erro
 		if r.ID != runID {
 			continue
 		}
-		if r.Status != model.RunRunning || (r.Purpose != "verifier" && r.Purpose != "report") {
+		if r.Status != model.RunRunning || (r.Purpose != "verifier" && r.Purpose != "report" && r.Purpose != "retest") {
 			return DB{}, nil, fmt.Errorf("辅助运行已结束或用途不符")
 		}
 		var rows []model.Instruction

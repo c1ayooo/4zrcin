@@ -933,6 +933,8 @@ func (s *Server) Register(mux *http.ServeMux) {
 	// one close frame when the run settles. The polling endpoint stays.
 	mux.HandleFunc("GET /api/runs/{id}/events/stream", s.runEventsStream)
 	mux.HandleFunc("GET /api/runs/{id}/context", s.runContext)
+	mux.HandleFunc("POST /api/facts/{id}/retest", s.startFactRetest)
+	mux.HandleFunc("GET /api/facts/{id}/retests", s.listFactRetests)
 	mux.HandleFunc("POST /api/runs/{id}/cancel", s.cancelRun)
 	mux.HandleFunc("POST /api/runs/{id}/warnings/dismiss", s.dismissRunWarnings)
 	mux.HandleFunc("GET /api/board", s.getBoardWithOperatorScope)
@@ -951,6 +953,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 
 // ---- intents ----
 
+	mux.HandleFunc("GET /api/reports/{id}/replay.zip", s.serveReportReplay)
 type createIntentReq struct {
 	ContextFactIDs     []string `json:"context_fact_ids"`
 	PinnedFactIDs      []string `json:"pinned_fact_ids"`
@@ -3403,14 +3406,36 @@ func (s *Server) createReport(w http.ResponseWriter, r *http.Request) {
 }
 
 // listReports returns every report, with the staleness recomputed: a report is
-// only as good as the ledger it was written from.
+// only as good as the ledger it was written from. Stale reports also say which
+// conclusions moved, so the operator reads the gap from the list instead of
+// opening every report to find out.
 func (s *Server) listReports(w http.ResponseWriter, r *http.Request) {
 	cur, scope := s.contentDigest(), report.ScopeDigest(s.ReportScope())
 	list := report.List(s.CaseRoot)
 	for i := range list {
 		list[i].Status = effectiveStatus(list[i], cur, scope)
 	}
-	writeJSON(w, 200, map[string]any{"reports": list})
+	out := make([]changedFact, 0, len(findings))
+	truncated := false
+	for _, f := range findings {
+		fact, ok := byID[f.Fact]
+		if ok && fact.ClaimVersion == f.FactClaimVersion {
+			continue
+		}
+		if len(out) >= changedFactsLimit {
+			truncated = true
+			break
+		}
+		if !ok {
+			out = append(out, changedFact{Fact: f.Fact, ReportVersion: f.FactClaimVersion, Removed: true})
+			continue
+		}
+		out = append(out, changedFact{
+			Fact: f.Fact, Title: fact.Title,
+			ReportVersion: f.FactClaimVersion, LedgerVersion: fact.ClaimVersion,
+		})
+	}
+	return out, truncated
 }
 
 // effectiveStatus is the status a reader must act on, not the one written when
@@ -3486,13 +3511,68 @@ type reportCitationRef struct {
 // writing a report so the operator can see the coverage shape; the report itself
 // is still legal either way.
 func (s *Server) reportPrecheck(w http.ResponseWriter, r *http.Request) {
+// changedFactsLimit caps the staleness detail one stale report carries: the
+// list answers "which conclusions moved", not a full diff, and a report citing
+// hundreds of rows must not turn one list response into one.
+const changedFactsLimit = 20
+
+// changedFact is one report citation that no longer matches the ledger: the
+// row names the fact, the version the report copied, and the version the
+// ledger holds now. A fact the ledger no longer holds has no version to show
+// — 0 is not a legal assertion version and must not stand in as one — so
+// LedgerVersion is omitted and Removed says what happened instead.
+type changedFact struct {
+	Fact          string `json:"fact"`
+	Title         string `json:"title,omitempty"`
+	ReportVersion uint64 `json:"report_version"`
+	LedgerVersion uint64 `json:"ledger_version,omitempty"`
+	Removed       bool   `json:"removed,omitempty"`
+}
+
+// reportListRow is one entry of the reports list response. A stale report
+// additionally carries its changed conclusions (capped, with a truncation
+// flag); ready and draft reports omit the fields entirely instead of sending
+// an empty list that reads as "checked, nothing moved".
+type reportListRow struct {
+	report.Meta
+	ChangedFacts          []changedFact `json:"changed_facts,omitempty"`
+	ChangedFactsTruncated bool          `json:"changed_facts_truncated,omitempty"`
+}
+
 	db := s.Store.Snapshot()
 	reportable, withdrawn := 0, 0
 	live := make([]model.Fact, 0, len(db.Facts))
 	for _, f := range db.Facts {
 		switch f.Kind {
+	rows := make([]reportListRow, 0, len(list))
+	var db store.DB
+	if s.Store != nil {
+		db = s.Store.Snapshot()
+	}
 		case "vuln", "cred":
 		default:
+		row := reportListRow{Meta: list[i]}
+		if list[i].Status == report.StatusStale {
+			row.ChangedFacts, row.ChangedFactsTruncated = reportChangedFacts(filepath.Join(s.CaseRoot, report.Dir, list[i].ID), db)
+		}
+		rows = append(rows, row)
+	}
+	writeJSON(w, 200, map[string]any{"reports": rows})
+}
+
+// reportChangedFacts diffs one report's findings against the ledger: a cited
+// fact whose current assertion version differs from the copied one moved after
+// the report was written. An unreadable findings.json yields no detail — the
+// staleness status above already says the report is old; this list is the
+// "where", and it never guesses at rows it cannot read.
+func reportChangedFacts(dir string, db store.DB) ([]changedFact, bool) {
+	findings, err := report.ReadFindings(dir)
+	if err != nil {
+		return nil, false
+	}
+	byID := make(map[string]model.Fact, len(db.Facts))
+	for _, f := range db.Facts {
+		byID[f.ID] = f
 			continue
 		}
 		if f.Withdrawn() {
@@ -3827,6 +3907,50 @@ func (s *Server) listAssets(w http.ResponseWriter, r *http.Request) {
 		Honeypot *honeypotView `json:"honeypot,omitempty"`
 		Ports    []portView    `json:"ports"`
 	}
+// serveReportReplay assembles the report's replay.zip on download. has_replay
+// in report.json was computed at generation time from the same classifier
+// (report.ReplayRequests), so the endpoint re-runs it and answers 404 when the
+// evidence copies hold no full HTTP packet — the flag is a promise the
+// download can still keep or honestly refuse, never an empty archive. Only a
+// deliverable (ready) report hands out its material, same rule as the file
+// endpoint; the package is the preserved original, unredacted.
+func (s *Server) serveReportReplay(w http.ResponseWriter, r *http.Request) {
+	dir, ok := s.reportDir(r.PathValue("id"))
+	if !ok {
+		writeErr(w, http.StatusNotFound, "report not found")
+		return
+	}
+	meta, err := report.ReadMeta(dir)
+	if err != nil {
+		writeErr(w, http.StatusConflict, "报告尚未就绪：report.json 缺失或不可读")
+		return
+	}
+	status := meta.Status
+	if meta.Status == report.StatusReady && s.Store != nil {
+		status = effectiveStatus(meta, s.contentDigest(), report.ScopeDigest(s.ReportScope()))
+	}
+	if status != report.StatusReady {
+		writeErr(w, http.StatusConflict, reportNotDeliverable(meta, status))
+		return
+	}
+	var db store.DB
+	if s.Store != nil {
+		db = s.Store.Snapshot()
+	}
+	zipBytes, err := report.BuildReplayArchive(dir, db, time.Now())
+	if errors.Is(err, report.ErrNoReplay) {
+		writeErr(w, http.StatusNotFound, err.Error())
+		return
+	}
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "整理复现材料失败："+err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": "replay.zip"}))
+	_, _ = w.Write(zipBytes)
+}
+
 	// Honeypot hits ride the ledger's derived notes (honeypot.go); the badge
 	// joins on the note's structured target, so a host or service the brick
 	// scored shows the mark without a second lookup from the page.
@@ -4247,11 +4371,11 @@ func (s *Server) putState(w http.ResponseWriter, r *http.Request) {
 }
 
 // supportPurpose reports whether a run is operator-side support work: report
-// writing and verification. Commander and executor sessions only do the test
-// itself, so these runs (and the report/review workflow behind them) are
-// invisible on their API surface.
+// writing, verification and the post-fix retest. Commander and executor
+// sessions only do the test itself, so these runs (and the report/review
+// workflow behind them) are invisible on their API surface.
 func supportPurpose(purpose string) bool {
-	return purpose == "report" || purpose == "verifier"
+	return purpose == "report" || purpose == "verifier" || purpose == "retest"
 }
 
 // dismissRunWarnings is the operator's "ignore" for a finished direction's
@@ -4270,7 +4394,7 @@ func (s *Server) dismissRunWarnings(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "run not found")
 		return
 	}
-	if run.IntentID == "" {
+	if run.IntentID == "" || supportPurpose(run.Purpose) {
 		writeErr(w, http.StatusConflict, "只对意图 run 提供交接告警忽略")
 		return
 	}
@@ -5103,6 +5227,13 @@ func (s *Server) CancelProjectWorkExcept(cause, reason, skipRunID string) int {
 // returns and before the run row is settled. Verifier runs use TrackReviewRun:
 // reviews are decoupled from the project pause (D137).
 func (s *Server) TrackPurposeRun(runID string, cancel context.CancelFunc) func() string {
+// TrackRetestRun exposes the lifecycle's retest registry to the retest line: a
+// retest is outbound execution, so the window-close sweep (CancelIntentRunsWithCause)
+// and every project-pause sweep cancel it, while reviews stay exempt (D137).
+func (s *Server) TrackRetestRun(runID string, cancel context.CancelFunc) func() string {
+	return s.Lifecycle.TrackRetestRun(runID, cancel)
+}
+
 	return s.Lifecycle.TrackPurposeRun(runID, cancel)
 }
 

@@ -297,7 +297,8 @@ type Request struct {
 	// resolves it and reports back which node actually ran.
 	Node string
 	// Purpose says why the harness runs: "" for an intent, "verifier" for a
-	// review, "report" for a report draft. It is not a location.
+	// review, "report" for a report draft, "retest" for a post-fix retest. It is
+	// not a location.
 	Purpose string
 	// Resume asks for a continued turn on the case's existing trajectory
 	// (docs/06, D42): the prompt is then the new instruction, not the whole

@@ -13,14 +13,14 @@ import {
 import { DetailSheet } from '@/components/DetailSheet'
 import { MiniMarkdown } from '@/components/MiniMarkdown'
 import { Page, Panel } from '@/components/Page'
-import { ApiError, api } from '@/lib/api'
-import { fmtInt, fmtTime, statusKind, statusLabel } from '@/lib/format'
+import { ApiError, api, projectID } from '@/lib/api'
+import { fmtInt, fmtTime, severityLabel, severityVariant, statusKind, statusLabel } from '@/lib/format'
 import { useLoad, usePoll, useConsoleLocation } from '@/lib/hooks'
 import { navigate } from '@/lib/navigation'
 import { evidenceProblems, factHref, precheckVerdict, unreportedView, withReportParam } from '@/lib/report-trace'
 import type { EvidenceProblemView } from '@/lib/report-trace'
 import { useSessionState } from '@/lib/session-state'
-import type { ReportFinding, ReportMeta, ReportPrecheck, ReviewRecord } from '@/lib/types'
+import type { ReportFinding, ReportMeta, ReportPrecheck, ReviewRecord, VulnEntry } from '@/lib/types'
 
 /**
  * The standing caveat on this page. 4.1b narrowed the deliverable to four things
@@ -443,7 +443,9 @@ export function Reports({
                       <span className="zrcin-nums font-mono">{r.findings}</span> 条结论
                     </Badge>
                     {r.status === 'stale' && (
-                      <Badge size="sm" variant="warning">账本变更后过期</Badge>
+                      <Badge size="sm" variant="warning" title={changedFactsTitle(r)}>
+                        账本变更后过期
+                      </Badge>
                     )}
                   </div>
                   {r.checks && r.checks.length > 0 && (
@@ -455,7 +457,9 @@ export function Reports({
                           className={`flex items-center gap-1 text-[11px] leading-4 ${c.ok ? 'text-success' : 'text-destructive'}`}
                         >
                           {c.ok ? <CheckCircle2 className="h-3 w-3" /> : <XCircle className="h-3 w-3" />}
-                          {c.rule}
+                          {c.rule === 'evidence_quotes' && c.quotes_total !== undefined
+                            ? `引用核验：${c.quotes_total} 段，${c.quotes_unmatched ?? 0} 段未在证据中定位`
+                            : c.rule}
                         </span>
                       ))}
                     </div>
@@ -468,15 +472,28 @@ export function Reports({
                     {r.finished_at ? ` → ${fmtTime(r.finished_at)}` : ''}
                   </span>
                   {r.status === 'ready' ? (
-                    <a
-                      className="flex items-center gap-1 text-[12px] text-ink-2 transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                      href={api.reportFileURL(r.id, 'index.md')}
-                      target="_blank"
-                      rel="noreferrer"
-                      title="下载报告正文 index.md"
-                    >
-                      <Download className="h-3 w-3" /> index.md
-                    </a>
+                    <>
+                      <a
+                        className="flex items-center gap-1 text-[12px] text-ink-2 transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                        href={api.reportFileURL(r.id, 'index.md')}
+                        target="_blank"
+                        rel="noreferrer"
+                        title="下载报告正文 index.md"
+                      >
+                        <Download className="h-3 w-3" /> index.md
+                      </a>
+                      {r.has_replay && (
+                        <a
+                          className="flex items-center gap-1 text-caption text-ink-2 transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                          href={api.reportReplayURL(r.id)}
+                          target="_blank"
+                          rel="noreferrer"
+                          title="下载复现包 replay.zip"
+                        >
+                          <Download className="h-3 w-3" /> 复现包
+                        </a>
+                      )}
+                    </>
                   ) : r.status === 'draft' ? (
                     // checks.json is written when the run finishes, so a draft
                     // has nothing to open yet — a link here would 404.
@@ -521,6 +538,19 @@ export function Reports({
       />
     </Page>
   )
+}
+
+/** stale 徽标的悬停文字：报告引用里断言版本已变的结论，报告版本对账本版本。
+ *  没有明细（服务端没算出条目）时返回 undefined，徽标保持无悬停。 */
+function changedFactsTitle(r: ReportMeta): string | undefined {
+  if (!r.changed_facts?.length) return undefined
+  const lines = r.changed_facts.map((c) =>
+    c.removed
+      ? `${c.title || c.fact}：账本中已不存在`
+      : `${c.title || c.fact}：报告 v${c.report_version} / 账本 v${c.ledger_version}`,
+  )
+  if (r.changed_facts_truncated) lines.push('仅列出前 20 条')
+  return lines.join('\n')
 }
 
 /**
@@ -642,6 +672,24 @@ function ReportSheetBody({ report, onOpenFact }: { report: ReportMeta; onOpenFac
     () => report.status === 'ready' ? api.reportFindings(report.id) : Promise.resolve([]),
     [report.id, report.status],
   )
+  // 评分是漏洞库条目的操作员手工字段（docs/4zreport.md「评分」）：结论明细按
+  // 来源事实 id 对到条目的 source_id，读侧 join 显示同一份分数与等级——只显
+  // 示，不进 findings.json、不进报告模板、不进账本。读取失败不影响结论明细
+  // 本身，只是不显示评分；同 Vulns 页一样按项目取一页（limit 200）。地址里
+  // 没有项目时不取：project 缺省的查询是整库，同 id 的条目可能来自别的项目。
+  const project = projectID()
+  const vulns = useLoad<VulnEntry[]>(
+    () => report.status === 'ready' && project
+      ? api.vulns({ project, limit: 200 }).then((r) => r.vulns)
+      : Promise.resolve([]),
+    [report.id, report.status, project],
+  )
+  const vulnScore = new Map<string, { score: number; rating?: string }>()
+  for (const v of vulns.data ?? []) {
+    if ((v.cvss_score ?? 0) > 0 && v.source_id) {
+      vulnScore.set(v.source_id, { score: v.cvss_score as number, rating: v.cvss_rating })
+    }
+  }
 
   return (
     <ScrollArea className="min-h-0 flex-1">
@@ -702,6 +750,7 @@ function ReportSheetBody({ report, onOpenFact }: { report: ReportMeta; onOpenFac
                       key={finding.fact || index}
                       finding={finding}
                       reportID={report.id}
+                      cvss={finding.fact ? vulnScore.get(finding.fact) : undefined}
                       onOpenFact={onOpenFact}
                     />
                   ))}
@@ -724,16 +773,21 @@ function ReportSheetBody({ report, onOpenFact }: { report: ReportMeta; onOpenFac
 /**
  * One report row, rendered as the narrowed deliverable: description, how to
  * reproduce it, the evidence files the report copied, and the assertion's review
- * record. No grade, no confirmed/candidate state, no filled-in default — a
- * missing field says it is missing instead of inventing one.
+ * record. No grade of its own — the only score is the source fact's library
+ * entry (operator-maintained, joined read-side by `cvss`), shown with the same
+ * rendering the library detail uses. A finding without an entry or a vector
+ * shows nothing, never a placeholder.
  */
 function ReportFindingItem({
   finding,
   reportID,
+  cvss,
   onOpenFact,
 }: {
   finding: ReportFinding
   reportID: string
+  /** 漏洞库条目的评分（按 finding.fact 对 source_id 读侧 join），无条目或缺向量时缺省。 */
+  cvss?: { score: number; rating?: string }
   onOpenFact?: (id: string) => void
 }) {
   const evidence = finding.evidence ?? []
@@ -747,6 +801,20 @@ function ReportFindingItem({
         {/* The conclusion's own fact id: without it a finding is a title with no
             ledger row behind it (the trace's ①). */}
         {finding.fact && <FactRef id={finding.fact} onOpenFact={onOpenFact} />}
+        {cvss && (
+          <>
+            {/* 与漏洞库条目详情同一套渲染（views/Vulns.tsx「评分」区），同一份
+                服务端算出的分数与等级，不另造样式。 */}
+            <span className="zrcin-nums shrink-0 font-mono text-ui text-ink" title="CVSS 分数">
+              {cvss.score.toFixed(1)}
+            </span>
+            {cvss.rating && (
+              <Badge size="sm" variant={severityVariant(cvss.rating)}>
+                {severityLabel(cvss.rating)}
+              </Badge>
+            )}
+          </>
+        )}
         <span className="shrink-0 text-[11px] text-ink-3">
           {finding.fact_claim_version ? `断言 v${finding.fact_claim_version}` : '断言版本未知'}
         </span>

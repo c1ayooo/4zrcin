@@ -276,7 +276,7 @@ harness 还提供少量控制面没有接线的载荷与服务：节点路由、
 
 以下各库属于实例，不属于某个项目；项目删除不影响它们。
 
-**漏洞库**在数据目录的 `vulns/`（索引 `vulns.json` 加证据目录）：每条漏洞事实写入或追加核验记录时即刻镜像进来，条目带来源项目与事实 ID。删除项目不删条目，只标为 orphaned。证据只从保全对象复制，单个不超过 32 MiB。索引损坏时启动把文件改名隔离，以空库继续，隔离信息随项目列表报给控制台。接口 `GET /api/vulns` 与 `GET /api/vulns/evidence/{path}` 靠控制台登录鉴权。
+**漏洞库**在数据目录的 `vulns/`（索引 `vulns.json` 加证据目录）：每条漏洞事实写入或追加核验记录时即刻镜像进来，条目带来源项目与事实 ID。删除项目不删条目，只标为 orphaned。证据只从保全对象复制，单个不超过 32 MiB。索引损坏时启动把文件改名隔离，以空库继续，隔离信息随项目列表报给控制台。条目带操作员手工维护的 CVSS 4.0 评分（`PUT /api/vulns/{id}/vector`，事实重声明不冲掉），接口 `GET /api/vulns`、`GET /api/vulns/evidence/{path}` 与 `PUT /api/vulns/{id}/vector` 靠控制台登录鉴权；评分的校验、清除与界面见 [docs/4zreport.md](4zreport.md)。
 
 **世界知识**分两层：内置条目随二进制分发，启动时物化到 `kb/builtin`；操作员与模型的条目在 `kb/entries`，同 id 覆盖内置。每次派发把合并后的快照复制进案例目录的 `.zrcin/kb`，执行者直接读副本；指挥官经项目面 `GET /api/kb` 检索。模型经参与者面提交晋升候选（`POST /api/kb/candidates`），必须写明为什么这条知识可以跨项目使用，由操作员发布。语义检索需要单独的 embedding 连接（环境变量 `ZRCIN_EMBEDDING_URL`、`ZRCIN_EMBEDDING_MODEL`、`ZRCIN_EMBEDDING_KEY`），未配置时语义接口回 501；索引经 `POST /api/retrieval/index` 分页建立，每次 embedding 调用记为一条 `purpose` 为 `embedding` 的 run。
 

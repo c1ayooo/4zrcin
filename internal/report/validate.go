@@ -2,13 +2,16 @@ package report
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 
 	"github.com/c1ayooo/4zrcin/internal/model"
 	"github.com/c1ayooo/4zrcin/internal/store"
+	"github.com/c1ayooo/4zreport/evidencecheck"
 )
 
 // Validate checks a finished report against the evidence invariants that make it
@@ -98,6 +101,72 @@ func Validate(dir string, db store.DB) []Check {
 		}
 	}
 	add("evidence_inside", len(dangling) == 0, strings.Join(dangling, "；"))
+
+	// 5. 引用核验（evidence_quotes）：findings.json 每条的 description 与
+	// reproduction 里的围栏代码块逐行，能否在报告目录内该条结论自己的证据
+	// 副本（safeJoin 限定；归属由 evidence_inside 已核对）中逐字定位。
+	// 只提示不判负：OK 恒为 true，报告状态不因它变 incomplete——引用定位
+	// 只回答「转写是否逐字」，采信与否由读它的人决定。未匹配引用列前几条
+	// 进 Detail，界面据此显示与悬停。
+	quoteTotal, quoteMiss := 0, 0
+	var misses []string
+	// 单文件读取上限（S4 乙-6）：4zreport evidencecheck 文档把正文大小上限
+	// 显式交给存储读取层（单段/累计 4 MiB），报告校验就是那个读取层。超限
+	// 的证据不比对——把可比对子集当全量，会把它够不到的引用误报成未匹配。
+	const maxQuoteEvidenceBytes = 4 << 20
+	oversizeFindings := 0
+	for _, f := range findings {
+		quotes := evidencecheck.Extract(f.Description + "\n" + f.Reproduction)
+		if len(quotes) == 0 {
+			continue
+		}
+		var bodies []evidencecheck.Body
+		findingOversize := false
+		for _, rel := range f.Evidence {
+			abs, ok := safeJoin(dir, rel)
+			if !ok {
+				continue
+			}
+			raw, err := readEvidenceCapped(abs, maxQuoteEvidenceBytes)
+			if err != nil {
+				if errors.Is(err, errEvidenceTooLarge) {
+					findingOversize = true
+				}
+				continue
+			}
+			bodies = append(bodies, evidencecheck.Body{ID: rel, Text: raw})
+		}
+		if findingOversize {
+			oversizeFindings++
+			continue
+		}
+		results, err := evidencecheck.CheckQuotes(quotes, bodies)
+		if err != nil {
+			// Body 列表在这里构造不出来时跳过该条：证据不完整已是
+			// evidence_inside 的判定对象，这里不给它二次定罪。
+			continue
+		}
+		for i, r := range results {
+			quoteTotal++
+			if r.Verdict != evidencecheck.VerdictMatched {
+				quoteMiss++
+				if len(misses) < 5 {
+					misses = append(misses, quotes[i])
+				}
+			}
+		}
+	}
+	quoteDetail := fmt.Sprintf("引用核验：%d 段，%d 段未在证据中定位；比对的是报告内证据副本", quoteTotal, quoteMiss)
+	if oversizeFindings > 0 {
+		quoteDetail += fmt.Sprintf("；%d 条结论的证据过大未比对", oversizeFindings)
+	}
+	if len(misses) > 0 {
+		quoteDetail += "；未匹配：" + strings.Join(misses, "／")
+	}
+	// 计数是结构化字段：文案属于 Detail，数字属于字段，前端不切字符串。
+	add("evidence_quotes", true, quoteDetail)
+	checks[len(checks)-1].QuotesTotal = quoteTotal
+	checks[len(checks)-1].QuotesUnmatched = quoteMiss
 
 	return checks
 }
@@ -190,4 +259,26 @@ func BuildSinglePrompt(scope string) string {
 		b.WriteString("授权范围：" + scope + "\n")
 	}
 	return b.String()
+}
+
+// errEvidenceTooLarge marks a capped evidence read that hit its cap.
+var errEvidenceTooLarge = errors.New("证据超过读取大小上限")
+
+// readEvidenceCapped reads at most maxBytes bytes without loading the rest.
+// 证据文件由节点保全、大小不受本仓控制；读取层按 evidencecheck 文档的口径
+// 设单文件上限（4 MiB），避免校验路径的内存峰值无界。
+func readEvidenceCapped(path string, maxBytes int64) ([]byte, error) {
+	f, err := os.Open(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	raw, err := io.ReadAll(io.LimitReader(f, maxBytes+1))
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(raw)) > maxBytes {
+		return nil, fmt.Errorf("%w（上限 %d 字节）", errEvidenceTooLarge, maxBytes)
+	}
+	return raw, nil
 }

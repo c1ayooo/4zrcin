@@ -50,7 +50,7 @@ func interrupted(cause string) bool {
 func (s *Server) redispatchesUsed(intentID, exceptRunID string) int {
 	n := 0
 	for _, r := range s.Store.Runs() {
-		if r.ID == exceptRunID {
+		if r.ID == exceptRunID || supportPurpose(r.Purpose) {
 			continue
 		}
 		if r.IntentID == intentID && r.Status == model.RunCanceled && interrupted(r.CancelCause) {

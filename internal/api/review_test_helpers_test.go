@@ -21,8 +21,9 @@ import (
 )
 
 type batchExec struct {
-	block chan struct{}
-	body  string
+	block      chan struct{}
+	body       string
+	retestBody string // written to retest.json for purpose=retest runs
 }
 
 func (e *batchExec) Name() string { return "batch-stub" }
@@ -37,6 +38,11 @@ func (e *batchExec) Run(ctx context.Context, req executor.Request, emit func(exe
 	}
 	if e.body != "" {
 		if err := os.WriteFile(filepath.Join(req.WorkDir, verifier.VerdictPath), []byte(e.body), 0o644); err != nil {
+			return executor.Result{ExitCode: 1}, err
+		}
+	}
+	if req.Purpose == "retest" && e.retestBody != "" {
+		if err := os.WriteFile(filepath.Join(req.WorkDir, verifier.RetestVerdictPath), []byte(e.retestBody), 0o644); err != nil {
 			return executor.Result{ExitCode: 1}, err
 		}
 	}

@@ -229,11 +229,13 @@ func (s *Server) buildHandoff(in model.Intent, note string) model.Handoff {
 			break
 		}
 	}
-	// Newest first, and only runs that actually said something.
+	// Newest first, and only runs that actually said something. Review and retest
+	// runs hang on the same intent, but they are operator-side support work the
+	// next executor must not read as an earlier attempt of this direction.
 	runs := s.Store.Runs()
 	for i := len(runs) - 1; i >= 0 && len(h.Attempts) < 5; i-- {
 		r := runs[i]
-		if r.IntentID != in.ID || r.CancelCause == model.CancelCauseHandoff {
+		if r.IntentID != in.ID || supportPurpose(r.Purpose) || r.CancelCause == model.CancelCauseHandoff {
 			continue
 		}
 		reason := strings.TrimSpace(r.StopReason)

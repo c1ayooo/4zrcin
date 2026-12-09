@@ -992,6 +992,58 @@ type Usage struct {
 	CachedInputTokens int  `json:"cached_input_tokens,omitempty"`
 	CacheWriteTokens  int  `json:"cache_write_tokens,omitempty"`
 	TotalTokens       int  `json:"total_tokens,omitempty"`
+	// QuoteCheck 是复核侧的确定性旁证：结论文本（Summary+Doc）里围栏代码块
+	// 的逐行原文，能否在通过完整性校验的证据文件中逐字定位。nil 表示没有
+	// 提取到任何引用——「没有可查的」不等于「查过都通过」。它是记录，不是
+	// 门槛：不改裁决，不拦派发。
+	QuoteCheck *ReviewQuoteCheck `json:"quote_check,omitempty"`
+}
+
+// 修复后复测的状态名，沿用模块仓 4zreport/retest 的封闭枚举外部名。
+// RetestStatus 是复测状态名的类型别名（concludeRetest 的入参形状）。
+type RetestStatus = string
+
+const (
+	RetestInProgress   = "in_progress"
+	RetestReproduced   = "reproduced"
+	RetestFixed        = "fixed"
+	RetestInconclusive = "inconclusive"
+)
+
+// Retest 是修复后复测的台账记录：外壳自有的存储形状（带 json tag），状态机
+// 运算在模块仓 4zreport/retest 的值对象上（Start/Conclude），这里只存取与
+// 互转。AssertionVersion 是发起时的断言版本——结论永远绑定它，即使断言
+// 后来变了（那一刻改记 AssertionChanged）。它不是事实状态，不进漏洞处置。
+type Retest struct {
+	ID               string     `json:"id"`
+	FactID           string     `json:"fact_id"`
+	AssertionVersion uint64     `json:"assertion_version"`
+	Status           string     `json:"status"`
+	StartedAt        time.Time  `json:"started_at"`
+	FinishedAt       *time.Time `json:"finished_at,omitempty"`
+	RunID            string     `json:"run_id,omitempty"`
+	Note             string     `json:"note,omitempty"`
+	AssertionChanged bool       `json:"assertion_changed,omitempty"`
+}
+
+// ReviewQuoteCheck is the per-review quote tally: three totals plus one row
+// per quote, so a reader can see every transcribed line and where it landed.
+type ReviewQuoteCheck struct {
+	Matched    int               `json:"matched"`
+	Unmatched  int               `json:"unmatched"`
+	NotChecked int               `json:"not_checked"`
+	Items      []ReviewQuoteItem `json:"items"`
+}
+
+// ReviewQuoteItem is one extracted quote's outcome. EvidenceID/Start/End are
+// set only when the quote was located verbatim (byte offsets into that
+// evidence body, End exclusive).
+type ReviewQuoteItem struct {
+	Quote      string `json:"quote"`
+	Verdict    string `json:"verdict"` // matched|unmatched|not_checked
+	EvidenceID string `json:"evidence_id,omitempty"`
+	Start      int64  `json:"start,omitempty"`
+	End        int64  `json:"end,omitempty"`
 	Requests          int  `json:"requests,omitempty"`
 	Missing           int  `json:"missing,omitempty"`
 	Known             bool `json:"known"`
@@ -1201,8 +1253,8 @@ type Run struct {
 	// a vanished node must be visible in the ledger, not silently substituted.
 	Node string `json:"node"`
 	// Purpose is "" for an intent run, "verifier" for a review, "report" for a
-	// report draft. It used to be encoded in Node, which stopped being true once
-	// there was more than one node.
+	// report draft, "retest" for a post-fix retest. It used to be encoded in
+	// Node, which stopped being true once there was more than one node.
 	Purpose string `json:"purpose,omitempty"`
 	// Profile/ResolvedProfile/Tier/ProfileSource are read-only history from the
 	// retired model-profile layer: they let old ledger rows keep saying which

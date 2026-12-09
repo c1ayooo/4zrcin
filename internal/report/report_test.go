@@ -79,8 +79,8 @@ func writeFindings(t *testing.T, dir, body string) {
 func TestValidatePassesOnCompleteReport(t *testing.T) {
 	dir, fx := fixture(t)
 	checks := validate(t, dir, fx)
-	if len(checks) != 4 {
-		t.Fatalf("expected the four evidence-integrity rules to run, got %d: %v", len(checks), checks)
+	if len(checks) != 5 {
+		t.Fatalf("expected the four evidence-integrity rules plus the advisory quote check, got %d: %v", len(checks), checks)
 	}
 	for rule, c := range checks {
 		if !c.OK {

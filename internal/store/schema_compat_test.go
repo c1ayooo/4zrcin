@@ -8,9 +8,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/chainreactors/cyber/exts/4zfence/scoperules"
 	"github.com/c1ayooo/4zrcin/internal/model"
 	"github.com/c1ayooo/4zrcin/internal/scope"
+	"github.com/chainreactors/cyber/exts/4zfence/scoperules"
 )
 
 // rewriteLedgerVersion stamps a closed ledger with the schema version an older

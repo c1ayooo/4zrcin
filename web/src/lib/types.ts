@@ -820,6 +820,41 @@ export interface UsageSummary {
 
 /** One side of the project token accounting (model-reported usage only). */
 export interface UsageBucket {
+  /** 复核侧的确定性旁证：结论文本里围栏代码块的逐行原文能否在通过完整性
+   *  校验的证据中逐字定位。缺省 = 没有提取到引用（旧记录或无围栏），不是
+   *  「查过都通过」。它不改裁决，只是记录上多一条结论。 */
+  quote_check?: FactQuoteCheck
+}
+
+/** 修复后复测的台账行（GET /api/facts/{id}/retests）。状态是封闭枚举：
+ *  in_progress / reproduced / fixed / inconclusive。 */
+export interface FactRetest {
+  id: string
+  fact_id: string
+  /** 发起时的断言版本——结论永远绑定它，即使断言后来变了。 */
+  assertion_version: number
+  status: 'in_progress' | 'reproduced' | 'fixed' | 'inconclusive' | string
+  started_at: string
+  finished_at?: string
+  run_id?: string
+  note?: string
+  assertion_changed?: boolean
+}
+
+export interface FactQuoteCheck {
+  matched: number
+  unmatched: number
+  not_checked: number
+  items: FactQuoteItem[]
+}
+
+export interface FactQuoteItem {
+  quote: string
+  verdict: 'matched' | 'unmatched' | 'not_checked' | string
+  /** 命中时的证据行 id 与字节偏移（End 不含）。 */
+  evidence_id?: string
+  start?: number
+  end?: number
   runs?: number
   /** Judge buckets count calls, not runs. */
   calls?: number
@@ -2014,6 +2049,14 @@ export interface ReviewRecord {
  * report-side grade and no confirmed/candidate state — the console renders these
  * four things and never re-grades or fills a missing value.
  *
+  /** Operator-maintained CVSS 4.0 vector, stored in the normalized form the
+   *  server's Evaluate returns (default-valued metrics dropped). Score and
+   *  rating come from that one evaluation, so the three never disagree, and a
+   *  fact re-declaration never wipes them. */
+  cvss_vector?: string
+  cvss_score?: number
+  /** none|low|medium|high|critical */
+  cvss_rating?: string
  * Rows written before 4.1b may still carry `verdict`/`severity`/`location`/
  * `preconditions`/`impact`/`trace`; they are ignored (the fields do not exist on
  * this type) and the four fields below are rendered with fallbacks.
@@ -2030,6 +2073,10 @@ export interface ReportFinding {
   evidence: string[]
   /** The current assertion's review record, when one exists. */
   review?: ReviewRecord
+  /** evidence_quotes only: the counts the console renders, so the文案 comes
+   *  from fields instead of parsing the free-form detail. */
+  quotes_total?: number
+  quotes_unmatched?: number
 }
 
 /** Something the review queue accepted: how many were queued, how many were
@@ -2045,6 +2092,25 @@ export interface ReportCitationRef {
   report: string
   claim_version?: number
 }
+  /** The evidence copies hold at least one full HTTP request packet, so the
+   *  replay.zip download is worth offering; stamped at generation time from
+   *  the same classifier the download endpoint re-runs. */
+  has_replay?: boolean
+  /** Which cited conclusions moved after a stale report was written (stale
+   *  reports only; ready/draft omit the field entirely). */
+  changed_facts?: ReportChangedFact[]
+  changed_facts_truncated?: boolean
+}
+
+/** One report citation that no longer matches the ledger. A fact the ledger
+ *  no longer holds carries removed: true and no ledger_version — 0 is not a
+ *  legal assertion version and must not stand in as one. */
+export interface ReportChangedFact {
+  fact: string
+  title?: string
+  report_version: number
+  ledger_version?: number
+  removed?: boolean
 
 /** One live conclusion no delivered report cites at its current claim
  *  version (`unreported.items`). `previous` keeps the reports that cite an older

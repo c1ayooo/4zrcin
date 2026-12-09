@@ -14,20 +14,32 @@ import (
 )
 
 type stubExec struct {
-	body    string // written to review.json, empty means "writes nothing"
-	fail    bool
-	lastReq executor.Request
+	body       string // written to review.json, empty means "writes nothing"
+	retestBody string // written to retest.json for retest runs
+	runHook    func() // fires before the verdict files are written
+	fail       bool
+	lastReq    executor.Request
+	runs       int // how many times Run executed a turn
 }
 
 func (s *stubExec) Name() string { return "stub" }
 
 func (s *stubExec) Run(ctx context.Context, req executor.Request, emit func(executor.Event)) (executor.Result, error) {
 	s.lastReq = req
+	s.runs++
 	if s.fail {
 		return executor.Result{ExitCode: 1, Output: "boom"}, nil
 	}
+	if s.runHook != nil {
+		s.runHook()
+	}
 	if s.body != "" {
 		if err := os.WriteFile(filepath.Join(req.WorkDir, VerdictPath), []byte(s.body), 0o644); err != nil {
+			return executor.Result{ExitCode: 1}, err
+		}
+	}
+	if req.Purpose == "retest" && s.retestBody != "" {
+		if err := os.WriteFile(filepath.Join(req.WorkDir, RetestVerdictPath), []byte(s.retestBody), 0o644); err != nil {
 			return executor.Result{ExitCode: 1}, err
 		}
 	}

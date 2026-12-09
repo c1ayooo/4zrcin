@@ -649,6 +649,12 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 				if h.cfg.Nodes == nil {
 					return ""
 				}
+		// 复测是对外执行：窗口关闭与项目暂停都会取消它（与复核 D137 的豁免
+		// 相反——复核是操作员触发的只读重证）。取消收口走「无法确认」路径。
+		vf.TrackRetest = srv.TrackRetestRun
+		// 登记之后再核一次发起闸：窗口恰好关在 202 与登记之间时，取消快照
+		// 已经跑过，靠这次核对挡住对外执行。
+		vf.RetestGate = srv.RetestGate
 				if id := h.cfg.Nodes.LocalID(); id != "" {
 					return id
 				}
@@ -680,6 +686,14 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 	// 一次，手改坏的账本让派发以逐字段错误失败，而不是静默裸跑。
 	fenceExts := func() ([]*anypb.Any, error) {
 		in := scope.TurnInput{}
+		// 重启收口：上一个进程留下的进行中复测行按「无法确认」结案。此时
+		// 本项目还没有运行在跑，收口不会误伤；失败只记日志——一条遗留行
+		// 不该挡住项目启动。
+		if closed, err := vf.RestoreRetests(); err != nil {
+			log.Printf("project %s：复测重启收口部分失败（已收 %d）：%v", p.ID, closed, err)
+		} else if closed > 0 {
+			log.Printf("project %s：重启收口 %d 条进行中的复测（无法确认）", p.ID, closed)
+		}
 		if row, ok := p.Store.ScopeRules(); ok {
 			set := row.Set
 			in.ScopeRules = &set
@@ -1260,8 +1274,12 @@ func (h *hub) serveSettings(w http.ResponseWriter, r *http.Request) {
 		// current effective values (a key from the environment survives a save
 		// that leaves the field alone). ApplyView's api_key special case
 		// already preserves the stored key on an empty carried value.
+	// /api/vulns/evidence/ must be matched before the generic /api/vulns/{id}
+	// prefix below, so a library evidence path never reads as an entry id.
 		next := settings.ApplyViewPerField(h.settings.Effective(), in, carried)
 		next = h.clampMaxTokens(next)
+	case strings.HasPrefix(r.URL.Path, "/api/vulns/") && strings.HasSuffix(r.URL.Path, "/vector"):
+		h.serveVulnVector(w, r)
 		if err := next.Validate(); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 			return
@@ -2866,3 +2884,41 @@ func projectNameFromBrief(brief string) string {
 	}
 	return "未命名项目"
 }
+// serveVulnVector is the operator's write path for one entry's CVSS vector
+// (PUT /api/vulns/{id}/vector). The library validates and stores the
+// normalized vector with its score and rating; the saved entry comes back so
+// the console can render exactly what was stored instead of re-deriving it.
+// An invalid vector is a 400 carrying the library's reason — the operator
+// typed it and must see why it did not stick; an unknown id is a 404.
+func (h *hub) serveVulnVector(w http.ResponseWriter, r *http.Request) {
+	if h.vulns == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "漏洞库未启用"})
+		return
+	}
+	if r.Method != http.MethodPut {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "只支持 PUT"})
+		return
+	}
+	id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/vulns/"), "/vector")
+	if id == "" {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "没有这个条目"})
+		return
+	}
+	var in struct {
+		Vector string `json:"vector"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&in); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "请求体不是 JSON：需要 vector 字段"})
+		return
+	}
+	entry, err := h.vulns.SetVector(id, in.Vector)
+	switch {
+	case errors.Is(err, vulnlib.ErrNotFound):
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
+	case err != nil:
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+	default:
+		writeJSON(w, http.StatusOK, entry)
+	}
+}
+

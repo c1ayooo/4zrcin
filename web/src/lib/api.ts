@@ -95,6 +95,7 @@ import type {
   RunSubagentsResponse,
   Notebook,
   NoteRef,
+  FactRetest,
   RunContext,
   RuntimeSettings,
   AccountUpdateResult,
@@ -1011,6 +1012,14 @@ export const api = {
     }, true),
   // An explicit operator action: move an executioner's entry out of
   // <kind>/gen/. The revision guards against a stale list; a target with
+  // 复现包：report.json 的 has_replay 为真才值得点；服务端组装时没有完整
+  // 请求会回 404，前端不预检第二次。
+  reportReplayURL: (id: string) => `${pbase()}/api/reports/${encodeURIComponent(id)}/replay.zip`,
+  // 修复后复测：发起是 202 排队（409/404 带原因）；台账按事实读回。
+  factRetests: (id: string) =>
+    get<{ retests: FactRetest[] }>(`${pbase()}/api/facts/${encodeURIComponent(id)}/retests`).then(r => r.retests),
+  startFactRetest: (id: string) =>
+    post<{ queued: boolean; fact_id: string }>(`${pbase()}/api/facts/${encodeURIComponent(id)}/retest`),
   // different bytes comes back as a conflict.
   promoteRule: (path: string, revision: string) =>
     post<RulePromotion>('/api/rules/promote', { path, revision }),

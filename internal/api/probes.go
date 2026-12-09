@@ -78,7 +78,9 @@ func (s *Server) probeSection(in model.Intent, db store.DB) string {
 	own := make(map[string]*probeEntry)
 	ownRuns := make(map[string]bool)
 	for _, run := range db.Runs {
-		if run.IntentID != in.ID || run.ID == in.RunID {
+		// A review or retest of this direction is the operator's support work,
+		// not one of its probes, even though it carries the intent's ID.
+		if supportPurpose(run.Purpose) || run.IntentID != in.ID || run.ID == in.RunID {
 			continue
 		}
 		ownRuns[run.ID] = true
@@ -104,7 +106,7 @@ func (s *Server) probeSection(in model.Intent, db store.DB) string {
 	// Only now is it worth reading other directions: with no entries of our own
 	// there is nothing for them to attach to.
 	for _, run := range db.Runs {
-		if run.IntentID == "" || run.IntentID == in.ID || ownRuns[run.ID] {
+		if supportPurpose(run.Purpose) || run.IntentID == "" || run.IntentID == in.ID || ownRuns[run.ID] {
 			continue
 		}
 		obs, ok := readProbeJournal(filepath.Join(dir, run.ID+".jsonl"))

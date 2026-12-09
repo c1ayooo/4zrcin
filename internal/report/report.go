@@ -90,6 +90,10 @@ type Check struct {
 	Rule   string `json:"rule"`
 	OK     bool   `json:"ok"`
 	Detail string `json:"detail,omitempty"`
+	// QuotesTotal/QuotesUnmatched 只由 evidence_quotes 写入（其余规则省略）：
+	// 前端用这两个数拼界面文案，不解析 Detail 的自由文本。
+	QuotesTotal     int `json:"quotes_total,omitempty"`
+	QuotesUnmatched int `json:"quotes_unmatched,omitempty"`
 }
 
 // Meta is report.json: the index a reader (or the UI) can trust without
@@ -107,6 +111,10 @@ type Meta struct {
 	// VulnRef 非空表示这是单漏洞自动报告，值是那条漏洞事实的 id；
 	// 空 = 整项目报告。
 	VulnRef string `json:"vuln_ref,omitempty"`
+	// HasReplay 是生成时就定死的「证据副本里有完整 HTTP 报文」标记，与下载
+	// 端点同一口径（ReplayRequests）：列表与详情据此决定是否显示「复现包」
+	// 下载项，下载时再按同一口径组装，确实没有就 404。
+	HasReplay bool `json:"has_replay,omitempty"`
 }
 
 // Generator owns one report run at a time.
