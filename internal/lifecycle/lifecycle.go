@@ -94,6 +94,7 @@ type Service struct {
 	cancelCauses  map[string]string
 	purposeRuns   map[string]*purposeRun
 	reviewRuns    map[string]*purposeRun
+	retestRuns    map[string]*purposeRun
 
 	// restarted is consumed by the commander's first round after a crash sweep.
 	restarted atomic.Bool
@@ -117,6 +118,7 @@ func New(o Options) *Service {
 		cancelCauses:  map[string]string{},
 		purposeRuns:   map[string]*purposeRun{},
 		reviewRuns:    map[string]*purposeRun{},
+		retestRuns:    map[string]*purposeRun{},
 	}
 }
 
@@ -191,6 +193,14 @@ func (s *Service) CancelRunWithReason(runID, reason string) error {
 
 func (s *Service) cancelWithCause(runID, cause, reason string) error {
 	s.mu.Lock()
+	if p, ok := s.retestRuns[runID]; ok {
+		// A retest run settles like a review: no intent to return to pending,
+		// the owner reads the recorded cause and concludes the row.
+		p.cause = cause
+		s.mu.Unlock()
+		p.cancel()
+		return nil
+	}
 	if p, ok := s.reviewRuns[runID]; ok {
 		// A verifier run has no intent to return to pending; it only needs the
 		// cancel func and the structured cause when it settles.
@@ -299,7 +309,7 @@ func (s *Service) WasCanceled(runID string) bool {
 func (s *Service) RunActive(runID string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return s.cancels[runID] != nil || s.purposeRuns[runID] != nil || s.reviewRuns[runID] != nil
+	return s.cancels[runID] != nil || s.purposeRuns[runID] != nil || s.reviewRuns[runID] != nil || s.retestRuns[runID] != nil
 }
 
 // BeginDrain seals admission for a bounded stop: it closes the process-lifetime
@@ -332,7 +342,7 @@ func (s *Service) CancelAll() int {
 // stopped run. Purpose runs settle as canceled with that cause.
 func (s *Service) CancelAllWithCause(cause, reason string) int {
 	s.mu.Lock()
-	ids := make([]string, 0, len(s.cancels)+len(s.purposeRuns)+len(s.reviewRuns))
+	ids := make([]string, 0, len(s.cancels)+len(s.purposeRuns)+len(s.reviewRuns)+len(s.retestRuns))
 	for id := range s.cancels {
 		ids = append(ids, id)
 	}
@@ -340,6 +350,9 @@ func (s *Service) CancelAllWithCause(cause, reason string) int {
 		ids = append(ids, id)
 	}
 	for id := range s.reviewRuns {
+		ids = append(ids, id)
+	}
+	for id := range s.retestRuns {
 		ids = append(ids, id)
 	}
 	s.mu.Unlock()
@@ -356,19 +369,49 @@ func (s *Service) CancelProjectWorkWithCause(cause, reason string) int {
 	return s.CancelProjectWorkExcept(cause, reason, "")
 }
 
+// CancelIntentRunsWithCause stops the outbound runs a window boundary owns:
+// intent runs and retest runs. The run-window close is the caller
+// (docs/01-architecture.md 运行窗口): a window boundary must settle every
+// executing intent back to pending, and a retest re-runs the verification
+// against the target, so neither may outlive the boundary. Report and review
+// runs are not outbound execution — they keep writing while the window is
+// closed, and D137 keeps an operator-triggered re-proof running — so neither
+// of them is in this snapshot.
+func (s *Service) CancelIntentRunsWithCause(cause, reason string) int {
+	s.mu.Lock()
+	ids := make([]string, 0, len(s.cancels)+len(s.retestRuns))
+	for id := range s.cancels {
+		ids = append(ids, id)
+	}
+	for id := range s.retestRuns {
+		ids = append(ids, id)
+	}
+	s.mu.Unlock()
+	for _, id := range ids {
+		_ = s.cancelWithCause(id, cause, reason)
+	}
+	return len(ids)
+}
+
 // CancelProjectWorkExcept is CancelProjectWorkWithCause with one run excluded.
 // The commander's standby round is the caller: it asked for the project to stop
 // and must still be allowed to finish its answer, so it is not work the pause
-// owns. Every other intent/report run is canceled as usual.
+// owns. Every other intent/report/retest run is canceled as usual — a retest
+// calls the model and the target, so a model-fault pause must sweep it too.
 func (s *Service) CancelProjectWorkExcept(cause, reason, skipRunID string) int {
 	s.mu.Lock()
-	ids := make([]string, 0, len(s.cancels)+len(s.purposeRuns))
+	ids := make([]string, 0, len(s.cancels)+len(s.purposeRuns)+len(s.retestRuns))
 	for id := range s.cancels {
 		if id != skipRunID {
 			ids = append(ids, id)
 		}
 	}
 	for id := range s.purposeRuns {
+		if id != skipRunID {
+			ids = append(ids, id)
+		}
+	}
+	for id := range s.retestRuns {
 		if id != skipRunID {
 			ids = append(ids, id)
 		}
@@ -394,21 +437,49 @@ func (s *Service) TrackCloseoutRun(runID string, cancel context.CancelFunc) func
 	return s.trackPurposeRun(runID, cancel, true)
 }
 
+// refuseAtRegistration reads the lifecycle gates for a run about to be
+// registered and cancels it on the spot when a gate it answers to is already
+// closed. The caller's own preflight ran earlier; a pause or a shutdown may
+// have taken its cancel snapshot in between, so the run would otherwise slip
+// past that sweep. pausedSensitive says whether a paused project also refuses
+// the run: true for intent and report runs; a review (D137) and a retest
+// (refused by its own pause kinds before anything outbound) are not. The
+// caller holds s.mu.
+func (s *Service) refuseAtRegistration(p *purposeRun, cancel context.CancelFunc, pausedSensitive bool) {
+	if s.o.Gates.Closing.Load() {
+		p.cause = model.CancelCauseRestart
+		cancel()
+	} else if s.o.Gates.Deleting.Load() || pausedSensitive && s.o.Gates.Paused.Load() {
+		p.cause = model.CancelCausePause
+		cancel()
+	}
+}
+
 func (s *Service) trackPurposeRun(runID string, cancel context.CancelFunc, closeout bool) func() string {
 	s.mu.Lock()
 	p := &purposeRun{cancel: cancel}
 	// Close the gap between the preflight pause check and registration: pause
 	// may already have taken its CancelAll snapshot by the time we get here.
-	if s.o.Gates.Closing.Load() {
-		p.cause = model.CancelCauseRestart
-		cancel()
-	} else if s.o.Gates.Deleting.Load() || s.o.Gates.Paused.Load() && !closeout {
-		p.cause = model.CancelCausePause
-		cancel()
-	}
+	s.refuseAtRegistration(p, cancel, !closeout)
 	s.purposeRuns[runID] = p
 	s.mu.Unlock()
 	return s.untrackRun(s.purposeRuns, runID)
+}
+
+// TrackRetestRun hands one retest run to the lifecycle. A retest is outbound
+// execution (it re-runs the verification against the target), so unlike a
+// review it belongs in every cancel snapshot that sweeps intent runs: a window
+// close or a project pause cancels it, and only delete or shutdown does so on
+// its own. The settle contract is the same as the review's: the owner reads
+// the recorded cause and concludes the ledger row.
+func (s *Service) TrackRetestRun(runID string, cancel context.CancelFunc) func() string {
+	s.mu.Lock()
+	p := &purposeRun{cancel: cancel}
+	// Close the gap between the start gate and registration.
+	s.refuseAtRegistration(p, cancel, false)
+	s.retestRuns[runID] = p
+	s.mu.Unlock()
+	return s.untrackRun(s.retestRuns, runID)
 }
 
 // TrackReviewRun hands one verifier run to the lifecycle. The project pause does
@@ -417,14 +488,7 @@ func (s *Service) TrackReviewRun(runID string, cancel context.CancelFunc) func()
 	s.mu.Lock()
 	p := &purposeRun{cancel: cancel}
 	// Close the gap between the preflight check and registration.
-	switch {
-	case s.o.Gates.Closing.Load():
-		p.cause = model.CancelCauseRestart
-		cancel()
-	case s.o.Gates.Deleting.Load():
-		p.cause = model.CancelCausePause
-		cancel()
-	}
+	s.refuseAtRegistration(p, cancel, false)
 	s.reviewRuns[runID] = p
 	s.mu.Unlock()
 	return s.untrackRun(s.reviewRuns, runID)
@@ -454,7 +518,7 @@ func (s *Service) WaitIdle(d time.Duration) bool {
 	deadline := time.Now().Add(d)
 	for {
 		s.mu.Lock()
-		n := len(s.cancels) + len(s.purposeRuns) + len(s.reviewRuns)
+		n := len(s.cancels) + len(s.purposeRuns) + len(s.reviewRuns) + len(s.retestRuns)
 		s.mu.Unlock()
 		if s.o.BrowserActiveCount != nil {
 			n += s.o.BrowserActiveCount()

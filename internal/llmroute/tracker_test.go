@@ -150,3 +150,26 @@ func TestLastErrorRecorded(t *testing.T) {
 		t.Fatalf("LastError = %q", got)
 	}
 }
+
+// The timeout class cools the whole connection (a timing-out vendor fails on
+// every key of it), and FailureFromClass carries it through from the shared
+// classifier's "timeout" reason code.
+func TestTimeoutClassIsConnectionScoped(t *testing.T) {
+	if got := FailureFromClass("timeout"); got != FailureTimeout {
+		t.Fatalf("FailureFromClass(timeout) = %v, want FailureTimeout", got)
+	}
+	if FailureTimeout.KeyScoped() {
+		t.Fatal("timeout must cool the connection, not one key")
+	}
+	tr, _ := newTracker()
+	r := testRoute()
+	tr.RecordFailure(r, "a1", FailureTimeout, "408")
+	for _, id := range []string{"a1", "a2"} {
+		if !tr.Open(id) {
+			t.Fatalf("key %s stayed open after a connection-scoped timeout", id)
+		}
+	}
+	if tr.Open("b1") {
+		t.Fatal("unrelated connection cooled alongside the timeout")
+	}
+}

@@ -66,6 +66,7 @@ import type { RuntimeTab } from '@/views/ExecutionEnv'
 import { api, gotoProject } from '@/lib/api'
 import { projectCloseoutGoal, projectPauseState } from '@/lib/project-controls'
 import { inboxBadge } from '@/lib/inbox-summary'
+import { modelFaultBadgeText, runWindowBadgeText } from '@/lib/run-window'
 import { useGraphSnapshot } from '@/lib/graph-data'
 import { useConsoleLocation, usePoll } from '@/lib/hooks'
 import type { AsyncState } from '@/lib/hooks'
@@ -734,6 +735,9 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
   // A closeout in flight is not "parked": resume resumes the closeout's outcome.
   const resumeBlocked = paused && resumeAction ? !resumeAction.enabled : false
 
+  const modelFaultPaused = paused && pauseKind === 'provider_fault'
+  const modelFaultLabel = modelFaultBadgeText(pauseKind, contract?.state.model_fault_class)
+  const runWindowLabel = runWindowBadgeText(pauseKind)
   // The board counters are a quiet meta line, not chips: label at 11px ink-3,
   // the number mono/tabular at ink-2, groups separated by a hairline. They sit
   // on the header's lower row next to the snapshot/live/token meta, so the top
@@ -753,6 +757,16 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
   const controls = (
     <>
       {commanderStoodBy && (
+      {runWindowLabel && (
+        <Badge size="sm" variant="warning" title={pauseReason} className="min-w-0">
+          <span className="min-w-0 truncate">{runWindowLabel}</span>
+        </Badge>
+      )}
+      {modelFaultLabel && (
+        <Badge size="sm" variant="warning" title={pauseReason} className="shrink-0">
+          {modelFaultLabel}
+        </Badge>
+      )}
         <Badge size="sm" variant="warning" title={pauseReason} className="min-w-0">
           {/* The header's last yield before the untouchables: when the one-line
               row is squeezed this badge truncates instead of wrapping, and the

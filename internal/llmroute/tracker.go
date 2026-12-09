@@ -7,9 +7,9 @@
 // key immediately. The engine already retried inside the run (up to 9 attempts
 // with backoff for 429/5xx/network; auth and quota fail on the first attempt),
 // so a failed run means the retries are exhausted — counting further would
-// only delay the switch. Auth/quota/rate cool that one key; network and 5xx
-// cool every usable key of the connection (the endpoint is down, all keys of
-// that vendor would fail the same way).
+// only delay the switch. Auth/quota/rate cool that one key; provider timeouts,
+// network and 5xx cool every usable key of the connection (the endpoint is
+// down, all keys of that vendor would fail the same way).
 package llmroute
 
 import (
@@ -31,14 +31,20 @@ const (
 	FailureQuota
 	// FailureRate: throttled (429, rate limit, overloaded).
 	FailureRate
+	// FailureTimeout: the provider timed the request out. A timing-out vendor
+	// endpoint fails on every key of the connection, so this cools the whole
+	// connection — but unlike Rate it also exhausts into a project pause when
+	// no key is selectable (cmd/zrcin/llm_route.go HandleFailure).
+	FailureTimeout
 	// FailureConnection: network / 5xx / anything transport-level. The key is
 	// fine; the endpoint is not.
 	FailureConnection
 )
 
 // FailureFromClass maps the gateway classifier's class name ("auth" / "quota"
-// / "rate" / "transient", providerFailure.String) onto the failure kind. One
-// table for the two hub-wiring sites that turn a class string into a Failure.
+// / "rate" / "timeout" / "transient", providerFailure.String) onto the failure
+// kind. One table for the two hub-wiring sites that turn a class string into a
+// Failure.
 func FailureFromClass(class string) Failure {
 	switch class {
 	case "auth":
@@ -47,6 +53,8 @@ func FailureFromClass(class string) Failure {
 		return FailureQuota
 	case "rate":
 		return FailureRate
+	case "timeout":
+		return FailureTimeout
 	}
 	return FailureConnection
 }

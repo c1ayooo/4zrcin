@@ -25,6 +25,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/c1ayooo/4zcontrol/llmfail"
+	"github.com/c1ayooo/4zcontrol/runwindow"
 	"github.com/c1ayooo/4zrcin/internal/aopexec"
 	"github.com/c1ayooo/4zrcin/internal/assets"
 	"github.com/c1ayooo/4zrcin/internal/board"
@@ -3384,7 +3386,9 @@ func (s *Server) createReport(w http.ResponseWriter, r *http.Request) {
 	if r.Body != nil {
 		_ = json.NewDecoder(r.Body).Decode(&in) // 空 body 合法：默认不推送
 	}
-	start := func() (string, error) { return s.Reports.Start(s.Ctx, func(err error) { log.Printf("report: %v", err) }) }
+	start := func() (string, error) {
+		return s.Reports.Start(s.Ctx, func(err error) { log.Printf("report: %v", err) })
+	}
 	if in.Push {
 		start = func() (string, error) {
 			return s.Reports.StartProjectAuto(s.Ctx, func(err error) { log.Printf("report: %v", err) })
@@ -4883,6 +4887,13 @@ func (s *Server) projectResume(w http.ResponseWriter, r *http.Request) {
 		if before.Paused {
 			body["next"] = []string{"append_goal", "message"}
 		}
+	if !paused {
+		// The project runs again: the next model fault announces itself from
+		// scratch instead of being swallowed by the previous failure streak,
+		// and the recorded fault class belongs to the pause that is gone.
+		s.modelFaultDedupe.Reset()
+		s.setModelFaultClass("")
+	}
 		writeJSON(w, http.StatusConflict, body)
 		return
 	}
@@ -4910,6 +4921,8 @@ func (s *Server) projectResume(w http.ResponseWriter, r *http.Request) {
 // ResumeAfterRestart is the boot half of watchdog recovery. The hub attaches a
 // project that was running when the previous process died with a restart pause;
 // attachState already ran Recover (the crash sweep converged the orphan runs and
+	case pauseKindRunWindow:
+		s.pauseCause = pauseCauseRunWindow
 // returned their directions to pending), and this clears that pause so the
 // project continues instead of waiting for an operator who never stopped it.
 //
@@ -5229,6 +5242,16 @@ func readRunEventWindow(dataDir, runID string, lines int, includeInput bool) ([]
 			}
 			if includeInput && !keepAll {
 				var probe struct {
+// CancelIntentRunsWithCause exposes the window-close cancel: executing
+// intents settle back to pending and in-flight retests are canceled, while
+// report and review runs keep writing (see lifecycle.CancelIntentRunsWithCause).
+func (s *Server) CancelIntentRunsWithCause(cause, reason string) int {
+	if s.Lifecycle == nil {
+		return 0
+	}
+	return s.Lifecycle.CancelIntentRunsWithCause(cause, reason)
+}
+
 					Kind string `json:"kind"`
 				}
 				if json.Unmarshal([]byte(trimmed), &probe) == nil && (probe.Kind == "input" || probe.Kind == "prompt") {

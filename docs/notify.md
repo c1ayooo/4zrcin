@@ -27,6 +27,7 @@
 | --- | --- | --- | --- |
 | `vuln_recorded` | 漏洞入库 | 有 | 一条漏洞事实在本项目**首次**申报时（`cmd/zrcin/hub.go` 的 `recordVuln`） |
 | `project_completed` | 目标达成 | 无 | 项目全部目标关闭、自动暂停时（decider `Settled` → `AutoPause`，`cmd/zrcin/hub.go`） |
+| `model_fault_pause` | 模型异常暂停 | 有（high） | 项目因模型故障（认证被拒、额度耗尽、请求超时）自动暂停且账号链未吸收时；同一故障连续出现只发一次，因模型故障暂停期间换成新的故障类别（如额度耗尽后到达认证拒绝）会为新类别再发一次，恢复运行后复位（`internal/api/provider_failure.go` 的 `pauseForProviderFailure`，hub 经 `ModelFaultPauseNotify` 接到 notifier） |
 | `node_unhealthy` | 节点异常 / 节点恢复 | 无 | 节点健康状态翻转时，变差与恢复都发（`cmd/zrcin/nodehealth.go` 的 `OnFlip`） |
 | `intent_failed` | 意图失败 | 无 | 无 |
 | `run_failed` | 运行失败 | 无 | 无 |
@@ -37,7 +38,7 @@
 | `node_deploy` / `node_destroyed` | 节点部署 / 节点销毁 | 无 | 无 |
 | `node_degraded` / `node_healthy` | 节点降级 / 节点恢复 | 无 | 无 |
 
-「触发点：无」的事件只有声明与界面上的勾选项，控制面里没有任何地方发出它们（见[已知限制](#已知限制)）。
+「触发点：无」的事件只有声明与界面上的勾选项，控制面里没有任何地方发出它们（见[已知限制](#已知限制)）。有触发点的是 `vuln_recorded`、`project_completed`、`node_unhealthy` 与 `model_fault_pause`。
 
 ## 自动报告
 
@@ -116,7 +117,7 @@
 
 ## 已知限制
 
-- 13 种事件里只有 `vuln_recorded` 与 `node_unhealthy` 有触发点，其余 11 种可以勾选但不会产生通知。
+- 15 种事件里只有 `vuln_recorded`、`project_completed`、`node_unhealthy` 与 `model_fault_pause` 有触发点，其余 11 种可以勾选但不会产生通知。`model_fault_pause` 的载荷不带模型服务的原始错误文本；provider_fault 暂停本身仍不落盘到 manifest，重启后该项目回到「运行态未暂停」的初始判断。
 - 通道不按项目过滤：一个通道要么收全部项目的漏洞入库，要么靠级别门槛筛。
 - 控制台「重试」按钮调的是 `POST /api/notify/deliveries/{id}/retry`，服务端把 `/retry` 当成记录 id 的一部分，按代码当前返回 404；直接调 `POST /api/notify/deliveries/{id}` 可以重试。
 - 投递历史重启即清空，事后排查只能看通道对端的记录。

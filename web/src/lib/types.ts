@@ -1609,7 +1609,16 @@ export interface ProjectNote {
 }
 
 export interface ProjectActions {
-  state: { paused: boolean; kind: string; reason?: string; restart_recovery_error?: string }
+  state: {
+    paused: boolean
+    kind: string
+    reason?: string
+    restart_recovery_error?: string
+    /** RFC3339, in the window's own offset; present only while kind is run_window. */
+    run_window_next_start?: string
+    /** The llmfail class behind a provider_fault pause: quota | timeout | auth. */
+    model_fault_class?: string
+  }
   facts: ProjectActionFacts
   actions: ProjectAction[]
   notes?: ProjectNote[]

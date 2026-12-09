@@ -1,3 +1,4 @@
+import { fmtTime } from './format.ts'
 import type { BoardResponse, ProjectAction, ProjectActions, ProjectNote } from './types.ts'
 
 /**
@@ -72,11 +73,18 @@ export function projectStatusSummary(
     // exactly the case a single status word loses.
     nextStep = notes.map((note) => note.text).join('；')
   } else if (paused) {
-    // No contract on an older board: say the reason and the one way out, and
-    // never rule on whether 继续 would be refused — only the backend knows.
-    nextStep = resume
-      ? resume.reason
-      : `${reason ? `暂停中：${reason}。` : '暂停中。'}点「继续项目」恢复决策。`
+    // The run window's own pause: the server reason plus the structured next
+    // start, formatted locally — prose never carries a timestamp to strip.
+    const nextStart = contract?.state.run_window_next_start
+    if (nextStart) {
+      nextStep = `${reason ? `${reason}。` : ''}下次启动 ${fmtTime(nextStart)}。`
+    } else if (resume) {
+      // No contract on an older board: say the reason and the one way out, and
+      // never rule on whether 继续 would be refused — only the backend knows.
+      nextStep = resume.reason
+    } else {
+      nextStep = `${reason ? `暂停中：${reason}。` : '暂停中。'}点「继续项目」恢复决策。`
+    }
   } else if (failedRuns > 0) {
     nextStep = `有 ${failedRuns} 个失败运行：先去「运行」看那一轮的错误，再决定是否重试。`
   } else if (directionsBlocked > 0) {

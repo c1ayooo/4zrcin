@@ -58,6 +58,13 @@ const (
 	PauseKindNotStarted = "not_started"
 )
 
+	// PauseKindRunWindow is written when the engagement's run window closes
+	// (internal/api/run_window.go): the daily authorised window ended and the
+	// project must not execute outside it. Unlike provider_fault it persists,
+	// so the window-open transition can recognise its own pause after a
+	// restart and resume it automatically while leaving every other kind of
+	// pause to a human.
+	PauseKindRunWindow = "run_window"
 type Manifest struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
@@ -952,3 +959,20 @@ func (p *Project) write() error {
 	}
 	return os.Rename(tmp, path)
 }
+// SetRunWindow stores the engagement's daily run window; nil clears it. The
+// caller (the settings API) has already run runwindow.Validate — a 400 keeps
+// the previous window untouched, so this setter only persists what passed.
+func (m *Manager) SetRunWindow(id string, cfg *runwindow.Config) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p, ok := m.byID[id]
+	if !ok {
+		return fmt.Errorf("没有这个项目：%s", id)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	before := p.Manifest
+	p.RunWindow = cfg
+	return p.writeOrRestore(func() { p.RunWindow = before.RunWindow })
+}
+

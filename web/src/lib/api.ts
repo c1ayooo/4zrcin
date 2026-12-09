@@ -6,6 +6,7 @@ import { decodeLocationPart, locationPath } from './navigation.ts'
 import { markWelcomeReturn } from './welcome.ts'
 
 import type {
+  RunWindowConfig,
   LlmRouteSaveResult,
   LlmRouteRunState,
   LlmRouteView,

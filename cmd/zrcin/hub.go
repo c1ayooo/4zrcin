@@ -122,6 +122,9 @@ type hub struct {
 	rules         *rules.Store
 	// ruleSource is the remote rule source manager (rules_source_api.go); nil
 	// when the library or the instance settings are unavailable.
+	// ctx is the project's own context: the run-window watcher and the other
+	// per-project loops die with it (delete cancels, instance exit ends all).
+	ctx context.Context
 	ruleSource *rulesource.Manager
 	// rulesSync mirrors the instance rule library into full-engine nodes and
 	// keeps one result per node. nil when the instance has no registry or no
@@ -407,6 +410,10 @@ func pauseKindReason(kind string) string {
 		// "the operator paused it" would invent the one fact we do not have.
 		return "暂停原因未记录：确认现场后点「继续项目」"
 	default:
+	// The recovery may have resumed the project; the mount check sees the
+	// post-recovery state, so a project resumed outside its window starts
+	// paused with the run_window cause instead of executing outside it.
+	k.srv.CheckRunWindowMount()
 		return "已暂停（原因码 " + kind + "）：确认现场后点「继续项目」"
 	}
 }
@@ -433,6 +440,11 @@ func (h *hub) attach(p *project.Project) *kit {
 
 func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *kit {
 	// Each project gets its own context so a delete can stop its decider and
+	case project.PauseKindRunWindow:
+		// The daily window closed while the project ran; the next window open
+		// resumes it on its own (internal/api/run_window.go). The sentence is
+		// the boot fallback: the live pause carries the exact next-start time.
+		return "运行窗口已到暂停时间：到启动时间会自动恢复；也可以手动继续"
 	// watchers without touching its siblings. A hub built without a parent
 	// context (tests construct the struct directly) still needs a cancellable
 	// child; nil would panic inside context.WithCancel.
@@ -459,6 +471,9 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 		// only — nothing is capped or killed (internal/api/proc_peak.go).
 		srv.ChildPeaks = h.cfg.LocalHost.ChildPeakRSS
 	}
+	// A project mounted outside its window starts paused (run_window); inside
+	// the window this is a no-op.
+	k.srv.CheckRunWindowMount()
 	srv.Collab = h.cfg.Collab
 	if h.settings != nil {
 		srv.ModelSettings = func() (string, string, int) { m := h.settings.Effective(); return m.Provider, m.Model, m.ContextWindow }
@@ -482,7 +497,7 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 		srv.RouteFailure = func(keyID, class, msg string) (bool, string) {
 			f := llmroute.FailureFromClass(class)
 			handled := h.route.HandleFailure(keyID, f, msg)
-			if !handled && (f == llmroute.FailureAuth || f == llmroute.FailureQuota) && h.route.exhaustedActive() {
+			if !handled && (f == llmroute.FailureAuth || f == llmroute.FailureQuota || f == llmroute.FailureTimeout) && h.route.exhaustedActive() {
 				return false, "账号链上全部可用账号均不可用"
 			}
 			return handled, ""
@@ -519,6 +534,15 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 	srv.MaxRuns = h.cfg.MaxRuns
 	srv.MaxWorkers = h.cfg.MaxWorkers
 	srv.GlobalRunning = h.globalRunning
+		// The model-fault notification rides the same seam pattern: the API
+		// layer has no notifier, so the hub delivers. Payload text is built
+		// API-side and carries no provider error text.
+		srv.ModelFaultPauseNotify = func(title, summary string) {
+			if h.notifier == nil {
+				return
+			}
+			h.notifier.Emit(notify.EventModelFaultPause, p.ID, p.ID, title, summary, "high")
+		}
 	srv.InstanceDispatch = &h.dispatchMu
 	srv.IdleTimeout = h.cfg.IdleTimeout
 	srv.KBDir = h.cfg.KBDir
@@ -694,7 +718,7 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 	srv.Register(mux)
 	mux.HandleFunc("GET /{$}", web.Index())
 
-	k := &kit{proj: p, srv: srv, mux: mux, cancel: cancel}
+	k := &kit{proj: p, srv: srv, mux: mux, cancel: cancel, ctx: ctx}
 
 	// IOA-native mail that was saved while a participant had no live run rides
 	// that participant's next prompt. The closure binds this kit: participant
@@ -880,10 +904,31 @@ func (h *hub) recordVuln(p *project.Project, srv *api.Server, f model.Fact, uris
 		CreatedAt:          f.CreatedAt,
 	})
 	if err != nil {
+	armRunWindow(k, p)
 		log.Printf("vulnlib: 记录 %s 失败：%v", f.ID, err)
 		return
 	}
 	// 漏洞入库事件（docs/notify.md）：引擎盲插，通道勾选与级别门槛在 fan-out 过滤。
+// armRunWindow loads the manifest's run window into the runtime and starts
+// the per-project watcher on the kit context. The settings API validates
+// before storing, but a hand-edited manifest can still carry an invalid
+// window: it is ignored with a log line instead of refusing the project, and
+// an absent one arms nothing. The mount check itself runs in the attach
+// paths, after the boot recovery had its say.
+func armRunWindow(k *kit, p *project.Project) {
+	var schedule *runwindow.Schedule
+	if cfg := p.RunWindow; cfg != nil {
+		sched, err := runwindow.Validate(*cfg)
+		if err != nil {
+			log.Printf("project %s: 运行窗口配置无效，按未配置处理：%v", p.ID, err)
+		} else {
+			schedule = &sched
+		}
+	}
+	k.srv.SetRunWindow(schedule, nil)
+	go k.srv.WatchRunWindow(k.ctx)
+}
+
 	if firstSeen && h.notifier != nil {
 		title := f.Title
 		if title == "" {

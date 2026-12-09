@@ -110,6 +110,12 @@ func JudgeOf(emitter string) string {
 }
 
 // Event is the smallest common shape every executor can produce.
+// ErrorSourceShell marks error events the control plane itself wrote (media
+// preservation failures, decode failures of relayed payloads): the
+// provider-failure classifier reads only harness-side error events, because a
+// local "i/o timeout" must never read as the provider timing out.
+const ErrorSourceShell = "shell"
+
 type Event struct {
 	ID     string `json:"event_id,omitempty"`
 	TurnID string `json:"turn_id,omitempty"`
@@ -140,9 +146,15 @@ type Event struct {
 	// Honeypot is the node's honeypot signature assessment of one target (the
 	// 4zrcin.HoneypotVerdict sidecar riding a scan artifact or captured flow
 	// event). nil means no sidecar: the brick publishes nothing on a miss.
-	Honeypot  *payloads.HoneypotVerdict `json:"honeypot,omitempty"`
-	Kind      string                    `json:"kind"`
-	SessionID string                    `json:"session_id,omitempty"`
+	Honeypot *payloads.HoneypotVerdict `json:"honeypot,omitempty"`
+	Kind     string                    `json:"kind"`
+	// ErrorSource marks error events the control plane itself wrote (media
+	// preservation failures, decode failures of relayed payloads). The
+	// provider-failure classifier reads only harness-side error events — a
+	// local "i/o timeout" must never read as the provider timing out — so it
+	// skips rows that carry this field. Harness projections leave it empty.
+	ErrorSource string `json:"error_source,omitempty"`
+	SessionID   string `json:"session_id,omitempty"`
 	// Compact is the typed detail of a context compaction carried by a status
 	// event (cyber.agent.CompactDetail). Compact_start has none, and an older
 	// harness may carry none at all; nil therefore means "not reported", not

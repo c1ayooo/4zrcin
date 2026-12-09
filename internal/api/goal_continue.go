@@ -32,6 +32,7 @@ const (
 	pauseKindCommanderStandby  = project.PauseKindCommanderStandby
 	pauseKindRestart           = project.PauseKindRestart
 	pauseKindNotStarted        = project.PauseKindNotStarted
+	pauseKindRunWindow         = project.PauseKindRunWindow
 	pauseKindProviderFault     = "provider_fault"
 	// pauseKindUnrecorded is a paused project whose manifest carries no cause: a
 	// pause written before the codes existed. It is not manual_pause — nobody
@@ -65,6 +66,9 @@ const (
 	// explicitly did not start (只创建). It is a decision like the operator's own
 	// pause, not a crash marker: nothing clears it automatically.
 	pauseCauseNotStarted = "not_started"
+	// pauseCauseRunWindow marks the daily window's own pause: the window-open
+	// transition resumes exactly this cause and no other.
+	pauseCauseRunWindow = "run_window"
 )
 
 // projectState is the classified parking state of an engagement. Reason is the
@@ -75,6 +79,12 @@ type projectState struct {
 	Kind          string `json:"kind"`
 	Reason        string `json:"reason,omitempty"`
 	RecoveryError string `json:"restart_recovery_error,omitempty"`
+	// RunWindowNextStart is the RFC3339 instant the window next opens, in the
+	// window's own offset; set only while Kind is run_window, empty otherwise.
+	RunWindowNextStart string `json:"run_window_next_start,omitempty"`
+	// ModelFaultClass is the llmfail class behind a provider_fault pause
+	// ("quota"/"timeout"/"auth"); runtime memory, empty for every other kind.
+	ModelFaultClass string `json:"model_fault_class,omitempty"`
 }
 
 // projectState is projectStateLocked with the control mutex taken. Readers that
@@ -118,12 +128,20 @@ func (s *Server) projectStateLocked() projectState {
 			st.Kind = pauseKindRestart
 		case pauseCauseNotStarted:
 			st.Kind = pauseKindNotStarted
+		case pauseCauseRunWindow:
+			st.Kind = pauseKindRunWindow
 		default:
 			if s.Project != nil && !s.Project.IsPaused() {
 				st.Kind = pauseKindProviderFault
 			} else {
 				st.Kind = pauseKindUnrecorded
 			}
+		}
+		if st.Kind == pauseKindRunWindow {
+			st.RunWindowNextStart = s.runWindowNextStartValue()
+		}
+		if st.Kind == pauseKindProviderFault {
+			st.ModelFaultClass = s.ModelFaultClassOf()
 		}
 		return st
 	}

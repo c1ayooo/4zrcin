@@ -281,7 +281,7 @@ func (e *Executor) Run(ctx context.Context, req executor.Request, emit func(exec
 			emit(item)
 		}
 		if err != nil {
-			emit(executor.Event{Kind: executor.KindError, TurnID: turn, At: time.Now(), Text: truncate("媒体保全："+err.Error(), 400)})
+			emit(executor.Event{Kind: executor.KindError, TurnID: turn, At: time.Now(), Text: truncate("媒体保全："+err.Error(), 400), ErrorSource: executor.ErrorSourceShell})
 		}
 	}
 	// A resume pointer is written for an intent run and for the commander
@@ -843,7 +843,7 @@ func event(ev *pb.Event) executor.Event {
 	if ext := ev.GetExtension(); ext != nil && ext.MessageIs(new(traffic.Flow)) {
 		value := new(traffic.Flow)
 		if err := ext.UnmarshalTo(value); err != nil {
-			out.Kind, out.Text = executor.KindError, "HTTP 观察事件解码失败："+err.Error()
+			out.Kind, out.Text, out.ErrorSource = executor.KindError, "HTTP 观察事件解码失败："+err.Error(), executor.ErrorSourceShell
 		} else {
 			out.Kind, out.NativeFlow, out.NativeEventID = "http", value, ev.GetId()
 			if value.Timestamp != nil {
@@ -864,7 +864,7 @@ func event(ev *pb.Event) executor.Event {
 	if ext := ev.GetExtension(); ext != nil && ext.MessageIs(new(tool.Artifact)) {
 		value := new(tool.Artifact)
 		if err := ext.UnmarshalTo(value); err != nil {
-			out.Kind, out.Text = executor.KindError, "原生结果解码失败："+err.Error()
+			out.Kind, out.Text, out.ErrorSource = executor.KindError, "原生结果解码失败："+err.Error(), executor.ErrorSourceShell
 		} else {
 			out.Kind, out.Tool, out.Text = "artifact", value.Tool, value.Kind
 			out.Native, out.NativeEventID = value, ev.GetId()
