@@ -18,7 +18,7 @@ pnpm install
 
 ### 构建前提
 
-控制面编译时链接引擎与三个伴生模块，它们都不在本仓库。`go.mod` 的 `replace` 指向与本仓库同级的本地检出，缺任何一个，`go build`、`go vet`、`go test` 都无法解析依赖：
+控制面编译时链接引擎与六个伴生模块，它们都不在本仓库。`go.mod` 的 `replace` 指向与本仓库同级的本地检出，缺任何一个，`go build`、`go vet`、`go test` 都无法解析依赖：
 
 | 同级目录 | 内容 |
 | --- | --- |
@@ -26,10 +26,15 @@ pnpm install
 | `../4zops` | 远程操作模块 |
 | `../4zwebshell` | 受管 webshell 模块 |
 | `../4znotify` | IM 通知与报告发布模块（渠道适配、投递引擎、飞书知识库发布） |
+| `../4zcontrol` | 运行控制纯库（模型失败分类 `llmfail`、运行窗口 `runwindow`、WAF 出站策略 `wafpolicy`） |
+| `../4zreport` | 报告伴生模块（引用核验、CVSS 评分、复现包、复测状态机） |
+| `../4zassets` | 资产库模块（实体模型、镜像存储、查询语言与覆盖度） |
 
 ### 本地 gate
 
 提交前在仓库根目录运行本地 gate。项目没有持续集成，用本地 gate 替代。检查只有一份实现（`cmd/zrcin-gate`），`scripts/gate.ps1` 与 `scripts/gate.sh` 只负责定位仓库根并透传参数和退出码，`make gate` 等价。两平台的检查项相同。
+
+另一条独立命令是 `cmd/zrcin-report-eval`（报告评测，见 docs/report-eval.md）：改报告模板前后对固定合成样本跑一次真实生成并比较，不属于本地 gate 的一部分——它调用实例配置的模型，只在显式给出实例地址与令牌的环境变量时运行，且要求目标实例以 `-report-eval` 启动（临时数据目录的隔离实例；真实实例上两条评测路由是 404）。
 
 Windows / PowerShell：
 

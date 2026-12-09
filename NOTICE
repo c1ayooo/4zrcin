@@ -12,6 +12,9 @@ distributed outside this repository:
   tianwu/fixes, a fork of chainreactors/cyber-harness.
 - 4zops (remote operations) and 4zwebshell (managed webshell): separate
   modules under c1ayooo.
+- 4znotify (IM notifications and report publishing), 4zassets (asset
+  library), 4zreport (evidence checking and reports) and 4zcontrol (run
+  control): separate modules under c1ayooo.
 
 They keep their own licenses and notices. No generated protocol code and no
 source from them is copied into this repository.
@@ -25,3 +28,34 @@ Go module dependencies
 ----------------------
 Dependencies retain their respective licenses and copyright notices, as
 recorded in go.mod and go.sum.
+
+Built-in skills
+---------------
+Six built-in skills under internal/skills/assets adapt material from ARTEX-Pro
+(https://github.com/wpsec/ARTEX-Pro, original author Autumn-27, AGPL-3.0),
+rewritten in Simplified Chinese for 4zrcin's intent/fact/clue model and stripped
+of tool-specific instructions:
+
+- api-security-testing, application-security-testing, owasp-top-10-testing,
+  web-app-penetration-testing, find-security-vulnerabilities-in-code — adapted
+  from usestrix/strix (https://github.com/usestrix/strix, Apache License 2.0).
+  The OWASP Top 10:2025 category names in owasp-top-10-testing are attributed to
+  the OWASP Top 10 Team under CC BY 3.0; the OWASP API Security Top 10:2023
+  identifiers are attributed to the OWASP API Security Project under CC BY-SA 4.0.
+- conducting-internal-network-penetration-test — adapted from
+  mukul975/Anthropic-Cybersecurity-Skills
+  (https://github.com/mukul975/Anthropic-Cybersecurity-Skills, Apache License 2.0,
+  upstream v1.0, author mahipal).
+
+They are distributed with this repository under AGPL-3.0; the upstream licenses
+and notices remain as declared by their respective sources.
+
+Ported designs
+--------------
+Two console features follow ARTEX-Pro designs without copying its code: the
+graph's cold-node folding (web/src/graph/cold-nodes.ts) re-implements the
+hot/cold judgement of ARTEX-Pro agent/coldgraph.go, and the approval records
+page (web/src/views/ApprovalRecords.tsx) follows the information structure of
+ARTEX-Pro approval-records.tsx. Code-level ports of ARTEX-Pro material live
+in the companion modules 4zassets, 4zreport and 4zcontrol; each carries a
+NOTICE naming the source files.
