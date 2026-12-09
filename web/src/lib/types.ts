@@ -198,6 +198,25 @@ export interface GuardrailResolveResult {
   approve: boolean
   attempts: number
 }
+
+/** One decision already made, read back verbatim from the run journals. */
+export interface GuardrailRecord {
+  time: string
+  run_id: string
+  session_id: string
+  operation_id?: string
+  /** Journaled with the decision; empty when no pending snapshot knew the operation (e.g. after a restart). */
+  tool?: string
+  arguments_text?: string
+  approve: boolean
+  reason?: string
+}
+
+/** GET /api/guardrail/records: one newest-first page plus whether older decisions exist. */
+export interface GuardrailRecordsPage {
+  records: GuardrailRecord[]
+  has_more: boolean
+}
 export interface NativeArtifact {
   ref: string; run_id: string; intent_id: string; result_id: string; event_id: string
   tool: string; kind: string; target: string; media_type: string; size: number; created_at: string

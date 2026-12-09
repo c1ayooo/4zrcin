@@ -156,7 +156,7 @@ type GroupID = (typeof GROUP_IDS)[number]
 type TabID = RuntimeTab | CommanderTab | EvidenceTab
 
 const RUNTIME_TABS = ['nodes', 'sessions', 'terminal', 'repl', 'toolbox', 'scans'] as const satisfies readonly RuntimeTab[]
-const COMMANDER_TABS = ['decisions', 'memory'] as const satisfies readonly CommanderTab[]
+const COMMANDER_TABS = ['decisions', 'memory', 'approvals'] as const satisfies readonly CommanderTab[]
 const EVIDENCE_TABS = ['evidence', 'traffic', 'assets'] as const satisfies readonly EvidenceTab[]
 
 const GROUP_TABS: Record<GroupID, { tabs: readonly TabID[]; default: TabID }> = {
@@ -189,6 +189,7 @@ const VIEW_ALIASES: Record<string, { view: ViewID; tab?: TabID }> = {
   commander: { view: 'commander' },
   decisions: { view: 'commander', tab: 'decisions' },
   memory: { view: 'commander', tab: 'memory' },
+  approvals: { view: 'commander', tab: 'approvals' },
   runtime: { view: 'runtime' },
   nodes: { view: 'runtime', tab: 'nodes' },
   terminal: { view: 'runtime', tab: 'terminal' },

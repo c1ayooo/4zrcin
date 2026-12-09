@@ -38,6 +38,7 @@ import type {
   Fact,
   FleetResponse,
   Goal,
+  GuardrailRecordsPage,
   GuardrailPending,
   HubConfigView,
   HubConnectionCheck,
@@ -377,6 +378,10 @@ export const api = {
   // The LLM settings are instance-level: the decider and every local harness
   // run read them, so they are not under /p/<id>/.
   settings: () => get<SettingsView>('/api/settings'),
+  // 已做出的审批决定（operator-only，来源是各运行日志的 resolve 事件）。
+  // 无游标：翻页把 limit 抬高一档重取，服务端重扫本地日志文件，成本低。
+  guardrailRecords: (limit = 50, options?: RequestOptions) =>
+    get<GuardrailRecordsPage>(`${pbase()}/api/guardrail/records${queryString({ limit })}`, options),
   saveSettings: (body: Partial<SettingsView>) => put<SettingsView>('/api/settings', body),
   saveGuardrail: (body: SettingsGuardrailInput) => put<SettingsView>('/api/settings/guardrail', body),
   // The tool API gateway: the `gateway` section plus `cyberhub.proxy` as YAML.
