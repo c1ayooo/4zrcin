@@ -5,7 +5,10 @@
 // the threshold, and a confirmed verdict is a pause decision for the one
 // intent the flow belonged to. There is no fingerprint input in this first
 // cut — status codes and challenge features only — so the verdict space is
-// none or confirmed. Nothing here slows traffic down or reroutes it.
+// none or confirmed. The dispatch-side of the outbound slowdown (the second
+// phase) also lives here: SlowdownOf derives whether one dispatch is the
+// resumed-after-WAF turn and at what interval. Nothing here reroutes
+// traffic.
 package wafwatch
 
 import (

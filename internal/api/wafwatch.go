@@ -4,8 +4,9 @@ package api
 // the project's own policy judges it, and a confirmed verdict parks the one
 // intent behind an operator wait. The pause gate stays off — other intents
 // keep running — and the operator's 继续 receipt is the only way back.
-// There is no fingerprint input in this first cut and nothing slows traffic
-// down; both are later work.
+// There is no fingerprint input. The outbound slowdown (the second phase)
+// is wired in dispatch: see internal/wafwatch.SlowdownOf. Nothing here
+// reroutes traffic.
 
 import (
 	"fmt"

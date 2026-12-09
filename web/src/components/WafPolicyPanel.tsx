@@ -27,6 +27,7 @@ export function WafPolicyPanel({ project, onSaved, onDirty }: {
   const dirty = draft.blocked !== baseline.current.blocked
     || draft.rateLimited !== baseline.current.rateLimited
     || draft.features !== baseline.current.features
+    || draft.slowdown !== baseline.current.slowdown
 
   useEffect(() => {
     const incoming = draftOf(project.waf_policy)
@@ -42,14 +43,15 @@ export function WafPolicyPanel({ project, onSaved, onDirty }: {
     lock.current = true
     setBusy(true); setError(''); setNote('')
     try {
-      const body = clear
-        ? { waf_policy: null }
-        : { waf_policy: {
-            version: 1,
-            blocked_statuses: parseCodes(draft.blocked),
-            rate_limited_statuses: parseCodes(draft.rateLimited),
-            challenge_features: draft.features.split('\n').map(line => line.trimEnd()).filter(line => line.trim() !== ''),
-          } }
+      const policy: WafPolicyConfig = {
+        version: 1,
+        blocked_statuses: parseCodes(draft.blocked),
+        rate_limited_statuses: parseCodes(draft.rateLimited),
+        challenge_features: draft.features.split('\n').map(line => line.trimEnd()).filter(line => line.trim() !== ''),
+      }
+      const slowdown = parseSlowdown(draft.slowdown)
+      if (slowdown > 0) policy.slowdown_ms = slowdown
+      const body = clear ? { waf_policy: null } : { waf_policy: policy }
       const saved = await api.updateProject(project.id, body)
       baseline.current = draftOf(saved.waf_policy)
       setDraft(baseline.current)
@@ -85,6 +87,10 @@ export function WafPolicyPanel({ project, onSaved, onDirty }: {
         <Textarea aria-label={`${project.name} 的 WAF 挑战页特征`} rows={3} spellCheck={false} value={draft.features} placeholder={'请完成安全验证\ncf-mitigated'}
           onChange={e => setDraft(current => ({ ...current, features: e.target.value }))} />
       </Field>
+      <Field label="出站最小间隔（毫秒）" hint="继续派发的那一轮出站串行并保持该间隔；留空表示不减速">
+        <Input aria-label={`${project.name} 的 WAF 出站最小间隔`} inputMode="numeric" spellCheck={false} value={draft.slowdown} placeholder="1500"
+          onChange={e => setDraft(current => ({ ...current, slowdown: e.target.value }))} />
+      </Field>
       <div className="flex flex-wrap items-center gap-2 border-t border-hairline pt-4">
         <Button size="sm" variant="soft" onClick={() => void save(false)} disabled={!dirty} loading={busy} loadingLabel="保存中…">
           保存 WAF 识别
@@ -107,12 +113,20 @@ function draftOf(stored?: WafPolicyConfig | null) {
     blocked: (stored?.blocked_statuses ?? []).join(', '),
     rateLimited: (stored?.rate_limited_statuses ?? []).join(', '),
     features: (stored?.challenge_features ?? []).join('\n'),
+    slowdown: stored?.slowdown_ms ? String(stored.slowdown_ms) : '',
     hasConfig: !!stored,
   }
 }
 
 // Status codes are typed free-form; the server names the offending value.
 // An empty field means "no statuses in this group", not "invalid".
+// The interval is typed free-form; the server names an invalid value.
+// Empty or non-numeric means "no slowdown", not 0.
+function parseSlowdown(raw: string): number {
+  const n = Number(raw.trim())
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : 0
+}
+
 function parseCodes(raw: string): number[] {
   return raw.split(/[\s,，]+/).map(token => token.trim()).filter(token => token !== '')
     .map(token => Number(token)).filter(n => Number.isFinite(n))

@@ -1,6 +1,6 @@
-# 4zcontrol：模型异常暂停与运行窗口
+# 4zcontrol：模型异常暂停、运行窗口与 WAF 出站减速
 
-伴生模块 `4zcontrol`（`llmfail` 与 `runwindow` 两个包）在外壳这一侧的台账、接口面与执行通道。本文只写当前实现，依据 `internal/api/provider_failure.go`、`internal/api/run_window.go`、`internal/api/goal_continue.go`、`internal/api/project_actions.go` 与 `cmd/zrcin/hub.go` 的接线。
+伴生模块 `4zcontrol`（`llmfail`、`runwindow`、`wafpolicy` 三个纯库，节点侧行为在 `extension/wafslowdown`）在外壳这一侧的台账、接口面与执行通道。本文只写当前实现，依据 `internal/api/provider_failure.go`、`internal/api/run_window.go`、`internal/api/goal_continue.go`、`internal/api/project_actions.go`、`internal/api/wafwatch.go` 与 `cmd/zrcin/hub.go` 的接线。
 
 ## 模型异常暂停
 
@@ -41,6 +41,10 @@
 
 **状态字段**：`run_window_next_start`（RFC3339，带窗口自身时区偏移），只在当前暂停种类是 `run_window` 时给出（`RunWindowNextStart`，run_window.go:197-204），随 project_actions 合同的 `state` 下发；页头徽标显示「窗口外」（`run-window.ts:64`，只认 `run_window` 这个机器码）。
 
+## WAF 出站减速
+
+WAF 的识别与定点暂停在 `docs/01-architecture.md` 的 WAF 段；这里是减速的配置与派发通道。操作员在项目 `waf_policy` 里填 `slowdown_ms`（毫秒，`4zcontrol/wafpolicy.Config` 的字段，负数在 `Validate` 拒绝；留空/0 = 不减速，外壳不预置数值），保存走既有的 `PUT /api/projects/{id}` 版本化校验。派发时 `internal/wafwatch.SlowdownOf` 从账本推导——意图带着已回执（`CompletedAt != nil`）的 `Kind:"waf"` operator wait 即为恢复轮——成立且间隔为正时，dispatch 给该轮挂 `4zrcin.WafSlowdown` 载荷（`internal/aop.WafSlowdownExtension`）并记 `Run.WafSlowdown`；节点侧 `4zcontrol/extension/wafslowdown`（引擎 `pkg/assembly` 装配）按载荷串行化该会话出站工具调用并保持最小间隔，载荷缺席的轮次清门。其他一切派发不带载荷。
+
 ## 界面落位与测试
 
 | 项 | 界面 | 测试 |
@@ -48,3 +52,5 @@
 | 模型异常暂停 | 页头状态徽标（`web/src/views/GraphView.tsx` 头部条，`web/src/lib/run-window.ts:53`）；通知经 4znotify 进通知中心与勾选通道（`web/src/views/Notifications.tsx`） | `internal/api/provider_failure_test.go`、`internal/api/provider_fault_pause_test.go` |
 | 运行窗口配置 | 项目设置页「运行窗口」面板（`web/src/components/RunWindowPanel.tsx`，挂 `web/src/views/ProjectSettings.tsx`；保存走 `api.updateProject`） | `internal/api/run_window_test.go`、`web/tests/run-window.test.ts` |
 | 暂停状态字段 | 页头徽标「窗口外」与分类文案、状态横幅（`web/src/lib/project-status.ts` 读 project_actions 合同的 `state`） | 同上两条 |
+| WAF 识别与减速配置 | 项目设置页「WAF 识别」面板（`web/src/components/WafPolicyPanel.tsx`：状态码两组、挑战页特征、出站最小间隔毫秒） | `internal/api/wafwatch_test.go`、`internal/wafwatch/slowdown_test.go`、`web/tests/waf-policy-panel.test.ts` |
+| WAF 停驻与减速呈现 | 等人工卡 WAF 徽标与「风险已解除，继续派发」（`web/src/views/Access.tsx`）；恢复轮运行摘要行「出站减速中」（`web/src/components/graph/RunSummaryLine.tsx`，读 `Run.waf_slowdown`） | `internal/api/wafslowdown_test.go` |

@@ -45,6 +45,9 @@ export interface WafPolicyConfig {
   blocked_statuses?: number[]
   rate_limited_statuses?: number[]
   challenge_features?: string[]
+  /** Outbound minimum interval (ms) after a WAF identification; absent/0 =
+   *  no slowdown — the shell presets no number. */
+  slowdown_ms?: number
 }
 
 /** A project-level authorization ask (control state, not an intent wait). */
@@ -1086,6 +1089,9 @@ export interface Run {
    *  park / handoff / restart / watchdog / operator / project_stop /
    *  worker_kill / pause / operator_wait / model_stall / round_timeout. */
   cancel_cause?: string
+  /** The dispatch carried the WAF outbound slowdown payload: this run is the
+   *  operator-resumed turn after a confirmed WAF stop. */
+  waf_slowdown?: boolean
   /** How the run died, recorded by the side that saw it die: transport (the link
    *  broke), intentional (the host closed on purpose), unknown (no reason). The
    *  console reads it; it never re-derives the class from error text. */

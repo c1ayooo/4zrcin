@@ -27,6 +27,7 @@ import (
 
 	"github.com/c1ayooo/4zcontrol/llmfail"
 	"github.com/c1ayooo/4zcontrol/runwindow"
+	"github.com/c1ayooo/4zrcin/internal/aop"
 	"github.com/c1ayooo/4zrcin/internal/aopexec"
 	"github.com/c1ayooo/4zrcin/internal/assets"
 	"github.com/c1ayooo/4zrcin/internal/assetsmirror"
@@ -51,6 +52,7 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/store"
 	"github.com/c1ayooo/4zrcin/internal/traffic"
 	"github.com/c1ayooo/4zrcin/internal/verifier"
+	"github.com/c1ayooo/4zrcin/internal/wafwatch"
 	"github.com/c1ayooo/4zwebshell/webshell"
 	"github.com/chainreactors/cyber/exts/4zfence/globalfence"
 	"google.golang.org/protobuf/types/known/anypb"
@@ -2675,6 +2677,22 @@ func (s *Server) dispatch(base context.Context, in model.Intent, runID, nodeID s
 		return
 	}
 	turnExtensions = append(turnExtensions, fenceExts...)
+	// The WAF slowdown rides only the operator-resumed turn after a confirmed
+	// stop: the dispatch derives it from the ledger (a resolved waf wait on
+	// the intent) and the project policy's configured interval. An unset
+	// interval dispatches unpaced — the shell presets no number. The run
+	// records what it actually ran with, so the console can show the paced
+	// turn as what it is.
+	if s.Project != nil {
+		if cfg, cfgErr := s.Project.WafPolicyOf(); cfgErr == nil && cfg != nil {
+			if ms, ok := wafwatch.SlowdownOf(in, cfg); ok {
+				turnExtensions = append(turnExtensions, aop.WafSlowdownExtension(ms))
+				if _, err := s.Store.UpdateRun(runID, func(r *model.Run) { r.WafSlowdown = true }); err != nil {
+					log.Printf("run %s：记录 WAF 减速失败：%v", runID, err)
+				}
+			}
+		}
+	}
 	res, runErr := s.Exec.Run(ctx, executor.Request{
 		IntentID:   in.ID,
 		Prompt:     prompt,

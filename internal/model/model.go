@@ -1323,7 +1323,13 @@ type Run struct {
 	// park / restart / watchdog / operator / worker_kill / pause /
 	// review_pause. Empty for old rows.
 	CancelCause string `json:"cancel_cause,omitempty"`
-	Events      int    `json:"events"`
+	// WafSlowdown records that this run's dispatch carried the WAF outbound
+	// slowdown payload: the run is the operator-resumed turn after a
+	// confirmed WAF stop, and its session paces outbound calls at the
+	// policy's interval. It is a record of what the run actually ran with,
+	// not a gate.
+	WafSlowdown bool `json:"waf_slowdown,omitempty"`
+	Events      int  `json:"events"`
 	// SessionID is the native harness identity, independent of this run ID.
 	SessionID string `json:"session_id,omitempty"`
 	// SessionURL / SessionAgent / SessionTurn / SessionCursor are the durable

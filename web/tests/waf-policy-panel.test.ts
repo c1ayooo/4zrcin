@@ -73,6 +73,33 @@ test('the panel saves the three operator inputs as the wire object', async () =>
   }
 })
 
+// The fourth operator input: a filled interval saves slowdown_ms; an empty
+// one saves without the key — no slowdown, no preset number.
+test('the panel saves the outbound slowdown interval only when filled', async () => {
+  const originalFetch = globalThis.fetch
+  globalThis.fetch = async (_url, init) => {
+    saved.push(init?.body ? JSON.parse(String(init.body)) : undefined)
+    return new Response(JSON.stringify(wafProject({
+      version: 1, blocked_statuses: [403], slowdown_ms: 1500,
+    })))
+  }
+  try {
+    await act(async () => { renderer = create(React.createElement(WafPolicyPanel, { project: wafProject(null), onSaved: () => {}, onDirty: () => {} })) })
+    await act(async () => { input('Alpha 的 WAF 出站最小间隔').props.onChange({ target: { value: '1500' } }) })
+    await act(async () => { button('保存 WAF 识别').props.onClick() })
+    assert.deepEqual(saved[0], { waf_policy: { version: 1, blocked_statuses: [], rate_limited_statuses: [], challenge_features: [], slowdown_ms: 1500 } })
+
+    await act(async () => {
+      renderer!.unmount()
+      renderer = create(React.createElement(WafPolicyPanel, { project: wafProject(null), onSaved: () => {}, onDirty: () => {} }))
+    })
+    await act(async () => { button('保存 WAF 识别').props.onClick() })
+    assert.deepEqual(saved[1], { waf_policy: { version: 1, blocked_statuses: [], rate_limited_statuses: [], challenge_features: [] } })
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})
+
 // An unchanged panel cannot resend: the save button stays disabled.
 test('invalid stored policy shows the enforcement annotation until fixed', async () => {
   const info = (wafPolicyError?: string) => ({
