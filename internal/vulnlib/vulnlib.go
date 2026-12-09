@@ -47,12 +47,15 @@ const (
 // a copy, not a reference: deleting the project deletes the ledger it lives in,
 // and the library has to remain able to say what an independent run judged after
 // the project is gone (D105). It is a record, not a fact state: copying it never
-// changes a field of the entry.
+// changes a field of the entry. ClaimVersion is the assertion version the record
+// proved; compared against Entry.ClaimVersion the console can say whether the
+// record still covers the current assertion (after a backfill it does not).
 type Review struct {
-	Verdict     string    `json:"verdict"` // pass|needs_evidence|reject
-	Notes       string    `json:"notes,omitempty"`
-	VerifierRun string    `json:"verifier_run,omitempty"`
-	CreatedAt   time.Time `json:"created_at"`
+	Verdict      string    `json:"verdict"` // pass|needs_evidence|reject
+	Notes        string    `json:"notes,omitempty"`
+	VerifierRun  string    `json:"verifier_run,omitempty"`
+	CreatedAt    time.Time `json:"created_at"`
+	ClaimVersion uint64    `json:"claim_version,omitempty"`
 }
 
 // Entry is one vulnerability, attributed to the project that found it.
@@ -97,6 +100,12 @@ type Entry struct {
 	// Withdrawn copies the only state the fact records: the author or operator
 	// withdrew the record. There is no verified/unverified/rejected state.
 	Withdrawn bool `json:"withdrawn,omitempty"`
+	// ClaimVersion is the fact's assertion version at write time. A re-declaration
+	// (including a backfill) raises it; comparing it with Review.ClaimVersion is
+	// how the console tells "this record proves the current assertion" from "this
+	// record proved an older one". 0 = an old row written before the field existed,
+	// where the comparison is simply not available.
+	ClaimVersion uint64 `json:"claim_version,omitempty"`
 	// Review is the latest independent review record copied from the project
 	// ledger, so the library can still say what was judged after the project is
 	// deleted (D105). It is a record, not the entry's state.

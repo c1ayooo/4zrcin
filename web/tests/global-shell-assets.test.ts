@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import React from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { createTestServer } from './helpers/vite.ts'
+import { confirmYesPlugin } from './helpers/confirm-yes.ts'
 import { installFormElementShim } from './helpers/dom.ts'
 
 let server: Awaited<ReturnType<typeof createTestServer>>
@@ -31,7 +32,12 @@ async function renderShell(search: string): Promise<string> {
 
 before(async () => {
   installFormElementShim()
-  server = await createTestServer({ root: fileURLToPath(new URL('..', import.meta.url)) })
+  // 全局壳 lazy 挂载漏洞库页：VulnSheet 的「按证据补写」走 useConfirm，测试
+  // DOM shim 开不了 Radix portal，确认框 stub 成 resolve(true)（helpers/confirm-yes.ts）。
+  server = await createTestServer({
+    root: fileURLToPath(new URL('..', import.meta.url)),
+    plugins: [{ ...confirmYesPlugin }],
+  })
   GlobalShell = (await server.ssrLoadModule('/src/views/GlobalShell.tsx')).GlobalShell
   api = (await server.ssrLoadModule('/src/lib/api.ts')).api
   const listeners = new Map<string, Set<() => void>>()

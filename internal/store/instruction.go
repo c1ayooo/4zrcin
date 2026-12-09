@@ -192,9 +192,24 @@ func (s *Store) PrepareCommanderInstructions(runID string) ([]model.Instruction,
 	return nil, fmt.Errorf("运行不存在")
 }
 
+// SupportPurpose reports whether a run purpose is operator-side support work
+// (report writing, verification, the post-fix retest and the evidence backfill):
+// these runs ride the auxiliary-run input path and stay invisible on the
+// commander/executor API surface. The store, the api package and the usage
+// buckets must answer this question identically, so the set lives here once.
+func SupportPurpose(purpose string) bool {
+	switch purpose {
+	case "report", "verifier", "retest", "backfill":
+		return true
+	}
+	return false
+}
+
 // PreparePurposeInput freezes constraints and source data for auxiliary runs.
 // A review follows its fact's subtree; a project report sees all scoped rules
-// with their scope labels, since its source spans multiple directions.
+// with their scope labels, since its source spans multiple directions. The
+// purpose set is the support-run whitelist (SupportPurpose), kept here because
+// the store cannot import the api package.
 func (s *Store) PreparePurposeInput(runID string) (DB, []model.Instruction, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -203,7 +218,7 @@ func (s *Store) PreparePurposeInput(runID string) (DB, []model.Instruction, erro
 		if r.ID != runID {
 			continue
 		}
-		if r.Status != model.RunRunning || (r.Purpose != "verifier" && r.Purpose != "report" && r.Purpose != "retest") {
+		if r.Status != model.RunRunning || !SupportPurpose(r.Purpose) {
 			return DB{}, nil, fmt.Errorf("辅助运行已结束或用途不符")
 		}
 		var rows []model.Instruction

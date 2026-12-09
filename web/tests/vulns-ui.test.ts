@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url'
 import React from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { createTestServer } from './helpers/vite.ts'
+import { confirmYesPlugin } from './helpers/confirm-yes.ts'
 import { installFormElementShim } from './helpers/dom.ts'
 
 const ORPHAN_TITLE = '来源项目已删除：条目保留在全局漏洞库，只能从实例页查看'
@@ -32,7 +33,12 @@ before(async () => {
   installFormElementShim()
   server = await createTestServer({
     root: fileURLToPath(new URL('..', import.meta.url)),
-    plugins: [{
+    plugins: [// VulnSheet 的「按证据补写」走 useConfirm：Radix Dialog 在测试 DOM shim
+      // 下开不了 portal，确认框 stub 成 resolve(true)（helpers/confirm-yes.ts）。
+      {
+        ...confirmYesPlugin,
+      },,
+      {
       name: 'zrcin-test:inline-sheet',
       enforce: 'pre',
       transform(_, id) {

@@ -49,3 +49,16 @@
 - **接口**：`POST /api/facts/{id}/retest`——202 `{"queued":true,"fact_id":"…"}`，未知 id 404，资格不符／互斥／双发／窗口关闭／模型故障暂停 409 并带原因（双发错误点名进行中的复测编号），复测未启用 503；`GET /api/facts/{id}/retests`——该事实的复测历史（新在前），无历史回空数组。
 - **界面**：`web/src/components/FactClaimDetail.tsx` 的「核验记录」标题行放唯一的「发起复测」按钮与最新状态徽标（复测中 info／仍可复现 danger／已修复 success／无法确认 muted，title 带结论语义与断言变化提示）；进行中禁用。台账由面板随详情拉取（`components/graph/GraphNodePanel.tsx`），发起后每 2 秒轮询直到出结论。
 - 测试：`internal/store/retest_test.go`、`internal/verifier/retest_test.go`、`internal/verifier/prompt_retest_test.go`、`internal/api/retest_api_test.go`、`web/tests/report-stage1.test.ts`。
+
+## 按证据补写（backfill）
+
+一条用途为 `backfill` 的辅助运行：对旧漏洞事实只读其证据与账本内容，按声明侧同一套写作规则**重写标题、摘要、正文并写全 `profile` 与 `severity_note`**。背景：声明提示词在「用中文写清」改版前不约束语言与格式，线上条目存在英文技术描述式的摘要与缺漏剖面——界面排版已按骨架重排，正文本身的问题只能在源头修，读侧不做任何翻译、截断或改写。
+
+- **编排**（`internal/verifier/backfill.go`，与复核/复测同构）：只读凭据、事件日志、取消跟踪、围栏、注入锚点与复核共用同一套钩子；工作目录 `.backfill/<fact>/<run>`；提示词 `BuildBackfillPrompt` 只写角色、可见面、写作规则（与 `writeHandoff` 共用 `contract.ChineseFactText`）、停手线与输出契约。它是**只读运行**——不碰目标、不重放请求，所以挂复核的运行通道（项目暂停不取消、不受运行窗口约束），与复测的对外通道不同。
+- **互斥**：与复核/复测共享同一把运行互斥；同一事实同一时间只有一个辅助运行。补写没有台账行，运行状态就是账本 run 行本身（purpose=backfill，进 SupportPurpose 白名单：对指挥官/执行者会话不可见、不占意图用量）。
+- **产物 `backfill.json`**：`{"title","summary","doc","severity_note","profile"}`。**没有 severity 字段**——补写只改写文字与结构，等级是执行者的判断。形状校验只查结构（沿用声明通道的同一条原则）：标题、摘要、正文、定级依据与剖面缺一不可（补写的全部意义就是写全），步骤有标题、步骤的证据引用能解析到本条事实的证据 id（补写者按 `/evidence/{id}` 只读取用，引用的就是这些 id）；不做任何内容判断。
+- **落账**：走与声明相同的身份（这条事实行）与同一语义（`UpdateFact`，内容变了才升断言版本）→ 断言版本 +1 → 已有核验记录不再覆盖 → 事实 hook 更新漏洞库镜像。发起后断言已被更正（ClaimHash 变了）的拒绝落账——覆盖一个已更新的断言会把新更正抹掉；重新发起即按最新断言补写。
+- **失败语义**：运行没有正常结束（取消、超时、拨号失败、回合出错）或产物不合法时，run 行如实落败、**账本一字不动**——补写没有「无法确认」这种结论，失败就是失败，不留半成品；同一事实可以重新发起。
+- **接口**：`POST /api/facts/{id}/backfill`——202 `{"queued":true,"fact_id":"…"}`，未知 id 404，资格不符（非 vuln、已撤回）或互斥 409 带原因，补写未启用 503。补写是只读运行，不受运行窗口与模型故障暂停约束（与复核同、与复测不同）。
+- **界面**：`web/src/views/Vulns.tsx` 漏洞详情动作区的「按证据补写」按钮（outline，与「发起复测」同款形态），只对未撤回、未 orphaned 的条目出现；点击前确认框写明两次代价（一次真实模型运行；落账即新的断言版本、已有核验记录不再对它生效）。发起失败的原因就近显示。核验记录区按 `review.claim_version` 与条目 `claim_version` 的比对标注「证明 vX · 旧断言」——补写后条目回到未核验是预期结果，如实显示，不做自动复核。
+- 测试：`internal/verifier/backfill_test.go`（资格、互斥、形状校验拒绝、落账与 hook、stale 拒绝、失败不动账本）、`internal/api/backfill_api_test.go`（202/404/409、手动暂停不拦、坏产物不动账本）、`cmd/zrcin/hub_vuln_backfill_test.go`（镜像带断言版本）、`internal/vulnlib/vulnlib_test.go`（版本往返与序列化字段名）、`web/tests/vuln-backfill.test.ts`（按钮资格、确认文案、接口形状、旧断言标注、失败可读）。

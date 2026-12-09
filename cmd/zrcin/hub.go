@@ -957,10 +957,11 @@ func (h *hub) recordVuln(p *project.Project, srv *api.Server, f model.Fact, uris
 	if rs := p.Store.Reviews(f.ID); len(rs) > 0 {
 		r := rs[0]
 		review = &vulnlib.Review{
-			Verdict:     r.Verdict,
-			Notes:       r.Notes,
-			VerifierRun: r.VerifierRun,
-			CreatedAt:   r.CreatedAt,
+			Verdict:      r.Verdict,
+			Notes:        r.Notes,
+			VerifierRun:  r.VerifierRun,
+			CreatedAt:    r.CreatedAt,
+			ClaimVersion: r.ClaimVersion,
 		}
 	}
 	// Step citations name the declared evidence path; the library copy lives
@@ -999,6 +1000,7 @@ func (h *hub) recordVuln(p *project.Project, srv *api.Server, f model.Fact, uris
 		Profile:            f.Profile,
 		Proof:              f.Proof,
 		Withdrawn:          f.Withdrawn(),
+		ClaimVersion:       f.ClaimVersion,
 		Review:             review,
 		Evidence:           kept,
 		Dropped:            dropped,

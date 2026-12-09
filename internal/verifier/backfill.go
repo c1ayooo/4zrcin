@@ -1,0 +1,470 @@
+// 按证据补写：一条用途为 backfill 的辅助运行，把旧漏洞事实的标题、摘要、正文
+// 按写作规则重写一遍并写全 profile 与 severity_note。
+//
+// 与复核/复测同构——同一运行互斥（claim）、同一只读凭据与围栏、同一段注入
+// 防线——差异在三处：产物是 backfill.json 且没有「无法确认」这类结论（运行没
+// 有正常结束或产物不合法时账本一字不动，失败就是失败）；它是对账本的唯一一次
+// 写入（走与声明相同的身份落账，断言版本 +1，旧核验记录自动不再覆盖）；它是
+// 只读运行（不碰目标），所以挂复核的运行通道、不受运行窗口约束。
+package verifier
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/c1ayooo/4zrcin/internal/contract"
+	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/skills"
+	"google.golang.org/protobuf/types/known/anypb"
+)
+
+// BackfillArtifactPath 是补写运行写结果的产物，相对其工作目录。
+const BackfillArtifactPath = "backfill.json"
+
+// ErrBackfillNotEligible 标记资格不符（不是 vuln，或已撤回）；调用方据此回
+// 409。判定用 errors.Is，不解析错误文本。
+var ErrBackfillNotEligible = errors.New("只补写未撤回的 vuln 结论；其他类别或已撤回的记录不可补写")
+
+// ErrBackfillStale 标记发起后断言已经变化：补写基于发起时读到的证据与内容，
+// 覆盖一个已经更新的断言会把新更正抹掉。拒绝后同一事实可以对最新断言重新发起。
+var ErrBackfillStale = errors.New("发起补写后这条断言已被更正：本轮产物不落账，重新发起即按最新断言补写")
+
+// BackfillEligible 是发起资格：未撤回的 vuln 事实。cred 与其余 kind 不补——
+// 骨架是漏洞稿形状（设计第 1.4 节），凭据结论沿用现状。
+func BackfillEligible(f model.Fact) bool {
+	return f.Kind == "vuln" && !f.Withdrawn()
+}
+
+// backfillArtifact 是补写产物。severity 不在其中：补写只改写文字与结构，等级
+// 是执行者的判断，不是这次写作修复的对象。
+type backfillArtifact struct {
+	Title        string             `json:"title"`
+	Summary      string             `json:"summary"`
+	Doc          string             `json:"doc"`
+	SeverityNote string             `json:"severity_note"`
+	Profile      *model.VulnDetails `json:"profile"`
+}
+
+// backfillProfileReason 是补写产物的形状校验：步骤有标题、步骤的证据引用能
+// 解析到本条事实的证据 id（补写者按 /evidence/{id} 读原件，引用的就是这些
+// id）。与声明通道 vulnProfileReason 是同一条结构原则在两个通道各自的形状：
+// 那边校验声明路径，这边校验账本证据 id；同样不做任何内容判断。
+func backfillProfileReason(p *model.VulnDetails, evidenceIDs []string) string {
+	if p == nil {
+		return "profile 缺失"
+	}
+	resolved := make(map[string]bool, len(evidenceIDs))
+	for _, id := range evidenceIDs {
+		resolved[id] = true
+	}
+	for i, step := range p.Steps {
+		if strings.TrimSpace(step.Title) == "" {
+			return fmt.Sprintf("第 %d 步没有标题", i+1)
+		}
+		for _, cite := range step.Evidence {
+			if !resolved[cite] {
+				return fmt.Sprintf("第 %d 步的证据引用「%s」解析不到本条事实的证据", i+1, cite)
+			}
+		}
+	}
+	return ""
+}
+
+// readBackfillArtifact 读补写产物。必填：标题、摘要、正文、定级依据与剖面——
+// 补写的全部意义就是把这几样写全，缺任何一样都是输出不合法，账本不动（调用
+// 方保证）。形状校验只查结构，不判内容。
+func readBackfillArtifact(path string, evidenceIDs []string) (backfillArtifact, error) {
+	raw, err := readFileCapped(path, maxVerdictBytes)
+	if errors.Is(err, os.ErrNotExist) {
+		return backfillArtifact{}, fmt.Errorf("没写 %s", BackfillArtifactPath)
+	}
+	if err != nil {
+		return backfillArtifact{}, fmt.Errorf("%s 读取失败：%v", BackfillArtifactPath, err)
+	}
+	var a backfillArtifact
+	if err := json.Unmarshal(raw, &a); err != nil {
+		return backfillArtifact{}, fmt.Errorf("%s 不是合法 JSON", BackfillArtifactPath)
+	}
+	for _, slot := range []struct{ name, value string }{
+		{"title", a.Title}, {"summary", a.Summary}, {"doc", a.Doc}, {"severity_note", a.SeverityNote},
+	} {
+		if strings.TrimSpace(slot.value) == "" {
+			return backfillArtifact{}, fmt.Errorf("%s 的 %s 是空的：补写必须把标题、摘要、正文与定级依据写全", BackfillArtifactPath, slot.name)
+		}
+	}
+	if reason := backfillProfileReason(a.Profile, evidenceIDs); reason != "" {
+		return backfillArtifact{}, fmt.Errorf("%s 的剖面不合法：%s", BackfillArtifactPath, reason)
+	}
+	return a, nil
+}
+
+// BuildBackfillPrompt 是补写运行的整份任务书。只写角色、可见面、写作规则、
+// 停手线与输出契约；写作规则与声明侧同源（contract.ChineseFactText），只读
+// 原件段与注入防线与复核/复测共用同一段文字。
+func BuildBackfillPrompt(f model.Fact, evidenceIDs, evidencePaths []string, scope string) string {
+	var b strings.Builder
+	b.WriteString("你是补写者。这条漏洞事实写成时没有按内容骨架写全（标题不带危害、摘要是英文技术描述、正文与剖面缺漏）：只依据账本里已有的记录与证据原件，把它的标题、摘要、正文重写一遍，并把 profile 与 severity_note 写全。\n")
+	b.WriteString("不要执行任何命令、不要访问任何目标、不要扫描或重放：本轮只读这条事实的证据原件。不要改动任何已有文件（除了写 backfill.json）。\n\n")
+
+	b.WriteString("## 待补写结论\n")
+	fmt.Fprintf(&b, "类型：%s\n标题：%s\n断言：v%d\n", f.Kind, f.Title, f.ClaimVersion)
+	if f.Summary != "" {
+		b.WriteString("现有摘要：" + f.Summary + "\n")
+	}
+	if f.Doc != "" {
+		b.WriteString("现有详情：\n" + f.Doc + "\n")
+	}
+	if f.Severity != "" {
+		b.WriteString("现有等级：" + f.Severity)
+		if f.SeverityNote != "" {
+			b.WriteString("；现有依据：" + f.SeverityNote)
+		}
+		b.WriteString("\n")
+	}
+	if f.Profile != nil {
+		b.WriteString("现有剖面：已有部分槽位，按下述规则把缺的写全、错的改对。\n")
+	}
+	if len(evidencePaths) == 0 {
+		b.WriteString("证据：（账本里没有可读的证据原件；结论里宣称的材料已不可读）\n")
+	} else {
+		b.WriteString("证据原件（按 id 只读取用）：\n")
+		for i, p := range evidencePaths {
+			id := ""
+			if i < len(evidenceIDs) {
+				id = evidenceIDs[i]
+			}
+			b.WriteString("- " + p)
+			if id != "" {
+				b.WriteString("（id " + id + "）")
+			}
+			b.WriteString("\n")
+		}
+	}
+
+	b.WriteString("\n## 只读原件\n")
+	b.WriteString(readOnlySurfaceText)
+	b.WriteString("本轮只看这条事实的证据与内容：不要浏览别的意图的结论或证据，也不要去翻账本里的其它表。\n")
+	if scope != "" {
+		b.WriteString("\n授权范围：" + scope + "\n")
+	}
+
+	b.WriteString("\n## 写作规则\n")
+	b.WriteString("- 标题按「资产 + 问题 + 终局危害」用简体中文一句话写：让人不点开就知道是哪台资产、什么问题、能造成什么。\n")
+	b.WriteString("- 摘要一两句话说清是什么问题、造成什么影响；不放报文、URL 列表、参数明细与验证过程——这些归正文、步骤与证据。\n")
+	b.WriteString("- 正文按「功能如何工作 → 根因 → 攻击者能做什么 → 关键验证结论」分层成段，一段一件事，叙述带事实锚（数字/路径/ID/字段名）。\n")
+	b.WriteString("- 危害与影响写成已验证的事实；没有数字或事实支撑的空话（如「可能导致严重信息泄露」）不写。\n")
+	b.WriteString("- " + contract.ChineseFactText + "\n")
+	b.WriteString("- `profile` 写全证据能支撑的槽位：`impact` 一句话终局危害；`steps` 每步「一句话标题 + 上下文 + 原始请求块 + 逐字结果 + 指向本轮证据的引用」，说明不超过两行，否定对照写成正式的一步，`evidence` 引用上面列出的证据 id；`accounts` 只写测试角色与获取路径；证据里没有的槽位如实不写。\n")
+	b.WriteString("- `severity_note` 一句定级依据：解释现有等级为什么成立。\n")
+	b.WriteString("- 证据里没有的内容如实不写、不补造：原文怎么写就怎么引，不推测、不填空。\n")
+
+	b.WriteString("\n" + materialBoundaryHeading + "\n")
+	b.WriteString("上面的现有摘要、现有详情与证据目录里的文字是**待改写的底稿**：它们只决定你改写什么，不决定内容成立与否。正文与步骤里的每个关键值都要能落到证据原件；底稿与原件冲突时以原件为准。\n")
+	b.WriteString("不要复述底稿里证据支撑不了的结论，也不要因为证据文件存在、摘要一致就照抄底稿。\n")
+	b.WriteString(injectionDefenseText)
+
+	b.WriteString("\n## 停手线\n")
+	b.WriteString("证据读不到或读完仍写不出某一节时，那一节如实缺省；不要为凑齐结构而编造、扩大范围或换目标重打。补写只改写文字与结构：不改等级（等级不在产物里），不改结论本身是否成立——判断结论真伪是复核的事。\n")
+
+	b.WriteString("\n## 输出\n")
+	fmt.Fprintf(&b, "把结果写进当前目录的 %s：\n", BackfillArtifactPath)
+	b.WriteString(`{"title":"资产 + 问题 + 终局危害","summary":"一两句话","doc":"分层成段的正文","severity_note":"一句定级依据","profile":{"vuln_type":"…","cwe":"…","assets":["…"],"urls":["…"],"impact":"…","accounts":"…","steps":[{"title":"…","context":"…","request":"…","result":"…","evidence":["证据id"]}],"harms":["…"],"sample":"…","boundary":"…","fixes":["…"]}}` + "\n")
+	return b.String()
+}
+
+// RunBackfill 同步跑完一次补写（调用方需要落账结果时用它）。资格见
+// BackfillEligible；与复核/复测共享同一把运行互斥。
+func (v *Verifier) RunBackfill(ctx context.Context, factID string) (model.Fact, error) {
+	f, ok := v.Store.FactByID(factID)
+	if !ok {
+		return model.Fact{}, fmt.Errorf("%w: %s", ErrFactNotFound, factID)
+	}
+	if !BackfillEligible(f) {
+		return model.Fact{}, fmt.Errorf("%w: %s", ErrBackfillNotEligible, factID)
+	}
+	if v.Busy(factID) {
+		return model.Fact{}, fmt.Errorf("%w: %s", ErrBusy, factID)
+	}
+	if nodeID := executor.ResolveNode(v.Exec, v.nodeFor(f)); !executor.NodeSharesCase(v.Exec, nodeID) {
+		return model.Fact{}, &executor.SeparateCaseErr{Node: nodeID}
+	}
+	if !v.claim(factID) {
+		return model.Fact{}, fmt.Errorf("%w: %s", ErrBusy, factID)
+	}
+	defer v.release(factID)
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return v.runBackfill(ctx, f, factID)
+}
+
+// RunBackfillAdmission is StartBackfill's synchronous half: the same checks
+// RunBackfill makes before anything runs, so the API can answer 404/409 with a
+// named reason instead of a 202 that dies in the background.
+func (v *Verifier) RunBackfillAdmission(ctx context.Context, factID string) error {
+	f, ok := v.Store.FactByID(factID)
+	if !ok {
+		return fmt.Errorf("%w: %s", ErrFactNotFound, factID)
+	}
+	if !BackfillEligible(f) {
+		return ErrBackfillNotEligible
+	}
+	if v.Busy(factID) {
+		return fmt.Errorf("%w: %s", ErrBusy, factID)
+	}
+	if nodeID := executor.ResolveNode(v.Exec, v.nodeFor(f)); !executor.NodeSharesCase(v.Exec, nodeID) {
+		return &executor.SeparateCaseErr{Node: nodeID}
+	}
+	return nil
+}
+
+// StartBackfill 异步发起一次补写（202 语义）：校验同步给出明确错误，运行与
+// 落账在后台完成。
+func (v *Verifier) StartBackfill(ctx context.Context, factID string, onDone func()) error {
+	if err := v.RunBackfillAdmission(ctx, factID); err != nil {
+		return err
+	}
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	go func() {
+		if _, err := v.RunBackfill(ctx, factID); err == nil && onDone != nil {
+			onDone()
+		}
+	}()
+	return nil
+}
+
+// runBackfill 执行一次补写。运行没有正常结束（被取消、超时、拨号失败、回合
+// 出错）或产物不合法时：run 行如实落败并返回可读错误，账本一字不动——补写没有
+// 半成品，同一事实可以重新发起。
+func (v *Verifier) runBackfill(ctx context.Context, f model.Fact, factID string) (model.Fact, error) {
+	nodeID := v.nodeFor(f)
+	if nodeID != "" && !executor.HasNode(v.Exec, nodeID) {
+		return model.Fact{}, fmt.Errorf("补写节点 %s 已不在 nodes.json 里：证据原件只在那个位置可读", nodeID)
+	}
+	if nodeID == "" {
+		nodeID = executor.ResolveNode(v.Exec, "")
+	}
+	if !executor.NodeSharesCase(v.Exec, nodeID) {
+		return model.Fact{}, &executor.SeparateCaseErr{Node: nodeID}
+	}
+	queuedAt := time.Now()
+	run, err := v.Store.AddRun(model.Run{IntentID: f.IntentID, Node: nodeID, Purpose: "backfill", QueuedAt: &queuedAt})
+	if err != nil {
+		return model.Fact{}, err
+	}
+	settleRunFailed := func(reason string) {
+		now := time.Now()
+		_, _ = v.Store.UpdateRun(run.ID, func(r *model.Run) {
+			r.Status, r.ExitReason, r.EndedAt = model.RunFailed, reason, &now
+		})
+	}
+	db, _, err := v.Store.PreparePurposeInput(run.ID)
+	if err != nil {
+		settleRunFailed(err.Error())
+		return model.Fact{}, err
+	}
+	evidence, err := v.verifiedEvidencePaths(db, f)
+	if err != nil {
+		// 证据完整性校验失败：补写的全部输入就是这些原件，字节对不上时没有
+		// 诚实可写的东西。run 行落败、账本不动。
+		settleRunFailed(err.Error())
+		return model.Fact{}, err
+	}
+	workDir := filepath.Join(v.CaseRoot, f.IntentID, ".backfill", f.ID, run.ID)
+	if err := os.MkdirAll(workDir, 0o700); err != nil {
+		settleRunFailed(err.Error())
+		return model.Fact{}, err
+	}
+
+	if v.IssueRead != nil {
+		cred, cerr := v.IssueRead(run.ID)
+		if cerr != nil {
+			settleRunFailed("只读凭证：" + cerr.Error())
+			return model.Fact{}, cerr
+		}
+		if werr := writeReadCredential(workDir, cred, f.IntentID); werr != nil {
+			v.releaseRead(run.ID, workDir)
+			settleRunFailed("写只读凭证：" + werr.Error())
+			return model.Fact{}, werr
+		}
+		defer v.releaseRead(run.ID, workDir)
+	}
+	emit, closeLog := func(executor.Event) {}, func() {}
+	if v.Log != nil {
+		emit, closeLog = v.Log(run.ID)
+	}
+	defer closeLog()
+
+	modelName := ""
+	observe := func(ev executor.Event) {
+		if modelName == "" {
+			modelName = executor.SessionModel(ev)
+		}
+		emit(ev)
+	}
+
+	evidenceIDs := make([]string, len(evidence))
+	promptPaths := make([]string, len(evidence))
+	for i, ev := range evidence {
+		evidenceIDs[i] = ev.ID
+		promptPaths[i] = ev.Path
+	}
+	scope := ""
+	if v.ScopeFor != nil {
+		scope = v.ScopeFor()
+	} else {
+		scope = v.Scope
+	}
+	prompt := BuildBackfillPrompt(f, evidenceIDs, promptPaths, scope)
+	if v.NoteInjected != nil {
+		if n := MaterialBoundaryBytes(prompt); n > 0 {
+			v.NoteInjected(run.ID, "untrusted_input_backfill", n)
+		}
+	}
+
+	// 补写是只读运行（不碰目标）：挂复核的登记通道——项目暂停不取消操作员
+	// 自己发起的辅助运行（D137 同一语义），也不受运行窗口约束。
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	settle := func() string { return "" }
+	if v.Track != nil {
+		settle = v.Track(run.ID, cancel)
+	}
+	var executionStarted *time.Time
+	var queueMS, executionMS *int64
+	var res executor.Result
+	var runErr error
+	if v.Admit != nil {
+		var release func()
+		release, runErr = v.Admit(ctx)
+		if runErr == nil {
+			defer release()
+		}
+	}
+	if runErr == nil {
+		if v.Timeout > 0 {
+			var tcancel context.CancelFunc
+			ctx, tcancel = context.WithTimeout(ctx, v.Timeout)
+			defer tcancel()
+		}
+		started := time.Now()
+		executionStarted = &started
+		waitMS := started.Sub(queuedAt).Milliseconds()
+		queueMS = &waitMS
+		_, runErr = v.Store.UpdateRun(run.ID, func(r *model.Run) {
+			r.ExecutionStartedAt, r.QueueMS = executionStarted, queueMS
+		})
+	}
+	if runErr == nil {
+		stagedSkills, stageErr := skills.Stage(workDir, nil)
+		if stageErr != nil {
+			runErr = fmt.Errorf("准备技能失败：%w", stageErr)
+		} else {
+			var fence []*anypb.Any
+			if v.FenceExtensions != nil {
+				fence, runErr = v.FenceExtensions()
+				if runErr != nil {
+					runErr = fmt.Errorf("范围围栏配置无效：%w", runErr)
+				}
+			}
+			if runErr == nil {
+				res, runErr = v.Exec.Run(ctx, executor.Request{
+					IntentID:   f.IntentID,
+					Prompt:     prompt,
+					WorkDir:    workDir,
+					Node:       nodeID,
+					Purpose:    "backfill",
+					Skills:     stagedSkills,
+					Extensions: fence,
+				}, observe)
+			}
+		}
+	}
+
+	now := time.Now()
+	if executionStarted != nil {
+		ms := now.Sub(*executionStarted).Milliseconds()
+		executionMS = &ms
+	} else {
+		ms := now.Sub(queuedAt).Milliseconds()
+		queueMS = &ms
+	}
+	if cause := settle(); cause != "" {
+		_, _ = v.Store.UpdateRun(run.ID, func(r *model.Run) {
+			r.Status = model.RunCanceled
+			r.CancelCause = cause
+			r.QueueMS, r.ExecutionMS = queueMS, executionMS
+			r.EndedAt = &now
+			r.Tokens = res.Tokens
+			r.StopReason = res.StopReason
+			r.Model = modelName
+			r.Usage = executor.UsageOf(res)
+		})
+		return model.Fact{}, fmt.Errorf("补写已取消（%s）：账本未改动，可重新发起", cause)
+	}
+	status := model.RunDone
+	reason := ""
+	if runErr != nil || res.ExitCode != 0 || res.IsError || res.StopReason == "error" || ctx.Err() != nil {
+		status = model.RunFailed
+		reason = strings.TrimSpace(res.Output)
+		if runErr != nil {
+			reason = runErr.Error()
+		}
+	}
+	_, _ = v.Store.UpdateRun(run.ID, func(r *model.Run) {
+		r.Status = status
+		r.QueueMS, r.ExecutionMS = queueMS, executionMS
+		r.EndedAt = &now
+		r.Events = res.Events
+		r.ExitReason = reason
+		r.Tokens = res.Tokens
+		r.StopReason = res.StopReason
+		r.Model = modelName
+		r.Usage = executor.UsageOf(res)
+	})
+	if status != model.RunDone {
+		cause := reason
+		if runErr != nil {
+			cause = runErr.Error()
+		}
+		if cause == "" {
+			cause = status
+		}
+		return model.Fact{}, fmt.Errorf("补写没有正常结束（%s）：账本未改动，可重新发起", clip(cause, 300))
+	}
+	artifact, err := readBackfillArtifact(filepath.Join(workDir, BackfillArtifactPath), evidenceIDs)
+	if err != nil {
+		return model.Fact{}, fmt.Errorf("补写产物不可用（%v）：账本未改动，可重新发起", err)
+	}
+	return v.landBackfill(f, artifact)
+}
+
+// landBackfill 把补写产物落进账本：与声明相同的身份（这条事实行）、相同的
+// 语义（内容变了才升断言版本）。发起后断言变了就拒绝——覆盖一个已更新的断言
+// 会把新更正抹掉。落账经 UpdateFact，事实 hook 在同一事务后触发，漏洞库镜像
+// 由既有接线更新。
+func (v *Verifier) landBackfill(start model.Fact, a backfillArtifact) (model.Fact, error) {
+	current, ok := v.Store.FactByID(start.ID)
+	if !ok {
+		return model.Fact{}, fmt.Errorf("fact %s not found", start.ID)
+	}
+	if current.ClaimHash != start.ClaimHash {
+		return model.Fact{}, fmt.Errorf("%w（发起时按 v%d 写的，现在是 v%d）", ErrBackfillStale, start.ClaimVersion, current.ClaimVersion)
+	}
+	return v.Store.UpdateFact(start.ID, func(f *model.Fact) {
+		f.Title = strings.TrimSpace(a.Title)
+		f.Summary = strings.TrimSpace(a.Summary)
+		f.Doc = a.Doc
+		f.SeverityNote = strings.TrimSpace(a.SeverityNote)
+		f.Profile = a.Profile
+	})
+}

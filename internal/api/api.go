@@ -948,6 +948,10 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/facts/{id}/verify", s.verifyFact)
 	mux.HandleFunc("POST /api/facts/{id}/retest", s.startFactRetest)
 	mux.HandleFunc("GET /api/facts/{id}/retests", s.listFactRetests)
+	// 按证据补写是一条只读辅助运行：按写作规则重写旧漏洞事实的标题、摘要、
+	// 正文并写全 profile 与 severity_note（落账即新断言版本，旧核验记录不再
+	// 覆盖）。见 docs/4zreport.md。
+	mux.HandleFunc("POST /api/facts/{id}/backfill", s.startFactBackfill)
 	mux.HandleFunc("POST /api/facts/{id}/review", s.reviewFact)
 	if s.EvalMode {
 		// The report-eval command's operator-only face (eval_seed.go): seed
@@ -4424,11 +4428,13 @@ func (s *Server) putState(w http.ResponseWriter, r *http.Request) {
 }
 
 // supportPurpose reports whether a run is operator-side support work: report
-// writing, verification and the post-fix retest. Commander and executor
-// sessions only do the test itself, so these runs (and the report/review
-// workflow behind them) are invisible on their API surface.
+// writing, verification, the post-fix retest and the evidence backfill.
+// Commander and executor sessions only do the test itself, so these runs (and
+// the report/review workflow behind them) are invisible on their API surface.
+// The set is the store's SupportPurpose (one whitelist; PreparePurposeInput and
+// the usage buckets ask the same question).
 func supportPurpose(purpose string) bool {
-	return purpose == "report" || purpose == "verifier" || purpose == "retest"
+	return store.SupportPurpose(purpose)
 }
 
 // dismissRunWarnings is the operator's "ignore" for a finished direction's

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Bug, Download, ExternalLink, Eye, ShieldCheck, Waypoints } from 'lucide-react'
+import { Bug, Download, ExternalLink, Eye, FileText, ShieldCheck, Waypoints } from 'lucide-react'
 import {
   Badge,
   Button,
@@ -17,6 +17,7 @@ import {
   SheetTitle,
   SkeletonList,
   StatusIndicator,
+  useConfirm,
 } from '@cyber/ui'
 import { cn } from '@cyber/theme'
 import { MiniMarkdown } from '@/components/MiniMarkdown'
@@ -143,6 +144,8 @@ export function Vulns({
     setBatchActive(false)
     setVerifyRows({})
     setVerifyError('')
+    setBackfillRows({})
+    setBackfillError('')
   }, [scope])
 
   // 批量/单条复核跑的是真实的复核 run，一跑就是几分钟；期间每 20 秒重拉一次列表，
@@ -186,6 +189,33 @@ export function Vulns({
         return next
       })
       setVerifyError(`复核「${v.title}」失败：${e instanceof Error ? e.message : String(e)}`)
+    }
+  }
+
+  // 按证据补写与复核同构：一次真实模型运行，落账即新的断言版本。按 id 记
+  // 在途/已接受；失败原因就近显示在详情里（服务端 409 的资格与互斥原因可读）。
+  const [backfillRows, setBackfillRows] = useState<Record<string, 'busy' | 'queued'>>({})
+  const [backfillError, setBackfillError] = useState('')
+
+  async function backfillRow(v: VulnEntry) {
+    const id = v.id
+    if (backfillRows[id] || !v.project_id) return
+    setBackfillError('')
+    setBackfillRows((cur) => ({ ...cur, [id]: 'busy' }))
+    try {
+      await api.backfillFactInProject(v.project_id, v.source_id)
+      setBackfillRows((cur) => ({ ...cur, [id]: 'queued' }))
+      // 补写落账后列表里就是重写后的标题、摘要与剖面；复核等真实的模型运行
+      // 结束（分钟级），到点后同样的封顶刷新把新内容带进来。
+      setBatchActive(true)
+      list.reload()
+    } catch (e) {
+      setBackfillRows((cur) => {
+        const next = { ...cur }
+        delete next[id]
+        return next
+      })
+      setBackfillError(`补写「${v.title}」失败：${e instanceof Error ? e.message : String(e)}`)
     }
   }
 
@@ -501,11 +531,16 @@ export function Vulns({
         vuln={selected}
         verifyState={selected ? verifyRows[selected.id] : undefined}
         verifyError={verifyError}
+        backfillState={selected ? backfillRows[selected.id] : undefined}
+        backfillError={backfillError}
         onOpenChange={(open) => {
           if (!open) closeVuln()
         }}
         onVerify={() => {
           if (selected) void verifyRow(selected)
+        }}
+        onBackfill={() => {
+          if (selected) void backfillRow(selected)
         }}
         onPreviewEvidence={(path) => setEvidencePreview(vulnEvidencePreviewFile(path))}
         onVectorSaved={(saved) => {
@@ -544,6 +579,28 @@ function ReviewChip({ review }: { review: VulnReview }) {
 }
 
 /**
+ * 核验记录证明的是哪一个断言：两侧版本都在时如实标注（与事实详情面板同款
+ * 语义）——补写或重声明升版本后，旧记录保留但不再覆盖当前结论，条目回到
+ * 未核验。任一侧版本缺失（旧数据）就不标注，不猜。
+ */
+function ReviewClaimBadge({ review, current }: { review: VulnReview; current?: number }) {
+  if (!review.claim_version || !current) return null
+  const covers = review.claim_version === current
+  return (
+    <Badge
+      size="sm"
+      variant={covers ? 'primary' : 'muted'}
+      title={covers
+        ? '这条复核证明的就是当前断言'
+        : '这条复核证明的是更早的断言版本（补写或重声明之后不再对当前结论生效）'}
+    >
+      证明 v{review.claim_version}
+      {!covers && ' · 旧断言'}
+    </Badge>
+  )
+}
+
+/**
  * 一条漏洞的完整详情。面板数据全部来自列表响应本身（list endpoint 已带全量
  * doc/summary），打开不额外发请求，也就不会出现列表与详情两个版本。
  *
@@ -556,19 +613,26 @@ function VulnSheet({
   vuln,
   verifyState,
   verifyError,
+  backfillState,
+  backfillError,
   onOpenChange,
   onVerify,
+  onBackfill,
   onPreviewEvidence,
   onVectorSaved,
 }: {
   vuln: VulnEntry | null
   verifyState?: 'busy' | 'queued'
   verifyError: string
+  backfillState?: 'busy' | 'queued'
+  backfillError: string
   onOpenChange: (open: boolean) => void
   onVerify: () => void
+  onBackfill: () => void
   onPreviewEvidence: (path: string) => void
   onVectorSaved: (entry: VulnEntry) => void
 }) {
+  const confirm = useConfirm()
   const review = vuln?.review
   const evidence = vuln?.evidence ?? []
   const dropped = vuln?.evidence_dropped ?? []
@@ -686,6 +750,7 @@ function VulnSheet({
                         label={statusLabel(review.verdict)}
                       />
                     )}
+                    {review && <ReviewClaimBadge review={review} current={vuln.claim_version} />}
                     {review && (
                       <span className="zrcin-nums ml-auto font-mono text-meta text-ink-3">
                         {fmtTime(review.created_at)}
@@ -862,6 +927,33 @@ function VulnSheet({
                           : '核验'}
                     </Button>
                   )}
+                  {verifyEligible && (
+                    // 按证据补写（与核验同一资格：未撤回、未 orphaned、项目在）。
+                    // outline 同「发起复测」按钮形态；确认框讲清两次代价后再发起。
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={backfillState !== undefined}
+                      onClick={async () => {
+                        if (!vuln) return
+                        const ok = await confirm({
+                          title: `按证据补写「${oneLine(vuln.title, 40)}」？`,
+                          description:
+                            '会发起一次真实的模型运行（消耗 token）：只读这条事实的证据，按写作规则重写标题、摘要与正文，并写全剖面与定级依据。补写会成为新的断言版本：已有的核验记录不再对它生效，条目回到未核验。',
+                          confirmLabel: '发起补写',
+                        })
+                        if (ok) onBackfill()
+                      }}
+                      title="只读这条事实的证据，按写作规则重写标题、摘要、正文并写全剖面与定级依据；落账即新的断言版本"
+                    >
+                      <FileText className="h-3.5 w-3.5" />
+                      {backfillState === 'queued'
+                        ? '已排队'
+                        : backfillState === 'busy'
+                          ? '排队中…'
+                          : '按证据补写'}
+                    </Button>
+                  )}
                   {graphHref !== '' && (
                     <Button asChild size="sm" variant="outline">
                       <a href={graphHref} title="在项目图谱中定位来源事实">
@@ -876,6 +968,7 @@ function VulnSheet({
                   </p>
                 )}
                 {verifyError && <Callout tone="destructive">{verifyError}</Callout>}
+                {backfillError && <Callout tone="destructive">{backfillError}</Callout>}
               </div>
             )}
           </>

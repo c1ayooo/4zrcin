@@ -2027,12 +2027,16 @@ export interface RuleSourceSyncResponse {
 
 /** The latest verifier verdict on a mirrored vuln row. The library keeps only
  *  the newest review per entry (the full history stays on the source fact), so
- *  a row can explain why it did not pass without a second request. */
+ *  a row can explain why it did not pass without a second request.
+ *  claim_version is the assertion version the record proved: when it differs
+ *  from the entry's current claim_version (after a backfill), the record no
+ *  longer covers the current assertion and the detail says so. */
 export interface VulnReview {
   verdict: 'pass' | 'needs_evidence' | 'reject'
   notes?: string
   verifier_run?: string
   created_at: string
+  claim_version?: number
 }
 
 /** One reproduction step of the structured write-up (model.VulnStep): a
@@ -2105,6 +2109,11 @@ export interface VulnEntry {
   /** One independent review record copied from the project ledger. It is a
    *  record, not the entry's state: it changes no field of the entry. */
   review?: VulnReview
+  /** The source fact's assertion version at write time. A re-declaration or a
+   *  backfill raises it; comparing with review.claim_version is how the detail
+   *  tells "this record proves the current assertion" from "an older one".
+   *  Absent = an old row written before the field existed. */
+  claim_version?: number
   /** The source fact was withdrawn: kept for audit, not as a conclusion. */
   withdrawn?: boolean
   evidence?: string[]

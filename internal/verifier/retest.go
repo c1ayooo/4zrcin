@@ -143,6 +143,7 @@ func BuildRetestPrompt(f model.Fact, assertionVersion uint64, evidence []string,
 	b.WriteString("\n## 输出\n")
 	fmt.Fprintf(&b, "把结论写进当前目录的 %s：\n", RetestVerdictPath)
 	b.WriteString(`{"status":"reproduced|fixed|inconclusive","note":"一句判断理由","proof":"你执行了什么、看到的关键输出"}` + "\n")
+	b.WriteString(notesLanguageLine)
 	return b.String()
 }
 

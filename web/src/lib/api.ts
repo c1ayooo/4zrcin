@@ -852,6 +852,13 @@ export const api = {
     post<{ queued: boolean; fact_id: string }>(
       `/p/${encodeURIComponent(projectId)}/api/facts/${encodeURIComponent(factId)}/verify`,
     ),
+  // 按证据补写：一次只读辅助运行，按写作规则重写标题/摘要/正文并写全剖面与
+  // 定级依据。落账即新的断言版本：已有的核验记录不再对它生效（详情面板里
+  // 如实标注）。409 带资格与互斥的可读原因。
+  backfillFactInProject: (projectId: string, factId: string) =>
+    post<{ queued: boolean; fact_id: string }>(
+      `/p/${encodeURIComponent(projectId)}/api/facts/${encodeURIComponent(factId)}/backfill`,
+    ),
   // Queue a verifier run for every eligible (withdrawn rows excluded) vuln/cred
   // of the project. 202 and {queued, skipped}; 409 when a batch is already
   // running, 503 when no verifier is configured. The verdicts are appended

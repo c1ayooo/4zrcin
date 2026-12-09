@@ -1,8 +1,10 @@
 package vulnlib
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -357,5 +359,52 @@ func TestUpsertMirrorsProfileAndSeverityNote(t *testing.T) {
 	}
 	if got[0].Profile == nil || got[0].Profile.VulnType != "越权（IDOR）" || len(got[0].Profile.Steps) != 1 {
 		t.Fatalf("profile lost on reload: %+v", got[0].Profile)
+	}
+}
+
+// 条目与核验记录的断言版本随镜像落盘并在重载后保留：界面靠它区分「记录证明
+// 当前断言」与「记录证明旧断言」（补写升版本后的未核验状态必须可见，项目
+// 删除后没有账本可问）。
+func TestUpsertMirrorsClaimVersions(t *testing.T) {
+	root := t.TempDir()
+	l, err := Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Upsert(Entry{
+		ProjectID: "acme", SourceID: "f_1", Title: "越权读订单",
+		ClaimVersion: 3,
+		Review:       &Review{Verdict: "pass", ClaimVersion: 2},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// 字段名直接锁在序列化字节上：控制台（serveVulns 直接序列化 Entry）与
+	// web 端 types.ts 按这个名字读，往返一致锁不住改名（tag 同步改仍一致）。
+	b, err := json.Marshal(l.List("", "", 0)[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{`"claim_version":3`, `"claim_version":2`} {
+		if !strings.Contains(string(b), field) {
+			t.Fatalf("serialized entry lost %s: %s", field, b)
+		}
+	}
+	l2, err := Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := l2.List("", "", 0)
+	if len(got) != 1 {
+		t.Fatalf("reloaded %d rows, want 1", len(got))
+	}
+	if got[0].ClaimVersion != 3 {
+		t.Fatalf("entry claim_version lost on reload: %d", got[0].ClaimVersion)
+	}
+	if got[0].Review == nil || got[0].Review.ClaimVersion != 2 {
+		t.Fatalf("review claim_version lost on reload: %+v", got[0].Review)
+	}
+	// 版本不同的记录与当前断言可区分——界面的「证明 vN / 旧断言」判据。
+	if got[0].Review.ClaimVersion == got[0].ClaimVersion {
+		t.Fatal("stale review must be distinguishable from the current assertion")
 	}
 }

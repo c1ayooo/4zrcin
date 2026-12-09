@@ -12,6 +12,7 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/decider"
 	"github.com/c1ayooo/4zrcin/internal/model"
 	"github.com/c1ayooo/4zrcin/internal/store"
+	"github.com/c1ayooo/4zrcin/internal/verifier"
 )
 
 func testDB() store.DB {
@@ -1161,5 +1162,52 @@ func TestHandoffTeachesVulnProfileWritingRules(t *testing.T) {
 	// The credentials boundary is stated on the accounts slot itself.
 	if !strings.Contains(section, "Cookie/token 本体不进事实与证据") {
 		t.Fatalf("the accounts rule does not carry the credentials boundary:\n%s", section)
+	}
+}
+
+// 事实声明的语言与格式规则（本单「漏洞事实用中文写清」）：叙述文字用简体中文，
+// 接口路径/报文/命令等保持原文；标题按「资产 + 问题 + 终局危害」构成；摘要
+// 一两句话、不放报文与验证过程；正文分层成段、一段一件事；危害写成已验证的
+// 事实，无数字支撑的空话不写。规则覆盖全部 kind（同一条语言规则，不按 kind
+// 各写一遍），所以直接锁 writeHandoff 整节的措辞。
+func TestHandoffTeachesChineseWritingRules(t *testing.T) {
+	var b strings.Builder
+	writeHandoff(&b, "")
+	section := b.String()
+	for _, want := range []string{
+		// 语言规则：叙述文字用简体中文，原文不翻译。
+		"叙述文字用简体中文写",
+		"接口路径、报文、字段名、命令、错误原文与标识符保持原文，不翻译",
+		// 标题构成：不点开就知道资产、问题、危害。
+		"资产 + 问题 + 终局危害",
+		// 摘要：一两句话，报文与验证过程归正文、步骤与证据。
+		"一两句话说清是什么问题、造成什么影响",
+		"不放报文、URL 列表、参数明细与验证过程",
+		// 正文：分层成段，一段一件事。
+		"分层成段，一段一件事",
+		// 不用空话：危害写成已验证的事实。
+		"没有数字或事实支撑的空话",
+	} {
+		if !strings.Contains(section, want) {
+			t.Fatalf("fact-writing section lost the Chinese writing rule %q:\n%s", want, section)
+		}
+	}
+	// 病根句必须消失：旧措辞「英文原文与响应逐字内容放进 summary/doc」正是
+	// 执行者把摘要写成英文技术描述的来源；原文归 doc 与 steps 的原文槽位，
+	// 摘要是中文的转述。
+	if strings.Contains(section, "英文原文与响应逐字内容放进") {
+		t.Fatalf("the retired \"put English prose into summary/doc\" wording is back:\n%s", section)
+	}
+}
+
+// 复核与复测写给操作员读的 notes 用简体中文：两份提示词的输出契约行带同一条
+// 语言要求（术语与原文保持原样），不各写一份不同的措辞。
+func TestSupportRunNotesAreChinese(t *testing.T) {
+	review := verifier.BuildPrompt(model.Fact{Kind: "vuln", Title: "读订单"}, nil, "", nil)
+	retest := verifier.BuildRetestPrompt(model.Fact{Kind: "vuln", Title: "读订单"}, 2, nil, "")
+	for name, p := range map[string]string{"review": review, "retest": retest} {
+		if !strings.Contains(p, "notes 用简体中文写") || !strings.Contains(p, "术语与引文保持原样") {
+			t.Fatalf("%s prompt does not require Chinese notes:\n%s", name, p)
+		}
 	}
 }
