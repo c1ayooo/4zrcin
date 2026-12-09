@@ -42,9 +42,9 @@ const skillMD = "---\nname: recon-helper\ndescription: 快速侦察套路\n---\n
 func TestInstallZipAcceptsRootSKILLmd(t *testing.T) {
 	dir := t.TempDir()
 	entry, err := InstallZip(dir, bytes.NewReader(zipBytes(t, map[string]string{
-		"SKILL.md":        skillMD,
-		"assets/run.sh":   "#!/bin/sh\n",
-		"assets/refs.md":  "参考\n",
+		"SKILL.md":       skillMD,
+		"assets/run.sh":  "#!/bin/sh\n",
+		"assets/refs.md": "参考\n",
 	})), false)
 	if err != nil {
 		t.Fatal(err)
@@ -73,8 +73,8 @@ func TestInstallZipAcceptsRootSKILLmd(t *testing.T) {
 func TestInstallZipAcceptsSingleTopDir(t *testing.T) {
 	dir := t.TempDir()
 	entry, err := InstallZip(dir, bytes.NewReader(zipBytes(t, map[string]string{
-		"pack/SKILL.md":       skillMD,
-		"pack/assets/x.md":    "x\n",
+		"pack/SKILL.md":    skillMD,
+		"pack/assets/x.md": "x\n",
 	})), false)
 	if err != nil {
 		t.Fatal(err)
