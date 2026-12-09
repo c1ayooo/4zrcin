@@ -88,6 +88,7 @@ func main() {
 	modelURL := flag.String("model-url", "", "OpenAI-compatible endpoint (default CYBER_BASE_URL)")
 	modelKey := flag.String("model-key", "", "API key (default CYBER_API_KEY)")
 	maxRuns := flag.Int("max-runs", 3, "default max concurrent intent runs per project (0 = uncapped); a project can override it in 设置 → 项目并发")
+	reportEval := flag.Bool("report-eval", false, "挂报告评测的灌入与触发接口（POST /api/eval/seed、/api/eval/report），只用于临时数据目录的隔离实例；关着时两条路由是 404")
 	maxWorkers := flag.Int("max-workers", 0, "实例级并发上限：所有项目同时在跑的意图 run 数（0=不限）；purpose run 不计")
 	debounce := flag.Duration("debounce", 3*time.Second, "wake-up debounce window")
 	heartbeat := flag.Duration("heartbeat", 5*time.Minute, "idle heartbeat interval")
@@ -471,6 +472,7 @@ func main() {
 		Collab:         collab.NewRegistry(24 * time.Hour),
 		Timeout:        *timeout,
 		IdleTimeout:    *idleTimeout,
+		ReportEval:     *reportEval,
 		MaxEvidence:    *maxEvidence,
 		Scope:          *scope,
 		Skills:         resolved,

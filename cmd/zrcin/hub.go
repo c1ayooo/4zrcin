@@ -81,6 +81,13 @@ type hubConfig struct {
 
 	// IOA tails the local host's IOA space and stores v1 application records
 	// for the console. It is read-only and optional (nil when not started).
+	// ReportEval mounts the report-eval command's operator-only endpoints
+	// (POST /api/eval/seed, POST /api/eval/report) on every project. It is
+	// the -report-eval startup flag and belongs on an isolated
+	// temporary-data-dir instance only: with it on, the command can seed
+	// synthetic facts and spend the instance's model budget.
+	ReportEval bool
+
 	IOA         *ioa.Observer
 	Timeout     time.Duration
 	MaxEvidence int
@@ -499,6 +506,7 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 	srv.Collab = h.cfg.Collab
 	if h.settings != nil {
 		srv.ModelSettings = func() (string, string, int) { m := h.settings.Effective(); return m.Provider, m.Model, m.ContextWindow }
+	srv.EvalMode = h.cfg.ReportEval
 		// The console assistant round (docs/04) calls the configured model
 		// directly, one detached streaming round per operator message. nil
 		// (tests, no settings) makes the endpoint answer 503 model_not_configured.

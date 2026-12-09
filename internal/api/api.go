@@ -175,6 +175,11 @@ type Server struct {
 	// SkillsDir is where a dispatch resolves skill names from. It is
 	// instance-level, not project-level: house style is not an engagement.
 	SkillsDir string
+	// EvalMode mounts the report-eval command's operator-only endpoints
+	// (POST /api/eval/seed, POST /api/eval/report). It is the -report-eval
+	// startup flag, meant for an isolated temporary-data-dir instance; a real
+	// instance runs with it off and answers 404 on both routes.
+	EvalMode bool
 	// HubConfigLink dials the local host's management endpoint for the Hub
 	// configuration view and its connectivity test (hubconfig.go). nil answers
 	// 503 host_unavailable — the console renders a state, not a failure.
@@ -931,6 +936,13 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/state", s.putState)
 	mux.HandleFunc("POST /api/decide", s.triggerDecide)
 	mux.HandleFunc("POST /api/decider/pause", s.deciderPause)
+	if s.EvalMode {
+		// The report-eval command's operator-only face (eval_seed.go): seed
+		// and trigger exist only when the instance started with -report-eval.
+		// A real instance without the flag answers 404 on both.
+		mux.HandleFunc("POST /api/eval/seed", s.evalSeed)
+		mux.HandleFunc("POST /api/eval/report", s.evalReport)
+	}
 	mux.HandleFunc("POST /api/decider/resume", s.deciderResume)
 	mux.HandleFunc("POST /api/project/pause", s.projectPause)
 	mux.HandleFunc("POST /api/project/resume", s.projectResume)
