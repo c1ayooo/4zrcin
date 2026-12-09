@@ -138,6 +138,7 @@ export function SettingsPage() {
      {settings.data && <ObservabilityPanel settings={settings} />}
     </SettingsColumn>
     <SettingsColumn>
+     <SideQuestionPanel />
      <RedlinesPanel />
      {settings.data?.guardrail && <GuardrailPolicyCard
       guardrail={settings.data.guardrail}
@@ -1608,6 +1609,78 @@ export function ReconCard({ settings }: { settings: AsyncState<SettingsView> }) 
     <Button type="button" variant="outline" onClick={() => settings.reload()} disabled={busy || settings.refreshing}>
      刷新配置
     </Button>
+   </div>
+  </Panel>
+ )
+}
+
+
+/**
+ * 旁路提问次数（docs/04「旁路提问」）：每个执行 run（每次派发）一个预算，
+ * 续跑或重试是新预算。预算的唯一主人是外壳。0 关闭，默认 10——成本停手线，
+ * 不是判定；输入的非法值由服务端逐条拒绝。
+ */
+function SideQuestionPanel() {
+ const [current, setCurrent] = useState<number | null>(null)
+ const [draft, setDraft] = useState('')
+ const [busy, setBusy] = useState(false)
+ const [error, setError] = useState('')
+ const [saved, setSaved] = useState(false)
+ useEffect(() => {
+  let live = true
+  api.sideQuestionSettings().then(
+   (view) => {
+    if (!live) return
+    setCurrent(view.per_session_quota)
+    setDraft(String(view.per_session_quota))
+   },
+   () => {
+    if (live) setCurrent(null)
+   },
+  )
+  return () => {
+   live = false
+  }
+ }, [])
+ const dirty = current !== null && draft !== String(current)
+ async function save() {
+  const parsed = Number(draft)
+  if (!Number.isInteger(parsed) || parsed < 0) {
+   setError('次数是非负整数；0 表示关闭')
+   return
+  }
+  setBusy(true)
+  setError('')
+  try {
+   const view = await api.saveSideQuestionSettings(parsed)
+   setCurrent(view.per_session_quota)
+   setDraft(String(view.per_session_quota))
+   setSaved(true)
+   window.setTimeout(() => setSaved(false), 1500)
+  } catch (e) {
+   setError(e instanceof ApiError ? e.message : String(e))
+  } finally {
+   setBusy(false)
+  }
+ }
+ return (
+  <Panel title="旁路提问">
+   <div className="space-y-2">
+    <div className="flex items-center gap-2">
+     <Input
+      className="max-w-40"
+      inputMode="numeric"
+      aria-label="旁路提问次数"
+      value={draft}
+      onChange={(event) => setDraft(event.target.value)}
+     />
+     <Button size="sm" variant="outline" disabled={!dirty || busy} loading={busy} onClick={() => void save()}>
+      保存
+     </Button>
+     {saved && <span className="text-caption text-success">已保存</span>}
+    </div>
+    <p className="text-caption text-ink-3">每个执行 run（每次派发）可提问的次数，续跑或重试是新预算；0 表示关闭，默认 10。这是成本停手线，不是判定。</p>
+    {error && <p className="text-caption text-destructive">{error}</p>}
    </div>
   </Panel>
  )

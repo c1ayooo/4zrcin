@@ -23,6 +23,7 @@ import (
 	pb "github.com/chainreactors/cyber/aop"
 	"github.com/chainreactors/cyber/aop/operation"
 	types "github.com/chainreactors/cyber/core/types"
+	sidequestion "github.com/chainreactors/cyber/exts/4zsidequestion"
 	"github.com/chainreactors/cyber/exts/guardrail"
 )
 
@@ -694,5 +695,45 @@ func TestReadErrorSurvivesTheClosedEventStream(t *testing.T) {
 	}
 	if got := DisconnectReason(conn.ReadError()); strings.Contains(got, "读端没有留下原因") {
 		t.Fatalf("the reason was lost: %s", got)
+	}
+}
+
+// TestDecodeReplyReturnsTypedRefusal pins the refusal contract: a core
+// ProtocolError reply comes back as *Refusal with the peer's code and message
+// intact, and Error() keeps the flat text every caller has always printed —
+// sidequestion's classifier branches on the code, not the prose.
+func TestDecodeReplyReturnsTypedRefusal(t *testing.T) {
+	payload, err := anypb.New(&pb.ProtocolMessage{Message: &pb.ProtocolMessage_ProtocolError{
+		ProtocolError: &pb.ProtocolError{Code: "SIDE_QUESTION_BUDGET", Message: "旁路上下文压缩后仍超过模型预算"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := &pb.Envelope{Id: "reply", ReplyTo: "req-1", Payload: payload}
+	var out pb.ProtocolMessage
+	err = decodeReply(env, &out)
+	var refusal *Refusal
+	if !errors.As(err, &refusal) {
+		t.Fatalf("err = %v (%T), want *Refusal", err, err)
+	}
+	if refusal.Code != "SIDE_QUESTION_BUDGET" || refusal.Message != "旁路上下文压缩后仍超过模型预算" {
+		t.Fatalf("refusal = %+v", refusal)
+	}
+	if got, want := refusal.Error(), "aop: SIDE_QUESTION_BUDGET：旁路上下文压缩后仍超过模型预算"; got != want {
+		t.Fatalf("Error() = %q want %q", got, want)
+	}
+	// A non-refusal reply still decodes into the caller's message type.
+	normal, err := anypb.New(&sidequestion.ProtocolMessage{Message: &sidequestion.ProtocolMessage_Answer{
+		Answer: &sidequestion.Answer{Text: "回答"},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reply sidequestion.ProtocolMessage
+	if err := decodeReply(&pb.Envelope{Id: "reply", ReplyTo: "req-1", Payload: normal}, &reply); err != nil {
+		t.Fatalf("normal reply refused: %v", err)
+	}
+	if reply.GetAnswer().GetText() != "回答" {
+		t.Fatalf("reply = %+v", &reply)
 	}
 }

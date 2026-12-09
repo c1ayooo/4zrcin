@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Check, ChevronDown, ChevronRight, Paperclip, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, MessageCircleQuestion, Paperclip, X } from 'lucide-react'
 import { api, ApiError } from '@/lib/api'
 import { useConsoleLocation, usePoll } from '@/lib/hooks'
 import { useSessionState } from '@/lib/session-state'
@@ -31,6 +31,7 @@ import {
 } from './model'
 import { buildProcess } from './process'
 import { ProcessView } from './ProcessView'
+import { SideQuestionSheet } from './SideQuestionSheet'
 import { NEAR_BOTTOM_PX, fromBottom, nextPinned, type ScrollSample } from './scroll-follow.ts'
 import { useRunEventsStream } from './stream'
 import { SubagentsCard } from './SubagentsCard'
@@ -613,6 +614,30 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
       </section>
     ) : null
 
+  // 旁路提问（docs/04「旁路提问」）：只在执行会话挂；剩余次数随会话取，
+  // 问答回来后刷新。
+  const sideSession = selected.kind === 'exec' ? selectedRun?.session_id : undefined
+  const [sideSheetOpen, setSideSheetOpen] = useState(false)
+  const [sideRemaining, setSideRemaining] = useState<number | null>(null)
+  useEffect(() => {
+    if (!sideSession) {
+      setSideRemaining(null)
+      return
+    }
+    let live = true
+    api.sideQuestions(sideSession).then(
+      (list) => {
+        if (live) setSideRemaining(list.remaining)
+      },
+      () => {
+        if (live) setSideRemaining(null)
+      },
+    )
+    return () => {
+      live = false
+    }
+  }, [sideSession, sideSheetOpen])
+
   const headerMeta =
     selected.kind === 'exec' && selectedRun
       ? `${selectedRun.id} · ${selectedRun.model || selectedRun.provider || selectedRun.node} · ${runDuration(selectedRun)} · ${events.length} 条事件`
@@ -660,6 +685,22 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
                 </span>
               )}
               <span className="truncate text-meta text-ink-3">{headerMeta}</span>
+              {selected.kind === 'exec' && sideRemaining !== null && (
+                <span className="whitespace-nowrap text-meta text-ink-3">
+                  旁路剩余 <span className="zrcin-nums font-mono">{sideRemaining}</span> 次
+                </span>
+              )}
+              {selected.kind === 'exec' && selectedRun && (
+                <button
+                  type="button"
+                  aria-label="旁路提问"
+                  title="旁路提问"
+                  className="ml-auto flex size-6 shrink-0 items-center justify-center rounded text-ink-3 transition-colors hover:bg-surface-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                  onClick={() => setSideSheetOpen(true)}
+                >
+                  <MessageCircleQuestion aria-hidden="true" className="size-4" />
+                </button>
+              )}
               {streamStatus === 'live' && <span className="ml-auto whitespace-nowrap text-[11px] text-success">● SSE 已连接</span>}
               {streamStatus === 'closed' && <span className="ml-auto whitespace-nowrap text-[11px] text-ink-3">● 已结束</span>}
               {streamStatus === 'error' && <span className="ml-auto whitespace-nowrap text-[11px] text-destructive">● 流中断</span>}
@@ -756,6 +797,15 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
           </div>
         </div>
       </div>
+      {selected.kind === 'exec' && sideSession && (
+        <SideQuestionSheet
+          open={sideSheetOpen}
+          onOpenChange={setSideSheetOpen}
+          sessionID={sideSession}
+          remaining={sideRemaining}
+          onAnswered={(remainingValue: number) => setSideRemaining(remainingValue)}
+        />
+      )}
     </Page>
   )
 }

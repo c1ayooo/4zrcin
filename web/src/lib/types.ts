@@ -125,6 +125,36 @@ export interface OperatorInboxGuardrail {
   sessions?: Record<string, number>
 }
 
+/** One appended side-question row (docs/04「旁路提问」). */
+export interface SideQuestionRecord {
+  version: number
+  at: string
+  question: string
+  answer: string
+  omitted_tool_results: number
+  input_tokens: number
+  output_tokens: number
+  total_tokens: number
+}
+
+export interface SideQuestionAnswer {
+  /** The persisted record itself (server-computed version and time) — the
+   *  console appends it directly instead of deriving a version locally. */
+  record: SideQuestionRecord
+  text: string
+  omitted_tool_results: number
+  input_tokens: number
+  output_tokens: number
+  total_tokens: number
+  remaining: number
+}
+
+export interface SideQuestionList {
+  items: SideQuestionRecord[]
+  remaining: number
+  quota: number
+}
+
 /** One intercepted tool call waiting for an operator decision. */
 export interface GuardrailPendingItem {
   operation_id: string

@@ -143,7 +143,16 @@ function Hint({ children }: { children: React.ReactNode }) {
   return <div className="mt-1.5 text-[11px] leading-relaxed text-ink-3">{children}</div>
 }
 
-export function GraphLegend({ className, palette = DEFAULT_GRAPH_PALETTE }: { className?: string; palette?: GraphPalette }) {
+export function GraphLegend({
+  className,
+  palette = DEFAULT_GRAPH_PALETTE,
+  foldedCount = 0,
+}: {
+  className?: string
+  palette?: GraphPalette
+  /** 折叠冷节点开关收起的节点数（graph/cold-nodes.ts）；为 0 时不显示。 */
+  foldedCount?: number
+}) {
   const { colors, boundaries, edges, facts, goals, intents, rings } = palette
   const [open, setOpen] = useSessionState('graph.legendOpen', false)
   const bodyID = useId()
@@ -173,6 +182,11 @@ export function GraphLegend({ className, palette = DEFAULT_GRAPH_PALETTE }: { cl
       >
         <Map className="size-4 shrink-0 text-info" aria-hidden="true" />
         <span className="zrcin-section-title">图例</span>
+        {foldedCount > 0 && (
+          <span className="shrink-0 whitespace-nowrap text-meta text-ink-3">
+            已折叠 <span className="zrcin-nums font-mono">{foldedCount}</span> 个
+          </span>
+        )}
         {!open && (
           <span className="ml-auto hidden items-center gap-2 whitespace-nowrap text-[11px] text-ink-3 @sm/graph:flex">
             <span className="flex items-center gap-1"><Dot color={colors.info} />事实</span>

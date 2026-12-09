@@ -625,6 +625,9 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 	}
 	if h.cfg.Nodes != nil {
 		admitAuxiliary := func(ctx context.Context) (func(), error) {
+	// 旁路提问次数（每个执行 run 一个预算，docs/04「旁路提问」）：预算的唯一主人是外壳。
+	// nil-safe：设置存储未初始化时 Store 侧回默认值，功能不静默关闭。
+	srv.SideQuestionQuota = func() int { return h.settings.SideQuestionQuota() }
 			return h.auxiliaryGate.Acquire(ctx)
 		}
 		vExec := srv.DefaultModelExecutor(h.cfg.Nodes.Executor(h.cfg.Timeout))
@@ -1204,6 +1207,8 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.serveModels(w, r)
 	case r.URL.Path == "/api/settings/check":
 		h.serveModelCheck(w, r)
+	case r.URL.Path == "/api/settings/side-question":
+		h.serveSideQuestionSettings(w, r)
 	case r.URL.Path == "/api/fleet":
 		h.serveFleet(w, r)
 	case r.URL.Path == "/api/ioa/events":

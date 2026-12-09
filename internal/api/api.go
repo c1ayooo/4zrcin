@@ -184,6 +184,26 @@ type Server struct {
 	// only, or a harness without IOA).
 	//
 	// Every seam carries DeliveryMeta: the sender's participant id and the
+	// SideQuestionQuota reads the instance setting「旁路提问次数」
+	// (sidequestion.go). nil answers the factory default (10), so a bare test
+	// server or an uninitialized settings store does not silently close the
+	// feature.
+	SideQuestionQuota func() int
+	// SideQuestionTimeout bounds one side-question exchange (dial plus the
+	// node's completion). New() sets the default (120s — the host face's own
+	// cap, harness 4zsidequestion.go 的 sideQuestionTimeout); tests shorten
+	// it. The ask path never runs without a bound: a hung node would
+	// otherwise hold the per-run lock forever (sidequestion.go 丙-4).
+	SideQuestionTimeout time.Duration
+
+	// sideQuestionMus / sideQuestionLocks serialize one run's side-question
+	// ask loop (U1): the quota check and the record append must not race the
+	// model dial. Created lazily per run id; guarded by sideQuestionMus.
+	// The map only grows — one mutex per run id ever asked, never cleaned
+	// (丙-2)：条目量与执行 run 数相当、每个只有一把 mutex，清理需要挂进 run
+	// 收尾的接缝，得不偿失。
+	sideQuestionMus   sync.Mutex
+	sideQuestionLocks map[string]*sync.Mutex
 	// message semantics. The live transport has no source session for a message
 	// 4zrcin proxies, so without this the console could not tell operator,
 	// commander and executor apart; the hub writes them into the IOA record's
@@ -652,6 +672,10 @@ func newLifecycle(s *Server, st *store.Store) *lifecycle.Service {
 		Gates: lifecycle.Gates{
 			Closing:  &s.closing,
 			Paused:   &s.paused,
+
+		// 旁路问答的完成上限（见字段注释；bare literal 由 ask 路径回落到同
+		// 一常量，永远不会没有上限）。
+		SideQuestionTimeout: sideQuestionCompletionTimeout,
 			Deleting: &s.deleting,
 		},
 		InstanceDispatch:   func() *sync.Mutex { return s.InstanceDispatch },

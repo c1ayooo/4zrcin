@@ -78,6 +78,9 @@ type File struct {
 	// lists that ride every turn as the node's GlobalFence extension. The
 	// console's own section like RuleSource. nil = unconfigured, no extension.
 	Fence *scope.FenceConfig `json:"fence,omitempty"`
+	// SideQuestion is the per-session side-question quota (docs/04
+	// 「旁路提问」). The console's own section; nil = the factory default.
+	SideQuestion *SideQuestionSettings `json:"side_question,omitempty"`
 }
 
 // Store owns the harness model configuration and the instance settings.json
