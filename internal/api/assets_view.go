@@ -34,14 +34,35 @@ type assetJSON struct {
 	// Coverage is the project-scoped three-state; omitted on the instance
 	// face, where assets have no single project.
 	Coverage string `json:"coverage,omitempty"`
+	// UnitID 与 Unit 是操作员定义的归属；Unit 省略即未归属。
+	UnitID int64  `json:"unit_id"`
+	Unit   string `json:"unit,omitempty"`
 }
 
-func toAssetJSON(a assetstore.Asset, coverage assetstore.CoverageState) assetJSON {
-	return assetJSON{
+func toAssetJSON(a assetstore.Asset, coverage assetstore.CoverageState, units map[int64]string) assetJSON {
+	out := assetJSON{
 		ID: a.ID, Type: string(a.Type), Key: a.Key, Label: a.Label, ParentID: a.ParentID,
 		Attrs: a.Attrs, FirstSeen: formatAssetTime(a.FirstSeen), LastSeen: formatAssetTime(a.LastSeen),
-		Coverage: string(coverage),
+		Coverage: string(coverage), UnitID: a.UnitID,
 	}
+	if name, ok := units[a.UnitID]; ok {
+		out.Unit = name
+	}
+	return out
+}
+
+// unitNames loads the id → name table once per response; units are few and
+// the name rides the wire so the pages never need a second lookup.
+func unitNames(st *assetstore.Store) map[int64]string {
+	units, err := st.Units()
+	if err != nil {
+		return nil
+	}
+	out := make(map[int64]string, len(units))
+	for _, u := range units {
+		out[u.ID] = u.Name
+	}
+	return out
 }
 
 func formatAssetTime(t time.Time) string {
@@ -108,7 +129,7 @@ func (s *Server) searchAssets(w http.ResponseWriter, projectID string, r *http.R
 	}
 	items := make([]assetJSON, 0, len(res.Items))
 	for _, a := range res.Items {
-		items = append(items, toAssetJSON(a, ""))
+		items = append(items, toAssetJSON(a, "", nil))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items, "next_cursor": res.NextCursor})
 }
@@ -165,7 +186,7 @@ type assetSourceJSON struct {
 // assetGroups walks a member set up to its roots and groups children under
 // them. Parents of members are members themselves (Mirror writes the whole
 // chain into membership), so the walk closes inside the set.
-func assetGroups(items []assetstore.Asset, coverage map[int64]assetstore.CoverageState, honeypot map[int64]*honeypotView) []map[string]any {
+func assetGroups(items []assetstore.Asset, coverage map[int64]assetstore.CoverageState, honeypot map[int64]*honeypotView, units map[int64]string) []map[string]any {
 	byID := make(map[int64]assetstore.Asset, len(items))
 	children := make(map[int64][]assetstore.Asset, len(items))
 	for _, a := range items {
@@ -181,7 +202,7 @@ func assetGroups(items []assetstore.Asset, coverage map[int64]assetstore.Coverag
 	}
 	out := make([]map[string]any, 0, len(roots))
 	for _, root := range roots {
-		rootJSON := toAssetJSON(root, coverage[root.ID])
+		rootJSON := toAssetJSON(root, coverage[root.ID], units)
 		if hp := honeypot[root.ID]; hp != nil {
 			rootJSON.Honeypot = hp
 		}
@@ -189,7 +210,7 @@ func assetGroups(items []assetstore.Asset, coverage map[int64]assetstore.Coverag
 		kids := children[root.ID]
 		list := make([]assetJSON, 0, len(kids))
 		for _, k := range kids {
-			kid := toAssetJSON(k, coverage[k.ID])
+			kid := toAssetJSON(k, coverage[k.ID], units)
 			if hp := honeypot[k.ID]; hp != nil {
 				kid.Honeypot = hp
 			}
@@ -246,7 +267,7 @@ func (s *Server) listAssetMembers(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"groups": assetGroups(items, byID, honeypotOf),
+		"groups": assetGroups(items, byID, honeypotOf, unitNames(s.AssetLibrary.Store)),
 		"coverage": map[string]int64{
 			"tested": coverage.Tested, "untested": coverage.Untested, "outside": coverage.Outside,
 		},

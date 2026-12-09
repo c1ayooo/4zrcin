@@ -92,6 +92,7 @@ function assetGroupRow(group: AssetGroup) {
           {group.asset.label}
         </span>
         {dot && <span data-coverage={dot.tone} className={`text-eyebrow font-medium ${dot.tone === 'success' ? 'text-success' : 'text-warning'}`} title={dot.label}>{dot.label}</span>}
+        {group.asset.unit && <Badge size="sm" variant="muted">{group.asset.unit}</Badge>}
         {group.asset.honeypot && (
           <span className="text-eyebrow font-medium text-warning" title={group.asset.honeypot.summary || '蜜罐特征命中（线索，不是结论）'}>
             蜜罐

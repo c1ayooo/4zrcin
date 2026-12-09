@@ -1,6 +1,8 @@
 package main
 
 import (
+	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 	"os"
@@ -13,6 +15,7 @@ import (
 
 	assetquery "github.com/c1ayooo/4zassets/query"
 	assetstore "github.com/c1ayooo/4zassets/store"
+	"github.com/c1ayooo/4zrcin/internal/assets"
 	"github.com/c1ayooo/4zrcin/internal/assetsmirror"
 	"github.com/c1ayooo/4zrcin/internal/project"
 )
@@ -139,6 +142,25 @@ func (h *hub) serveAssets(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case path == "/api/assets" && read:
 		h.assetsSearch(w, r)
+	case path == "/api/assets/units" && read:
+		h.assetsUnits(w, r)
+	case path == "/api/assets/units" && r.Method == http.MethodPost:
+		h.assetsUnitCreate(w, r)
+	case path == "/api/assets/units" && r.Method == http.MethodDelete:
+		// A DELETE without an id has no target; say which method the bare
+		// path actually takes.
+		w.Header().Set("Allow", "GET, POST")
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "不支持的方法"})
+	case path == "/api/assets/units/" && r.Method == http.MethodDelete:
+		w.Header().Set("Allow", "DELETE /api/assets/units/{id}")
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "单位 id 必须是正整数"})
+	case strings.HasPrefix(path, "/api/assets/units/"):
+		h.assetsUnitDelete(w, r, strings.TrimPrefix(path, "/api/assets/units/"))
+	case path == "/api/assets/export" && read:
+		h.assetsExport(w, r)
+	case path == "/api/assets/export":
+		w.Header().Set("Allow", "GET")
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "不支持的方法"})
 	case path == "/api/assets/tree" && read:
 		h.assetsTree(w, r)
 	case path == "/api/assets/rebuild" && r.Method == http.MethodPost:
@@ -148,13 +170,24 @@ func (h *hub) serveAssets(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Allow", "POST")
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "不支持的方法"})
 	case strings.HasPrefix(path, "/api/assets/"):
+		rest := strings.TrimPrefix(path, "/api/assets/")
+		if strings.HasSuffix(rest, "/unit") {
+			// 归属指派是 POST 写操作：只读方法落回详情分支的 405 前先拦住。
+			if r.Method != http.MethodPost {
+				w.Header().Set("Allow", "POST")
+				writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "不支持的方法"})
+				return
+			}
+			h.assetsUnitAssign(w, r, strings.TrimSuffix(rest, "/unit"))
+			return
+		}
 		// 手写 switch 没有 mux 的方法路由：详情只读，非 GET/HEAD 一律 405。
 		if !read {
 			w.Header().Set("Allow", "GET")
 			writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "不支持的方法"})
 			return
 		}
-		h.assetsDetail(w, r, strings.TrimPrefix(path, "/api/assets/"))
+		h.assetsDetail(w, r, rest)
 	default:
 		// 字面路径的方法错配（/api/assets 与 /tree 的合法方法都是 GET）。
 		w.Header().Set("Allow", "GET")
@@ -184,13 +217,9 @@ func (h *hub) assetsSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	items := make([]map[string]any, 0, len(res.Items))
+	units := unitNames(h.assets.Store)
 	for _, a := range res.Items {
-		items = append(items, map[string]any{
-			"id": a.ID, "type": string(a.Type), "key": a.Key, "label": a.Label,
-			"parent_id": a.ParentID, "attrs": a.Attrs,
-			"first_seen": a.FirstSeen.UTC().Format("2006-01-02T15:04:05Z"),
-			"last_seen":  a.LastSeen.UTC().Format("2006-01-02T15:04:05Z"),
-		})
+		items = append(items, assetView(a, units))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"items": items, "next_cursor": res.NextCursor,
@@ -206,6 +235,7 @@ func (h *hub) assetsTree(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 		return
 	}
+	units := unitNames(h.assets.Store)
 	out := make([]map[string]any, 0, len(roots))
 	for _, root := range roots {
 		children, err := h.assets.Store.Children(root.ID)
@@ -213,7 +243,7 @@ func (h *hub) assetsTree(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
 			return
 		}
-		out = append(out, map[string]any{"asset": assetView(root), "children": assetViews(children)})
+		out = append(out, map[string]any{"asset": assetView(root, units), "children": assetViews(children, units)})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"roots": out,
@@ -223,19 +253,37 @@ func (h *hub) assetsTree(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func assetView(a assetstore.Asset) map[string]any {
-	return map[string]any{
+// unitNames loads the id → name table once per response; units are few and
+// the name rides the wire so the pages never need a second lookup.
+func unitNames(st *assetstore.Store) map[int64]string {
+	units, err := st.Units()
+	if err != nil {
+		return nil
+	}
+	out := make(map[int64]string, len(units))
+	for _, u := range units {
+		out[u.ID] = u.Name
+	}
+	return out
+}
+
+func assetView(a assetstore.Asset, units map[int64]string) map[string]any {
+	view := map[string]any{
 		"id": a.ID, "type": string(a.Type), "key": a.Key, "label": a.Label,
-		"parent_id": a.ParentID, "attrs": a.Attrs,
+		"parent_id": a.ParentID, "unit_id": a.UnitID, "attrs": a.Attrs,
 		"first_seen": a.FirstSeen.UTC().Format("2006-01-02T15:04:05Z"),
 		"last_seen":  a.LastSeen.UTC().Format("2006-01-02T15:04:05Z"),
 	}
+	if name, ok := units[a.UnitID]; ok {
+		view["unit"] = name
+	}
+	return view
 }
 
-func assetViews(list []assetstore.Asset) []map[string]any {
+func assetViews(list []assetstore.Asset, units map[int64]string) []map[string]any {
 	out := make([]map[string]any, 0, len(list))
 	for _, a := range list {
-		out = append(out, assetView(a))
+		out = append(out, assetView(a, units))
 	}
 	return out
 }
@@ -288,4 +336,124 @@ func (h *hub) assetsDetail(w http.ResponseWriter, r *http.Request, idText string
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"id": id, "sources": rows})
+}
+
+// unitView is the wire shape of one unit row (store.Unit) with its count.
+type unitView struct {
+	ID        int64  `json:"id"`
+	Name      string `json:"name"`
+	CreatedAt string `json:"created_at"`
+	Assets    int    `json:"assets"`
+}
+
+// assetsUnits lists every unit with its direct asset count.
+func (h *hub) assetsUnits(w http.ResponseWriter, r *http.Request) {
+	units, err := h.assets.Store.Units()
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		return
+	}
+	out := make([]unitView, 0, len(units))
+	for _, u := range units {
+		out = append(out, unitView{ID: u.ID, Name: u.Name, CreatedAt: u.CreatedAt, Assets: u.Assets})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"units": out})
+}
+
+// assetsUnitCreate adds a unit. The module's duplicate sentinel is the 409:
+// a second naming is a state the operator can fix, not a server fault.
+func (h *hub) assetsUnitCreate(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "请求体不是合法 JSON 或超出 4KiB"})
+		return
+	}
+	u, err := h.assets.Store.CreateUnit(in.Name)
+	if err != nil {
+		if errors.Is(err, assetstore.ErrUnitExists) {
+			writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, unitView{ID: u.ID, Name: u.Name, CreatedAt: u.CreatedAt, Assets: u.Assets})
+}
+
+// assetsUnitDelete removes an unreferenced unit; a referenced one is 409 —
+// detaching assets is the operator's explicit act, never a delete side
+// effect.
+func (h *hub) assetsUnitDelete(w http.ResponseWriter, r *http.Request, idText string) {
+	id, err := strconv.ParseInt(idText, 10, 64)
+	if err != nil || id <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "单位 id 必须是正整数"})
+		return
+	}
+	err = h.assets.Store.DeleteUnit(id)
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusOK, map[string]any{"id": id, "deleted": true})
+	case errors.Is(err, assetstore.ErrUnitInUse):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
+	case errors.Is(err, assetstore.ErrUnitNotFound):
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
+	default:
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+	}
+}
+
+// assetsUnitAssign assigns an asset to a unit; unit_id 0 clears. Missing
+// asset or unit are 404 — a dangling assignment is not a writable state.
+func (h *hub) assetsUnitAssign(w http.ResponseWriter, r *http.Request, idText string) {
+	id, err := strconv.ParseInt(idText, 10, 64)
+	if err != nil || id <= 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "资产 id 必须是正整数"})
+		return
+	}
+	var in struct {
+		UnitID int64 `json:"unit_id"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "请求体不是合法 JSON 或超出 4KiB"})
+		return
+	}
+	if err := h.assets.Store.SetAssetUnit(id, in.UnitID); err != nil {
+		if errors.Is(err, assetstore.ErrUnitNotFound) || errors.Is(err, assetstore.ErrAssetNotFound) {
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
+			return
+		}
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": id, "unit_id": in.UnitID})
+}
+
+// assetsExport streams the query's service rows as gogo-shaped JSONL — the
+// artifact form the Hub asset panel's CSTX import accepts. The filename
+// carries "gogo" so the Hub import dialog auto-recognizes the artifact type.
+func (h *hub) assetsExport(w http.ResponseWriter, r *http.Request) {
+	expr := strings.TrimSpace(r.URL.Query().Get("expr"))
+	if len(expr) > 4096 {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "查询表达式过长（上限 4096 字符）"})
+		return
+	}
+	res, err := h.assets.Store.Search("", expr, assetstore.SearchOptions{Limit: 5000})
+	if err != nil {
+		if assetquery.IsInvalid(err) {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+		} else {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		}
+		return
+	}
+	out, err := assets.ExportGogoJSONL(res.Items)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"error": err.Error()})
+		return
+	}
+	w.Header().Set("Content-Type", "application/jsonl")
+	w.Header().Set("Content-Disposition", `attachment; filename="assets-gogo.jsonl"`)
+	_, _ = w.Write(out)
 }

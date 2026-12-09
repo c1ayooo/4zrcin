@@ -2256,6 +2256,9 @@ export interface AssetMember {
   key: string
   label: string
   parent_id: number
+  /** 操作员定义的归属；0 = 未归属，unit 为其名。 */
+  unit_id?: number
+  unit?: string
   attrs?: Record<string, unknown>
   first_seen: string
   last_seen: string
@@ -2281,6 +2284,14 @@ export interface AssetMembersResponse {
 }
 
 
+/** 操作员定义的归属单位（子公司 / 部门 / 业务线）。 */
+export interface AssetUnit {
+  id: number
+  name: string
+  created_at: string
+  assets: number
+}
+
 export interface AssetSourceRow {
   project_id: string
   fact_id: string
@@ -2298,6 +2309,9 @@ export interface LibraryAsset {
   key: string
   label: string
   parent_id: number
+  /** 操作员定义的归属；0 = 未归属，unit 为其名。 */
+  unit_id?: number
+  unit?: string
   attrs?: Record<string, unknown>
   first_seen: string
   last_seen: string
