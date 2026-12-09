@@ -111,7 +111,7 @@ func TestBuildPromptSections(t *testing.T) {
 		// Titles are what the graph and board show; host/service stay machine
 		// keys, everything else is Chinese prose with the raw text in doc.
 		"`title` 是索引",
-		"简体中文短句",
+		"用简体中文，不写请求条件、参数与响应内容",
 	} {
 		if !strings.Contains(p, want) {
 			t.Errorf("prompt missing %q\n---\n%s", want, p)
@@ -1150,7 +1150,7 @@ func TestHandoffTeachesVulnProfileWritingRules(t *testing.T) {
 	section := b.String()
 	for _, want := range []string{
 		"`severity_note` 一句定级依据",
-		"`impact` 一句话终局危害",
+		"`impact` 是标题里终局危害扩成的一句话",
 		"否定对照写成正式的一步",
 		"一句话标题 + 上下文 + 原始请求块 + 逐字结果",
 		"只写测试角色与获取路径",
@@ -1179,10 +1179,10 @@ func TestHandoffTeachesChineseWritingRules(t *testing.T) {
 		"叙述文字用简体中文写",
 		"接口路径、报文、字段名、命令、错误原文与标识符保持原文，不翻译",
 		// 标题构成：不点开就知道资产、问题、危害。
-		"资产 + 问题 + 终局危害",
+		"<资产> 存在 <漏洞类型>，<终局危害>",
 		// 摘要：一两句话，报文与验证过程归正文、步骤与证据。
-		"一两句话说清是什么问题、造成什么影响",
-		"不放报文、URL 列表、参数明细与验证过程",
+		"`summary` 固定两句：第一句说问题",
+		"不出现报文、响应 JSON、URL、参数名与请求头",
 		// 正文：分层成段，一段一件事。
 		"分层成段，一段一件事",
 		// 不用空话：危害写成已验证的事实。
