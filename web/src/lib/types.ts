@@ -34,7 +34,17 @@ export interface OperatorRequest {
   /** When the direction registered the wait; the inbox mixes every pending row by
    *  time. Absent on older servers, and such rows sort after the timed ones. */
   at?: string
-  request: { id: string; request: string; access_ids?: string[]; response?: string; resolution?: 'completed' | 'unavailable'; completed_at?: string }
+  request: { id: string; request: string; kind?: string; reason?: string; access_ids?: string[]; response?: string; resolution?: 'completed' | 'unavailable'; completed_at?: string }
+}
+
+/** The project's WAF identification policy (PUT /api/projects/{id}): two
+ *  status-code groups and the challenge-page features, all operator supplied.
+ *  null / absent = configured off: no identification, no pauses. */
+export interface WafPolicyConfig {
+  version: number
+  blocked_statuses?: number[]
+  rate_limited_statuses?: number[]
+  challenge_features?: string[]
 }
 
 /** A project-level authorization ask (control state, not an intent wait). */

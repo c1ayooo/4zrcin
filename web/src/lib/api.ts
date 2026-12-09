@@ -87,6 +87,7 @@ import type {
   ReportFinding,
   ReportPrecheck,
   FactReview,
+  WafPolicyConfig,
   RetryPreview,
   RetryResult,
   Run,

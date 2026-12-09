@@ -88,6 +88,17 @@ export function statusLabel(status?: string): string {
  * running without opening each direction; a child that is no longer in the
  * ledger is said as such instead of being dropped from the sentence.
  */
+/** The fixed WAF reason-to-badge mapping; the shell's pause message uses the
+ *  same labels, so the badge and the prose always agree. */
+export function wafReasonLabel(reason?: string): string {
+  switch (reason) {
+    case 'blocked': return 'WAF 封禁'
+    case 'challenge': return 'WAF 挑战'
+    case 'rate_limited': return 'WAF 限流'
+    default: return 'WAF 风险'
+  }
+}
+
 export function intentWaitText(
   wait?: IntentWait,
 ): string {

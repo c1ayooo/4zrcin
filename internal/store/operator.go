@@ -17,6 +17,14 @@ func (s *Store) RegisterOperatorWait(intentID, runID string, request model.Opera
 	if !ok || in.Status != model.StatusRunning || in.RunID != runID {
 		return model.OperatorWait{}, fmt.Errorf("只有本意图当前运行的 turn 可以请求人工操作")
 	}
+	// Kind 是控制面字段：登记侧只接受空（执行者/操作台的人工请求）与 "waf"
+	// （wafWatchFlow 的停驻）。其他值在这里拒绝，防止未来的写入路径绕过
+	// API 入口的剥离（评审 W1）。
+	switch request.Kind {
+	case "", "waf":
+	default:
+		return model.OperatorWait{}, fmt.Errorf("人工操作的 kind 只能为空或 waf，收到 %q", request.Kind)
+	}
 	request.Request = strings.TrimSpace(request.Request)
 	if request.Request == "" || len([]rune(request.Request)) > 2000 {
 		return model.OperatorWait{}, fmt.Errorf("人工操作说明应为 1–2000 字")

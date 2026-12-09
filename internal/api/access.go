@@ -194,6 +194,11 @@ func (s *Server) requestOperator(w http.ResponseWriter, r *http.Request) {
 		created = entry.ID
 		req.AccessIDs = append(req.AccessIDs, entry.ID)
 	}
+	// Kind/Reason 是控制面的判定标记（WAF 停驻由 wafWatchFlow 写入）：请求体
+	// 一律剥离——执行会话的模型在人工操作请求里写 "kind":"waf" 就能伪造控制
+	// 台的徽标与「继续派发」按钮（评审 W1）。判定外观只能由控制面产生。
+	req.OperatorWait.Kind = ""
+	req.OperatorWait.Reason = ""
 	request, err := s.Store.RegisterOperatorWait(in.ID, in.RunID, req.OperatorWait)
 	if err != nil {
 		if created != "" {

@@ -889,6 +889,54 @@ func ParseRoundTimeout(raw string) (time.Duration, bool, error) {
 	}
 	d, err := time.ParseDuration(s)
 	if err != nil {
+// SetWafPolicy writes the engagement's WAF identification policy; nil
+// restores the configured-off state. A non-nil policy is validated before it
+// lands, so the manifest can only ever hold one the read side accepts; a
+// validation failure writes nothing.
+func (m *Manager) SetWafPolicy(id string, cfg *wafpolicy.Config) error {
+	if cfg != nil {
+		if _, err := wafpolicy.Validate(*cfg); err != nil {
+			return err
+		}
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p, ok := m.byID[id]
+	if !ok {
+		return fmt.Errorf("没有这个项目：%s", id)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	before := p.Manifest
+	p.WafPolicy = cfg
+	return p.writeOrRestore(func() { p.WafPolicy = before.WafPolicy })
+}
+
+// WafPolicyOf returns the engagement's WAF identification policy, or nil when
+// the project is configured off. A manifest value that fails its own
+// validation is reported through err and answered as nil — the hand-edited
+// file is surfaced like other invalid settings, never silently enforced.
+func (p *Project) WafPolicyOf() (*wafpolicy.Config, error) {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	if p.WafPolicy == nil {
+		return nil, nil
+	}
+	if _, err := wafpolicy.Validate(*p.WafPolicy); err != nil {
+		return nil, err
+	}
+	return p.WafPolicy, nil
+}
+
+// WafPolicyRaw returns the manifest's own policy without re-validating: the
+// settings view shows what is stored, and the judgment side validates on read
+// (WafPolicyOf).
+func (p *Project) WafPolicyRaw() *wafpolicy.Config {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.WafPolicy
+}
+
 		return 0, false, fmt.Errorf("round_timeout 不是合法时长（如 15m / 90s / 0）：%q", s)
 	}
 	if d < 0 {

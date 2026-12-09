@@ -127,6 +127,12 @@ const (
 	// direction stops at pending under the watchdog's stop, not marked done or
 	// failed by the model's opinion (docs/17 §3.6 liveness, final-e2e I1).
 	CancelCauseModelStall = "model_stall"
+	// CancelCauseWAF is the intent-scoped WAF stop: the control plane judged a
+	// captured response a confirmed WAF block/challenge/rate-limit and parked
+	// this one intent behind an operator wait. It is not a project pause — the
+	// pause gate stays off — and the operator's 继续 receipt is the only way
+	// back: the intent returns to pending and dispatches like any other.
+	CancelCauseWAF = "waf"
 	// CancelCauseRoundTimeout is the commander round's wall-clock limit: the
 	// decision did not finish in time, so the round was cut. It is neither a
 	// project stop nor the model's verdict — the round's actions are recorded,
@@ -389,8 +395,13 @@ type Wait struct {
 // A receipt distinguishes a completed action from an unavailable prerequisite;
 // neither verifies login or any security claim.
 type OperatorWait struct {
-	ID          string     `json:"id"`
-	Request     string     `json:"request"`
+	ID      string `json:"id"`
+	Request string `json:"request"`
+	// Kind is the machine code of who asked and why: "" is the executor's own
+	// human request, "waf" is a control-plane WAF pause. The console reads it
+	// for the badge, never the Request prose.
+	Kind        string     `json:"kind,omitempty"`
+	Reason      string     `json:"reason,omitempty"` // waf: blocked|challenge|rate_limited
 	AccessIDs   []string   `json:"access_ids,omitempty"`
 	Response    string     `json:"response,omitempty"`
 	Resolution  string     `json:"resolution,omitempty"` // completed|unavailable; empty on old completed receipts
@@ -1215,14 +1226,14 @@ type BriefArchive struct {
 
 // Run is one executor invocation for one intent.
 type Run struct {
-	NativeSubagentCalls int `json:"native_subagent_calls,omitempty"`
+	NativeSubagentCalls      int             `json:"native_subagent_calls,omitempty"`
 	NativeSubagentActive     int             `json:"native_subagent_active,omitempty"`
 	OpenToolCalls            map[string]bool `json:"open_tool_calls,omitempty"`
 	HarnessTurnEnded         bool            `json:"harness_turn_ended,omitempty"`
 	NativeSubagentDurationMS int64           `json:"native_subagent_duration_ms,omitempty"`
-	CommanderRound  int       `json:"commander_round,omitempty"`
-	NoteRead        *NoteRef  `json:"note_read,omitempty"`
-	NoteWrites      []NoteRef `json:"note_writes,omitempty"`
+	CommanderRound           int             `json:"commander_round,omitempty"`
+	NoteRead                 *NoteRef        `json:"note_read,omitempty"`
+	NoteWrites               []NoteRef       `json:"note_writes,omitempty"`
 	// Queue time is distinct from execution; nil means it was not measured.
 	QueuedAt           *time.Time `json:"queued_at,omitempty"`
 	ExecutionStartedAt *time.Time `json:"execution_started_at,omitempty"`
