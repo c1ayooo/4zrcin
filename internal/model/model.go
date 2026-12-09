@@ -127,6 +127,12 @@ const (
 	// direction stops at pending under the watchdog's stop, not marked done or
 	// failed by the model's opinion (docs/17 §3.6 liveness, final-e2e I1).
 	CancelCauseModelStall = "model_stall"
+	// CancelCauseWAF is the intent-scoped WAF stop: the control plane judged a
+	// captured response a confirmed WAF block/challenge/rate-limit and parked
+	// this one intent behind an operator wait. It is not a project pause — the
+	// pause gate stays off — and the operator's 继续 receipt is the only way
+	// back: the intent returns to pending and dispatches like any other.
+	CancelCauseWAF = "waf"
 	// CancelCauseRoundTimeout is the commander round's wall-clock limit: the
 	// decision did not finish in time, so the round was cut. It is neither a
 	// project stop nor the model's verdict — the round's actions are recorded,
@@ -389,8 +395,13 @@ type Wait struct {
 // A receipt distinguishes a completed action from an unavailable prerequisite;
 // neither verifies login or any security claim.
 type OperatorWait struct {
-	ID          string     `json:"id"`
-	Request     string     `json:"request"`
+	ID      string `json:"id"`
+	Request string `json:"request"`
+	// Kind is the machine code of who asked and why: "" is the executor's own
+	// human request, "waf" is a control-plane WAF pause. The console reads it
+	// for the badge, never the Request prose.
+	Kind        string     `json:"kind,omitempty"`
+	Reason      string     `json:"reason,omitempty"` // waf: blocked|challenge|rate_limited
 	AccessIDs   []string   `json:"access_ids,omitempty"`
 	Response    string     `json:"response,omitempty"`
 	Resolution  string     `json:"resolution,omitempty"` // completed|unavailable; empty on old completed receipts
@@ -981,6 +992,58 @@ type Review struct {
 	Notes        string    `json:"notes,omitempty"`
 	VerifierRun  string    `json:"verifier_run,omitempty"`
 	CreatedAt    time.Time `json:"created_at"`
+	// QuoteCheck 是复核侧的确定性旁证：结论文本（Summary+Doc）里围栏代码块
+	// 的逐行原文，能否在通过完整性校验的证据文件中逐字定位。nil 表示没有
+	// 提取到任何引用——「没有可查的」不等于「查过都通过」。它是记录，不是
+	// 门槛：不改裁决，不拦派发。
+	QuoteCheck *ReviewQuoteCheck `json:"quote_check,omitempty"`
+}
+
+// 修复后复测的状态名，沿用模块仓 4zreport/retest 的封闭枚举外部名。
+// RetestStatus 是复测状态名的类型别名（concludeRetest 的入参形状）。
+type RetestStatus = string
+
+const (
+	RetestInProgress   = "in_progress"
+	RetestReproduced   = "reproduced"
+	RetestFixed        = "fixed"
+	RetestInconclusive = "inconclusive"
+)
+
+// Retest 是修复后复测的台账记录：外壳自有的存储形状（带 json tag），状态机
+// 运算在模块仓 4zreport/retest 的值对象上（Start/Conclude），这里只存取与
+// 互转。AssertionVersion 是发起时的断言版本——结论永远绑定它，即使断言
+// 后来变了（那一刻改记 AssertionChanged）。它不是事实状态，不进漏洞处置。
+type Retest struct {
+	ID               string     `json:"id"`
+	FactID           string     `json:"fact_id"`
+	AssertionVersion uint64     `json:"assertion_version"`
+	Status           string     `json:"status"`
+	StartedAt        time.Time  `json:"started_at"`
+	FinishedAt       *time.Time `json:"finished_at,omitempty"`
+	RunID            string     `json:"run_id,omitempty"`
+	Note             string     `json:"note,omitempty"`
+	AssertionChanged bool       `json:"assertion_changed,omitempty"`
+}
+
+// ReviewQuoteCheck is the per-review quote tally: three totals plus one row
+// per quote, so a reader can see every transcribed line and where it landed.
+type ReviewQuoteCheck struct {
+	Matched    int               `json:"matched"`
+	Unmatched  int               `json:"unmatched"`
+	NotChecked int               `json:"not_checked"`
+	Items      []ReviewQuoteItem `json:"items"`
+}
+
+// ReviewQuoteItem is one extracted quote's outcome. EvidenceID/Start/End are
+// set only when the quote was located verbatim (byte offsets into that
+// evidence body, End exclusive).
+type ReviewQuoteItem struct {
+	Quote      string `json:"quote"`
+	Verdict    string `json:"verdict"` // matched|unmatched|not_checked
+	EvidenceID string `json:"evidence_id,omitempty"`
+	Start      int64  `json:"start,omitempty"`
+	End        int64  `json:"end,omitempty"`
 }
 
 // Usage is the token accounting of one turn. Known=false means the harness did
@@ -1163,14 +1226,14 @@ type BriefArchive struct {
 
 // Run is one executor invocation for one intent.
 type Run struct {
-	NativeSubagentCalls int `json:"native_subagent_calls,omitempty"`
+	NativeSubagentCalls      int             `json:"native_subagent_calls,omitempty"`
 	NativeSubagentActive     int             `json:"native_subagent_active,omitempty"`
 	OpenToolCalls            map[string]bool `json:"open_tool_calls,omitempty"`
 	HarnessTurnEnded         bool            `json:"harness_turn_ended,omitempty"`
 	NativeSubagentDurationMS int64           `json:"native_subagent_duration_ms,omitempty"`
-	CommanderRound  int       `json:"commander_round,omitempty"`
-	NoteRead        *NoteRef  `json:"note_read,omitempty"`
-	NoteWrites      []NoteRef `json:"note_writes,omitempty"`
+	CommanderRound           int             `json:"commander_round,omitempty"`
+	NoteRead                 *NoteRef        `json:"note_read,omitempty"`
+	NoteWrites               []NoteRef       `json:"note_writes,omitempty"`
 	// Queue time is distinct from execution; nil means it was not measured.
 	QueuedAt           *time.Time `json:"queued_at,omitempty"`
 	ExecutionStartedAt *time.Time `json:"execution_started_at,omitempty"`
@@ -1201,8 +1264,8 @@ type Run struct {
 	// a vanished node must be visible in the ledger, not silently substituted.
 	Node string `json:"node"`
 	// Purpose is "" for an intent run, "verifier" for a review, "report" for a
-	// report draft. It used to be encoded in Node, which stopped being true once
-	// there was more than one node.
+	// report draft, "retest" for a post-fix retest. It used to be encoded in
+	// Node, which stopped being true once there was more than one node.
 	Purpose string `json:"purpose,omitempty"`
 	// Profile/ResolvedProfile/Tier/ProfileSource are read-only history from the
 	// retired model-profile layer: they let old ledger rows keep saying which
@@ -1260,7 +1323,13 @@ type Run struct {
 	// park / restart / watchdog / operator / worker_kill / pause /
 	// review_pause. Empty for old rows.
 	CancelCause string `json:"cancel_cause,omitempty"`
-	Events      int    `json:"events"`
+	// WafSlowdown records that this run's dispatch carried the WAF outbound
+	// slowdown payload: the run is the operator-resumed turn after a
+	// confirmed WAF stop, and its session paces outbound calls at the
+	// policy's interval. It is a record of what the run actually ran with,
+	// not a gate.
+	WafSlowdown bool `json:"waf_slowdown,omitempty"`
+	Events      int  `json:"events"`
 	// SessionID is the native harness identity, independent of this run ID.
 	SessionID string `json:"session_id,omitempty"`
 	// SessionURL / SessionAgent / SessionTurn / SessionCursor are the durable
@@ -1392,4 +1461,3 @@ type RedispatchDisposition struct {
 	State  string `json:"state"`
 	Reason string `json:"reason"`
 }
-

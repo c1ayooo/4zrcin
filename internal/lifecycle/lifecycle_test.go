@@ -676,3 +676,51 @@ func TestRecoverSettlesOrphanRunsAndConsumesTheRestartFlagOnce(t *testing.T) {
 // A settled middle layer does not make the chain safe to restart: the grandchild
 // is still work in flight two levels down, and its result lands on the middle
 // layer the failed top is waiting for.
+
+// S3 评审乙-1a 的修复面：复测是对外执行，必须有独立登记处——
+// 1. CancelIntentRunsWithCause（窗口关闭）取消在跑的复测，取消原因带进收口；
+// 2. 同一时刻在跑的复核不被该快照取消（D137 不破）；
+// 3. CancelProjectWorkWithCause（项目暂停/模型故障）也取消复测；
+// 4. RunActive 与 WaitIdle 的在跑计数把复测算进去。
+// 边界：复核仍走 TrackReviewRun，走的是 reviewRuns——两个登记处互不影响。
+func TestRetestRunsJoinCancelSweepsAndCounts(t *testing.T) {
+	h := newHarness(t)
+	s := h.svc
+	var retestCanceled, reviewCanceled int
+	releaseRetest := s.TrackRetestRun("r_rt", func() { retestCanceled++ })
+	releaseReview := s.TrackReviewRun("r_rv", func() { reviewCanceled++ })
+
+	if !s.RunActive("r_rt") || !s.RunActive("r_rv") {
+		t.Fatal("tracked runs must be active right after registration")
+	}
+
+	if n := s.CancelIntentRunsWithCause(model.CancelCausePause, "窗口关闭"); n != 1 {
+		t.Fatalf("window sweep canceled %d runs, want exactly the retest", n)
+	}
+	if retestCanceled != 1 {
+		t.Fatalf("retest cancel called %d times, want 1", retestCanceled)
+	}
+	if reviewCanceled != 0 {
+		t.Fatalf("review was canceled by the intent sweep: %d", reviewCanceled)
+	}
+	if cause := releaseRetest(); cause != model.CancelCausePause {
+		t.Fatalf("retest settle cause = %q, want %q", cause, model.CancelCausePause)
+	}
+	_ = releaseReview()
+
+	// 项目暂停（模型故障）也取消复测：故障模型不能再被打。
+	var retestCanceled2 int
+	_ = s.TrackRetestRun("r_rt2", func() { retestCanceled2++ })
+	if n := s.CancelProjectWorkWithCause(model.CancelCausePause, "模型故障"); n != 1 {
+		t.Fatalf("project-pause sweep canceled %d runs, want exactly the retest", n)
+	}
+	if retestCanceled2 != 1 {
+		t.Fatalf("retest cancel called %d times, want 1", retestCanceled2)
+	}
+
+	// CancelAll（重启/停机）扫全部登记处，包括复测。
+	_ = s.TrackRetestRun("r_rt3", func() {})
+	if n := s.CancelAllWithCause(model.CancelCauseRestart, "重启"); n < 1 {
+		t.Fatalf("CancelAll canceled %d runs, want the retest among them", n)
+	}
+}

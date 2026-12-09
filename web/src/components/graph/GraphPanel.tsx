@@ -21,6 +21,7 @@ import { GraphChatDock } from '@/components/GraphChatDock'
 import { Page } from '@/components/Page'
 import { ProjectTokens } from '@/components/TokenUsage'
 import { cameraStorageKey } from '@/graph/camera'
+import { collapseColdNodes } from '@/graph/cold-nodes'
 import { useViewWidth } from '@/graph/view-store'
 import { useGraphPalette } from '@/graph/use-palette'
 import type { GraphNode } from '@/graph/model'
@@ -255,6 +256,23 @@ export function GraphPanel({
       /* 隐私模式：这一档只是记不住 */
     }
   }
+  // 折叠冷节点：默认关。开着时终态分支在视图模型层收起——冷节点与连线不进
+  // 布局与命中测试（graph/cold-nodes.ts）。持久化与冷热压暗同一类：localStorage。
+  const [collapseCold, setCollapseCold] = useState(() => {
+    try {
+      return localStorage.getItem('graph.coldCollapsedOn') === '1'
+    } catch {
+      return false
+    }
+  })
+  const toggleCollapseCold = (next: boolean) => {
+    setCollapseCold(next)
+    try {
+      localStorage.setItem('graph.coldCollapsedOn', next ? '1' : '0')
+    } catch {
+      /* 隐私模式：这一档只是记不住 */
+    }
+  }
 
   const chooseLayout = (next: LayoutMode) => {
     setLayout(next)
@@ -289,7 +307,22 @@ export function GraphPanel({
     () => (treeIds ? { ...filters, onlyIds: treeIds } : filters),
     [filters, treeIds],
   )
-  const model = useGraphModel({ data: graph.data, project, runs: runs.data ?? [], defaultModel }, modelFilters)
+  const built = useGraphModel({ data: graph.data, project, runs: runs.data ?? [], defaultModel }, modelFilters)
+  // 折叠发生在视图模型层：开启时冷节点与其连线在进入布局/命中测试前就被
+  // 排除；关闭时原模型对象原样下发，一个节点都不动。
+  const { model, foldedCount } = useMemo(() => {
+    if (!collapseCold) return { model: built, foldedCount: 0 }
+    const folded = collapseColdNodes(built)
+    return { model: folded.model, foldedCount: folded.count }
+  }, [built, collapseCold])
+
+  // 收起一块后旧取景可能框着一片空白：折叠开关变化时重新适配镜头，与
+  // 「只看这棵树」同一处理。
+  useEffect(() => {
+    if (!collapseCold) return
+    const id = requestAnimationFrame(() => canvas.current?.fit({ margin: 0.16, capAtOne: true }))
+    return () => cancelAnimationFrame(id)
+  }, [collapseCold])
 
   // 这棵树属于一个节点：换了选中就把过滤收掉，否则会出现「点了别的节点还是旧树」。
   useEffect(() => {
@@ -805,6 +838,8 @@ export function GraphPanel({
           onFiltersChange={setFilters}
           coldDim={coldDim}
           onToggleColdDim={toggleColdDim}
+          collapseCold={collapseCold}
+          onToggleCollapseCold={toggleCollapseCold}
           onFocusFact={(factID) => void graph.focus(`fact:${factID}`)}
         />
         <GraphResizeHandle resize={filterResize} label="搜索与筛选" testId="graph-filter-resize" />
@@ -926,7 +961,7 @@ export function GraphPanel({
             </div>
           )}
 
-          <GraphLegend palette={palette} />
+          <GraphLegend palette={palette} foldedCount={foldedCount} />
 
           <CommanderCard board={board} key={String(compactMap)} compact={compactMap} onOpen={() => onNavigate('decisions')} />
         </div>

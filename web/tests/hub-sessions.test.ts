@@ -253,3 +253,17 @@ test('Hub 状态条读 Hub 自报；令牌只在点入口后才向服务端要',
   assert.equal(appCalls, 1)
   assert.deepEqual(opened, ['http://127.0.0.1:18766'])
 })
+
+// 空的 harness 配置下供应商带默认值、模型名没有：状态条不能把 undefined 拼上屏。
+test('Hub 状态条：有供应商没有模型名时显示「模型未配置」', async () => {
+  api.hubStatus = async () => ({
+    version: 'v0.9.4', llm_available: false, llm_provider: 'openai',
+    llm_api_key_configured: false, config_path: '', config_loaded: false,
+    agents: 0, server_url: 'http://127.0.0.1:18766',
+  })
+  await act(async () => { renderer = create(React.createElement(HubCard)) })
+  await act(async () => {})
+  const text = renderText()
+  assert.ok(text.includes('模型未配置'), `状态条应说明模型未配置：${text}`)
+  assert.ok(!text.includes('undefined'), `状态条出现了 undefined：${text}`)
+})

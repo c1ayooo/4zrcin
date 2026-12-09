@@ -14,6 +14,7 @@ export function RunSummaryLine({ run, onOpenRun }: { run: Run; onOpenRun?: (runI
       <span className="shrink-0">最近运行</span>
       <span className="font-mono zrcin-nums">{run.id}</span>
       <span className="text-ink-2">{runStatusLabel(run)}</span>
+      {run.waf_slowdown && <span className="text-ink-2">出站减速中</span>}
       <span className="font-mono zrcin-nums">{fmtDuration(run.started_at, run.ended_at)}</span>
       <span className="font-mono zrcin-nums">{fmtTime(run.started_at)}</span>
       {onOpenRun && (

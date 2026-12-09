@@ -24,7 +24,7 @@ import { useConsoleLocation, usePoll } from '@/lib/hooks'
 import type { AsyncState } from '@/lib/hooks'
 import { createRequestGate } from '@/lib/requests'
 import { canOperateBrowser } from '@/lib/access'
-import { fmtTime } from '@/lib/format'
+import { fmtTime, wafReasonLabel } from '@/lib/format'
 import { navigate } from '@/lib/navigation'
 import { findAuthorization } from '@/lib/record-links'
 import { authorizationOverlap, authorizationOverlapNote } from '@/lib/authorization-overlap'
@@ -682,7 +682,9 @@ function OperatorCard({ item, entries, disabled, onPrepare, onComplete }: { item
     <article className="zrcin-panel overflow-hidden rounded-xl border-l-2 border-l-warning">
       <header className="flex flex-wrap items-center gap-2 border-b border-hairline px-4 py-3">
         <h3 className="zrcin-break zrcin-section-title min-w-0">{item.title}</h3>
-        <StatusIndicator compact status="pending" label="等待人工" className="ml-auto" />
+        {item.request.kind === 'waf'
+          ? <Badge size="sm" variant="warning" className="ml-auto">{wafReasonLabel(item.request.reason)}</Badge>
+          : <StatusIndicator compact status="pending" label="等待人工" className="ml-auto" />}
       </header>
       <div className="space-y-3 p-4">
         <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-ink-2">{item.request.request}</p>
@@ -717,14 +719,16 @@ function OperatorCard({ item, entries, disabled, onPrepare, onComplete }: { item
         <div className="flex flex-wrap gap-2">
           <Button size="sm" disabled={disabled || (skipping && !response.trim())} onClick={complete} loading={busy} loadingLabel="提交中…">
             {!skipping ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : null}
-            {skipping ? '提交无法完成，继续评估' : '已完成，继续'}
+            {skipping ? '提交无法完成，继续评估' : item.request.kind === 'waf' ? '风险已解除，继续派发' : '已完成，继续'}
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </Button>
           <Button size="sm" variant="outline" disabled={busy || disabled} onClick={() => { setSkipping(!skipping); setError('') }}>
             {skipping ? '返回' : '无法完成 / 跳过'}
           </Button>
         </div>
-        <p className="text-[11px] leading-relaxed text-ink-3">提交时自动归还你领取的关联浏览器；执行者继续后核对登录状态。</p>
+        {item.request.kind !== 'waf' && (
+          <p className="text-[11px] leading-relaxed text-ink-3">提交时自动归还你领取的关联浏览器；执行者继续后核对登录状态。</p>
+        )}
       </div>
     </article>
   )

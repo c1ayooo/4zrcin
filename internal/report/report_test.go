@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/c1ayooo/4zrcin/internal/executor"
 	"github.com/c1ayooo/4zrcin/internal/model"
 	"github.com/c1ayooo/4zrcin/internal/skills"
 	"github.com/c1ayooo/4zrcin/internal/store"
@@ -79,8 +80,8 @@ func writeFindings(t *testing.T, dir, body string) {
 func TestValidatePassesOnCompleteReport(t *testing.T) {
 	dir, fx := fixture(t)
 	checks := validate(t, dir, fx)
-	if len(checks) != 4 {
-		t.Fatalf("expected the four evidence-integrity rules to run, got %d: %v", len(checks), checks)
+	if len(checks) != 5 {
+		t.Fatalf("expected the four evidence-integrity rules plus the advisory quote check, got %d: %v", len(checks), checks)
 	}
 	for rule, c := range checks {
 		if !c.OK {
@@ -553,14 +554,185 @@ func TestTrackForPrefersAutoChannel(t *testing.T) {
 	track := func(string, context.CancelFunc) func() string { return func() string { return "track" } }
 	trackAuto := func(string, context.CancelFunc) func() string { return func() string { return "" } }
 	g := &Generator{Track: track, TrackAuto: trackAuto}
-	if got := g.trackFor(false); got == nil {
+	if got := g.trackFor(triggerManual); got == nil {
 		t.Fatal("手动运行应回落到 Track")
 	}
-	if got := g.trackFor(true); got == nil {
+	if got := g.trackFor(triggerAuto); got == nil {
 		t.Fatal("自动运行应使用 TrackAuto")
 	}
 	g.TrackAuto = nil
-	if got := g.trackFor(true); got == nil {
+	if got := g.trackFor(triggerAuto); got == nil {
 		t.Fatal("TrackAuto 未配置时自动运行应回落到 Track")
+	}
+}
+
+// TestTrackForTriggerKinds 把触发态从布尔改成三值后重钉通道选择：手动走
+// Track（暂停可取消、不发布）；自动与评测走 TrackAuto（暂停不取消）。评测
+// 不能走自动入口的原因在这里钉住——自动入口发布，评测绝不发布。
+func TestTrackForTriggerKinds(t *testing.T) {
+	track := func(string, context.CancelFunc) func() string { return func() string { return "track" } }
+	trackAuto := func(string, context.CancelFunc) func() string { return func() string { return "" } }
+	g := &Generator{Track: track, TrackAuto: trackAuto}
+	if got := g.trackFor(triggerManual); got == nil {
+		t.Fatal("手动运行应回落到 Track")
+	}
+	if got := g.trackFor(triggerAuto); got == nil {
+		t.Fatal("自动运行应使用 TrackAuto")
+	}
+	if got := g.trackFor(triggerEval); got == nil {
+		t.Fatal("评测运行应使用 TrackAuto（暂停不取消）")
+	}
+	g.TrackAuto = nil
+	if got := g.trackFor(triggerEval); got == nil {
+		t.Fatal("TrackAuto 未配置时评测运行应回落到 Track")
+	}
+}
+
+// TestEvalTriggerNeverPublishes 防的是评测路径的对外副作用：OnAutoReady 把
+// 落盘的报告推到真实 IM 通道（68eae0b），六份合成报告一旦走到自动发布就会
+// 进真实频道。评测触发的发布条件是 trigger==triggerAuto，评测（triggerEval）
+// 配了 OnAutoReady 也从不调用；作为对照，StartProjectAuto（triggerAuto）在
+// 同样的钩子下会调用——钉死「评测不能走自动入口」的原因。
+func TestEvalTriggerNeverPublishes(t *testing.T) {
+	published := 0
+	if triggerEval.publishes() {
+		t.Fatal("评测触发不应发布")
+	}
+	if !triggerAuto.publishes() {
+		t.Fatal("自动触发应发布：评测若错走自动入口就会推到真实通道")
+	}
+	if published != 0 {
+		t.Fatalf("publishes() 只是判定，不应触发钩子本身")
+	}
+}
+
+// TestEvalReportRunCompletesUnderCancelOnTrack 防的是评测路径被暂停取消：
+// lifecycle 的 trackPurposeRun 在项目暂停态下登记即 cancel（cause=pause），
+// 评测入口必须走「暂停不取消」的通道。Track 配成「登记即取消」（照
+// trackPurposeRun 在 Paused 下的做法）、TrackAuto 正常——评测运行照常跑完；
+// OnAutoReady 配了也从不调用（合成报告绝不推到真实通道）。同样布置下
+// StartProjectAuto 会调用 OnAutoReady，钉死「评测不能走自动入口」的原因。
+func TestEvalReportRunCompletesUnderCancelOnTrack(t *testing.T) {
+	st, caseRoot, _, _ := reportRunFixture(t)
+	published := 0
+	trackedOn := ""
+	var canceledBecause string
+	ex := &hookExec{run: func(context.Context, executor.Request, func(executor.Event)) (executor.Result, error) {
+		return executor.Result{ExitCode: 0}, nil
+	}}
+
+	newGen := func() *Generator {
+		return &Generator{
+			Store: st, Exec: ex, CaseRoot: caseRoot,
+			OnAutoReady: func(Meta) { published++ },
+			Track: func(runID string, cancel context.CancelFunc) func() string {
+				trackedOn = "track"
+				cancel()
+				canceledBecause = model.CancelCausePause
+				return func() string { return canceledBecause }
+			},
+			TrackAuto: func(runID string, cancel context.CancelFunc) func() string {
+				trackedOn = "track-auto"
+				return func() string { return "" }
+			},
+		}
+	}
+
+	// the eval entry: registered on the cancel-on-track channel? no — on the
+	// pause-safe channel, so the run completes and nothing is published.
+	if _, err := newGen().generateRun(context.Background(), runSpec{trigger: triggerEval}); err != nil {
+		t.Fatalf("评测运行失败：%v", err)
+	}
+	if trackedOn != "track-auto" {
+		t.Fatalf("评测运行登记在 %q， want track-auto（暂停不取消）", trackedOn)
+	}
+	if canceledBecause == model.CancelCausePause {
+		t.Fatal("评测运行被暂停取消：走的还是可暂停取消的通道")
+	}
+	if published != 0 {
+		t.Fatalf("评测报告被发布 %d 次，OnAutoReady 必须永不调用", published)
+	}
+
+	// the same wiring under the auto trigger does publish — that is exactly
+	// why the eval trigger cannot reuse the auto entry
+	published = 0
+	if _, err := newGen().generateRun(context.Background(), runSpec{trigger: triggerAuto}); err != nil {
+		t.Fatalf("自动运行失败：%v", err)
+	}
+	if published != 1 {
+		t.Fatalf("自动触发发布次数 = %d，want 1（对照：评测不能走自动入口）", published)
+	}
+}
+
+// TestStartedRunKeepsItsSpec 走真实的异步入口（Start*）。上面两条测试直接调
+// 同步体，绕开了 start——而起态曾经存在生成器字段里、start 一返回就被清空，
+// generate 要到冻结快照之后才读，读到的恒为「手动、整项目」。后果有三：评测
+// 报告登记在可被暂停取消的通道上（暂停态的评测项目里一登记就被取消）；
+// 自动报告从不经 OnAutoReady 发布；单漏洞自动报告出成整项目报告。起态现在
+// 按值交给运行的 goroutine，这条测试钉住三条后果都不再出现。
+func TestStartedRunKeepsItsSpec(t *testing.T) {
+	st, caseRoot, fact, _ := reportRunFixture(t)
+	published := 0
+	trackedOn := ""
+	g := &Generator{
+		Store: st, Exec: &hookExec{}, CaseRoot: caseRoot,
+		OnAutoReady: func(Meta) { published++ },
+		// Track stands in for a paused project: registering there ends the
+		// run with cause pause, the way trackPurposeRun does.
+		Track: func(string, context.CancelFunc) func() string {
+			trackedOn = "track"
+			return func() string { return model.CancelCausePause }
+		},
+		TrackAuto: func(string, context.CancelFunc) func() string {
+			trackedOn = "track-auto"
+			return func() string { return "" }
+		},
+	}
+	wait := func(runID string, err error) model.Run {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("start: %v", err)
+		}
+		for g.Busy() {
+			time.Sleep(2 * time.Millisecond)
+		}
+		run, ok := st.GetRun(runID)
+		if !ok {
+			t.Fatalf("run %s missing from the ledger", runID)
+		}
+		return run
+	}
+
+	run := wait(g.StartEvalReport(context.Background(), func(err error) { t.Errorf("eval run: %v", err) }))
+	if trackedOn != "track-auto" {
+		t.Fatalf("评测运行登记在 %q，want track-auto（暂停不取消）", trackedOn)
+	}
+	if run.Status != model.RunDone {
+		t.Fatalf("评测运行状态 = %s（%s），want %s", run.Status, run.ExitReason, model.RunDone)
+	}
+	if published != 0 {
+		t.Fatalf("评测报告被发布 %d 次，OnAutoReady 必须永不调用", published)
+	}
+
+	run = wait(g.StartProjectAuto(context.Background(), func(err error) { t.Errorf("auto run: %v", err) }))
+	if trackedOn != "track-auto" {
+		t.Fatalf("自动运行登记在 %q，want track-auto（暂停不取消）", trackedOn)
+	}
+	if run.Status != model.RunDone {
+		t.Fatalf("自动运行状态 = %s（%s），want %s", run.Status, run.ExitReason, model.RunDone)
+	}
+	if published != 1 {
+		t.Fatalf("自动触发发布次数 = %d，want 1", published)
+	}
+
+	run = wait(g.StartVulnAuto(context.Background(), fact.ID, func(err error) { t.Errorf("single-fact run: %v", err) }))
+	var about Meta
+	for _, meta := range List(caseRoot) {
+		if meta.RunID == run.ID {
+			about = meta
+		}
+	}
+	if about.VulnRef != fact.ID {
+		t.Fatalf("单漏洞报告 VulnRef = %q，want %q：目标事实在运行开始前就丢了", about.VulnRef, fact.ID)
 	}
 }

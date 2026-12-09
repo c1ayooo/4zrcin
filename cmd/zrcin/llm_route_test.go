@@ -239,8 +239,10 @@ func TestRouteManagerAsyncExhaustionInvokesPause(t *testing.T) {
 	if pausedClass == "" {
 		t.Fatal("async exhaustion did not invoke the pause callback")
 	}
-	if pausedClass != "auth" || pausedReason == "" {
-		t.Fatalf("pause args = %q %q", pausedClass, pausedReason)
+	// S3 乙-2：触发欠账的是 quota 失败，暂停回调必须带真实类别——恒报 auth
+	// 会把额度耗尽渲染成「认证被拒」，操作员修错方向。
+	if pausedClass != "quota" || pausedReason == "" {
+		t.Fatalf("pause args = %q %q, want the real credential class (quota)", pausedClass, pausedReason)
 	}
 	// 补偿推送仍在运行的连接（与同步用例同一语义）。
 	pushes := fake.recorded()

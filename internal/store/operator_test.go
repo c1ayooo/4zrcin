@@ -2,6 +2,7 @@ package store
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -134,5 +135,15 @@ func TestOperatorWaitCannotReplaceChildWaitAndCannotBeReplaced(t *testing.T) {
 	got.Wait.Deadline = func() *time.Time { v := time.Now().Add(-time.Hour); return &v }()
 	if got, _ := s.GetIntent(in.ID); got.Wait.Operator.Request != "扫码" {
 		t.Fatal("caller mutated stored wait")
+	}
+}
+
+// 登记侧的 Kind 防御（评审 W1）：控制面字段只认空与 "waf"；其他值在
+// store 层拒绝，防止未来新增写入路径绕过 API 入口的剥离。
+func TestRegisterOperatorWaitRejectsUnknownKind(t *testing.T) {
+	st, in := operatorStore(t)
+	_, err := st.RegisterOperatorWait(in.ID, in.RunID, model.OperatorWait{Request: "正常请求", Kind: "spoofed"})
+	if err == nil || !strings.Contains(err.Error(), "只能为空或 waf") {
+		t.Fatalf("unknown kind = %v, want a named rejection", err)
 	}
 }

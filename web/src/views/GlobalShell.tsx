@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, type ComponentType } from 'react'
 import {
   ArrowUpRight,
   BookOpen,
+  Boxes,
   FolderKanban,
   Radar,
   Bell,
@@ -30,6 +31,7 @@ const GLOBAL_NAV = [
   { id: 'fleet', label: '态势', icon: Radar },
   { id: 'projects', label: '项目', icon: FolderKanban },
   { id: 'kb', label: '世界知识', icon: BookOpen },
+  { id: 'assets', label: '资产库', icon: Boxes },
   { id: 'vulns', label: '漏洞库', icon: ShieldAlert },
   { id: 'rules', label: '规则库', icon: SquareTerminal },
   { id: 'notifications', label: '通知中心', icon: Bell },
@@ -45,6 +47,7 @@ const PAGE_LOADERS = {
   fleet: () => import('@/views/Fleet').then((m) => ({ default: m.Fleet })),
   projects: () => import('@/views/Projects').then((m) => ({ default: m.Projects })),
   kb: () => import('@/views/Knowledge').then((m) => ({ default: m.Knowledge })),
+  assets: () => import('@/views/AssetLibrary').then((m) => ({ default: m.AssetLibrary })),
   vulns: () => import('@/views/Vulns').then((m) => ({ default: m.Vulns })),
   rules: () => import('@/views/Rules').then((m) => ({ default: m.Rules })),
   notifications: () => import('@/views/Notifications').then((m) => ({ default: m.Notifications })),
@@ -60,6 +63,7 @@ for (const id of Object.keys(PAGE_LOADERS) as GlobalView[]) {
 
 const Fleet = lazy(PAGE_LOADERS.fleet)
 const Knowledge = lazy(PAGE_LOADERS.kb)
+const AssetLibrary = lazy(PAGE_LOADERS.assets)
 const Rules = lazy(PAGE_LOADERS.rules)
 const Projects = lazy(PAGE_LOADERS.projects)
 const SettingsPage = lazy(PAGE_LOADERS.settings)
@@ -177,6 +181,8 @@ export function GlobalShell() {
               }} />
             ) : view === 'kb' ? (
               <Knowledge />
+            ) : view === 'assets' ? (
+              <AssetLibrary />
             ) : view === 'vulns' ? (
               <Vulns projects={list} />
             ) : view === 'rules' ? (

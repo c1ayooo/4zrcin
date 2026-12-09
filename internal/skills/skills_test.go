@@ -398,7 +398,18 @@ func TestCommanderSkillTracksStopAndParkContract(t *testing.T) {
 // report skill. All travel with the binary.
 func TestShippedSkills(t *testing.T) {
 	got := Names()
-	want := []string{Collaborate, Commander, Report, VulnReport}
+	want := []string{
+		"api-security-testing",
+		"application-security-testing",
+		Collaborate,
+		Commander,
+		"conducting-internal-network-penetration-test",
+		"find-security-vulnerabilities-in-code",
+		"owasp-top-10-testing",
+		"web-app-penetration-testing",
+		Report,
+		VulnReport,
+	}
 	if len(got) != len(want) {
 		t.Fatalf("names = %v, want %v", got, want)
 	}

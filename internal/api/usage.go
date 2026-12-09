@@ -61,7 +61,9 @@ func (s *Server) intentUsage(w http.ResponseWriter, r *http.Request) {
 	}
 	var direct []model.Run
 	for _, run := range s.Store.Runs() {
-		if run.IntentID == id {
+		// A review or retest carries the intent's ID; its tokens are the
+		// operator's support work, not this direction's usage.
+		if run.IntentID == id && !supportPurpose(run.Purpose) {
 			direct = append(direct, run)
 		}
 	}

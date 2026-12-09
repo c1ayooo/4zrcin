@@ -467,8 +467,9 @@ func writeOwnHistory(b *strings.Builder, db store.DB, in model.Intent) {
 	}
 	var rows []model.Run
 	for _, r := range db.Runs {
-		// The running row is this dispatch, not history.
-		if r.IntentID != in.ID || r.Status == model.RunRunning {
+		// The running row is this dispatch, not history; a review or retest
+		// hangs on this intent but is the operator's, not an attempt of it.
+		if r.IntentID != in.ID || r.Status == model.RunRunning || supportPurpose(r.Purpose) {
 			continue
 		}
 		rows = append(rows, r)

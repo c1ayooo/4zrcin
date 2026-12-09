@@ -90,6 +90,10 @@ type Check struct {
 	Rule   string `json:"rule"`
 	OK     bool   `json:"ok"`
 	Detail string `json:"detail,omitempty"`
+	// QuotesTotal/QuotesUnmatched 只由 evidence_quotes 写入（其余规则省略）：
+	// 前端用这两个数拼界面文案，不解析 Detail 的自由文本。
+	QuotesTotal     int `json:"quotes_total,omitempty"`
+	QuotesUnmatched int `json:"quotes_unmatched,omitempty"`
 }
 
 // Meta is report.json: the index a reader (or the UI) can trust without
@@ -107,6 +111,10 @@ type Meta struct {
 	// VulnRef 非空表示这是单漏洞自动报告，值是那条漏洞事实的 id；
 	// 空 = 整项目报告。
 	VulnRef string `json:"vuln_ref,omitempty"`
+	// HasReplay 是生成时就定死的「证据副本里有完整 HTTP 报文」标记，与下载
+	// 端点同一口径（ReplayRequests）：列表与详情据此决定是否显示「复现包」
+	// 下载项，下载时再按同一口径组装，确实没有就 404。
+	HasReplay bool `json:"has_replay,omitempty"`
 }
 
 // Generator owns one report run at a time.
@@ -130,10 +138,10 @@ type Generator struct {
 	// canceled it). Without this the run kept writing into a project that was
 	// stopping, and its row said failed when the control plane stopped it.
 	Track func(runID string, cancel context.CancelFunc) func() string
-	// TrackAuto 只对自动触发的运行（StartVulnAuto/StartProjectAuto）生效，替代
-	// Track。完成报告是目标达成的交付物，不该被达成触发的 AutoPause 杀掉——
-	// 宿主给它注册「暂停不取消、仅删除/停机取消」的通道（如 TrackReviewRun），
-	// 让报告跑完。nil 时自动运行与手动运行同走 Track。
+	// TrackAuto 只对「暂停不取消」的触发（自动与评测）生效，替代 Track。
+	// 完成报告是目标达成的交付物，不该被达成触发的 AutoPause 杀掉——宿主给
+	// 它注册「暂停不取消、仅删除/停机取消」的通道（如 TrackReviewRun），让
+	// 报告跑完。nil 时这类运行与手动运行同走 Track。
 	TrackAuto func(runID string, cancel context.CancelFunc) func() string
 	// Log opens the run's event journal and returns its appender and closer. It
 	// is optional: a generator without it still writes the report, it just keeps
@@ -156,10 +164,48 @@ type Generator struct {
 	running bool
 }
 
-// trackFor 返回本次运行应使用的登记通道：自动运行优先 TrackAuto（暂停不
-// 取消，宿主接 TrackReviewRun 语义），手动/未配置时回落 Track。
-func (g *Generator) trackFor(auto bool) func(runID string, cancel context.CancelFunc) func() string {
-	if auto && g.TrackAuto != nil {
+// runSpec 是一次运行「为了什么、由谁发起」：限定的事实与触发方式。start 把
+// 它按值交给这次运行的 goroutine。它以前存在生成器的字段里，而 start 在
+// 返回时就把字段清空——generate 在冻结快照之后才读（冻结是毫秒级，发布钩子
+// 在几分钟后），所以每次异步运行读到的都是「手动、整项目」：自动报告会被
+// 暂停取消、从不发布，单漏洞报告出成整项目报告。
+type runSpec struct {
+	factID  string // 空 = 整项目报告
+	trigger trigger
+}
+
+// trigger 是报告的一次触发起态：登记通道与发布行为在类型里配死。可被暂停
+// 取消、却落盘后发布——这第四种组合构造不出来。
+//
+//	triggerManual — 手动出稿：走 Track（暂停可取消），落盘后不发布；
+//	triggerAuto   — 自动报告（StartVulnAuto/StartProjectAuto）：走 TrackAuto
+//	                （暂停不取消），落盘后经 OnAutoReady 发布；
+//	triggerEval   — 报告评测（StartEvalReport）：走 TrackAuto（暂停不取消），
+//	                OnAutoReady 永不调用——合成样本的报告绝不推到真实通道。
+type trigger int
+
+const (
+	triggerManual trigger = iota
+	triggerAuto
+	triggerEval
+)
+
+// pauseProof reports whether a project pause leaves this run alone. Only the
+// manual report is the pause's to stop.
+func (t trigger) pauseProof() bool {
+	return t != triggerManual
+}
+
+// publishes reports whether this trigger's ready report goes out through
+// OnAutoReady. Only the auto trigger publishes.
+func (t trigger) publishes() bool {
+	return t == triggerAuto
+}
+
+// trackFor 返回本次运行应使用的登记通道：自动与评测运行优先 TrackAuto
+// （暂停不取消，宿主接 TrackReviewRun 语义），手动/未配置时回落 Track。
+func (g *Generator) trackFor(t trigger) func(runID string, cancel context.CancelFunc) func() string {
+	if t.pauseProof() && g.TrackAuto != nil {
 		return g.TrackAuto
 	}
 	return g.Track
@@ -211,7 +257,15 @@ var ErrBusy = errors.New("已有报告在生成中")
 
 // Start reserves the generator and persists a run before returning its receipt.
 func (g *Generator) Start(ctx context.Context, onError func(error)) (string, error) {
-	return g.start(ctx, "", false, onError)
+	return g.start(ctx, runSpec{}, onError)
+}
+
+// StartEvalReport 以评测模式生成一份整项目报告：登记在「暂停不取消」通道上
+// （TrackAuto，未配置回落 Track，与自动运行同一规则），OnAutoReady 永不调用
+// ——评测的合成样本报告绝不推到真实通道。它是报告评测命令（zrcin-report-eval）
+// 的触发面，只在实例的评测模式下可达。
+func (g *Generator) StartEvalReport(ctx context.Context, onError func(error)) (string, error) {
+	return g.start(ctx, runSpec{trigger: triggerEval}, onError)
 }
 
 // StartVulnAuto 以单漏洞模式生成一份自动报告。factID 为空视为编程错误：
@@ -220,15 +274,15 @@ func (g *Generator) StartVulnAuto(ctx context.Context, factID string, onError fu
 	if strings.TrimSpace(factID) == "" {
 		return "", fmt.Errorf("单漏洞自动报告缺少目标事实 id")
 	}
-	return g.start(ctx, factID, true, onError)
+	return g.start(ctx, runSpec{factID: factID, trigger: triggerAuto}, onError)
 }
 
 // StartProjectAuto 以整项目模式生成一份自动报告。
 func (g *Generator) StartProjectAuto(ctx context.Context, onError func(error)) (string, error) {
-	return g.start(ctx, "", true, onError)
+	return g.start(ctx, runSpec{trigger: triggerAuto}, onError)
 }
 
-func (g *Generator) start(ctx context.Context, factID string, auto bool, onError func(error)) (string, error) {
+func (g *Generator) start(ctx context.Context, spec runSpec, onError func(error)) (string, error) {
 	if !g.reserve() {
 		return "", ErrBusy
 	}
@@ -243,18 +297,22 @@ func (g *Generator) start(ctx context.Context, factID string, auto bool, onError
 	}
 	go func() {
 		defer g.release()
-		// factID/auto 作为参数随这次运行走：曾经用共享字段+defer 复位，
-		// start 返回即复位、goroutine 才开始跑，TrackAuto 的选择永远落空——
-		// 自动报告全部错走会被暂停取消的通道（真实事故）。
-		_, err := g.generate(ctx, run, factID, auto)
-		if err != nil && onError != nil {
+		if _, err := g.generate(ctx, run, spec); err != nil && onError != nil {
 			onError(err)
 		}
 	}()
 	return run.ID, nil
 }
 
+// Generate writes one whole-project manual report synchronously and returns
+// its meta.
 func (g *Generator) Generate(ctx context.Context) (Meta, error) {
+	return g.generateRun(ctx, runSpec{})
+}
+
+// generateRun is the synchronous body of one run, for callers that need a
+// trigger other than manual without going through start's goroutine.
+func (g *Generator) generateRun(ctx context.Context, spec runSpec) (Meta, error) {
 	if !g.reserve() {
 		return Meta{}, ErrBusy
 	}
@@ -263,7 +321,7 @@ func (g *Generator) Generate(ctx context.Context) (Meta, error) {
 	if err != nil {
 		return Meta{}, err
 	}
-	return g.generate(ctx, run, "", false)
+	return g.generate(ctx, run, spec)
 }
 
 func (g *Generator) prepareRun() (model.Run, error) {
@@ -295,7 +353,7 @@ func (g *Generator) prepareRun() (model.Run, error) {
 	return g.Store.AddRun(model.Run{Node: nodeID, Purpose: "report"})
 }
 
-func (g *Generator) generate(ctx context.Context, run model.Run, factID string, auto bool) (Meta, error) {
+func (g *Generator) generate(ctx context.Context, run model.Run, spec runSpec) (Meta, error) {
 	fail := func(reason string) {
 		now := time.Now()
 		_, _ = g.Store.UpdateRun(run.ID, func(r *model.Run) {
@@ -335,7 +393,7 @@ func (g *Generator) generate(ctx context.Context, run model.Run, factID string, 
 	}()
 
 	facts := reportable(db.Facts)
-	facts, err = selectFacts(facts, factID)
+	facts, err = selectFacts(facts, spec.factID)
 	if err != nil {
 		fail(err.Error())
 		return Meta{}, err
@@ -362,8 +420,13 @@ func (g *Generator) generate(ctx context.Context, run model.Run, factID string, 
 		Findings:     len(facts),
 		RunID:        run.ID,
 	}
-	if factID != "" {
-		meta.VulnRef = factID
+	// has_replay 与下载端点同口径：现在数一遍写死进 report.json，之后证据
+	// 目录不再重读两次。
+	if replayRequests, err := ReplayRequests(dir, db); err == nil && len(replayRequests) > 0 {
+		meta.HasReplay = true
+	}
+	if spec.factID != "" {
+		meta.VulnRef = spec.factID
 	}
 	if err := writeMeta(dir, meta); err != nil {
 		fail(err.Error())
@@ -397,7 +460,7 @@ func (g *Generator) generate(ctx context.Context, run model.Run, factID string, 
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	settle := func() string { return "" }
-	if track := g.trackFor(auto); track != nil {
+	if track := g.trackFor(spec.trigger); track != nil {
 		settle = track(run.ID, cancel)
 	}
 	if g.Timeout > 0 {
@@ -419,7 +482,7 @@ func (g *Generator) generate(ctx context.Context, run model.Run, factID string, 
 	if runErr == nil {
 		skillName := skills.Report
 		prompt := BuildPrompt(len(facts), scope)
-		if factID != "" {
+		if spec.factID != "" {
 			skillName = skills.VulnReport
 			prompt = BuildSinglePrompt(scope)
 		}
@@ -518,7 +581,7 @@ func (g *Generator) generate(ctx context.Context, run model.Run, factID string, 
 	}
 	finished = true
 	recordRun(model.RunDone, "")
-	if auto && g.OnAutoReady != nil {
+	if spec.trigger.publishes() && g.OnAutoReady != nil {
 		g.OnAutoReady(meta)
 	}
 	return meta, nil

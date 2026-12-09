@@ -75,11 +75,11 @@ func TestSettingsOtelEnvClearAndKeep(t *testing.T) {
 func TestSettingsOtelEnvRejectsBadShapes(t *testing.T) {
 	h, _ := offlineRetentionHub(t)
 	for name, body := range map[string]string{
-		"foreign key":  `{"otel_env":{"CYBER_OTEL_PROJECT":"p"}}`,
-		"lowercase":    `{"otel_env":{"otel_service_name":"x"}}`,
-		"empty value":  `{"otel_env":{"OTEL_SERVICE_NAME":""}}`,
-		"newline":      `{"otel_env":{"OTEL_SERVICE_NAME":"a\nb"}}`,
-		"null":         `{"otel_env":null}`,
+		"foreign key":   `{"otel_env":{"CYBER_OTEL_PROJECT":"p"}}`,
+		"lowercase":     `{"otel_env":{"otel_service_name":"x"}}`,
+		"empty value":   `{"otel_env":{"OTEL_SERVICE_NAME":""}}`,
+		"newline":       `{"otel_env":{"OTEL_SERVICE_NAME":"a\nb"}}`,
+		"null":          `{"otel_env":null}`,
 		"not an object": `{"otel_env":["OTEL_SERVICE_NAME=x"]}`,
 	} {
 		rec := settingsPUT(t, h, body)

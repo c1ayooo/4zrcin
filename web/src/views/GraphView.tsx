@@ -66,6 +66,7 @@ import type { RuntimeTab } from '@/views/ExecutionEnv'
 import { api, gotoProject } from '@/lib/api'
 import { projectCloseoutGoal, projectPauseState } from '@/lib/project-controls'
 import { inboxBadge } from '@/lib/inbox-summary'
+import { modelFaultBadgeText, runWindowBadgeText } from '@/lib/run-window'
 import { useGraphSnapshot } from '@/lib/graph-data'
 import { useConsoleLocation, usePoll } from '@/lib/hooks'
 import type { AsyncState } from '@/lib/hooks'
@@ -155,7 +156,7 @@ type GroupID = (typeof GROUP_IDS)[number]
 type TabID = RuntimeTab | CommanderTab | EvidenceTab
 
 const RUNTIME_TABS = ['nodes', 'sessions', 'terminal', 'repl', 'toolbox', 'scans'] as const satisfies readonly RuntimeTab[]
-const COMMANDER_TABS = ['decisions', 'memory'] as const satisfies readonly CommanderTab[]
+const COMMANDER_TABS = ['decisions', 'memory', 'approvals'] as const satisfies readonly CommanderTab[]
 const EVIDENCE_TABS = ['evidence', 'traffic', 'assets'] as const satisfies readonly EvidenceTab[]
 
 const GROUP_TABS: Record<GroupID, { tabs: readonly TabID[]; default: TabID }> = {
@@ -188,6 +189,7 @@ const VIEW_ALIASES: Record<string, { view: ViewID; tab?: TabID }> = {
   commander: { view: 'commander' },
   decisions: { view: 'commander', tab: 'decisions' },
   memory: { view: 'commander', tab: 'memory' },
+  approvals: { view: 'commander', tab: 'approvals' },
   runtime: { view: 'runtime' },
   nodes: { view: 'runtime', tab: 'nodes' },
   terminal: { view: 'runtime', tab: 'terminal' },
@@ -733,6 +735,9 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
     : false
   // A closeout in flight is not "parked": resume resumes the closeout's outcome.
   const resumeBlocked = paused && resumeAction ? !resumeAction.enabled : false
+  const modelFaultPaused = paused && pauseKind === 'provider_fault'
+  const modelFaultLabel = modelFaultBadgeText(pauseKind, contract?.state.model_fault_class)
+  const runWindowLabel = runWindowBadgeText(pauseKind)
 
   // The board counters are a quiet meta line, not chips: label at 11px ink-3,
   // the number mono/tabular at ink-2, groups separated by a hairline. They sit
@@ -752,6 +757,16 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
   // outline/ghost so the header has one thing to click first.
   const controls = (
     <>
+      {runWindowLabel && (
+        <Badge size="sm" variant="warning" title={pauseReason} className="min-w-0">
+          <span className="min-w-0 truncate">{runWindowLabel}</span>
+        </Badge>
+      )}
+      {modelFaultLabel && (
+        <Badge size="sm" variant="warning" title={pauseReason} className="shrink-0">
+          {modelFaultLabel}
+        </Badge>
+      )}
       {commanderStoodBy && (
         <Badge size="sm" variant="warning" title={pauseReason} className="min-w-0">
           {/* The header's last yield before the untouchables: when the one-line

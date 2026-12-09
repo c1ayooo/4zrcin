@@ -11,7 +11,8 @@
 // the type ramp (11–12px, ink-2/ink-3) so the fact title above it keeps the
 // weight, and every review is one flat hairline row instead of a stack of cards.
 import { useMemo } from 'react'
-import { Badge, Callout, StatusIndicator } from '@cyber/ui'
+import { RotateCcw } from 'lucide-react'
+import { Badge, Button, Callout, StatusIndicator } from '@cyber/ui'
 import { fmtTime, statusKind, statusLabel } from '@/lib/format'
 import {
   claimReviewSummary,
@@ -20,14 +21,25 @@ import {
   reviewVersionLabel,
   sortReviewsNewestFirst,
 } from '@/lib/claim'
-import type { Fact, FactReview } from '@/lib/types'
+import type { Fact, FactRetest, FactReview } from '@/lib/types'
 
 export function FactClaimDetail({
   fact,
   reviews = [],
+  onPreviewEvidenceByID,
+  retest,
+  retestBusy = false,
+  onRetest,
 }: {
   fact: Fact
   reviews?: FactReview[]
+  /** 打开一条证据原文的现有预览入口（面板持有证据行与预览状态）；缺省时
+   *  命中行不显示入口。 */
+  onPreviewEvidenceByID?: (evidenceID: string) => void
+  /** 最新一次复测的台账行；缺省 = 还没有复测过。 */
+  retest?: FactRetest | null
+  retestBusy?: boolean
+  onRetest?: () => void
 }) {
   const summary = useMemo(() => claimReviewSummary(fact, reviews), [fact, reviews])
   const sortedReviews = useMemo(() => sortReviewsNewestFirst(reviews), [reviews])
@@ -110,6 +122,21 @@ export function FactClaimDetail({
             最近通过 {reviewVersionLabel(summary.proved.review)}
           </span>
         )}
+        {retest && <RetestBadge retest={retest} />}
+        {onRetest && (
+          <Button
+            size="sm"
+            variant="outline"
+            className="ml-auto"
+            disabled={retestBusy || retest?.status === 'in_progress'}
+            loading={retestBusy}
+            loadingLabel="排队中"
+            onClick={onRetest}
+          >
+            <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
+            发起复测
+          </Button>
+        )}
       </div>
       {sortedReviews.length === 0 ? (
         <div className="text-[12px] text-ink-3">没有核验记录</div>
@@ -155,6 +182,33 @@ export function FactClaimDetail({
                     复核 run {review.verifier_run}
                   </div>
                 )}
+                {review.quote_check && review.quote_check.items.length > 0 && (
+                  <div role="list" aria-label="引用核验" className="mt-1 space-y-0.5 border-t border-hairline pt-1">
+                    {review.quote_check.items.map((item, i) => (
+                      <div key={i} role="listitem" className="flex min-w-0 items-center gap-1.5">
+                        <code
+                          className="zrcin-break min-w-0 flex-1 truncate font-mono text-meta text-ink-2"
+                          title={item.quote}
+                        >
+                          {item.quote}
+                        </code>
+                        <Badge size="sm" variant={quoteVariant(item.verdict)} title={quoteTitle(item.verdict)}>
+                          {quoteLabel(item.verdict)}
+                        </Badge>
+                        {item.verdict === 'matched' && item.evidence_id && onPreviewEvidenceByID && (
+                          <button
+                            type="button"
+                            onClick={() => onPreviewEvidenceByID(item.evidence_id!)}
+                            title="打开命中的证据原文"
+                            className="shrink-0 font-mono text-meta text-ink-3 underline-offset-2 transition-colors hover:text-primary hover:underline"
+                          >
+                            证据
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )
           })}
@@ -162,6 +216,43 @@ export function FactClaimDetail({
       )}
     </div>
   )
+}
+
+/** 引用核验结论的语义色与文案：判定结果是语义色，不是装饰（UI DESIGN.md §2）。
+ *  未核验（无可比对证据或引用本身不可核验）不是失败，用 muted。 */
+function quoteVariant(verdict: string): 'success' | 'danger' | 'muted' {
+  switch (verdict) {
+    case 'matched':
+      return 'success'
+    case 'unmatched':
+      return 'danger'
+    default:
+      return 'muted'
+  }
+}
+
+function quoteLabel(verdict: string): string {
+  switch (verdict) {
+    case 'matched':
+      return '匹配'
+    case 'unmatched':
+      return '未匹配'
+    case 'not_checked':
+      return '未核验'
+    default:
+      return verdict
+  }
+}
+
+function quoteTitle(verdict: string): string {
+  switch (verdict) {
+    case 'matched':
+      return '逐字定位到证据正文'
+    case 'unmatched':
+      return '证据里找不到这段原文'
+    default:
+      return '没有可比对的证据，或引用本身不可核验'
+  }
 }
 
 function ClaimMeta({
@@ -187,5 +278,23 @@ function ClaimMeta({
         {value}
       </span>
     </>
+  )
+}
+
+/** 复测状态徽标：进行中是过程态（info），仍可复现与已修复是判定（danger/
+ *  success），无法确认是缺材料（muted）——与引用核验、核验记录的语义色同源。 */
+function RetestBadge({ retest }: { retest: FactRetest }) {
+  const meta: Record<string, { variant: 'info' | 'danger' | 'success' | 'muted'; label: string; title: string }> = {
+    in_progress: { variant: 'info', label: '复测中', title: '复测运行尚未出结论' },
+    reproduced: { variant: 'danger', label: '仍可复现', title: '复测结论：按原样仍可复现' },
+    fixed: { variant: 'success', label: '已修复', title: '复测结论：复现失败，指向修复生效' },
+    inconclusive: { variant: 'muted', label: '无法确认', title: '复测结论：无法执行或无法判断' },
+  }
+  const hit = meta[retest.status] ?? { variant: 'muted' as const, label: retest.status, title: retest.status }
+  const changed = retest.assertion_changed ? '；发起后断言已变，结论绑定发起时的版本' : ''
+  return (
+    <Badge size="sm" variant={hit.variant} title={`${hit.title}${changed}`}>
+      {hit.label}
+    </Badge>
   )
 }

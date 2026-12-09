@@ -34,7 +34,20 @@ export interface OperatorRequest {
   /** When the direction registered the wait; the inbox mixes every pending row by
    *  time. Absent on older servers, and such rows sort after the timed ones. */
   at?: string
-  request: { id: string; request: string; access_ids?: string[]; response?: string; resolution?: 'completed' | 'unavailable'; completed_at?: string }
+  request: { id: string; request: string; kind?: string; reason?: string; access_ids?: string[]; response?: string; resolution?: 'completed' | 'unavailable'; completed_at?: string }
+}
+
+/** The project's WAF identification policy (PUT /api/projects/{id}): two
+ *  status-code groups and the challenge-page features, all operator supplied.
+ *  null / absent = configured off: no identification, no pauses. */
+export interface WafPolicyConfig {
+  version: number
+  blocked_statuses?: number[]
+  rate_limited_statuses?: number[]
+  challenge_features?: string[]
+  /** Outbound minimum interval (ms) after a WAF identification; absent/0 =
+   *  no slowdown — the shell presets no number. */
+  slowdown_ms?: number
 }
 
 /** A project-level authorization ask (control state, not an intent wait). */
@@ -115,6 +128,36 @@ export interface OperatorInboxGuardrail {
   sessions?: Record<string, number>
 }
 
+/** One appended side-question row (docs/04「旁路提问」). */
+export interface SideQuestionRecord {
+  version: number
+  at: string
+  question: string
+  answer: string
+  omitted_tool_results: number
+  input_tokens: number
+  output_tokens: number
+  total_tokens: number
+}
+
+export interface SideQuestionAnswer {
+  /** The persisted record itself (server-computed version and time) — the
+   *  console appends it directly instead of deriving a version locally. */
+  record: SideQuestionRecord
+  text: string
+  omitted_tool_results: number
+  input_tokens: number
+  output_tokens: number
+  total_tokens: number
+  remaining: number
+}
+
+export interface SideQuestionList {
+  items: SideQuestionRecord[]
+  remaining: number
+  quota: number
+}
+
 /** One intercepted tool call waiting for an operator decision. */
 export interface GuardrailPendingItem {
   operation_id: string
@@ -157,6 +200,25 @@ export interface GuardrailResolveResult {
   operation_id: string
   approve: boolean
   attempts: number
+}
+
+/** One decision already made, read back verbatim from the run journals. */
+export interface GuardrailRecord {
+  time: string
+  run_id: string
+  session_id: string
+  operation_id?: string
+  /** Journaled with the decision; empty when no pending snapshot knew the operation (e.g. after a restart). */
+  tool?: string
+  arguments_text?: string
+  approve: boolean
+  reason?: string
+}
+
+/** GET /api/guardrail/records: one newest-first page plus whether older decisions exist. */
+export interface GuardrailRecordsPage {
+  records: GuardrailRecord[]
+  has_more: boolean
 }
 export interface NativeArtifact {
   ref: string; run_id: string; intent_id: string; result_id: string; event_id: string
@@ -761,6 +823,41 @@ export interface FactReview {
   notes?: string
   verifier_run?: string
   created_at: string
+  /** 复核侧的确定性旁证：结论文本里围栏代码块的逐行原文能否在通过完整性
+   *  校验的证据中逐字定位。缺省 = 没有提取到引用（旧记录或无围栏），不是
+   *  「查过都通过」。它不改裁决，只是记录上多一条结论。 */
+  quote_check?: FactQuoteCheck
+}
+
+/** 修复后复测的台账行（GET /api/facts/{id}/retests）。状态是封闭枚举：
+ *  in_progress / reproduced / fixed / inconclusive。 */
+export interface FactRetest {
+  id: string
+  fact_id: string
+  /** 发起时的断言版本——结论永远绑定它，即使断言后来变了。 */
+  assertion_version: number
+  status: 'in_progress' | 'reproduced' | 'fixed' | 'inconclusive' | string
+  started_at: string
+  finished_at?: string
+  run_id?: string
+  note?: string
+  assertion_changed?: boolean
+}
+
+export interface FactQuoteCheck {
+  matched: number
+  unmatched: number
+  not_checked: number
+  items: FactQuoteItem[]
+}
+
+export interface FactQuoteItem {
+  quote: string
+  verdict: 'matched' | 'unmatched' | 'not_checked' | string
+  /** 命中时的证据行 id 与字节偏移（End 不含）。 */
+  evidence_id?: string
+  start?: number
+  end?: number
 }
 
 /** Provider-reported token accounting. Fields absent/zero are not a measured 0
@@ -992,6 +1089,9 @@ export interface Run {
    *  park / handoff / restart / watchdog / operator / project_stop /
    *  worker_kill / pause / operator_wait / model_stall / round_timeout. */
   cancel_cause?: string
+  /** The dispatch carried the WAF outbound slowdown payload: this run is the
+   *  operator-resumed turn after a confirmed WAF stop. */
+  waf_slowdown?: boolean
   /** How the run died, recorded by the side that saw it die: transport (the link
    *  broke), intentional (the host closed on purpose), unknown (no reason). The
    *  console reads it; it never re-derives the class from error text. */
@@ -1609,7 +1709,16 @@ export interface ProjectNote {
 }
 
 export interface ProjectActions {
-  state: { paused: boolean; kind: string; reason?: string; restart_recovery_error?: string }
+  state: {
+    paused: boolean
+    kind: string
+    reason?: string
+    restart_recovery_error?: string
+    /** RFC3339, in the window's own offset; present only while kind is run_window. */
+    run_window_next_start?: string
+    /** The llmfail class behind a provider_fault pause: quota | timeout | auth. */
+    model_fault_class?: string
+  }
   facts: ProjectActionFacts
   actions: ProjectAction[]
   notes?: ProjectNote[]
@@ -1946,6 +2055,14 @@ export interface VulnEntry {
   /** dynamic|static, mirrored from the source fact; absent falls back to the
    *  fact default (dynamic), same as the graph inspector reads it. */
   proof?: 'dynamic' | 'static'
+  /** Operator-maintained CVSS 4.0 vector, stored in the normalized form the
+   *  server's Evaluate returns (default-valued metrics dropped). Score and
+   *  rating come from that one evaluation, so the three never disagree, and a
+   *  fact re-declaration never wipes them. */
+  cvss_vector?: string
+  cvss_score?: number
+  /** none|low|medium|high|critical */
+  cvss_rating?: string
   /** One independent review record copied from the project ledger. It is a
    *  record, not the entry's state: it changes no field of the entry. */
   review?: VulnReview
@@ -1962,6 +2079,10 @@ export interface ReportCheck {
   rule: string
   ok: boolean
   detail?: string
+  /** evidence_quotes only: the counts the console renders, so the文案 comes
+   *  from fields instead of parsing the free-form detail. */
+  quotes_total?: number
+  quotes_unmatched?: number
 }
 
 export interface ReportMeta {
@@ -1977,6 +2098,25 @@ export interface ReportMeta {
   findings: number
   run_id?: string
   checks?: ReportCheck[]
+  /** The evidence copies hold at least one full HTTP request packet, so the
+   *  replay.zip download is worth offering; stamped at generation time from
+   *  the same classifier the download endpoint re-runs. */
+  has_replay?: boolean
+  /** Which cited conclusions moved after a stale report was written (stale
+   *  reports only; ready/draft omit the field entirely). */
+  changed_facts?: ReportChangedFact[]
+  changed_facts_truncated?: boolean
+}
+
+/** One report citation that no longer matches the ledger. A fact the ledger
+ *  no longer holds carries removed: true and no ledger_version — 0 is not a
+ *  legal assertion version and must not stand in as one. */
+export interface ReportChangedFact {
+  fact: string
+  title?: string
+  report_version: number
+  ledger_version?: number
+  removed?: boolean
 }
 
 /**
@@ -2106,6 +2246,103 @@ export interface ReportPrecheck {
   evidence?: ReportEvidencePrecheck
 }
 
+// ---- 资产库（4zassets；docs/assets.md）----
+
+export type AssetCoverageState = 'tested' | 'untested' | 'outside'
+
+export interface AssetMember {
+  id: number
+  type: string
+  key: string
+  label: string
+  parent_id: number
+  /** 操作员定义的归属；0 = 未归属，unit 为其名。 */
+  unit_id?: number
+  unit?: string
+  attrs?: Record<string, unknown>
+  first_seen: string
+  last_seen: string
+  coverage?: AssetCoverageState
+  honeypot?: { summary?: string } & Record<string, unknown>
+}
+
+export interface AssetGroup {
+  asset: AssetMember
+  children: AssetMember[]
+}
+
+export interface AssetCoverage {
+  tested: number
+  untested: number
+  outside: number
+}
+
+export interface AssetMembersResponse {
+  groups: AssetGroup[]
+  coverage: AssetCoverage
+  truncated?: boolean
+}
+
+
+/** 操作员定义的归属单位（子公司 / 部门 / 业务线）。 */
+export interface AssetUnit {
+  id: number
+  name: string
+  created_at: string
+  assets: number
+}
+
+export interface AssetSourceRow {
+  project_id: string
+  fact_id: string
+  assert_ver: number
+  /** 断言事实声明的证据引用，原样列表。 */
+  evidence: string[]
+  status: 'active' | 'withdrawn'
+  observed_at: string
+}
+
+/** 实例资产库里的一个实体（store.Asset 的 JSON）。 */
+export interface LibraryAsset {
+  id: number
+  type: string
+  key: string
+  label: string
+  parent_id: number
+  /** 操作员定义的归属；0 = 未归属，unit 为其名。 */
+  unit_id?: number
+  unit?: string
+  attrs?: Record<string, unknown>
+  first_seen: string
+  last_seen: string
+}
+
+/** 实例资产库 GET /api/assets/tree 的一页。 */
+export interface AssetTreeResponse {
+  roots: { asset: LibraryAsset; children: LibraryAsset[] }[]
+  meta: { mirrored: number; skipped: number; failed: number }
+}
+
+export interface AssetReviewHit {
+  type: string
+  key: string
+  rule?: string
+  verdict?: string
+}
+
+export interface AssetCandidate {
+  id: number
+  origin: string
+  raw: unknown
+  status: 'pending' | 'evaluated' | 'registered' | 'dropped'
+  priority: number
+  reason?: string
+  enqueued?: boolean
+  evaluator?: string
+  evaluated_at?: string
+  review_hits?: AssetReviewHit[]
+}
+
 export interface ProjectInfo {
   id: string
   name: string
@@ -2123,6 +2360,24 @@ export interface ProjectInfo {
   /** This project's own commander round wall clock ("15m"); empty = inherit the
    *  instance --round-timeout, "0" = no cap (D91). */
   round_timeout?: string
+  /** The project's daily authorised execution window; absent = no window. The
+   *  server validates the shape (4zcontrol/runwindow.Validate) before storing. */
+  run_window?: RunWindowConfig
+  /** The manifest's own WAF identification policy, verbatim; the judgment side
+   *  re-validates it on read. Absent = configured off. */
+  waf_policy?: WafPolicyConfig | null
+  /** The stored policy failed its own validation (a hand-edited manifest): the
+   *  judgment answers nil and this carries why, so the panel can say the
+   *  stored value is not being enforced. */
+  waf_policy_error?: string
+}
+
+export interface RunWindowConfig {
+  version: number
+  enabled: boolean
+  start_time: string
+  pause_time: string
+  time_zone: string
 }
 
 /** Options accepted by project creation, applied before the first dispatch so the
@@ -2463,19 +2718,6 @@ export interface AccountUpdateResult {
   token: string
   expires_at: number
   user: { uid: number; username: string }
-}
-
-/** One honeypot badge: the ledger note's own summary, verbatim. */
-export interface AssetHoneypot {
-  target: string
-  note_id?: string
-  summary?: string
-}
-
-export interface AssetHost {
-  host: string
-  honeypot?: AssetHoneypot
-  ports: { port: string; summary?: string; honeypot?: AssetHoneypot }[]
 }
 
 export interface ImportResult {

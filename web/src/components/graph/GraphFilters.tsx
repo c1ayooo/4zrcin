@@ -63,6 +63,9 @@ export interface GraphFiltersProps {
   /** 冷热压暗开关：选中后把链路外的节点压暗（默认关，链路高亮与它各自独立）。 */
   coldDim: boolean
   onToggleColdDim: (next: boolean) => void
+  /** 折叠冷节点：终态分支不进画布（默认关，graph/cold-nodes.ts）。 */
+  collapseCold: boolean
+  onToggleCollapseCold: (next: boolean) => void
 }
 
 export function GraphFilters({
@@ -81,6 +84,8 @@ export function GraphFilters({
   onFocusFact,
   coldDim,
   onToggleColdDim,
+  collapseCold,
+  onToggleCollapseCold,
 }: GraphFiltersProps) {
   const [showOptions, setShowOptions] = useSessionState('graph.filterOptionsOpen', false)
   const [showDrawingOptions, setShowDrawingOptions] = useSessionState('graph.drawingOptionsOpen', false)
@@ -563,6 +568,20 @@ export function GraphFilters({
                 onChange={(e) => onToggleColdDim(e.target.checked)}
               />
               冷热压暗
+            </label>
+
+            <label
+              className="flex cursor-pointer items-center gap-2 text-caption text-ink-2 transition-colors hover:text-ink"
+              title="终态分支整体收起，不再进入画布；关闭后恢复"
+            >
+              <input
+                type="checkbox"
+                className="h-3.5 w-3.5 accent-primary"
+                aria-label="折叠冷节点"
+                checked={collapseCold}
+                onChange={(e) => onToggleCollapseCold(e.target.checked)}
+              />
+              折叠冷节点
             </label>
 
             <label

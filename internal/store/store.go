@@ -54,6 +54,7 @@ type DB struct {
 	// board/report/review never read it, and it does not enter the content
 	// digest.
 	ScanJobs []model.ScanJob `json:"scan_jobs,omitempty"`
+	Retests  []model.Retest  `json:"retests,omitempty"`
 	// Messages are participant-to-participant conversation. They share the
 	// atomic snapshot because idempotency and delivery state must survive a
 	// restart with the rest of the project, but they are not facts: board,
@@ -152,10 +153,11 @@ func (s *Store) evidenceURIsLocked(ids []string) []string {
 // the intent path. Schema 17 ledgers may still contain proposal rows the new
 // code must not reinterpret, so they are refused rather than migrated.
 // Schema 19 only adds row kinds (scan_job, scope_rules, egress_proxy) beside
-// the existing ones, so an 18 ledger reads as-is; the reverse is why the
-// version stamp exists — a build that does not know the rows refuses the whole
-// ledger with a named error instead of failing on an unknown row kind.
-const schemaVersion = 19
+// the existing ones, so an 18 ledger reads as-is. Schema 20 adds one more
+// (retest) the same way. The reverse direction is why the version stamp
+// exists — a build that does not know the rows refuses the whole ledger with
+// a named error instead of failing on an unknown row kind.
+const schemaVersion = 20
 
 const schemaMinReadable = 18
 

@@ -24,9 +24,12 @@ import (
 	"sync"
 	"time"
 
+	"github.com/c1ayooo/4zcontrol/runwindow"
+	"github.com/c1ayooo/4zcontrol/wafpolicy"
 	"github.com/c1ayooo/4znotify/notify"
 	"github.com/c1ayooo/4zrcin/internal/aopexec"
 	"github.com/c1ayooo/4zrcin/internal/api"
+	"github.com/c1ayooo/4zrcin/internal/assetsmirror"
 	"github.com/c1ayooo/4zrcin/internal/bundle"
 	"github.com/c1ayooo/4zrcin/internal/collab"
 	"github.com/c1ayooo/4zrcin/internal/decider"
@@ -51,6 +54,7 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/verifier"
 	"github.com/c1ayooo/4zrcin/internal/vulnlib"
 	"github.com/c1ayooo/4zrcin/internal/web"
+	"github.com/chainreactors/cyber/exts/4zfence/globalfence"
 	"google.golang.org/protobuf/types/known/anypb"
 )
 
@@ -76,6 +80,13 @@ type hubConfig struct {
 	// LocalHost is the `aiscan web` this process started. A settings change
 	// restarts it so the local node picks up the new model without a zrcin restart.
 	LocalHost *host.Host
+
+	// ReportEval mounts the report-eval command's operator-only endpoints
+	// (POST /api/eval/seed, POST /api/eval/report) on every project. It is
+	// the -report-eval startup flag and belongs on an isolated
+	// temporary-data-dir instance only: with it on, the command can seed
+	// synthetic facts and spend the instance's model budget.
+	ReportEval bool
 
 	// IOA tails the local host's IOA space and stores v1 application records
 	// for the console. It is read-only and optional (nil when not started).
@@ -111,6 +122,9 @@ type kit struct {
 	mux         *http.ServeMux
 	dec         *decider.Runner
 	cancel      context.CancelFunc
+	// ctx is the project's own context: the run-window watcher and the other
+	// per-project loops die with it (delete cancels, instance exit ends all).
+	ctx context.Context
 }
 
 type hub struct {
@@ -174,6 +188,9 @@ type hub struct {
 	// IM 通知：notifyStore 持通道配置（data/notify.json），notifier 是投递引擎。
 	// 两者都可能为 nil（配置文件不可写时降级为无通知，控制台相应报错）。
 	notifyStore *notify.Store
+	// assets is the instance asset library (4zassets), opened at start and
+	// shared by every project; nil = degraded start without a library.
+	assets      *assetsmirror.Service
 	deliveryLog *deliveryLog
 	notifier    *notify.Engine
 }
@@ -190,6 +207,22 @@ func newHub(ctx context.Context, cfg hubConfig, mgr *project.Manager,
 	}
 	// IM 通知（docs/notify.md）：配置在 data/notify.json，引擎是 hub 生命周期内的
 	// 一个 goroutine。打不开配置只降级为无通知，不阻断控制台启动。
+	// 资产库（docs/assets.md）：实例级派生索引，<data>/assets/assets.db。
+	// 打不开只降级为无资产库（资产接口 503），不阻断控制台启动；账本不受影响。
+	var assets *assetsmirror.Service
+	if svc, fresh, openErr := openAssetLibrary(cfg.DataDir); openErr != nil {
+		log.Printf("assets: 资产库打开失败：%v（本次启动没有资产库，账本不受影响）", openErr)
+	} else {
+		assets = svc
+		if fresh || assetLibraryNeedsBackfill(assets) {
+			// 首建回填后台跑：只读账本、只写派生库，完成才写标记；中途
+			// 崩溃下次启动按缺失的标记重跑（Mirror 幂等）。
+			go func() {
+				facts, projects := backfillLibrary(mgr, assets)
+				log.Printf("assets: 初始回填完成：%d 个项目 %d 条事实镜像进库", projects, facts)
+			}()
+		}
+	}
 	var notifyStore *notify.Store
 	var notifier *notify.Engine
 	ns, notifyErr := notify.OpenStore(filepath.Join(cfg.DataDir, "notify.json"))
@@ -239,6 +272,7 @@ func newHub(ctx context.Context, cfg hubConfig, mgr *project.Manager,
 		ioaClients:    map[string]*ioa.Client{},
 		modelLimits:   map[string]int{},
 		notifyStore:   notifyStore,
+		assets:        assets,
 		notifier:      notifier,
 		deliveryLog:   notifier.Sink.(*deliveryLog),
 	}
@@ -376,6 +410,10 @@ func (h *hub) attachBoot(p *project.Project) *kit {
 			k.srv.ResumeAfterRestart()
 		}
 	}
+	// The recovery may have resumed the project; the mount check sees the
+	// post-recovery state, so a project resumed outside its window starts
+	// paused with the run_window cause instead of executing outside it.
+	k.srv.CheckRunWindowMount()
 	return k
 }
 
@@ -402,6 +440,11 @@ func pauseKindReason(kind string) string {
 		// 只创建: nobody stopped a running engagement — it was chartered and
 		// deliberately left dormant. The way out is the explicit start.
 		return "新建项目尚未开始：点「继续项目」让指挥官跑第一轮"
+	case project.PauseKindRunWindow:
+		// The daily window closed while the project ran; the next window open
+		// resumes it on its own (internal/api/run_window.go). The sentence is
+		// the boot fallback: the live pause carries the exact next-start time.
+		return "运行窗口已到暂停时间：到启动时间会自动恢复；也可以手动继续"
 	case "", "unrecorded":
 		// No stored cause: a manifest written before the codes existed. Saying
 		// "the operator paused it" would invent the one fact we do not have.
@@ -428,6 +471,9 @@ func (h *hub) attach(p *project.Project) *kit {
 		// pause badge and append-and-continue switch on it, never on the prose.
 		k.srv.RestorePauseKind(kind)
 	}
+	// A project mounted outside its window starts paused (run_window); inside
+	// the window this is a no-op.
+	k.srv.CheckRunWindowMount()
 	return k
 }
 
@@ -460,6 +506,7 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 		srv.ChildPeaks = h.cfg.LocalHost.ChildPeakRSS
 	}
 	srv.Collab = h.cfg.Collab
+	srv.EvalMode = h.cfg.ReportEval
 	if h.settings != nil {
 		srv.ModelSettings = func() (string, string, int) { m := h.settings.Effective(); return m.Provider, m.Model, m.ContextWindow }
 		// The console assistant round (docs/04) calls the configured model
@@ -482,10 +529,19 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 		srv.RouteFailure = func(keyID, class, msg string) (bool, string) {
 			f := llmroute.FailureFromClass(class)
 			handled := h.route.HandleFailure(keyID, f, msg)
-			if !handled && (f == llmroute.FailureAuth || f == llmroute.FailureQuota) && h.route.exhaustedActive() {
+			if !handled && (f == llmroute.FailureAuth || f == llmroute.FailureQuota || f == llmroute.FailureTimeout) && h.route.exhaustedActive() {
 				return false, "账号链上全部可用账号均不可用"
 			}
 			return handled, ""
+		}
+		// The model-fault notification rides the same seam pattern: the API
+		// layer has no notifier, so the hub delivers. Payload text is built
+		// API-side and carries no provider error text.
+		srv.ModelFaultPauseNotify = func(title, summary string) {
+			if h.notifier == nil {
+				return
+			}
+			h.notifier.Emit(notify.EventModelFaultPause, p.ID, p.ID, title, summary, "high")
 		}
 	}
 	// The webshell ledger's sealer (docs/webshell.md): the key follows the
@@ -551,8 +607,27 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 	}
 	srv.Skills = h.cfg.Skills
 	srv.SkillsDir = h.cfg.SkillsDir
+	// The asset library rides the same seam as the verifier: the api layer
+	// declares the field, the hub supplies the instance-opened handle (nil on
+	// a degraded start; the asset endpoints answer 503 then).
+	srv.AssetLibrary = h.assets
+	// The instance red-line Set for the candidate registration review: the
+	// saved fence config through scope's WireSet, rebuilt per call so a
+	// settings save applies to the next review without a restart.
+	if h.settings != nil {
+		srv.FenceSet = func() *globalfence.Set {
+			if fence, ok := h.settings.Fence(); ok {
+				set := fence.WireSet()
+				return &set
+			}
+			return nil
+		}
+	}
 	// Hub 配置视图拨同一条管理端点（设置 → 模型连接的「Hub 实际生效的值」）。
 	srv.HubConfigLink = h.settingsOnlineLink
+	// 旁路提问次数（每个执行 run 一个预算，docs/04「旁路提问」）：预算的唯一主人是外壳。
+	// nil-safe：设置存储未初始化时 Store 侧回默认值，功能不静默关闭。
+	srv.SideQuestionQuota = func() int { return h.settings.SideQuestionQuota() }
 	if h.cfg.MaxEvidence > 0 {
 		srv.Ingest.MaxEvidence = h.cfg.MaxEvidence
 	}
@@ -574,6 +649,12 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 		vf.Timeout = h.cfg.Timeout
 		vf.Skills = h.cfg.Skills
 		vf.Track = srv.TrackReviewRun
+		// 复测是对外执行：窗口关闭与项目暂停都会取消它（与复核 D137 的豁免
+		// 相反——复核是操作员触发的只读重证）。取消收口走「无法确认」路径。
+		vf.TrackRetest = srv.TrackRetestRun
+		// 登记之后再核一次发起闸：窗口恰好关在 202 与登记之间时，取消快照
+		// 已经跑过，靠这次核对挡住对外执行。
+		vf.RetestGate = srv.RetestGate
 		// The review is a run like any other: it writes the same event journal,
 		// so the console can show what it executed and what it cost (D138).
 		vf.Log = srv.OpenPurposeRunLog
@@ -604,6 +685,14 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 				return verifier.ReadCredential{APIBase: h.cfg.APIBase, ProjectID: p.ID, Token: token}, nil
 			}
 			vf.ReleaseRead = h.cfg.Collab.RevokeRun
+		}
+		// 重启收口：上一个进程留下的进行中复测行按「无法确认」结案。此时
+		// 本项目还没有运行在跑，收口不会误伤；失败只记日志——一条遗留行
+		// 不该挡住项目启动。
+		if closed, err := vf.RestoreRetests(); err != nil {
+			log.Printf("project %s：复测重启收口部分失败（已收 %d）：%v", p.ID, closed, err)
+		} else if closed > 0 {
+			log.Printf("project %s：重启收口 %d 条进行中的复测（无法确认）", p.ID, closed)
 		}
 		// Verifier is built for operator-triggered manual fact verification.
 		srv.Verifier = vf
@@ -639,6 +728,12 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 	// the library without a second write path.
 	p.Store.OnFact(func(f model.Fact, uris []string) {
 		h.recordVuln(p, srv, f, uris)
+		// The asset mirror is the second consumer of this single hook slot:
+		// it swallows its own failures (derived index), the fact is already
+		// durable (internal/assetsmirror).
+		if h.assets != nil {
+			h.assets.MirrorFact(p.ID, f, uris)
+		}
 	})
 	p.Store.OnReview(func(f model.Fact, _ model.Review) {
 		uris := make([]string, 0, len(f.EvidenceIDs))
@@ -694,7 +789,7 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 	srv.Register(mux)
 	mux.HandleFunc("GET /{$}", web.Index())
 
-	k := &kit{proj: p, srv: srv, mux: mux, cancel: cancel}
+	k := &kit{proj: p, srv: srv, mux: mux, cancel: cancel, ctx: ctx}
 
 	// IOA-native mail that was saved while a participant had no live run rides
 	// that participant's next prompt. The closure binds this kit: participant
@@ -809,8 +904,29 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 	if k.dec != nil {
 		k.dec.Start(ctx)
 	}
+	armRunWindow(k, p)
 
 	return k
+}
+
+// armRunWindow loads the manifest's run window into the runtime and starts
+// the per-project watcher on the kit context. The settings API validates
+// before storing, but a hand-edited manifest can still carry an invalid
+// window: it is ignored with a log line instead of refusing the project, and
+// an absent one arms nothing. The mount check itself runs in the attach
+// paths, after the boot recovery had its say.
+func armRunWindow(k *kit, p *project.Project) {
+	var schedule *runwindow.Schedule
+	if cfg := p.RunWindow; cfg != nil {
+		sched, err := runwindow.Validate(*cfg)
+		if err != nil {
+			log.Printf("project %s: 运行窗口配置无效，按未配置处理：%v", p.ID, err)
+		} else {
+			schedule = &sched
+		}
+	}
+	k.srv.SetRunWindow(schedule, nil)
+	go k.srv.WatchRunWindow(k.ctx)
 }
 
 // factNode is where the fact was observed: the node of the run behind its
@@ -1091,10 +1207,14 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.serveGatewaySettings(w, r)
 	case r.URL.Path == "/api/settings/redlines":
 		h.serveRedlines(w, r)
+	case r.URL.Path == "/api/settings/side-question":
+		h.serveSideQuestionSettings(w, r)
 	case r.URL.Path == "/api/notify" || strings.HasPrefix(r.URL.Path, "/api/notify/"):
 		h.serveNotify(w, r)
 	case r.URL.Path == "/api/egress":
 		h.serveEgress(w, r)
+	case strings.HasPrefix(r.URL.Path, "/api/assets"):
+		h.serveAssets(w, r)
 	case r.URL.Path == "/api/runtime-settings":
 		h.serveRuntimeSettings(w, r)
 	case r.URL.Path == "/api/models":
@@ -1154,8 +1274,12 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.serveExport(w, r)
 	case r.URL.Path == "/api/vulns":
 		h.serveVulns(w, r)
+	// /api/vulns/evidence/ must be matched before the generic /api/vulns/{id}
+	// prefix below, so a library evidence path never reads as an entry id.
 	case strings.HasPrefix(r.URL.Path, "/api/vulns/evidence/"):
 		h.serveVulnEvidence(w, r)
+	case strings.HasPrefix(r.URL.Path, "/api/vulns/") && strings.HasSuffix(r.URL.Path, "/vector"):
+		h.serveVulnVector(w, r)
 	case strings.HasPrefix(r.URL.Path, "/static/"):
 		h.static.ServeHTTP(w, r)
 	case r.URL.Path == "/":
@@ -1836,6 +1960,17 @@ type projectInfo struct {
 	// string like "15m"); empty means "inherit the instance --round-timeout"
 	// and "0" means unlimited (D91).
 	RoundTimeout string `json:"round_timeout,omitempty"`
+	// RunWindow is the project's daily authorised execution window as stored
+	// (4zcontrol/runwindow Config); absent means no window. The settings page
+	// restores its form from this.
+	RunWindow *runwindow.Config `json:"run_window,omitempty"`
+	// WafPolicy is the manifest's own WAF identification policy, carried
+	// verbatim (nil = configured off); the judgment re-validates it on read.
+	WafPolicy *wafpolicy.Config `json:"waf_policy,omitempty"`
+	// WafPolicyError is the validation failure of that stored policy, when it
+	// fails its own checks (a hand-edited manifest): the panel shows the
+	// stored value is not being enforced, and why.
+	WafPolicyError string `json:"waf_policy_error,omitempty"`
 }
 
 func (h *hub) info(p *project.Project) projectInfo {
@@ -1852,6 +1987,13 @@ func (h *hub) info(p *project.Project) projectInfo {
 		MaxRunsEffective: h.cfg.MaxRuns,
 	}
 	out.RoundTimeout = p.RoundTimeoutRaw()
+	out.RunWindow = p.RunWindow
+	out.WafPolicy = p.WafPolicyRaw()
+	if out.WafPolicy != nil {
+		if _, err := p.WafPolicyOf(); err != nil {
+			out.WafPolicyError = err.Error()
+		}
+	}
 	if v, ok := p.MaxRunsOverride(); ok {
 		out.MaxRuns = &v
 		out.MaxRunsEffective = v
@@ -2372,6 +2514,15 @@ func (h *hub) updateProject(w http.ResponseWriter, r *http.Request, id string) {
 		Description  *string         `json:"description"`
 		MaxRuns      json.RawMessage `json:"max_runs"`
 		RoundTimeout *string         `json:"round_timeout"`
+		// RunWindow is the daily authorised execution window; absent leaves it
+		// untouched, null clears it, an object must pass runwindow.Validate or
+		// the whole save is a 400 with the previous window still in place.
+		RunWindow json.RawMessage `json:"run_window"`
+		// WafPolicy rides the same optional-field contract: an object is
+		// validated and saved, null restores "configured off", an omitted
+		// field keeps whatever the manifest holds. The judgment consumes it
+		// on the shell; nothing is pushed to nodes.
+		WafPolicy json.RawMessage `json:"waf_policy"`
 		// Retired model selectors: parsed only so an old client gets a clear 400
 		// instead of having the field silently ignored by the external gateway.
 		WorkerProfile *string `json:"worker_profile"`
@@ -2415,6 +2566,43 @@ func (h *hub) updateProject(w http.ResponseWriter, r *http.Request, id string) {
 		if _, _, err := project.ParseRoundTimeout(*req.RoundTimeout); err != nil {
 			writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
 			return
+		}
+	}
+	var runWindow *runwindow.Config
+	var runWindowSchedule *runwindow.Schedule
+	if len(req.RunWindow) > 0 {
+		if strings.TrimSpace(string(req.RunWindow)) == "null" {
+			// Explicit clear: nothing armed, nothing stored.
+		} else {
+			if err := json.Unmarshal(req.RunWindow, &runWindow); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"error": "run_window 不是合法的 JSON 对象"})
+				return
+			}
+			sched, err := runwindow.Validate(*runWindow)
+			if err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+				return
+			}
+			runWindowSchedule = &sched
+		}
+	}
+	// waf_policy validates whole before anything persists, like the other
+	// fields: a bad later field must not leave an earlier setting applied.
+	var wafCfg *wafpolicy.Config
+	if len(req.WafPolicy) > 0 {
+		if string(req.WafPolicy) == "null" {
+			wafCfg = nil
+		} else {
+			cfg := wafpolicy.Config{}
+			if err := json.Unmarshal(req.WafPolicy, &cfg); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"error": "waf_policy 不是合法对象：" + err.Error()})
+				return
+			}
+			if _, err := wafpolicy.Validate(cfg); err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+				return
+			}
+			wafCfg = &cfg
 		}
 	}
 	// Scope and description are the project documents. Editing them here would
@@ -2464,6 +2652,38 @@ func (h *hub) updateProject(w http.ResponseWriter, r *http.Request, id string) {
 	}
 	if req.RoundTimeout != nil {
 		if err := h.mgr.SetRoundTimeout(id, *req.RoundTimeout); err != nil {
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
+			return
+		}
+	}
+	if len(req.RunWindow) > 0 {
+		var stored *runwindow.Config
+		if strings.TrimSpace(string(req.RunWindow)) != "null" {
+			stored = runWindow
+		}
+		if err := h.mgr.SetRunWindow(id, stored); err != nil {
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
+			return
+		}
+		// The watcher reads the armed schedule through the server. Clearing it
+		// (nil) re-judges immediately under an empty table: a run_window pause
+		// is released at once — runtime and manifest both — while a pause any
+		// other path wrote stays exactly as it was.
+		if k := h.kit(id); k != nil {
+			var armed *runwindow.Schedule
+			if stored != nil {
+				armed = runWindowSchedule
+			}
+			k.srv.SetRunWindow(armed, nil)
+			// One immediate judge under the new table (baseline reset to the
+			// current verdict): a cleared or disabled window releases its own
+			// pause at once, a window that just closed pauses at once — no
+			// dead "paused by the window, no window" state.
+			k.srv.ApplyRunWindowChange()
+		}
+	}
+	if len(req.WafPolicy) > 0 {
+		if err := h.mgr.SetWafPolicy(id, wafCfg); err != nil {
 			writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
 			return
 		}
@@ -2761,6 +2981,44 @@ func (h *hub) serveVulns(w http.ResponseWriter, r *http.Request) {
 		"total":   h.vulns.Len(),
 		"matched": h.vulns.Count(project, q),
 	})
+}
+
+// serveVulnVector is the operator's write path for one entry's CVSS vector
+// (PUT /api/vulns/{id}/vector). The library validates and stores the
+// normalized vector with its score and rating; the saved entry comes back so
+// the console can render exactly what was stored instead of re-deriving it.
+// An invalid vector is a 400 carrying the library's reason — the operator
+// typed it and must see why it did not stick; an unknown id is a 404.
+func (h *hub) serveVulnVector(w http.ResponseWriter, r *http.Request) {
+	if h.vulns == nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": "漏洞库未启用"})
+		return
+	}
+	if r.Method != http.MethodPut {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "只支持 PUT"})
+		return
+	}
+	id := strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/api/vulns/"), "/vector")
+	if id == "" {
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": "没有这个条目"})
+		return
+	}
+	var in struct {
+		Vector string `json:"vector"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&in); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "请求体不是 JSON：需要 vector 字段"})
+		return
+	}
+	entry, err := h.vulns.SetVector(id, in.Vector)
+	switch {
+	case errors.Is(err, vulnlib.ErrNotFound):
+		writeJSON(w, http.StatusNotFound, map[string]any{"error": err.Error()})
+	case err != nil:
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error()})
+	default:
+		writeJSON(w, http.StatusOK, entry)
+	}
 }
 
 // serveVulnEvidence streams one evidence copy from the vulnerability library.

@@ -309,6 +309,78 @@ func TestOperatorInboxGuardrailNeverChecked(t *testing.T) {
 	}
 }
 
+// resolve 成功时，日志事件必须补上工具名与参数文本——否则事后查不到「审批过
+// 什么」。数据来源是本会话最近一次待审批快照里同一 operation_id 的那一项；
+// 快照里没有（重启后、或换了 operation）就留空，不猜。
+func TestGuardrailResolveJournalsToolAndArguments(t *testing.T) {
+	hub := &guardrailHub{t: t, pending: []*guardrail.Review{pendingReview()}}
+	s, _, logPath, _ := guardrailServer(t, hub)
+	prime := httptest.NewRecorder()
+	s.guardrailPending(prime, httptest.NewRequest(http.MethodGet, "/api/guardrail/pending?session=sess-1", nil))
+
+	body := `{"session_id":"sess-1","operation_id":"op-1","approve":true,"reason":"授权测试"}`
+	req := httptest.NewRequest(http.MethodPost, "/api/guardrail/resolve", strings.NewReader(body))
+	rec := httptest.NewRecorder()
+	s.guardrailResolve(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("resolve = %d %s", rec.Code, rec.Body.String())
+	}
+	raw, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var journaled bool
+	for _, line := range strings.Split(string(raw), "\n") {
+		var ev guardrailJournalEvent
+		if json.Unmarshal([]byte(line), &ev) != nil || ev.Action != "resolve" {
+			continue
+		}
+		journaled = true
+		if ev.Tool != "bash" {
+			t.Fatalf("resolve event lost the tool name: %+v", ev)
+		}
+		if !strings.Contains(ev.ArgumentsText, "nmap") {
+			t.Fatalf("resolve event lost the arguments text: %+v", ev)
+		}
+	}
+	if !journaled {
+		t.Fatalf("no resolve event in %s", raw)
+	}
+}
+
+// 快照里没有这一项时（服务重启后操作员处理积压、或 operation 对不上），两个
+// 字段必须留空：宁可记录贫瘠，也不把猜来的工具名写进审计。
+func TestGuardrailResolveWithoutSnapshotLeavesFieldsEmpty(t *testing.T) {
+	hub := &guardrailHub{t: t, pending: []*guardrail.Review{pendingReview()}}
+	s, _, logPath, _ := guardrailServer(t, hub)
+	// 不 prime：没有待审批快照。operation 也故意用快照里没有的 id。
+	body := `{"session_id":"sess-1","operation_id":"op-unseen","approve":false}`
+	req := httptest.NewRequest(http.MethodPost, "/api/guardrail/resolve", strings.NewReader(body))
+	rec := httptest.NewRecorder()
+	s.guardrailResolve(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("resolve = %d %s", rec.Code, rec.Body.String())
+	}
+	raw, err := os.ReadFile(logPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var journaled bool
+	for _, line := range strings.Split(string(raw), "\n") {
+		var ev guardrailJournalEvent
+		if json.Unmarshal([]byte(line), &ev) != nil || ev.Action != "resolve" {
+			continue
+		}
+		journaled = true
+		if ev.Tool != "" || ev.ArgumentsText != "" {
+			t.Fatalf("fields must stay empty without a snapshot: %+v", ev)
+		}
+	}
+	if !journaled {
+		t.Fatalf("no resolve event in %s", raw)
+	}
+}
+
 func TestGuardrailResolveApprove(t *testing.T) {
 	hub := &guardrailHub{t: t, pending: []*guardrail.Review{pendingReview()}}
 	s, _, logPath, _ := guardrailServer(t, hub)

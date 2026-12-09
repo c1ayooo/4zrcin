@@ -6,6 +6,7 @@ import {
   Callout,
   Chip,
   EmptyState,
+  Input,
   ScrollArea,
   Select,
   SelectContent,
@@ -552,6 +553,13 @@ export function Vulns({
           if (selected) void verifyRow(selected)
         }}
         onPreviewEvidence={(path) => setEvidencePreview(vulnEvidencePreviewFile(path))}
+        onVectorSaved={(saved) => {
+          // 保存后的整条条目（规范化向量、分数、等级）替换列表里的那一份，
+          // 详情与列表看到的就是落库的。
+          if (list.data) {
+            list.setData({ ...list.data, vulns: list.data.vulns.map((v) => (v.id === saved.id ? saved : v)) })
+          }
+        }}
       />
       {/* 预览叠在详情之上：关闭预览仍回到同一条漏洞，不读写 ?vuln=。 */}
       <EvidencePreview
@@ -595,6 +603,7 @@ function VulnSheet({
   onOpenChange,
   onVerify,
   onPreviewEvidence,
+  onVectorSaved,
 }: {
   vuln: VulnEntry | null
   verifyState?: 'busy' | 'queued'
@@ -602,10 +611,17 @@ function VulnSheet({
   onOpenChange: (open: boolean) => void
   onVerify: () => void
   onPreviewEvidence: (path: string) => void
+  onVectorSaved: (entry: VulnEntry) => void
 }) {
   const review = vuln?.review
   const evidence = vuln?.evidence ?? []
   const dropped = vuln?.evidence_dropped ?? []
+  // 评分由操作员填写：失焦或回车才保存——向量长、度量名大小写敏感，防抖
+  // 会在输入半截时就发出 400；显式保存让错误只出现在输入完成后。非法向量
+  // 的原因显示在输入框旁，输入原样保留，不静默清空。
+  const [vectorDraft, setVectorDraft] = useState(vuln?.cvss_vector ?? '')
+  const [vectorBusy, setVectorBusy] = useState(false)
+  const [vectorError, setVectorError] = useState('')
   // 项目还在才给事实图链接：orphaned 条目背后没有项目页可打开。图里的节点 id
   // 带类型前缀（f:<事实 id>），hash 必须照它的选法写，否则打开后不会选中。
   const graphHref =
@@ -617,6 +633,29 @@ function VulnSheet({
   const verifyEligible =
     !!vuln && vuln.project_id !== '' && !vuln.orphaned && !vuln.withdrawn
   const showActions = verifyEligible || graphHref !== '' || verifyError !== ''
+
+  // 打开另一条时输入跟着那一条走；服务端返回的规范化向量回填输入框，操作员
+  // 看到的就是落库的那份。
+  useEffect(() => {
+    setVectorDraft(vuln?.cvss_vector ?? '')
+    setVectorError('')
+  }, [vuln?.id, vuln?.cvss_vector])
+
+  async function saveVector() {
+    if (!vuln || vectorBusy) return
+    if (vectorDraft === (vuln.cvss_vector ?? '')) return
+    setVectorBusy(true)
+    setVectorError('')
+    try {
+      const saved = await api.vulnSetVector(vuln.id, vectorDraft)
+      onVectorSaved(saved)
+      setVectorDraft(saved.cvss_vector ?? '')
+    } catch (e) {
+      setVectorError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setVectorBusy(false)
+    }
+  }
 
   return (
     <DetailSheet
@@ -691,6 +730,39 @@ function VulnSheet({
                       {`proof:${vuln.proof ?? 'dynamic'}`}
                     </MetaItem>
                   </dl>
+                </section>
+
+                <section className="space-y-2">
+                  <h3 className="zrcin-section-title">评分</h3>
+                  <div className="flex items-center gap-2">
+                    <Input
+                      value={vectorDraft}
+                      onChange={(ev) => setVectorDraft(ev.target.value)}
+                      onBlur={() => void saveVector()}
+                      onKeyDown={(ev) => {
+                        if (ev.key === 'Enter') void saveVector()
+                      }}
+                      disabled={vectorBusy}
+                      placeholder="CVSS:4.0/AV:N/…"
+                      aria-label="CVSS 向量"
+                      className="zrcin-mono min-w-0 flex-1"
+                    />
+                    {(vuln.cvss_score ?? 0) > 0 && (
+                      <span className="zrcin-nums shrink-0 font-mono text-ui text-ink" title="CVSS 分数">
+                        {vuln.cvss_score?.toFixed(1)}
+                      </span>
+                    )}
+                    {vuln.cvss_rating && (
+                      <Badge size="sm" variant={severityVariant(vuln.cvss_rating)}>
+                        {severityLabel(vuln.cvss_rating)}
+                      </Badge>
+                    )}
+                  </div>
+                  {vectorError && (
+                    <p role="alert" className="zrcin-break text-caption text-destructive">
+                      {vectorError}
+                    </p>
+                  )}
                 </section>
 
                 <section

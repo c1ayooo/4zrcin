@@ -221,6 +221,18 @@ func (s *Server) registerAgent(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/traffic/flow", s.httpFlow)
 	mux.HandleFunc("GET /api/kb", s.worldKB)
 	mux.HandleFunc("POST /api/kb/candidates", s.nominateWorldKB)
+	// Asset library participant face (docs/assets.md): read-only search
+	// scoped to this project plus the candidate evaluation entry. No
+	// register here — registration runs the scope review, which is an
+	// operator decision on the project face.
+	mux.HandleFunc("GET /api/assets", func(w http.ResponseWriter, r *http.Request) {
+		s.searchAssets(w, s.Project.ID, r)
+	})
+	mux.HandleFunc("GET /api/assets/candidates", s.listAssetCandidates)
+	mux.HandleFunc("POST /api/assets/candidates/{id}/evaluate", s.evaluateAssetCandidate)
+	mux.HandleFunc("GET /api/assets/{id}", func(w http.ResponseWriter, r *http.Request) {
+		s.assetDetail(w, r, s.Project.ID)
+	})
 	s.registerActions(mux)
 	s.registerResourceRoutes(mux)
 	s.registerFocusRoutes(mux)

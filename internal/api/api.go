@@ -25,8 +25,12 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/c1ayooo/4zcontrol/llmfail"
+	"github.com/c1ayooo/4zcontrol/runwindow"
+	"github.com/c1ayooo/4zrcin/internal/aop"
 	"github.com/c1ayooo/4zrcin/internal/aopexec"
 	"github.com/c1ayooo/4zrcin/internal/assets"
+	"github.com/c1ayooo/4zrcin/internal/assetsmirror"
 	"github.com/c1ayooo/4zrcin/internal/board"
 	"github.com/c1ayooo/4zrcin/internal/bundle"
 	"github.com/c1ayooo/4zrcin/internal/collab"
@@ -48,7 +52,9 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/store"
 	"github.com/c1ayooo/4zrcin/internal/traffic"
 	"github.com/c1ayooo/4zrcin/internal/verifier"
+	"github.com/c1ayooo/4zrcin/internal/wafwatch"
 	"github.com/c1ayooo/4zwebshell/webshell"
+	"github.com/chainreactors/cyber/exts/4zfence/globalfence"
 	"google.golang.org/protobuf/types/known/anypb"
 )
 
@@ -171,10 +177,35 @@ type Server struct {
 	// SkillsDir is where a dispatch resolves skill names from. It is
 	// instance-level, not project-level: house style is not an engagement.
 	SkillsDir string
+	// EvalMode mounts the report-eval command's operator-only endpoints
+	// (POST /api/eval/seed, POST /api/eval/report). It is the -report-eval
+	// startup flag, meant for an isolated temporary-data-dir instance; a real
+	// instance runs with it off and answers 404 on both routes.
+	EvalMode bool
 	// HubConfigLink dials the local host's management endpoint for the Hub
 	// configuration view and its connectivity test (hubconfig.go). nil answers
 	// 503 host_unavailable — the console renders a state, not a failure.
 	HubConfigLink HubConfigLink
+	// SideQuestionQuota reads the instance setting「旁路提问次数」
+	// (sidequestion.go). nil answers the factory default (10), so a bare test
+	// server or an uninitialized settings store does not silently close the
+	// feature.
+	SideQuestionQuota func() int
+	// SideQuestionTimeout bounds one side-question exchange (dial plus the
+	// node's completion). New() sets the default (120s — the host face's own
+	// cap, harness 4zsidequestion.go 的 sideQuestionTimeout); tests shorten
+	// it. The ask path never runs without a bound: a hung node would
+	// otherwise hold the per-run lock forever (sidequestion.go 丙-4).
+	SideQuestionTimeout time.Duration
+
+	// sideQuestionMus / sideQuestionLocks serialize one run's side-question
+	// ask loop (U1): the quota check and the record append must not race the
+	// model dial. Created lazily per run id; guarded by sideQuestionMus.
+	// The map only grows — one mutex per run id ever asked, never cleaned
+	// (丙-2)：条目量与执行 run 数相当、每个只有一把 mutex，清理需要挂进 run
+	// 收尾的接缝，得不偿失。
+	sideQuestionMus   sync.Mutex
+	sideQuestionLocks map[string]*sync.Mutex
 	// Say injects text into a live AOP session. The hub wires it to the host's
 	// embedded IOA server; nil means this instance has no say channel (audit
 	// only, or a harness without IOA).
@@ -265,6 +296,38 @@ type Server struct {
 	// RouteCurrentKey reports the account the route manager believes the node
 	// is running, so a run can freeze which key it started on.
 	RouteCurrentKey func() string
+	// ModelFaultPauseNotify fires once when the project registers a model-fault
+	// pause (4zcontrol/llmfail classes; one event per consecutive same-class
+	// failure, reset on resume). The hub points it at the notifier; nil (tests,
+	// minimal builds) skips the notification without affecting the pause.
+	ModelFaultPauseNotify func(title, summary string)
+	// modelFaultDedupe keeps the one-announcement-per-consecutive-failure
+	// state; it resets wherever the project un-pauses (setProjectPausedKind).
+	modelFaultDedupe llmfail.Dedupe
+	// modelFaultClass is the llmfail class behind the current provider_fault
+	// pause ("quota"/"timeout"/"auth"). Runtime memory on purpose: the pause
+	// itself is not persisted, so neither is its class; cleared wherever the
+	// project un-pauses.
+	modelFaultClassMu sync.Mutex
+	modelFaultClass   string
+	// runWindow holds the project's validated daily window; nil or disabled
+	// means unrestricted. runWindowLastAllowed is the previous verdict, so the
+	// watcher reacts to transitions instead of re-pausing on every tick;
+	// runWindowNow is injectable so tests drive the clock (internal/api/
+	// run_window.go).
+	runWindowMu          sync.Mutex
+	runWindow            *runwindow.Schedule
+	runWindowLastAllowed bool
+	runWindowNow         func() time.Time
+	// AssetLibrary is the instance asset library handle (4zassets), opened by
+	// the hub and shared by every project. nil means the library is
+	// unavailable this process (open failure is degraded, never fatal): the
+	// asset endpoints answer 503 instead of pretending to serve.
+	AssetLibrary *assetsmirror.Service
+	// FenceSet reports the instance red-line Set (the saved fence config run
+	// through scope's WireSet). nil when this instance has no red-line
+	// config; the candidate registration review skips it then.
+	FenceSet func() *globalfence.Set
 	// runKeys freezes, per run, the key the dispatch actually used; a failure
 	// is attributed to it, never to a switch still queued behind the push.
 	runKeysMu sync.Mutex
@@ -611,6 +674,10 @@ func New(st *store.Store, ex executor.Executor, dataDir, caseRoot string) *Serve
 		// Server literal keeps 0 (disabled) unless the field is set, so tests
 		// construct exactly the behaviour they assert.
 		ModelStallLimit: configuredModelStallLimit(),
+
+		// 旁路问答的完成上限（见字段注释；bare literal 由 ask 路径回落到同
+		// 一常量，永远不会没有上限）。
+		SideQuestionTimeout: sideQuestionCompletionTimeout,
 	}
 	if s.Metrics != nil && st != nil {
 		// A process restart recreates this recorder; the harness sessions named
@@ -709,12 +776,27 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/access/{id}/lease", s.browserLease)
 	mux.HandleFunc("DELETE /api/access/{id}", s.deleteAccess)
 	mux.HandleFunc("GET /api/access/{id}/material", s.accessMaterial)
+	// Asset library project face (docs/assets.md): membership grouped by root
+	// asset with the three-state coverage, and the candidate lifecycle. The
+	// literal paths must stay ahead of the {id} pattern.
+	mux.HandleFunc("GET /api/assets/members", s.listAssetMembers)
+	mux.HandleFunc("GET /api/assets/candidates", s.listAssetCandidates)
+	mux.HandleFunc("POST /api/assets/candidates/{id}/evaluate", s.evaluateAssetCandidate)
+	mux.HandleFunc("POST /api/assets/candidates/{id}/register", s.registerAssetCandidate)
+	mux.HandleFunc("POST /api/assets/candidates/{id}/drop", s.dropAssetCandidate)
+	mux.HandleFunc("GET /api/assets/{id}", func(w http.ResponseWriter, r *http.Request) {
+		s.assetDetail(w, r, s.Project.ID)
+	})
 	mux.HandleFunc("GET /api/operator-requests", s.operatorRequests)
 	mux.HandleFunc("GET /api/operator-inbox", s.operatorInbox)
 	// Tool approval: the host holds an intercepted tool call until the operator
 	// answers. Operator-only, and it never executes the tool here (guardrail.go).
 	mux.HandleFunc("GET /api/guardrail/pending", s.guardrailPending)
 	mux.HandleFunc("POST /api/guardrail/resolve", s.guardrailResolve)
+	mux.HandleFunc("GET /api/guardrail/records", s.guardrailRecords)
+	// 旁路提问（docs/04「旁路提问」）：操作员专用，会话 id 路由到节点。
+	mux.HandleFunc("POST /api/sessions/{id}/side-question", s.sideQuestionAsk)
+	mux.HandleFunc("GET /api/sessions/{id}/side-questions", s.sideQuestionList)
 	// The node's JEV experience library, read-only; the session id routes to
 	// the node, it does not scope the library.
 	mux.HandleFunc("GET /api/jev/library", s.jevLibrary)
@@ -853,7 +935,16 @@ func (s *Server) Register(mux *http.ServeMux) {
 	// fact and never wake a direction.
 	mux.HandleFunc("POST /api/facts/verify-pending", s.verifyPendingFacts)
 	mux.HandleFunc("POST /api/facts/{id}/verify", s.verifyFact)
+	mux.HandleFunc("POST /api/facts/{id}/retest", s.startFactRetest)
+	mux.HandleFunc("GET /api/facts/{id}/retests", s.listFactRetests)
 	mux.HandleFunc("POST /api/facts/{id}/review", s.reviewFact)
+	if s.EvalMode {
+		// The report-eval command's operator-only face (eval_seed.go): seed
+		// and trigger exist only when the instance started with -report-eval.
+		// A real instance without the flag answers 404 on both.
+		mux.HandleFunc("POST /api/eval/seed", s.evalSeed)
+		mux.HandleFunc("POST /api/eval/report", s.evalReport)
+	}
 	// Withdrawal is a state change, not a delete: the authoring direction or the
 	// operator says the record should not stand, and the ledger keeps it for
 	// audit. See fact_withdraw.go for the actor rules.
@@ -864,9 +955,9 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/reports/precheck", s.reportPrecheck)
 	mux.HandleFunc("GET /api/reports/{id}", s.getReport)
 	mux.HandleFunc("GET /api/reports/{id}/file", s.serveReportFile)
+	mux.HandleFunc("GET /api/reports/{id}/replay.zip", s.serveReportReplay)
 	mux.HandleFunc("POST /api/traffic/import", s.importTraffic)
 	mux.HandleFunc("POST /api/assets/import", s.importAssets)
-	mux.HandleFunc("GET /api/assets", s.listAssets)
 	mux.HandleFunc("POST /api/bundles/export", s.exportBundle)
 	mux.HandleFunc("POST /api/bundles/import", s.importBundle)
 	mux.HandleFunc("GET /api/bundles/{name}", s.getBundle)
@@ -2586,6 +2677,22 @@ func (s *Server) dispatch(base context.Context, in model.Intent, runID, nodeID s
 		return
 	}
 	turnExtensions = append(turnExtensions, fenceExts...)
+	// The WAF slowdown rides only the operator-resumed turn after a confirmed
+	// stop: the dispatch derives it from the ledger (a resolved waf wait on
+	// the intent) and the project policy's configured interval. An unset
+	// interval dispatches unpaced — the shell presets no number. The run
+	// records what it actually ran with, so the console can show the paced
+	// turn as what it is.
+	if s.Project != nil {
+		if cfg, cfgErr := s.Project.WafPolicyOf(); cfgErr == nil && cfg != nil {
+			if ms, ok := wafwatch.SlowdownOf(in, cfg); ok {
+				turnExtensions = append(turnExtensions, aop.WafSlowdownExtension(ms))
+				if _, err := s.Store.UpdateRun(runID, func(r *model.Run) { r.WafSlowdown = true }); err != nil {
+					log.Printf("run %s：记录 WAF 减速失败：%v", runID, err)
+				}
+			}
+		}
+	}
 	res, runErr := s.Exec.Run(ctx, executor.Request{
 		IntentID:   in.ID,
 		Prompt:     prompt,
@@ -3384,7 +3491,9 @@ func (s *Server) createReport(w http.ResponseWriter, r *http.Request) {
 	if r.Body != nil {
 		_ = json.NewDecoder(r.Body).Decode(&in) // 空 body 合法：默认不推送
 	}
-	start := func() (string, error) { return s.Reports.Start(s.Ctx, func(err error) { log.Printf("report: %v", err) }) }
+	start := func() (string, error) {
+		return s.Reports.Start(s.Ctx, func(err error) { log.Printf("report: %v", err) })
+	}
 	if in.Push {
 		start = func() (string, error) {
 			return s.Reports.StartProjectAuto(s.Ctx, func(err error) { log.Printf("report: %v", err) })
@@ -3398,15 +3507,92 @@ func (s *Server) createReport(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 202, map[string]any{"queued": true, "run_id": runID})
 }
 
+// changedFactsLimit caps the staleness detail one stale report carries: the
+// list answers "which conclusions moved", not a full diff, and a report citing
+// hundreds of rows must not turn one list response into one.
+const changedFactsLimit = 20
+
+// changedFact is one report citation that no longer matches the ledger: the
+// row names the fact, the version the report copied, and the version the
+// ledger holds now. A fact the ledger no longer holds has no version to show
+// — 0 is not a legal assertion version and must not stand in as one — so
+// LedgerVersion is omitted and Removed says what happened instead.
+type changedFact struct {
+	Fact          string `json:"fact"`
+	Title         string `json:"title,omitempty"`
+	ReportVersion uint64 `json:"report_version"`
+	LedgerVersion uint64 `json:"ledger_version,omitempty"`
+	Removed       bool   `json:"removed,omitempty"`
+}
+
+// reportListRow is one entry of the reports list response. A stale report
+// additionally carries its changed conclusions (capped, with a truncation
+// flag); ready and draft reports omit the fields entirely instead of sending
+// an empty list that reads as "checked, nothing moved".
+type reportListRow struct {
+	report.Meta
+	ChangedFacts          []changedFact `json:"changed_facts,omitempty"`
+	ChangedFactsTruncated bool          `json:"changed_facts_truncated,omitempty"`
+}
+
 // listReports returns every report, with the staleness recomputed: a report is
-// only as good as the ledger it was written from.
+// only as good as the ledger it was written from. Stale reports also say which
+// conclusions moved, so the operator reads the gap from the list instead of
+// opening every report to find out.
 func (s *Server) listReports(w http.ResponseWriter, r *http.Request) {
 	cur, scope := s.contentDigest(), report.ScopeDigest(s.ReportScope())
 	list := report.List(s.CaseRoot)
+	rows := make([]reportListRow, 0, len(list))
+	var db store.DB
+	if s.Store != nil {
+		db = s.Store.Snapshot()
+	}
 	for i := range list {
 		list[i].Status = effectiveStatus(list[i], cur, scope)
+		row := reportListRow{Meta: list[i]}
+		if list[i].Status == report.StatusStale {
+			row.ChangedFacts, row.ChangedFactsTruncated = reportChangedFacts(filepath.Join(s.CaseRoot, report.Dir, list[i].ID), db)
+		}
+		rows = append(rows, row)
 	}
-	writeJSON(w, 200, map[string]any{"reports": list})
+	writeJSON(w, 200, map[string]any{"reports": rows})
+}
+
+// reportChangedFacts diffs one report's findings against the ledger: a cited
+// fact whose current assertion version differs from the copied one moved after
+// the report was written. An unreadable findings.json yields no detail — the
+// staleness status above already says the report is old; this list is the
+// "where", and it never guesses at rows it cannot read.
+func reportChangedFacts(dir string, db store.DB) ([]changedFact, bool) {
+	findings, err := report.ReadFindings(dir)
+	if err != nil {
+		return nil, false
+	}
+	byID := make(map[string]model.Fact, len(db.Facts))
+	for _, f := range db.Facts {
+		byID[f.ID] = f
+	}
+	out := make([]changedFact, 0, len(findings))
+	truncated := false
+	for _, f := range findings {
+		fact, ok := byID[f.Fact]
+		if ok && fact.ClaimVersion == f.FactClaimVersion {
+			continue
+		}
+		if len(out) >= changedFactsLimit {
+			truncated = true
+			break
+		}
+		if !ok {
+			out = append(out, changedFact{Fact: f.Fact, ReportVersion: f.FactClaimVersion, Removed: true})
+			continue
+		}
+		out = append(out, changedFact{
+			Fact: f.Fact, Title: fact.Title,
+			ReportVersion: f.FactClaimVersion, LedgerVersion: fact.ClaimVersion,
+		})
+	}
+	return out, truncated
 }
 
 // effectiveStatus is the status a reader must act on, not the one written when
@@ -3739,6 +3925,50 @@ func (s *Server) reportDir(id string) (string, bool) {
 	return filepath.Join(s.CaseRoot, report.Dir, id), true
 }
 
+// serveReportReplay assembles the report's replay.zip on download. has_replay
+// in report.json was computed at generation time from the same classifier
+// (report.ReplayRequests), so the endpoint re-runs it and answers 404 when the
+// evidence copies hold no full HTTP packet — the flag is a promise the
+// download can still keep or honestly refuse, never an empty archive. Only a
+// deliverable (ready) report hands out its material, same rule as the file
+// endpoint; the package is the preserved original, unredacted.
+func (s *Server) serveReportReplay(w http.ResponseWriter, r *http.Request) {
+	dir, ok := s.reportDir(r.PathValue("id"))
+	if !ok {
+		writeErr(w, http.StatusNotFound, "report not found")
+		return
+	}
+	meta, err := report.ReadMeta(dir)
+	if err != nil {
+		writeErr(w, http.StatusConflict, "报告尚未就绪：report.json 缺失或不可读")
+		return
+	}
+	status := meta.Status
+	if meta.Status == report.StatusReady && s.Store != nil {
+		status = effectiveStatus(meta, s.contentDigest(), report.ScopeDigest(s.ReportScope()))
+	}
+	if status != report.StatusReady {
+		writeErr(w, http.StatusConflict, reportNotDeliverable(meta, status))
+		return
+	}
+	var db store.DB
+	if s.Store != nil {
+		db = s.Store.Snapshot()
+	}
+	zipBytes, err := report.BuildReplayArchive(dir, db, time.Now())
+	if errors.Is(err, report.ErrNoReplay) {
+		writeErr(w, http.StatusNotFound, err.Error())
+		return
+	}
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "整理复现材料失败："+err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "application/zip")
+	w.Header().Set("Content-Disposition", mime.FormatMediaType("attachment", map[string]string{"filename": "replay.zip"}))
+	_, _ = w.Write(zipBytes)
+}
+
 // resolveBundlePath accepts a bare file name (under data/bundles) or a path
 // relative to the data directory. Absolute paths still work, but the docs ask
 // for relative ones so a command can be pasted on another machine.
@@ -3784,7 +4014,7 @@ func (s *Server) importTraffic(w http.ResponseWriter, r *http.Request) {
 
 // importAssets ingests the harness's own scan results (gogo/neutron JSONL) as
 // service and host facts. No separate asset schema: the scanner's output *is*
-// the schema (docs/10-assets.md).
+// the schema (docs/assets.md).
 func (s *Server) importAssets(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Path string `json:"path"`
@@ -3808,66 +4038,6 @@ func (s *Server) importAssets(w http.ResponseWriter, r *http.Request) {
 }
 
 // ---- assets view ----
-
-// listAssets groups the observational facts into "host -> ports". The ledger
-// keeps facts flat and the report stays a vulnerability snapshot; an inventory
-// is a reading of the facts for humans (docs/10-assets.md).
-func (s *Server) listAssets(w http.ResponseWriter, r *http.Request) {
-	type portView struct {
-		Port     string        `json:"port"`
-		Summary  string        `json:"summary,omitempty"`
-		Honeypot *honeypotView `json:"honeypot,omitempty"`
-	}
-	type hostView struct {
-		Host     string        `json:"host"`
-		Honeypot *honeypotView `json:"honeypot,omitempty"`
-		Ports    []portView    `json:"ports"`
-	}
-	// Honeypot hits ride the ledger's derived notes (honeypot.go); the badge
-	// joins on the note's structured target, so a host or service the brick
-	// scored shows the mark without a second lookup from the page.
-	hitByTarget, hitByHost := s.honeypotHits()
-	byHost := map[string]*hostView{}
-	var order []string
-	ensure := func(name string) *hostView {
-		h, ok := byHost[name]
-		if !ok {
-			h = &hostView{Host: name, Ports: []portView{}}
-			byHost[name] = h
-			order = append(order, name)
-		}
-		return h
-	}
-	for _, f := range s.Store.ListFacts("", 0) {
-		// A withdrawn host or service is not part of the observed surface.
-		if f.Unusable() {
-			continue
-		}
-		switch f.Kind {
-		case "host":
-			h := ensure(f.Title)
-			h.Honeypot = pickHoneypotView(hitByTarget, hitByHost, f.Title, "")
-		case "service":
-			host, port, ok := splitService(f.Title)
-			if !ok {
-				continue
-			}
-			h := ensure(host)
-			h.Ports = append(h.Ports, portView{Port: port, Summary: f.Summary, Honeypot: pickHoneypotView(hitByTarget, hitByHost, host, port)})
-			if h.Honeypot == nil {
-				h.Honeypot = pickHoneypotView(hitByTarget, hitByHost, host, "")
-			}
-		}
-	}
-	sort.Strings(order)
-	out := make([]hostView, 0, len(order))
-	for _, name := range order {
-		h := byHost[name]
-		sort.Slice(h.Ports, func(i, j int) bool { return h.Ports[i].Port < h.Ports[j].Port })
-		out = append(out, *h)
-	}
-	writeJSON(w, 200, map[string]any{"hosts": out})
-}
 
 // pickHoneypotView finds the badge for a host or a host:port row: the exact
 // target first, then anything the brick scored on the same host.
@@ -4243,11 +4413,11 @@ func (s *Server) putState(w http.ResponseWriter, r *http.Request) {
 }
 
 // supportPurpose reports whether a run is operator-side support work: report
-// writing and verification. Commander and executor sessions only do the test
-// itself, so these runs (and the report/review workflow behind them) are
-// invisible on their API surface.
+// writing, verification and the post-fix retest. Commander and executor
+// sessions only do the test itself, so these runs (and the report/review
+// workflow behind them) are invisible on their API surface.
 func supportPurpose(purpose string) bool {
-	return purpose == "report" || purpose == "verifier"
+	return purpose == "report" || purpose == "verifier" || purpose == "retest"
 }
 
 // dismissRunWarnings is the operator's "ignore" for a finished direction's
@@ -4266,7 +4436,7 @@ func (s *Server) dismissRunWarnings(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "run not found")
 		return
 	}
-	if run.IntentID == "" {
+	if run.IntentID == "" || supportPurpose(run.Purpose) {
 		writeErr(w, http.StatusConflict, "只对意图 run 提供交接告警忽略")
 		return
 	}
@@ -4735,6 +4905,13 @@ func (s *Server) setProjectPausedKind(paused bool, kind string) error {
 	if !paused && s.restartRecoveryError != "" {
 		return errors.New(s.restartRecoveryError)
 	}
+	if !paused {
+		// The project runs again: the next model fault announces itself from
+		// scratch instead of being swallowed by the previous failure streak,
+		// and the recorded fault class belongs to the pause that is gone.
+		s.modelFaultDedupe.Reset()
+		s.setModelFaultClass("")
+	}
 	if s.persistPausedKind != nil {
 		return s.persistPausedKind(paused, kind)
 	}
@@ -4762,6 +4939,8 @@ func (s *Server) RestorePauseKind(kind string) {
 		s.pauseCause = pauseCauseRestart
 	case pauseKindNotStarted:
 		s.pauseCause = pauseCauseNotStarted
+	case pauseKindRunWindow:
+		s.pauseCause = pauseCauseRunWindow
 	}
 }
 
@@ -5066,12 +5245,29 @@ func (s *Server) CancelAllWithCause(cause, reason string) int {
 	return s.Lifecycle.CancelAllWithCause(cause, reason)
 }
 
+// TrackRetestRun exposes the lifecycle's retest registry to the retest line: a
+// retest is outbound execution, so the window-close sweep (CancelIntentRunsWithCause)
+// and every project-pause sweep cancel it, while reviews stay exempt (D137).
+func (s *Server) TrackRetestRun(runID string, cancel context.CancelFunc) func() string {
+	return s.Lifecycle.TrackRetestRun(runID, cancel)
+}
+
 // CancelProjectWorkWithCause stops what the project pause owns: intent runs and
 // report runs. Verifier runs are deliberately not in this snapshot — a review
 // is an operator-triggered re-proof and has its own switch (D137). Shutdown and
 // delete use CancelAllWithCause and do stop reviews.
 func (s *Server) CancelProjectWorkWithCause(cause, reason string) int {
 	return s.Lifecycle.CancelProjectWorkWithCause(cause, reason)
+}
+
+// CancelIntentRunsWithCause exposes the window-close cancel: executing
+// intents settle back to pending and in-flight retests are canceled, while
+// report and review runs keep writing (see lifecycle.CancelIntentRunsWithCause).
+func (s *Server) CancelIntentRunsWithCause(cause, reason string) int {
+	if s.Lifecycle == nil {
+		return 0
+	}
+	return s.Lifecycle.CancelIntentRunsWithCause(cause, reason)
 }
 
 // CancelProjectWorkExcept is the commander-standby variant: the run that asked

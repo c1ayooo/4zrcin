@@ -93,17 +93,17 @@ type opsCredentialInput struct {
 // server-owned: the source stays manual/operator (or whatever the row already
 // records), and the revision is the one the form was based on for updates.
 type opsConnectionInput struct {
-	Kind        string `json:"kind"`
-	Host        string `json:"host"`
-	Port        int    `json:"port"`
-	Username    string `json:"username"`
-	Auth        string `json:"auth"`
-	Database    string `json:"database"`
-	Fingerprint string `json:"fingerprint"`
-	AllowWrite  bool   `json:"allow_write"`
-	TLS         string `json:"tls"`
+	Kind        string              `json:"kind"`
+	Host        string              `json:"host"`
+	Port        int                 `json:"port"`
+	Username    string              `json:"username"`
+	Auth        string              `json:"auth"`
+	Database    string              `json:"database"`
+	Fingerprint string              `json:"fingerprint"`
+	AllowWrite  bool                `json:"allow_write"`
+	TLS         string              `json:"tls"`
 	Revision    int64               `json:"revision"`
-	Credential *opsCredentialInput `json:"credential"`
+	Credential  *opsCredentialInput `json:"credential"`
 }
 
 func (in opsConnectionInput) spec(source ops.Source) ops.ConnectionSpec {

@@ -13,14 +13,28 @@ package api
 // events in the existing journal (kind=guardrail), which is where an operator
 // auditing one run already looks; a project with no live run simply has no
 // journal and gets the process log instead.
+//
+// A made decision is written twice, each store serving one reader. The run
+// journal line (kind=guardrail, action=resolve) is that single run's audit
+// trail and stays where an operator auditing one run already looks. The
+// project-level guardrail-records.jsonl (same append-file pattern as the
+// notify delivery log) is the records page's read path: resolve appends one
+// line there, and listing reads that file instead of scanning every run's
+// journal — a long-lived project with few approvals must not pay a full read
+// of gigabytes of journals per page view.
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log"
 	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -81,18 +95,23 @@ type guardrailResolveResponse struct {
 }
 
 // guardrailJournalEvent is one run-journal line. kind=guardrail keeps it apart
-// from model/tool events while reusing the run's existing audit file.
+// from model/tool events while reusing the run's existing audit file. Tool and
+// ArgumentsText ride only the resolve action: they are what an operator auditing
+// "what was approved" needs, and they come from the pending snapshot, not from
+// the host round-trip.
 type guardrailJournalEvent struct {
-	Kind        string    `json:"kind"`
-	At          time.Time `json:"at"`
-	Action      string    `json:"action"` // pending_read|pending_unavailable|resolve|resolve_failed
-	SessionID   string    `json:"session_id"`
-	OperationID string    `json:"operation_id,omitempty"`
-	Approve     *bool     `json:"approve,omitempty"`
-	Reason      string    `json:"reason,omitempty"`
-	Attempts    int       `json:"attempts,omitempty"`
-	RunID       string    `json:"run_id,omitempty"`
-	V           int       `json:"v,omitempty"` // stamped by runJournal.append
+	Kind          string    `json:"kind"`
+	At            time.Time `json:"at"`
+	Action        string    `json:"action"` // pending_read|pending_unavailable|resolve|resolve_failed
+	SessionID     string    `json:"session_id"`
+	OperationID   string    `json:"operation_id,omitempty"`
+	Tool          string    `json:"tool,omitempty"`
+	ArgumentsText string    `json:"arguments_text,omitempty"`
+	Approve       *bool     `json:"approve,omitempty"`
+	Reason        string    `json:"reason,omitempty"`
+	Attempts      int       `json:"attempts,omitempty"`
+	RunID         string    `json:"run_id,omitempty"`
+	V             int       `json:"v,omitempty"` // stamped by runJournal.append
 }
 
 // guardrailPending handles GET /api/guardrail/pending?session=<id>. Without a
@@ -327,10 +346,18 @@ func (s *Server) resolveGuardrail(ctx context.Context, sessionID, operationID st
 	}
 	resp.State = "resolved"
 	resp.Reason = reason
-	s.appendGuardrailJournal(sessionID, guardrailJournalEvent{
+	ev := guardrailJournalEvent{
 		Kind: "guardrail", At: time.Now(), Action: "resolve", SessionID: sessionID,
 		OperationID: operationID, Approve: &approve, Reason: reason,
-	})
+	}
+	// 审批过的工具名与参数文本只来自本会话最近一次待审批快照；快照缺失
+	// （重启后处理积压）就留空——审计宁缺毋假。
+	if item, ok := guardrailSnapshotItem(sessionID, operationID); ok {
+		ev.Tool = item.Tool
+		ev.ArgumentsText = guardrailArgumentsText(item)
+	}
+	s.appendGuardrailJournal(sessionID, ev)
+	s.appendGuardrailRecord(ev)
 	s.noteGuardrailResolved(sessionID)
 	return resp
 }
@@ -406,6 +433,66 @@ func (s *Server) noteGuardrailSnapshot(resp guardrailPendingResponse) {
 			delete(s.guardrailCounts, read.SessionID)
 		}
 	}
+	noteGuardrailPendingViews(resp)
+}
+
+// guardrailPendingMemo keeps, per session, the pending views of that session's
+// most recent pending read. A resolve needs the tool name and arguments text for
+// its journal line, and the host round-trip does not carry them back — the
+// snapshot taken by the operator's last pending read is the only source. Whole
+// per-session lists are replaced on every read, so a re-read naturally drops
+// stale operations; after a restart the memo is empty and the fields stay
+// blank. Package-level like autoResumeState: this is read-projection state, not
+// scheduling state, and sessions are few.
+var guardrailPendingMemo = struct {
+	mu        sync.Mutex
+	bySession map[string][]guardrailPendingView
+}{bySession: map[string][]guardrailPendingView{}}
+
+// noteGuardrailPendingViews replaces the memo for every session the read saw.
+// Sessions absent from this read keep their previous snapshot: a single-session
+// read must not erase what the operator last saw elsewhere.
+func noteGuardrailPendingViews(resp guardrailPendingResponse) {
+	grouped := map[string][]guardrailPendingView{}
+	for _, item := range resp.Pending {
+		grouped[item.SessionID] = append(grouped[item.SessionID], item)
+	}
+	if len(grouped) == 0 {
+		return
+	}
+	guardrailPendingMemo.mu.Lock()
+	defer guardrailPendingMemo.mu.Unlock()
+	for sessionID, items := range grouped {
+		guardrailPendingMemo.bySession[sessionID] = items
+	}
+}
+
+// guardrailSnapshotItem looks up one operation in the session's last pending
+// read. ok=false means no snapshot knows this operation; callers journal the
+// decision without tool/arguments rather than guessing.
+func guardrailSnapshotItem(sessionID, operationID string) (guardrailPendingView, bool) {
+	guardrailPendingMemo.mu.Lock()
+	defer guardrailPendingMemo.mu.Unlock()
+	for _, item := range guardrailPendingMemo.bySession[sessionID] {
+		if item.OperationID == operationID {
+			return item, true
+		}
+	}
+	return guardrailPendingView{}, false
+}
+
+// guardrailArgumentsText returns the snapshot item's arguments as one text: the
+// clipped non-JSON form when the host sent one, otherwise the verbatim JSON
+// body (also clipped). The journal line and the records endpoint render this
+// text, so both argument shapes stay auditable in the same field.
+func guardrailArgumentsText(item guardrailPendingView) string {
+	if item.ArgumentsText != "" {
+		return clipRunes(item.ArgumentsText, 2000)
+	}
+	if len(item.Arguments) > 0 {
+		return clipRunes(string(item.Arguments), 2000)
+	}
+	return ""
 }
 
 // noteGuardrailResolved drops one resolved operation from the cached count. The
@@ -456,4 +543,167 @@ func totalGuardrailCounts(counts map[string]int) int {
 		total += count
 	}
 	return total
+}
+
+// guardrailRecordView is one already-made decision as the records endpoint
+// returns it. Tool and ArgumentsText are whatever the resolve line journaled —
+// empty on decisions made without a pending snapshot (e.g. after a restart);
+// this view relays the audit verbatim, it does not reconstruct.
+type guardrailRecordView struct {
+	Time          time.Time `json:"time"`
+	RunID         string    `json:"run_id"`
+	SessionID     string    `json:"session_id"`
+	OperationID   string    `json:"operation_id,omitempty"`
+	Tool          string    `json:"tool,omitempty"`
+	ArgumentsText string    `json:"arguments_text,omitempty"`
+	Approve       bool      `json:"approve"`
+	Reason        string    `json:"reason,omitempty"`
+}
+
+const (
+	guardrailRecordsDefaultLimit = 50
+	guardrailRecordsMaxLimit     = 200
+	// guardrailRecordsFile is the appended decision index in the project dir,
+	// one JSON object per line, written under guardrailRecordsMu. Same pattern
+	// as the project-level notify delivery log: append is O(1) and a crash can
+	// only lose the trailing half-line, never corrupt earlier records.
+	guardrailRecordsFile    = "guardrail-records.jsonl"
+	guardrailRecordsVersion = 1
+)
+
+// guardrailRecordsMu serializes appends to every project's records file. The
+// file is the records page's only read path, so a torn interleaving of two
+// concurrent decisions would be a corrupted page, not just a rare cosmetic.
+var guardrailRecordsMu sync.Mutex
+
+// guardrailRecordLine is one line of guardrail-records.jsonl. V marks the
+// line format; readers skip lines whose version differs instead of guessing.
+type guardrailRecordLine struct {
+	V             int       `json:"v"`
+	Time          time.Time `json:"time"`
+	RunID         string    `json:"run_id"`
+	SessionID     string    `json:"session_id"`
+	OperationID   string    `json:"operation_id,omitempty"`
+	Tool          string    `json:"tool,omitempty"`
+	ArgumentsText string    `json:"arguments_text,omitempty"`
+	Approve       bool      `json:"approve"`
+	Reason        string    `json:"reason,omitempty"`
+}
+
+// guardrailRecordsLimit parses the ?limit parameter. An absent limit is the
+// default page; a value that is present must be a positive integer — a
+// malformed or non-positive one is the caller's error and is reported, not
+// swapped for a default. Anything above the cap is clipped: the cap is the
+// only defense against "someone asked for the whole history" on an instance
+// with years of runs.
+func guardrailRecordsLimit(raw string) (int, error) {
+	value := strings.TrimSpace(raw)
+	if value == "" {
+		return guardrailRecordsDefaultLimit, nil
+	}
+	n, err := strconv.Atoi(value)
+	if err != nil || n <= 0 {
+		return 0, fmt.Errorf("limit 必须是正整数，收到 %q", raw)
+	}
+	return min(n, guardrailRecordsMaxLimit), nil
+}
+
+// guardrailRecords handles GET /api/guardrail/records?limit=50: the decisions
+// already made in this project, newest first. The source is the project's
+// appended index file, never a scan of the run journals: a long-lived project
+// with few approvals must not read gigabytes of journals per page view.
+func (s *Server) guardrailRecords(w http.ResponseWriter, r *http.Request) {
+	if harnessSession(r) {
+		writeJSON(w, http.StatusForbidden, map[string]any{
+			"error": "审批记录属于操作员：会话不能读取审批历史。",
+			"code":  "operator_only",
+		})
+		return
+	}
+	limit, err := guardrailRecordsLimit(r.URL.Query().Get("limit"))
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	records, hasMore := s.readGuardrailRecords(limit)
+	writeJSON(w, http.StatusOK, map[string]any{"records": records, "has_more": hasMore})
+}
+
+// guardrailRecordsPath is the project-level index file. The project dir is the
+// same DataDir the run journals live under; deleting the project removes the
+// index with it.
+func (s *Server) guardrailRecordsPath() string {
+	return filepath.Join(s.DataDir, guardrailRecordsFile)
+}
+
+// appendGuardrailRecord adds one decision line to the project index. The run
+// journal line is already written by the caller: this file is the records
+// page's index, so a write failure must not fail the resolve — but it must not
+// be silent either, because every line missing here is a decision the records
+// page will never show.
+func (s *Server) appendGuardrailRecord(ev guardrailJournalEvent) {
+	line, err := json.Marshal(guardrailRecordLine{
+		V: guardrailRecordsVersion, Time: ev.At, RunID: ev.RunID,
+		SessionID: ev.SessionID, OperationID: ev.OperationID,
+		Tool: ev.Tool, ArgumentsText: ev.ArgumentsText,
+		Approve: ev.Approve != nil && *ev.Approve, Reason: ev.Reason,
+	})
+	if err != nil {
+		log.Printf("审批记录序列化失败：%v", err)
+		return
+	}
+	guardrailRecordsMu.Lock()
+	defer guardrailRecordsMu.Unlock()
+	f, err := os.OpenFile(s.guardrailRecordsPath(), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+	if err != nil {
+		log.Printf("追加审批记录失败：%v", err)
+		return
+	}
+	defer f.Close()
+	if _, err := f.Write(append(line, '\n')); err != nil {
+		log.Printf("追加审批记录失败：%v", err)
+	}
+}
+
+// readGuardrailRecords returns the newest limit decisions from the index file
+// plus whether older ones exist. The file is appended oldest-first, so "newest
+// first" is the tail taken in reverse. Unparseable or wrong-version lines are
+// skipped with one log line each: a damaged line must not blank the whole
+// page, and the surviving lines still answer "what was decided". A missing
+// file is a project with no decisions yet, not an error.
+func (s *Server) readGuardrailRecords(limit int) ([]guardrailRecordView, bool) {
+	f, err := os.Open(s.guardrailRecordsPath())
+	if err != nil {
+		if !os.IsNotExist(err) {
+			log.Printf("读取审批记录失败：%v", err)
+		}
+		return []guardrailRecordView{}, false
+	}
+	defer f.Close()
+	var all []guardrailRecordView
+	sc := bufio.NewScanner(f)
+	sc.Buffer(make([]byte, 0, 64*1024), 1<<20)
+	for sc.Scan() {
+		trimmed := strings.TrimSpace(sc.Text())
+		if trimmed == "" {
+			continue
+		}
+		var line guardrailRecordLine
+		if json.Unmarshal([]byte(trimmed), &line) != nil || line.V != guardrailRecordsVersion {
+			log.Printf("guardrail-records.jsonl：跳过坏行（解析失败或版本不符）")
+			continue
+		}
+		all = append(all, guardrailRecordView{
+			Time: line.Time, RunID: line.RunID, SessionID: line.SessionID,
+			OperationID: line.OperationID, Tool: line.Tool,
+			ArgumentsText: line.ArgumentsText,
+			Approve:       line.Approve, Reason: line.Reason,
+		})
+	}
+	hasMore := len(all) > limit
+	if hasMore {
+		all = all[len(all)-limit:]
+	}
+	slices.Reverse(all)
+	return all, hasMore
 }

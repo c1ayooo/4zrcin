@@ -384,8 +384,16 @@ require (
 	github.com/chainreactors/sdk v0.3.4-0.20261201014217-d0f55ab35de7
 )
 
-require github.com/c1ayooo/4znotify v0.0.0
+require (
+	github.com/c1ayooo/4zassets v0.0.0
+	github.com/c1ayooo/4zcontrol v0.0.0
+	github.com/c1ayooo/4znotify v0.0.0
+	github.com/c1ayooo/4zreport v0.0.0
+)
 
+require github.com/pandatix/go-cvss v0.6.4 // indirect
+
+replace github.com/c1ayooo/4zcontrol => ../4zcontrol
 replace github.com/c1ayooo/4zops => ../4zops
 
 // IM 通知与报告发布模块：渠道适配、投递引擎、出网守卫与飞书知识库发布。
@@ -425,3 +433,9 @@ replace (
 	github.com/projectdiscovery/katana => github.com/c1ayooo/katana v1.6.2-0.20260914161750-0811dfe2d87c
 	github.com/wasilibs/go-re2 => github.com/c1ayooo/native v1.11.1-native.1
 )
+
+// 资产库伴生模块：实体模型、镜像存储、查询语言与覆盖度。
+replace github.com/c1ayooo/4zassets => ../4zassets
+
+// 报告伴生模块：引用核验、CVSS 评分、复现包、复测状态机。
+replace github.com/c1ayooo/4zreport => ../4zreport

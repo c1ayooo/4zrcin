@@ -140,7 +140,7 @@ func (h *hub) currentConnectionView() currentView {
 	m := h.settings.Effective()
 	cur := currentView{
 		BaseURL: m.BaseURL, Model: m.Model, Provider: m.Provider,
-		KeyHint: settings.KeyHint(m.APIKey),
+		KeyHint:    settings.KeyHint(m.APIKey),
 		Configured: m.Configured(),
 	}
 	if h.route != nil {

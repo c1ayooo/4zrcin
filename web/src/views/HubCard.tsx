@@ -47,8 +47,9 @@ export function HubCard() {
     if (got) window.open(got.base_url, '_blank', 'noopener,noreferrer')
   }
 
+  // 供应商有默认值而模型名没有：空配置下不能把 undefined 拼到界面上。
   const model = status.data
-    ? status.data.llm_provider
+    ? status.data.llm_provider && status.data.llm_model
       ? `${status.data.llm_provider} / ${status.data.llm_model}`
       : '模型未配置'
     : ''

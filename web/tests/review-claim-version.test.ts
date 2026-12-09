@@ -191,7 +191,11 @@ test('a verification request only appends a record and never changes the display
     )
     await act(async () => { verify.props.onClick() })
     await flush()
-    assert.deepEqual(calls, ['POST /p/fixture/api/facts/f_claim/verify'])
+    // 面板挂载时随详情拉一次复测台账（GET retests）；点击核验新增的
+    // POST 恰好一条。
+    const posted = calls.filter((c) => c.startsWith('POST '))
+    assert.deepEqual(posted, ['POST /p/fixture/api/facts/f_claim/verify'])
+    assert.ok(calls.includes('GET /p/fixture/api/facts/f_claim/retests'), '面板随详情拉取复测台账')
     assert.match(noticeText(), /已排入核验/)
     // The displayed record is unchanged and carries no verification state.
     assert.equal('status' in fact, false)

@@ -48,6 +48,12 @@ func TestAgentRunListHidesReportAndVerificationRuns(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// 修复后复测同样是操作员侧的收尾工作（它有自己的 purpose），与报告、复核
+	// 一样不进会话面——否则指挥官的运行列表里会出现一条不是它派发的运行。
+	retestRun, err := s.Store.AddRun(model.Run{Purpose: "retest"})
+	if err != nil {
+		t.Fatal(err)
+	}
 
 	decode := func(rec *httptest.ResponseRecorder) map[string]bool {
 		t.Helper()
@@ -65,12 +71,12 @@ func TestAgentRunListHidesReportAndVerificationRuns(t *testing.T) {
 	}
 
 	agent := decode(serveMux(t, s, agentRequest(s, http.MethodGet, "/api/runs")))
-	if !agent[intentRun.ID] || agent[reportRun.ID] || agent[verifyRun.ID] {
-		t.Fatalf("agent runs = %+v (intent %s, report %s, verify %s)", agent, intentRun.ID, reportRun.ID, verifyRun.ID)
+	if !agent[intentRun.ID] || agent[reportRun.ID] || agent[verifyRun.ID] || agent[retestRun.ID] {
+		t.Fatalf("agent runs = %+v (intent %s, report %s, verify %s, retest %s)", agent, intentRun.ID, reportRun.ID, verifyRun.ID, retestRun.ID)
 	}
 
 	operator := decode(serveMux(t, s, httptest.NewRequest(http.MethodGet, "/api/runs", nil)))
-	for _, id := range []string{intentRun.ID, reportRun.ID, verifyRun.ID} {
+	for _, id := range []string{intentRun.ID, reportRun.ID, verifyRun.ID, retestRun.ID} {
 		if !operator[id] {
 			t.Fatalf("operator list must keep every run (%s missing): %+v", id, operator)
 		}

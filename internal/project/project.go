@@ -22,6 +22,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/c1ayooo/4zcontrol/runwindow"
+	"github.com/c1ayooo/4zcontrol/wafpolicy"
 	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
@@ -56,6 +58,13 @@ const (
 	// mid-engagement pause: the watchdog leaves it alone and only the operator's
 	// 继续项目 (or a creation with start=true) ends it.
 	PauseKindNotStarted = "not_started"
+	// PauseKindRunWindow is written when the engagement's run window closes
+	// (internal/api/run_window.go): the daily authorised window ended and the
+	// project must not execute outside it. Unlike provider_fault it persists,
+	// so the window-open transition can recognise its own pause after a
+	// restart and resume it automatically while leaving every other kind of
+	// pause to a human.
+	PauseKindRunWindow = "run_window"
 )
 
 type Manifest struct {
@@ -104,6 +113,19 @@ type Manifest struct {
 	// round, so a session that parks itself inside a round cannot hold every
 	// later decision behind it (D91). ParseRoundTimeout is the decoder.
 	RoundTimeout string `json:"round_timeout,omitempty"`
+	// RunWindow is the daily authorised execution window (4zcontrol/runwindow
+	// Config: version, enabled, start_time, pause_time, time_zone). Nil means
+	// "no window": the engagement may run any time. The API validates with
+	// runwindow.Validate before storing, so an invalid window cannot survive
+	// by being written disabled — the same rule the runwindow package applies
+	// to its own Config.
+	RunWindow *runwindow.Config `json:"run_window,omitempty"`
+	// WafPolicy is this engagement's WAF identification policy (versioned,
+	// validated by wafpolicy.Validate before anything writes it). Nil is the
+	// configured-off state: no identification, no pauses, same as the project
+	// having no fence. The control plane judges captured flows against it;
+	// nothing on the node changes.
+	WafPolicy *wafpolicy.Config `json:"waf_policy,omitempty"`
 	// Nodes is the allowlist of execution locations this engagement may use.
 	// A human verifies reachability on the node (terminal) and then binds it;
 	// the decider never picks a location (docs/14-nodes.md).
@@ -867,6 +889,54 @@ func (m *Manager) SetMaxRuns(id string, limit *int) error {
 	return p.writeOrRestore(func() { p.MaxRuns = before.MaxRuns })
 }
 
+// SetWafPolicy writes the engagement's WAF identification policy; nil
+// restores the configured-off state. A non-nil policy is validated before it
+// lands, so the manifest can only ever hold one the read side accepts; a
+// validation failure writes nothing.
+func (m *Manager) SetWafPolicy(id string, cfg *wafpolicy.Config) error {
+	if cfg != nil {
+		if _, err := wafpolicy.Validate(*cfg); err != nil {
+			return err
+		}
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p, ok := m.byID[id]
+	if !ok {
+		return fmt.Errorf("没有这个项目：%s", id)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	before := p.Manifest
+	p.WafPolicy = cfg
+	return p.writeOrRestore(func() { p.WafPolicy = before.WafPolicy })
+}
+
+// WafPolicyOf returns the engagement's WAF identification policy, or nil when
+// the project is configured off. A manifest value that fails its own
+// validation is reported through err and answered as nil — the hand-edited
+// file is surfaced like other invalid settings, never silently enforced.
+func (p *Project) WafPolicyOf() (*wafpolicy.Config, error) {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	if p.WafPolicy == nil {
+		return nil, nil
+	}
+	if _, err := wafpolicy.Validate(*p.WafPolicy); err != nil {
+		return nil, err
+	}
+	return p.WafPolicy, nil
+}
+
+// WafPolicyRaw returns the manifest's own policy without re-validating: the
+// settings view shows what is stored, and the judgment side validates on read
+// (WafPolicyOf).
+func (p *Project) WafPolicyRaw() *wafpolicy.Config {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.WafPolicy
+}
+
 // SetVerifyAuto is gone on purpose: the control plane must not offer a review
 // switch it cannot honour. A legacy manifest value stays where it is (parsed,
 // ignored, not migrated), and no endpoint may rewrite it into a live setting.
@@ -910,6 +980,23 @@ func (m *Manager) SetRoundTimeout(id, raw string) error {
 	before := p.Manifest
 	p.RoundTimeout = s
 	return p.writeOrRestore(func() { p.RoundTimeout = before.RoundTimeout })
+}
+
+// SetRunWindow stores the engagement's daily run window; nil clears it. The
+// caller (the settings API) has already run runwindow.Validate — a 400 keeps
+// the previous window untouched, so this setter only persists what passed.
+func (m *Manager) SetRunWindow(id string, cfg *runwindow.Config) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p, ok := m.byID[id]
+	if !ok {
+		return fmt.Errorf("没有这个项目：%s", id)
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	before := p.Manifest
+	p.RunWindow = cfg
+	return p.writeOrRestore(func() { p.RunWindow = before.RunWindow })
 }
 
 // writeOrRestore keeps failed edits out of live policy and future saves. The

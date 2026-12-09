@@ -68,7 +68,7 @@ import {
   REVIEWABLE_FACT_KINDS,
   type GraphNode,
 } from '@/graph/model'
-import type { Fact, Intent, Run } from '@/lib/types'
+import type { Fact, Intent, Run, FactRetest } from '@/lib/types'
 import { DockResizeHandle, type DockSize } from './DockResize'
 
 /** A titled block: one hairline between sections, 13px ink-1 title row. */
@@ -334,6 +334,39 @@ function NodeWorkspace({
   const docLong = factDocLong(docText)
   const detailEvidence = Array.isArray(detail.data?.evidence) ? detail.data!.evidence : undefined
   const detailReviews = Array.isArray(detail.data?.reviews) ? detail.data!.reviews : undefined
+  // 复测台账随详情拉取：发起后 2 秒轮询一次台账直到出结论（复测是一轮模型
+  // 运行，通常几十秒；面板已有的 detail 轮询会顺带刷新事实与复核记录）。
+  const [retests, setRetests] = useState<FactRetest[] | null>(null)
+  const [retestBusy, setRetestBusy] = useState(false)
+  const loadRetests = useCallback((id: string) => {
+    api.factRetests(id).then(rows => setRetests(rows)).catch(() => setRetests(null))
+  }, [])
+  useEffect(() => {
+    setRetests(null)
+    if (isFact && factID) loadRetests(factID)
+  }, [isFact, factID, loadRetests])
+  useEffect(() => {
+    if (!isFact || !factID) return
+    const latest = retests?.[0]
+    if (latest?.status !== 'in_progress') return
+    const t = setTimeout(() => loadRetests(factID), 2000)
+    return () => clearTimeout(t)
+  }, [isFact, factID, retests, loadRetests])
+  async function startRetest(id: string) {
+    if (retestBusy) return
+    setRetestBusy(true)
+    try {
+      await api.startFactRetest(id)
+      loadRetests(id)
+    } catch (e) {
+      // 409 的原因（复核/复测互斥、资格不符）正是操作员需要知道的：
+      // 静默失败会让「点了没反应」看起来像按钮坏了（S4 乙-7）。
+      setNote(e instanceof ApiError ? e.message : String(e))
+    } finally {
+      setRetestBusy(false)
+    }
+  }
+  const latestRetest = retests?.[0] ?? null
   const detailRefs = Array.isArray(detailFact?.refs) ? detailFact.refs : []
   // Data arrived but is unusable: name every half that is missing instead of
   // acting on the rest. A missing review list must not read as "没有复核记录".
@@ -606,7 +639,17 @@ function NodeWorkspace({
               It replaces the old note-only review list (a note cannot say which
               version it judged). */}
           {isFact && detailFact && detailReviews && (
-            <FactClaimDetail fact={detailFact} reviews={detailReviews} />
+            <FactClaimDetail
+              fact={detailFact}
+              reviews={detailReviews}
+              retest={latestRetest}
+              retestBusy={retestBusy}
+              onRetest={factID ? () => void startRetest(factID) : undefined}
+              onPreviewEvidenceByID={(id) => {
+                const ev = detail.data?.evidence?.find((row) => row.id === id)
+                if (ev) setPreview(evidencePreviewFile(ev))
+              }}
+            />
           )}
 
           {/* A read that failed or came back without the fact/evidence half is

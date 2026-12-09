@@ -383,6 +383,19 @@ func (c *Conn) callRequest(ctx context.Context, msg proto.Message) (*pb.Envelope
 	return c.callWithID(ctx, newID(), msg)
 }
 
+// Refusal is the typed error decodeReply returns when the peer answers a
+// namespace request with a core ProtocolError. Code is the peer's stable
+// error class — callers branch on it (sidequestion maps SIDE_QUESTION_* onto
+// endpoint statuses) instead of matching message text. Message is the peer's
+// own reason, verbatim. Error() keeps the flat text every caller has always
+// printed, so existing handling and logs read exactly as before.
+type Refusal struct {
+	Code    string
+	Message string
+}
+
+func (e *Refusal) Error() string { return fmt.Sprintf("aop: %s：%s", e.Code, e.Message) }
+
 // decodeReply decodes one reply Any into out by its type_url. A refusal travels
 // as a core ProtocolError payload for every namespace, not as a broken request,
 // so it is checked first and returned as the error; everything else must decode
@@ -394,7 +407,7 @@ func decodeReply(env *pb.Envelope, out proto.Message) error {
 	var core pb.ProtocolMessage
 	if env.Payload.UnmarshalTo(&core) == nil {
 		if pe := core.GetProtocolError(); pe != nil {
-			return fmt.Errorf("aop: %s：%s", pe.GetCode(), pe.GetMessage())
+			return &Refusal{Code: pe.GetCode(), Message: pe.GetMessage()}
 		}
 	}
 	if err := env.Payload.UnmarshalTo(out); err != nil {

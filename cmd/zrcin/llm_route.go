@@ -72,9 +72,10 @@ type routeManager struct {
 	precondition string
 
 	mu sync.Mutex
-	// lastCredentialFailure marks that the most recent route-handled failure
-	// was a credential rejection: an exhausted chain then owes a pause.
-	lastCredentialFailure bool
+	// lastCredentialFailure is the class ("auth"/"quota") of the most recent
+	// route-handled credential failure: a chain that then exhausts reports
+	// that class from its async callback and clears it here. Empty = no debt.
+	lastCredentialFailure string
 	applied               string // key id believed to run on the node (confirmed or adopted)
 	dormant               string // why auto-switching is suspended; empty = active
 	// readopt is the operator's explicit takeover of an off-chain running
@@ -285,13 +286,19 @@ func (m *routeManager) HandleFailure(keyID string, f llmroute.Failure, msg strin
 	}
 	if _, ok := m.tracker.Select(r); ok {
 		m.mu.Lock()
-		m.lastCredentialFailure = f == llmroute.FailureAuth || f == llmroute.FailureQuota
+		if f == llmroute.FailureAuth {
+			m.lastCredentialFailure = "auth"
+		} else if f == llmroute.FailureQuota {
+			m.lastCredentialFailure = "quota"
+		}
 		m.mu.Unlock()
 		m.Trigger("run failure: switch away from " + keyID)
 		return true // owned; do not pause
 	}
-	// Exhausted. Auth/quota pause the project exactly as the single-key path
-	// does; rate and connection failures never paused and still don't.
+	// Exhausted. Auth/quota/timeout pause the project exactly as the
+	// single-key path does (timeout cools the connection while switching, but
+	// a timing-out vendor must not keep a running project cycling on it);
+	// rate and connection failures never paused and still don't.
 	return f == llmroute.FailureRate || f == llmroute.FailureConnection
 }
 
@@ -536,10 +543,13 @@ func (m *routeManager) chainExhausted(r settings.Route, reason string) {
 	m.compensate(r, reason)
 	m.mu.Lock()
 	owes := m.lastCredentialFailure
-	m.lastCredentialFailure = false
+	m.lastCredentialFailure = ""
 	m.mu.Unlock()
-	if owes && m.onPause != nil {
-		m.onPause("auth", "账号链上全部可用账号均不可用")
+	if owes != "" && m.onPause != nil {
+		// The class that owed the pause is the one that failed last: reporting
+		// it verbatim keeps the badge and the notification on the failure the
+		// operator must repair (a quota exhaustion must not read as auth).
+		m.onPause(owes, "账号链上全部可用账号均不可用")
 	}
 }
 

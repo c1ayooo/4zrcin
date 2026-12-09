@@ -33,6 +33,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/c1ayooo/4znotify/notify"
 	"github.com/c1ayooo/4zrcin/internal/account"
 	"github.com/c1ayooo/4zrcin/internal/aop"
 	"github.com/c1ayooo/4zrcin/internal/bundle"
@@ -43,7 +44,6 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/kb"
 	"github.com/c1ayooo/4zrcin/internal/modelclient"
 	"github.com/c1ayooo/4zrcin/internal/node"
-	"github.com/c1ayooo/4znotify/notify"
 	"github.com/c1ayooo/4zrcin/internal/project"
 	"github.com/c1ayooo/4zrcin/internal/rules"
 	"github.com/c1ayooo/4zrcin/internal/settings"
@@ -88,6 +88,7 @@ func main() {
 	modelKey := flag.String("model-key", "", "API key (default CYBER_API_KEY)")
 	maxRuns := flag.Int("max-runs", 3, "default max concurrent intent runs per project (0 = uncapped); a project can override it in 设置 → 项目并发")
 	maxWorkers := flag.Int("max-workers", 0, "实例级并发上限：所有项目同时在跑的意图 run 数（0=不限）；purpose run 不计")
+	reportEval := flag.Bool("report-eval", false, "挂报告评测的灌入与触发接口（POST /api/eval/seed、/api/eval/report），只用于临时数据目录的隔离实例；关着时两条路由是 404")
 	debounce := flag.Duration("debounce", 3*time.Second, "wake-up debounce window")
 	heartbeat := flag.Duration("heartbeat", 5*time.Minute, "idle heartbeat interval")
 	roundTimeout := flag.Duration("round-timeout", 15*time.Minute,
@@ -471,6 +472,7 @@ func main() {
 		Timeout:        *timeout,
 		IdleTimeout:    *idleTimeout,
 		MaxEvidence:    *maxEvidence,
+		ReportEval:     *reportEval,
 		Scope:          *scope,
 		Skills:         resolved,
 		SkillsDir:      skillDir,

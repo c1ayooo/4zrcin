@@ -11,8 +11,8 @@ import (
 	"io"
 	"net/http"
 
-	"github.com/c1ayooo/4zrcin/internal/settings"
 	"github.com/c1ayooo/4zrcin/internal/scope"
+	"github.com/c1ayooo/4zrcin/internal/settings"
 )
 
 // redlinesView is the console's read. Fence is nil for the unconfigured

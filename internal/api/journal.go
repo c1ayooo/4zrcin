@@ -588,12 +588,17 @@ func (s *Server) appendRunEvent(runID string, ev executor.Event) error {
 		s.artifactMu.Lock()
 		record, err := traffic.SaveCapture(s.CaseRoot, runID, run.IntentID, ev.SessionID, ev.NativeEventID, ev.NativeFlow, ev.NativeOperation, ev.TrafficVerdict, ev.Honeypot)
 		s.artifactMu.Unlock()
+		flow := ev.NativeFlow
 		ev.NativeFlow, ev.NativeOperation = nil, nil
 		if err != nil {
 			ev.Kind, ev.Text = "warning", "保存 HTTP 观察失败："+err.Error()
 			_, _ = s.Store.UpdateRun(runID, func(r *model.Run) { appendRunWarning(r, ev.Text) })
 		} else {
 			ev.FlowRef = record.Ref
+			// Evidence first, then the WAF judgment on the saved capture: the
+			// one hook the journal carries, the pause logic lives elsewhere.
+			wafRun := run
+			s.wafWatchFlow(&wafRun, flow)
 		}
 	}
 	// A honeypot assessment rides artifact and flow events alike; the ledger

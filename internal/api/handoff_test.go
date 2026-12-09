@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -146,5 +147,50 @@ func TestRunKeepsEvidenceWhenTheFileIsThere(t *testing.T) {
 	e, ok := st.EvidenceByID(f.EvidenceIDs[0])
 	if !ok || e.From != "url:https://target/admin" {
 		t.Fatalf("evidence = %+v ok=%v", e, ok)
+	}
+}
+
+// Review and retest runs carry the intent's ID (verifier.go, retest.go), so the
+// handoff's "previous attempts" loop — keyed on IntentID alone — would list
+// "verification done" or "retest inconclusive" as an earlier attempt of this
+// direction. Support runs are invisible to commander and executor sessions
+// (supportPurpose); handoff text is executor context, so it is filtered there too.
+func TestHandoffAttemptsLeaveOutSupportRuns(t *testing.T) {
+	dir := t.TempDir()
+	st, err := store.Open(filepath.Join(dir, "ledger.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(st, &handoffExec{}, dir, filepath.Join(dir, "cases"))
+	stopRunServer(t, s, st)
+
+	in, err := st.CreateIntent(model.Intent{Title: "查 /admin", Description: "d"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rows := []struct{ purpose, status, reason string }{
+		{"", "stopped", "需要登录凭据"},
+		{"verifier", "done", "已完成核验"},
+		{"retest", "failed", "复测超时"},
+	}
+	for _, row := range rows {
+		r, err := st.AddRun(model.Run{IntentID: in.ID, Purpose: row.purpose, Model: "m"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := st.UpdateRun(r.ID, func(r *model.Run) {
+			r.Status, r.StopReason = row.status, row.reason
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	h := s.buildHandoff(in, "")
+	if len(h.Attempts) != 1 || h.Attempts[0] != "stopped/m: 需要登录凭据" {
+		t.Fatalf("attempts = %#v, want only the intent run's stop reason", h.Attempts)
+	}
+	text := handoffSection(st.Snapshot(), in, h, handoffAuthorization{})
+	if strings.Contains(text, "已完成核验") || strings.Contains(text, "复测超时") {
+		t.Fatalf("handoff text carries a support run's stop reason:\n%s", text)
 	}
 }

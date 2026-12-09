@@ -105,6 +105,12 @@ func appendRow(db *DB, kind string, raw []byte) error {
 			return err
 		}
 		db.ScanJobs = append(db.ScanJobs, v)
+	case "retest":
+		var v model.Retest
+		if err := json.Unmarshal(raw, &v); err != nil {
+			return err
+		}
+		db.Retests = append(db.Retests, v)
 	case "scope_rules":
 		var v scope.ScopeRulesRow
 		if err := json.Unmarshal(raw, &v); err != nil {

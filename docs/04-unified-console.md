@@ -107,14 +107,24 @@ web/src/console/
 
 **数据来源**：runs 与 intents 各 5 秒轮询，选中意图的详情 8 秒轮询。同一时刻只有一条 SSE：选中的执行 run，或最新的指挥官回合；流关闭时重读 runs 与 intents，把回合结束才落账的草案带进页面。较早的指挥官回合经一次性事件接口回放（每个最多 500 条）。
 
-## 8. 导航
+## 8. 旁路提问
+
+对一个正在跑的执行会话，操作员基于「此刻的会话上下文快照」单独问一句模型；问答不进主线、不打断主线。实现是 `internal/api/sidequestion.go`（接口与预算）、`internal/aop/sidequestion.go`（转发）与 `web/src/console/SideQuestionSheet.tsx`（界面）。只挂在执行会话上；指挥官会话本来就能对话。
+
+- **接口**（操作员专用，会话身份 403，照审批记录）：`POST /api/sessions/{id}/side-question`（请求 `{question}`，响应 `{record, text, omitted_tool_results, input_tokens, output_tokens, total_tokens, remaining}`，`record` 是服务端已落盘的那条问答记录（带真实版本号），前端直接追加、不从本地推算）与 `GET /api/sessions/{id}/side-questions`（问答列表 + 剩余次数）。会话 id 经 `runForSession` 定位 run、`hostForNode` 拨该节点（一次问答整体受完成上限约束，默认 120s，与宿主面同量级——挂住的节点到点收掉并释放 per-run 锁，超时 500 带单独文案），命名空间请求一次一答。错误码：会话不存在 404；缺 ask 400（外壳自构请求的防御分支）；引擎的上下文预算错误 413；回答被输出上限截断 422；会话没配模型 409；超时 500（单独文案）；其余 500 带「旁路提问失败：」前缀。429 只留给次数预算（剩余为 0）；413/422 不是次数问题，原因原样透出，前端显示错误、保留输入、不禁用。节点的拒绝带结构化类别（SIDE_QUESTION_NOT_FOUND/INVALID_ARGUMENT/BUDGET/OUTPUT_LIMIT/NO_PROVIDER/FAILED，节点按 errors.Is 哨兵分派），宿主原样透传 code，外壳按 code 映射状态码——链路上没有任何文案匹配。
+- **预算**：预算只有一个主人——外壳。粒度是每个执行 run（每次派发）一个次数预算，续跑或重试是新预算；实例设置「旁路提问次数」（`/api/settings/side-question`，settings.json 的 `side_question.per_session_quota`——键名沿用按会话计的早期口径），0 表示关闭，默认 10。默认值是**成本停手线，不是判定**；达到后接口 429 且剩余为 0，界面禁用输入。
+- **记录**：问答记录存外壳，每个执行 run（按 run id）一份追加 JSONL（`<案例根>/.zrcin/side-questions/<run_id>.jsonl`，照 notify-deliveries.jsonl 的追加做法），每行带版本号、时间、问题、回答、被省略的工具结果条数、用量。历史由外壳传给引擎：取最近 10 条（上限理由：引擎把历史计入请求预算，10 条覆盖来回追问且不挤占快照），顺序旧到新。
+- **引擎接缝**（harness fork cm/side-question）：回答是一次无工具的独立 completion，基于主线消息快照与重导出的主线系统提示词；输入预算 = 窗口 − 输出预留 − 保护余量，超预算时按从旧到新把工具结果正文换成占位并计数上抛；模型试图调用工具时按约定回「旁路不能执行操作……」，原样显示。用量随回答上抛、随记录落盘；**尚未并入现有用量统计**（runs 的 usage 记账走 journal，旁路是独立通道）——是否并入待定。
+- **界面**：执行会话头部条图标按钮（读屏标签「旁路提问」）打开右侧 DetailSheet：问答列表在上、输入框在底部；页头 meta 显示「旁路剩余 N 次」。界面无说明文字。
+
+## 9. 导航
 
 项目内导航是 11 项。原「状态」与「通信」两页并入本页：
 
 - 旧别名 `state`、`focus`、`messages`、`inbox`、`workers`、`actions` 都指向 `runs`；`?run`、`?session`、`?intent`、`?participant` 可直达对应会话。`?run_group`、`?call`、`?goal` 在外壳层也归到会话页，但不会改变页面选中的会话。
 - 本页只消费 run / session / intent / participant 四个参数；参与者 id 是指挥官时打开助手会话，否则打开该意图最近一次执行。
 
-## 9. 边界与已知限制
+## 10. 边界与已知限制
 
 - 同一项目连续提交多条消息不排队：每个请求各开一个回合并行运行，只有最新回合走实时流。
 - `idempotency_key` 被接受但没有去重逻辑。

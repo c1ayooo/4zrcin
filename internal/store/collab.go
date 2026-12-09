@@ -84,10 +84,15 @@ func (s *Store) SettleIntentForRun(intentID, runID, runStatus string, cancelCaus
 		}
 		return SettleOutcome{Status: in.Status, Wait: detachWait(in.Wait)}, nil
 	}
+	// CancelCauseWAF joins the yielded-turn family: a WAF stop parks the
+	// intent behind its operator wait exactly like the executor's own human
+	// request does — the run is over, the wait (and the operator's 继续
+	// receipt) is the way back. The cause-to-shape equality stays exact per
+	// family, so a waf cause cannot settle an actions wait or the reverse.
 	if runStatus == model.RunCanceled && len(cancelCause) > 0 &&
-		(cancelCause[0] == model.CancelCauseOperatorWait || cancelCause[0] == model.CancelCauseActionWait) &&
+		(cancelCause[0] == model.CancelCauseOperatorWait || cancelCause[0] == model.CancelCauseActionWait || cancelCause[0] == model.CancelCauseWAF) &&
 		in.Wait != nil && in.Wait.RegisteredByRun == runID && in.StoppedBy == "" && in.StoppedReason == "" &&
-		((cancelCause[0] == model.CancelCauseOperatorWait) == (in.Wait.Operator != nil)) &&
+		((cancelCause[0] == model.CancelCauseOperatorWait || cancelCause[0] == model.CancelCauseWAF) == (in.Wait.Operator != nil)) &&
 		((cancelCause[0] == model.CancelCauseActionWait) == (len(in.Wait.Actions) > 0)) {
 		// The actual run stays canceled; only its business settlement follows
 		// the normal yielded-turn path. A concurrent operator cancel that has
