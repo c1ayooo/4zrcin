@@ -451,6 +451,16 @@ export function fmtTime(iso?: string, timeZone?: string): string {
   return `${timeField(parts, 'month')}-${timeField(parts, 'day')} ${timeField(parts, 'hour')}:${timeField(parts, 'minute')}:${timeField(parts, 'second')}`
 }
 
+/** 2026-11-01T02:03:04+08:00 → 2026-11-01 (local): the date part of a report's
+ *  generation time, for display titles composed on the fly. */
+export function fmtDate(iso?: string): string {
+  if (!iso) return ''
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return ''
+  const parts = new Intl.DateTimeFormat('en-US', { year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(d)
+  return `${timeField(parts, 'year')}-${timeField(parts, 'month')}-${timeField(parts, 'day')}`
+}
+
 /** Duration since `from`; a still-running row uses `now`, injectable so callers
  *  and tests can compute a deterministic value without a wall clock. */
 export function fmtDuration(from?: string, to?: string, now: number = Date.now()): string {

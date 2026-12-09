@@ -26,6 +26,7 @@ import { DataError } from '@/components/DataError'
 import { DetailSheet } from '@/components/DetailSheet'
 import { Page, Panel } from '@/components/Page'
 import { SearchField } from '@/components/SearchField'
+import { DetailSection, VulnProfileSections } from '@/components/VulnSections'
 import { api } from '@/lib/api'
 import { vulnEvidencePreviewFile, type PreviewFile } from '@/lib/evidence-preview'
 import {
@@ -730,7 +731,43 @@ function VulnSheet({
             <ScrollArea className="min-h-0 flex-1 [&_[data-radix-scroll-area-viewport]>div]:!block">
               <div className="min-w-0 space-y-4 px-5 py-4">
                 {vuln.profile ? (
-                  <VulnProfileSections vuln={vuln} onPreviewEvidence={onPreviewEvidence} />
+                  <VulnProfileSections
+                    profile={vuln.profile}
+                    severity={vuln.severity}
+                    severityNote={vuln.severity_note}
+                    description={
+                      (vuln.summary || vuln.doc) && (
+                        <>
+                          {vuln.summary && (
+                            <p className="zrcin-break whitespace-pre-wrap text-body leading-relaxed text-ink-2">
+                              {vuln.summary}
+                            </p>
+                          )}
+                          {vuln.doc && (
+                            <div className="zrcin-inset rounded-lg p-3">
+                              <MiniMarkdown text={vuln.doc} />
+                            </div>
+                          )}
+                        </>
+                      )
+                    }
+                    renderStepEvidence={(cite) => {
+                      const libPath = vuln.evidence_by_source?.[cite]
+                      return libPath ? (
+                        <button
+                          type="button"
+                          onClick={() => onPreviewEvidence(libPath)}
+                          title="预览证据（不离开漏洞页，不下载）"
+                          className="flex min-w-0 items-center gap-1 rounded font-mono text-meta text-info hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                        >
+                          <Eye className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span className="zrcin-break">{cite}</span>
+                        </button>
+                      ) : (
+                        <span className="zrcin-break font-mono text-meta text-ink-3">{cite}</span>
+                      )
+                    }}
+                  />
                 ) : (
                   <VulnLegacySections vuln={vuln} />
                 )}
@@ -976,193 +1013,6 @@ function VulnSheet({
           </>
         )}
     </DetailSheet>
-  )
-}
-
-/** 详情里一个自然标题的分节：数据里缺的段整段不渲染，不摆空标题。 */
-function DetailSection({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="space-y-2 border-t border-hairline pt-4 first:border-t-0 first:pt-0">
-      <h3 className="zrcin-section-title">{title}</h3>
-      {children}
-    </section>
-  )
-}
-
-/**
- * 按骨架声明的内容，按十段的自然标题分节：等级与依据 → 类型 → 影响资产 →
- * URL → 描述 → 测试账号与会话上下文 → 复现步骤 → 危害 → 修复建议（名称在
- * SheetTitle）。写全哪些槽位由执行者按现场判断，读侧只渲染有内容的段——
- * 缺省是「还没有写」，不是「没有危害」。
- */
-function VulnProfileSections({
-  vuln,
-  onPreviewEvidence,
-}: {
-  vuln: VulnEntry
-  onPreviewEvidence: (path: string) => void
-}) {
-  const p = vuln.profile!
-  return (
-    <>
-      {(vuln.severity || vuln.severity_note) && (
-        <DetailSection title="等级与依据">
-          <div className="flex flex-wrap items-center gap-2">
-            {vuln.severity && (
-              <Badge size="sm" variant={severityVariant(vuln.severity)}>
-                {severityLabel(vuln.severity)}
-              </Badge>
-            )}
-            {vuln.severity_note && (
-              <p className="zrcin-break text-caption text-ink-2">{vuln.severity_note}</p>
-            )}
-          </div>
-        </DetailSection>
-      )}
-      {(p.vuln_type || p.cwe) && (
-        <DetailSection title="类型">
-          <p className="text-body text-ink-2">
-            {p.vuln_type}
-            {p.cwe && (
-              <span className="zrcin-mono ml-2 text-caption text-ink-3">{p.cwe}</span>
-            )}
-          </p>
-        </DetailSection>
-      )}
-      {(p.assets ?? []).length > 0 && (
-        <DetailSection title="影响资产">
-          <ul className="space-y-1" role="list">
-            {p.assets!.map((a, i) => (
-              <li key={`${a}-${i}`} className="zrcin-break text-body text-ink-2">
-                {a}
-                {i === 0 && p.assets!.length > 1 && (
-                  <span className="ml-2 text-meta text-ink-3">主资产</span>
-                )}
-              </li>
-            ))}
-          </ul>
-        </DetailSection>
-      )}
-      {(p.urls ?? []).length > 0 && (
-        <DetailSection title="URL">
-          <ul className="space-y-1" role="list">
-            {p.urls!.map((u, i) => (
-              <li key={`${u}-${i}`} className="zrcin-break font-mono text-caption text-ink-2">
-                {u}
-              </li>
-            ))}
-          </ul>
-        </DetailSection>
-      )}
-      {(vuln.summary || vuln.doc) && (
-        <DetailSection title="描述">
-          {vuln.summary && (
-            <p className="zrcin-break whitespace-pre-wrap text-body leading-relaxed text-ink-2">
-              {vuln.summary}
-            </p>
-          )}
-          {vuln.doc && (
-            <div className="zrcin-inset rounded-lg p-3">
-              <MiniMarkdown text={vuln.doc} />
-            </div>
-          )}
-        </DetailSection>
-      )}
-      {p.accounts && (
-        <DetailSection title="测试账号与会话上下文">
-          <p className="zrcin-break whitespace-pre-wrap text-caption leading-relaxed text-ink-2">
-            {p.accounts}
-          </p>
-        </DetailSection>
-      )}
-      {(p.steps ?? []).length > 0 && (
-        <DetailSection title="复现步骤">
-          <ol className="space-y-3" role="list">
-            {p.steps!.map((s, i) => (
-              <li
-                key={`${s.title}-${i}`}
-                className="space-y-1.5 rounded-lg border border-hairline bg-surface-2/40 p-3"
-              >
-                <div className="flex items-baseline gap-2">
-                  <span className="zrcin-nums font-mono text-meta text-ink-3">{i + 1}</span>
-                  <span className="text-ui font-medium text-ink">{s.title}</span>
-                </div>
-                {s.context && <p className="zrcin-break text-caption text-ink-2">{s.context}</p>}
-                {s.request && (
-                  <pre className="zrcin-inset zrcin-break whitespace-pre-wrap rounded p-2 font-mono text-meta leading-4 text-ink-2">
-                    {s.request}
-                  </pre>
-                )}
-                {s.result && (
-                  <p className="zrcin-break text-caption text-ink-2">
-                    <span className="text-ink-3">结果：</span>
-                    {s.result}
-                  </p>
-                )}
-                {(s.evidence ?? []).length > 0 && (
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                    {s.evidence!.map((cite) => {
-                      const libPath = vuln.evidence_by_source?.[cite]
-                      return libPath ? (
-                        <button
-                          key={cite}
-                          type="button"
-                          onClick={() => onPreviewEvidence(libPath)}
-                          title="预览证据（不离开漏洞页，不下载）"
-                          className="flex min-w-0 items-center gap-1 rounded font-mono text-meta text-info hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                        >
-                          <Eye className="h-3 w-3 shrink-0" aria-hidden="true" />
-                          <span className="zrcin-break">{cite}</span>
-                        </button>
-                      ) : (
-                        <span key={cite} className="zrcin-break font-mono text-meta text-ink-3">
-                          {cite}
-                        </span>
-                      )
-                    })}
-                  </div>
-                )}
-              </li>
-            ))}
-          </ol>
-        </DetailSection>
-      )}
-      {((p.harms ?? []).length > 0 || p.sample || p.boundary) && (
-        <DetailSection title="危害">
-          {(p.harms ?? []).length > 0 && (
-            <ul className="space-y-1" role="list">
-              {p.harms!.map((h, i) => (
-                <li key={`${h}-${i}`} className="zrcin-break text-body text-ink-2">
-                  {i + 1}. {h}
-                </li>
-              ))}
-            </ul>
-          )}
-          {p.sample && (
-            <div className="zrcin-inset zrcin-break whitespace-pre-wrap rounded p-2 font-mono text-meta leading-4 text-ink-2">
-              {p.sample}
-            </div>
-          )}
-          {p.boundary && (
-            <p className="zrcin-break text-caption text-ink-3">
-              <span>边界：</span>
-              {p.boundary}
-            </p>
-          )}
-        </DetailSection>
-      )}
-      {(p.fixes ?? []).length > 0 && (
-        <DetailSection title="修复建议">
-          <ol className="space-y-1" role="list">
-            {p.fixes!.map((f, i) => (
-              <li key={`${f}-${i}`} className="zrcin-break text-body text-ink-2">
-                {i + 1}. {f}
-              </li>
-            ))}
-          </ol>
-        </DetailSection>
-      )}
-    </>
   )
 }
 

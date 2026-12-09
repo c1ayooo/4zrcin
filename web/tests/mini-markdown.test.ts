@@ -12,7 +12,7 @@ import react from '@vitejs/plugin-react-swc'
 import { createTestServer } from './helpers/vite.ts'
 
 let server: Awaited<ReturnType<typeof createTestServer>>
-let MiniMarkdown: React.ComponentType<{ text: string }>
+let MiniMarkdown: React.ComponentType<{ text: string; onLink?: (href: string) => void }>
 let renderer: ReactTestRenderer | undefined
 
 before(async () => {
@@ -39,9 +39,9 @@ after(async () => {
   await server?.close()
 })
 
-const render = async (text: string): Promise<ReactTestInstance | null> => {
+const render = async (text: string, onLink?: (href: string) => void): Promise<ReactTestInstance | null> => {
   await act(async () => {
-    renderer = create(React.createElement(MiniMarkdown, { text }))
+    renderer = create(React.createElement(MiniMarkdown, onLink ? { text, onLink } : { text }))
   })
   return renderer!.toJSON()
 }
@@ -172,4 +172,48 @@ test('分隔线与无序列表的识别不变', async () => {
   assert.equal(collect(list, 'li').length, 1)
   assert.equal(flattenText(collect(list, 'li')[0]), '项目 粗')
   assert.equal(collect(list, 'strong')[0].props.className, 'font-semibold')
+})
+
+// ---- 报告预览需要的两个能力：围栏代码块的语言标注、行内链接 ----
+
+test('围栏代码块的语言成为标注，不出现在代码正文里', async () => {
+  const tree = await render('```http\nGET /x HTTP/1.1\nHost: a.b\n```')
+  const pre = collect(tree, 'pre')
+  assert.equal(pre.length, 1)
+  assert.equal(flattenText(pre[0]), 'GET /x HTTP/1.1\nHost: a.b', '语言行不进代码正文')
+  // 标注是代码块容器里的一个小字节点。
+  const labels = collect(tree, 'span').filter((n) => flattenText(n) === 'http')
+  assert.equal(labels.length, 1, `语言 http 作为标注出现一次，得到 ${labels.length}`)
+
+  const bare = await render('```\nplain block\n```')
+  assert.equal(collect(bare, 'pre').length, 1)
+  assert.equal(collect(bare, 'span').length, 0, '无语言的块没有标注')
+})
+
+test('安全的 http 链接渲染为锚点，报告相对路径交给 onLink，危险协议保持字面', async () => {
+  // 没有 onLink：http(s) 成锚；相对路径不是渲染目标，保持原样字面（现状行为）。
+  const plain = await render('见 [文档](https://example.test/a) 与 [抓包](evidence/e_1.txt)。')
+  const anchors = collect(plain, 'a')
+  assert.equal(anchors.length, 1, '只有 http 链接成锚')
+  assert.equal(anchors[0].props.href, 'https://example.test/a')
+  assert.equal(anchors[0].props.target, '_blank')
+  assert.ok(flattenText(plain).includes('[抓包](evidence/e_1.txt)'), '相对路径在无解析者时保持字面')
+
+  // 有 onLink（报告预览）：相对路径渲染为入口按钮，回调拿到原路径。
+  const seen: string[] = []
+  const wired = await render('依据 [抓包](evidence/e_1.txt) 与 [文档](https://example.test/a)。', (href) => seen.push(href))
+  const buttons = collect(wired, 'button')
+  assert.equal(buttons.length, 1, '相对路径是入口按钮')
+  assert.equal(flattenText(buttons[0]), '抓包')
+  await act(async () => { buttons[0].props.onClick() })
+  assert.deepEqual(seen, ['evidence/e_1.txt'], '回调拿到原始相对路径')
+  assert.equal(collect(wired, 'a').length, 1, 'http 链接仍是锚点')
+
+  // 危险协议两种模式都不成元素。
+  for (const withLink of [undefined, (h: string) => seen.push(h)] as (((h: string) => void) | undefined)[]) {
+    const evil = await render('[点我](javascript:alert(1))', withLink)
+    assert.equal(collect(evil, 'a').length, 0, 'javascript: 不成锚')
+    assert.equal(collect(evil, 'button').length, 0, 'javascript: 不交给 onLink')
+    assert.ok(flattenText(evil).includes('[点我](javascript:alert(1))'), '危险协议保持字面')
+  }
 })

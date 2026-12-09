@@ -1,50 +1,73 @@
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, CheckCircle2, Download, FileText, Plus, Send, XCircle } from 'lucide-react'
 import {
   Badge,
   Button,
   Callout,
   EmptyState,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
   ScrollArea,
   SheetTitle,
   SkeletonList,
   StatusIndicator,
+  Tabs,
+  TabsContent,
+  TabsList,
+  TabsTrigger,
 } from '@cyber/ui'
+import { cn } from '@cyber/theme'
+import { DetailSection, VulnProfileSections } from '@/components/VulnSections'
 import { DetailSheet } from '@/components/DetailSheet'
+import { EvidencePreview } from '@/components/EvidencePreview'
 import { MiniMarkdown } from '@/components/MiniMarkdown'
-import { Page, Panel } from '@/components/Page'
+import { Page, Panel, ProjectChromeContext } from '@/components/Page'
 import { ApiError, api, projectID } from '@/lib/api'
-import { fmtInt, fmtTime, severityLabel, severityVariant, statusKind, statusLabel } from '@/lib/format'
+import { reportEvidencePreviewFile, type PreviewFile } from '@/lib/evidence-preview'
+import { fmtDate, fmtInt, fmtTime, severityDot, severityLabel, severityVariant, statusKind, statusLabel } from '@/lib/format'
 import { useLoad, usePoll, useConsoleLocation } from '@/lib/hooks'
 import { navigate } from '@/lib/navigation'
 import { evidenceProblems, factHref, precheckVerdict, unreportedView, withReportParam } from '@/lib/report-trace'
 import type { EvidenceProblemView } from '@/lib/report-trace'
 import { useSessionState } from '@/lib/session-state'
-import type { ReportFinding, ReportMeta, ReportPrecheck, ReviewRecord, VulnEntry } from '@/lib/types'
-
+import type { ReportCheck, ReportFinding, ReportMeta, ReportPrecheck, ReviewRecord, VulnEntry } from '@/lib/types'
 
 /**
  * Reports are a real executor run: a precheck first counts what would land and
  * whether the evidence behind it is intact. A report is legal either way (D100);
  * the precheck is advisory and the evidence problems are the blocking part.
  *
- * The page is one list: every row is a generated report (id, what it found, when,
- * validation checks), and the single primary action is "生成报告". The empty
- * state explains the generate flow instead of leaving a blank panel.
+ * The page is one list. A row reads like a line of contents: the report's
+ * title (Meta.Title, composed for display on reports written before the field
+ * existed), then one meta line — id, conclusion count split by severity where
+ * the report recorded it, the validation outcome as one clickable sentence,
+ * time and the downloads. The single primary action is "生成报告"; the precheck
+ * is one header counter whose popover carries the detail.
  *
- * A preview renders only what a finding row carries (description, reproduction,
- * evidence files, the assertion's review record). It never grades, ranks or
- * invents a missing value; the report itself has no confirmed/candidate state.
+ * The preview rebuilds the deliverable as a readable document: 概况 (the
+ * severity tally), then each finding as a block — the ten-section write-up
+ * when the row carries one, the four-section layout for older rows — with
+ * requests as language-labelled code blocks and every evidence citation
+ * opening the shared EvidencePreview. Checks live on their own tab. It never
+ * grades, ranks or invents a missing value.
  *
  * One open preview is a record too (`?report=<id>`), so the trace's way back
  * lands on the report the operator was reading, not on the bare list.
  */
+
+/** The preview's two panes: the rebuilt document and the validation detail. */
+type ReportTab = 'body' | 'checks'
+
 export function Reports({
   onOpenFact,
 }: {
   /** Open one fact's claim/review/evidence panel (the trace's second hop). */
   onOpenFact?: (factID: string) => void
 } = {}) {
+  const chrome = useContext(ProjectChromeContext)
+  // 旧报告没有 Meta.Title 时在界面拼显示标题；项目名与页头眉题同源，不另发请求。
+  const projectName = chrome?.projectName || undefined
   const list = usePoll(api.reports, 4000)
   const progress = usePoll(api.reportPrecheck, 4000)
   const runs = usePoll(api.runs, 4000)
@@ -84,6 +107,9 @@ export function Reports({
   // names its evidence id and facts first.
   const [evidenceIssue, setEvidenceIssue] = useState<EvidenceProblemView[]>([])
   const queueLock = useRef(false)
+  // Which pane the open preview shows. Not URL state: the record is the report
+  // id; the tab is view state and resets when another report opens.
+  const [sheetTab, setSheetTab] = useState<ReportTab>('body')
 
   /** Queue the actual report run (the "生成报告" path, and "仍然生成").
    *  push=true 时走自动入口，落盘后发布到开启自动报告的 IM 通道。 */
@@ -168,12 +194,13 @@ export function Reports({
   const openedMissing =
     Boolean(openedID) && !opened && !list.loading && !list.error
   // The polled precheck is the page's read of the same answer the generate path
-  // asks for: one verdict type, so the panel and the button cannot disagree.
+  // asks for: one verdict type, so the header counter and the button cannot disagree.
   const verdict = precheckVerdict(progress.data, progress.error)
   const unreported = unreportedView(progress.data)
 
   /** Open/close one preview without leaving the view (`report` record param). */
-  function showReport(id: string | null, replace = false) {
+  function showReport(id: string | null, replace = false, tab: ReportTab = 'body') {
+    setSheetTab(tab)
     const next = withReportParam(window.location.search, id)
     navigate(`${window.location.pathname}${next}`, replace)
   }
@@ -181,6 +208,14 @@ export function Reports({
   return (
     <Page
       title="报告"
+      meta={
+        <PrecheckMeta
+          verdict={verdict}
+          unreported={unreported}
+          onRetry={() => progress.reload()}
+          onOpenFact={onOpenFact}
+        />
+      }
       actions={
         <>
           <Button size="sm" variant="outline" onClick={() => queueReport(true)} disabled={busy || !!generating || !!pendingReport}>
@@ -199,7 +234,7 @@ export function Reports({
         </Callout>
       )}
       {pendingReport && !generating && progress.data && !progress.error && !runs.error && !list.error && (
-        <p className="mb-3 text-[12px] leading-relaxed text-ink-2">
+        <p className="mb-3 text-caption leading-relaxed text-ink-2">
           若等待没有进展，可先查看运行记录。
           <Button size="xs" variant="ghost" onClick={() => { setPendingReport(''); setNote('已结束等待；如需重新生成，请先核对运行记录。') }}>
             已核对，结束等待
@@ -220,10 +255,10 @@ export function Reports({
       {evidenceIssue.length > 0 && (
         <Callout tone="destructive" className="mb-3" data-testid="evidence-precheck">
           <div className="font-medium">证据不完整，报告不能生成</div>
-          <p className="mt-1 text-[12px] leading-relaxed">
+          <p className="mt-1 text-caption leading-relaxed">
             生成前的完整校验找到 {evidenceIssue.length} 处证据问题。最终生成会因同样原因拒绝；补回原件，或撤回对应事实后再生成。
           </p>
-          <ul className="mt-2 space-y-1.5 text-[12px] leading-5">
+          <ul className="mt-2 space-y-1.5 text-caption leading-5">
             {evidenceIssue.map((issue) => (
               <li key={`${issue.kind}:${issue.id}`} className="zrcin-break">
                 <span className="font-mono text-ink">{issue.id}</span>
@@ -251,7 +286,7 @@ export function Reports({
       {precheckIssue && (
         <Callout tone="warning" className="mb-3" data-testid="precheck-unavailable">
           <div className="font-medium">预检不可用</div>
-          <p className="mt-1 text-[12px] leading-relaxed">
+          <p className="mt-1 text-caption leading-relaxed">
             没读到这次的预检（{precheckIssue}）。因此不知道哪些结论会进报告、证据是否完整。
             生成前可以重试；也可以明知缺这份检查继续。
           </p>
@@ -273,117 +308,9 @@ export function Reports({
       )}
 
       <Panel
-        title="预检"
-        className="mb-3"
-        extra={
-          <span className="text-[11px] text-ink-3">
-            {verdict.kind === 'ok' ? '生成前先看这次会写进什么' : verdict.kind === 'running' ? '报告生成中' : verdict.kind === 'unavailable' ? '不可用' : '读取中'}
-          </span>
-        }
-      >
-        {verdict.kind === 'loading' && (
-          <div className="text-[12px] text-ink-3" role="status">正在读取预检…</div>
-        )}
-        {verdict.kind === 'unavailable' && (
-          <div className="space-y-2" data-testid="precheck-panel-unavailable">
-            <Callout tone="warning">
-              <div className="font-medium">预检不可用</div>
-              <p className="mt-1 text-[12px] leading-relaxed">
-                {verdict.reason}。下面的报告列表仍可查看；生成报告前会再读一次，读不到就停在「预检不可用」。
-              </p>
-            </Callout>
-            <Button size="xs" variant="outline" disabled={progress.refreshing} onClick={progress.reload}>
-              重试预检
-            </Button>
-          </div>
-        )}
-        {verdict.kind === 'running' && (
-          <p className="text-[12px] leading-relaxed text-ink-2" role="status">
-            报告正在生成，完成前预检只给上一次的计数；列表会自动更新。
-          </p>
-        )}
-        {verdict.kind === 'ok' && (
-          <div className="space-y-2.5">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[12px]">
-              <span className="inline-flex items-baseline gap-1.5">
-                <span className="text-ink-3">可入报告</span>
-                <b className="zrcin-nums font-mono font-semibold text-ink">{fmtInt(verdict.precheck.reportable)}</b>
-              </span>
-              {(verdict.precheck.withdrawn ?? 0) > 0 && (
-                <span className="inline-flex items-baseline gap-1.5">
-                  <span className="text-ink-3">已撤回</span>
-                  <b className="zrcin-nums font-mono font-semibold text-ink">{fmtInt(verdict.precheck.withdrawn ?? 0)}</b>
-                </span>
-              )}
-            </div>
-
-            {!unreported.present ? (
-              <p className="text-[12px] leading-relaxed text-ink-3" data-testid="unreported-absent">
-                服务端没有返回「未进过报告的事实」清单（旧版本接口）。这里不写 0——没有数过的事不能说成没有。
-              </p>
-            ) : unreported.total === 0 ? (
-              <p className="text-[12px] leading-relaxed text-ink-3" data-testid="unreported-empty">
-                活跃的结论都进过一份通过校验的报告。
-              </p>
-            ) : (
-              <details className="group rounded-lg border border-hairline" data-testid="unreported-list">
-                <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-3 py-2 text-[12px] text-ink-2 transition-colors hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
-                  <span className="font-medium">未进过报告的事实</span>
-                  <span className="zrcin-nums font-mono text-[11px] text-ink-3">{fmtInt(unreported.total)} 条</span>
-                  <span className="ml-auto text-[11px] text-ink-3 group-open:hidden">展开清单</span>
-                  <span className="ml-auto hidden text-[11px] text-ink-3 group-open:inline">收起清单</span>
-                </summary>
-                <div className="space-y-1.5 border-t border-hairline px-3 py-2">
-                  <ul className="space-y-1" aria-label="未进过报告的事实">
-                    {unreported.items.map((item) => (
-                      <li key={item.fact} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[12px] leading-5">
-                        <FactRef id={item.fact} onOpenFact={onOpenFact} />
-                        <span className="zrcin-break min-w-0 flex-1 text-ink-2">{item.title || '（没有标题）'}</span>
-                        {item.previous.length > 0 && (
-                          <span className="basis-full text-[11px] leading-relaxed text-ink-3">
-                            历史报告 {item.previous.map((p) => (p.claimVersion ? `${p.report}（v${p.claimVersion}）` : `${p.report}（版本未知）`)).join('、')}
-                            引用过旧断言；当前断言尚未收录。
-                          </span>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                  {unreported.hidden > 0 && (
-                    <p className="text-[11px] leading-relaxed text-ink-3">
-                      另有 {fmtInt(unreported.hidden)} 条未列出：接口一次最多返回 {fmtInt(unreported.limit)} 条，上面的数字是全部。
-                    </p>
-                  )}
-                  {unreported.note && <p className="text-[11px] leading-relaxed text-ink-3">{unreported.note}</p>}
-                </div>
-              </details>
-            )}
-
-            {unreported.unreadable.length > 0 && (
-              <p className="text-[11px] leading-relaxed text-ink-3" data-testid="precheck-unreadable">
-                <span className="text-warning">读不出来的报告 {unreported.unreadable.length} 份</span>
-                （{unreported.unreadable.join('、')}）：里面引用过哪些事实无法判断，所以上面的差额没有把它们当成「没引用」。
-              </p>
-            )}
-            {unreported.uncounted.length > 0 && (
-              <p className="text-[11px] leading-relaxed text-ink-3" data-testid="precheck-uncounted">
-                <span className="text-warning">未通过自身校验的报告 {unreported.uncounted.length} 份</span>
-                （{unreported.uncounted.join('、')}）：它们的引用不计入差额——没通过校验的报告不算已交付。
-              </p>
-            )}
-            {unreported.unknownVersionReports.length > 0 && (
-              <p className="text-[11px] leading-relaxed text-ink-3" data-testid="precheck-unknown-version">
-                <span className="text-warning">版本未知的报告 {unreported.unknownVersionReports.length} 份</span>
-                （{unreported.unknownVersionReports.join('、')}）：写入时还没记录断言版本，不能算作当前断言的覆盖；需要重新生成报告才会按版本收录。
-              </p>
-            )}
-          </div>
-        )}
-      </Panel>
-
-      <Panel
         title="报告列表"
         extra={
-          <span role="status" aria-live="polite" className="zrcin-nums font-mono text-[11px] text-ink-3">{rows.length} 份</span>
+          <span role="status" aria-live="polite" className="zrcin-nums font-mono text-meta text-ink-3">{rows.length} 份</span>
         }
         bodyClassName="p-0"
       >
@@ -406,94 +333,77 @@ export function Reports({
               <li
                 key={r.id}
                 className={
-                  'flex flex-wrap items-start gap-x-3 gap-y-2 px-2.5 py-2.5 transition-colors ' +
+                  'flex flex-col gap-y-1.5 px-2.5 py-2.5 transition-colors ' +
                   (index >= 6 ? '[contain-intrinsic-size:auto_6rem] [content-visibility:auto] ' : '') +
                   (openedID === r.id
                     ? 'bg-primary/[0.09] zrcin-selected'
                     : 'hover:bg-surface-2')
                 }
               >
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => showReport(r.id)}
-                      title="打开报告预览"
-                      aria-expanded={openedID === r.id}
-                      className="zrcin-break rounded font-mono text-[13px] font-medium leading-5 text-ink hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                    >
-                      {r.id}
-                    </button>
-                    <Badge size="sm" variant="secondary">
-                      <span className="zrcin-nums font-mono">{r.findings}</span> 条结论
-                    </Badge>
-                    {r.status === 'stale' && (
-                      <Badge size="sm" variant="warning" title={changedFactsTitle(r)}>
-                        账本变更后过期
-                      </Badge>
-                    )}
-                  </div>
-                  {r.checks && r.checks.length > 0 && (
-                    <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-1">
-                      {r.checks.map((c, i) => (
-                        <span
-                          key={i}
-                          title={c.detail}
-                          className={`flex items-center gap-1 text-[11px] leading-4 ${c.ok ? 'text-success' : 'text-destructive'}`}
-                        >
-                          {c.ok ? <CheckCircle2 className="h-3 w-3" /> : <XCircle className="h-3 w-3" />}
-                          {c.rule === 'evidence_quotes' && c.quotes_total !== undefined
-                            ? `引用核验：${c.quotes_total} 段，${c.quotes_unmatched ?? 0} 段未在证据中定位`
-                            : c.rule}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                <div className="flex shrink-0 flex-col items-end gap-1.5">
-                  <StatusIndicator compact status={statusKind(r.status)} label={statusLabel(r.status)} />
-                  <span className="zrcin-nums whitespace-nowrap font-mono text-[11px] leading-4 text-ink-3">
-                    {fmtTime(r.created_at)}
-                    {r.finished_at ? ` → ${fmtTime(r.finished_at)}` : ''}
+                {/* 第一行：标题 + 状态。状态只留这一处；stale 的悬停明细在状态灯上。 */}
+                <div className="flex min-w-0 items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    onClick={() => showReport(r.id)}
+                    title="打开报告预览"
+                    aria-expanded={openedID === r.id}
+                    className="zrcin-break min-w-0 truncate rounded text-left text-body font-medium leading-6 text-ink transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                  >
+                    {reportDisplayTitle(r, projectName)}
+                  </button>
+                  <span className="shrink-0" title={changedFactsTitle(r)}>
+                    <StatusIndicator compact status={statusKind(r.status)} label={statusLabel(r.status)} />
                   </span>
-                  {r.status === 'ready' ? (
-                    <>
-                      <a
-                        className="flex items-center gap-1 text-[12px] text-ink-2 transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                        href={api.reportFileURL(r.id, 'index.md')}
-                        target="_blank"
-                        rel="noreferrer"
-                        title="下载报告正文 index.md"
-                      >
-                        <Download className="h-3 w-3" /> index.md
-                      </a>
-                      {r.has_replay && (
+                </div>
+                {/* 第二行：编号 · 结论数 · 等级计数 · 校验一句，右侧时间与下载。 */}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <span className="zrcin-nums whitespace-nowrap font-mono text-meta leading-4 text-ink-3">{r.id}</span>
+                  <span aria-hidden="true" className="text-ink-3/45">·</span>
+                  <span className="whitespace-nowrap text-meta leading-4 text-ink-2">
+                    <span className="zrcin-nums font-mono">{r.findings}</span> 条结论
+                  </span>
+                  {severityCountList(r.severity_counts).map(([key, count]) => (
+                    <span key={key} className="flex items-center whitespace-nowrap text-meta leading-4 text-ink-2">
+                      <span aria-hidden="true" className={cn('mr-1 size-2 rounded-full', severityDot(key))} />
+                      {`${key === '' ? '未标注' : severityLabel(key) || key} `}
+                      <span className="zrcin-nums font-mono">{count}</span>
+                    </span>
+                  ))}
+                  <ChecksSentence checks={r.checks} onOpen={() => showReport(r.id, false, 'checks')} />
+                  <span className="ml-auto flex items-center gap-x-3 whitespace-nowrap">
+                    <span className="zrcin-nums font-mono text-meta leading-4 text-ink-3">
+                      {fmtTime(r.created_at)}
+                    </span>
+                    {r.status === 'ready' && (
+                      <>
                         <a
                           className="flex items-center gap-1 text-caption text-ink-2 transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                          href={api.reportReplayURL(r.id)}
+                          href={api.reportFileURL(r.id, 'index.md')}
                           target="_blank"
                           rel="noreferrer"
-                          title="下载复现包 replay.zip"
+                          title="下载报告正文 index.md"
                         >
-                          <Download className="h-3 w-3" /> 复现包
+                          <Download className="h-3 w-3" /> 下载
                         </a>
-                      )}
-                    </>
-                  ) : r.status === 'draft' ? (
-                    // checks.json is written when the run finishes, so a draft
-                    // has nothing to open yet — a link here would 404.
-                    <span className="text-[12px] text-ink-3">正文待生成</span>
-                  ) : (
-                    <a
-                      className="flex items-center gap-1 text-[12px] text-ink-2 transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                      href={api.reportFileURL(r.id, 'checks.json')}
-                      target="_blank"
-                      rel="noreferrer"
-                      title="正文不对外提供，只能看校验结果"
-                    >
-                      <FileText className="h-3 w-3" /> checks.json
-                    </a>
-                  )}
+                        {r.has_replay && (
+                          <a
+                            className="flex items-center gap-1 text-caption text-ink-2 transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                            href={api.reportReplayURL(r.id)}
+                            target="_blank"
+                            rel="noreferrer"
+                            title="下载复现包 replay.zip"
+                          >
+                            <Download className="h-3 w-3" /> 复现包
+                          </a>
+                        )}
+                      </>
+                    )}
+                    {r.status === 'draft' && (
+                      // checks.json is written when the run finishes, so a draft
+                      // has nothing to open yet — a link here would 404.
+                      <span className="text-caption text-ink-3">正文待生成</span>
+                    )}
+                  </span>
                 </div>
               </li>
             ))}
@@ -504,7 +414,7 @@ export function Reports({
       {openedMissing && (
         <Callout tone="warning" className="mb-3" data-testid="report-not-found">
           <div className="font-medium">没有找到这份报告</div>
-          <p className="mt-1 text-[12px] leading-relaxed">
+          <p className="mt-1 text-caption leading-relaxed">
             链接里的 {openedID} 不在当前报告列表：可能已被删除，或属于另一个项目。不会自动打开别人的报告。
           </p>
           <Button size="xs" variant="outline" className="mt-2" onClick={() => showReport(null, true)}>
@@ -518,6 +428,8 @@ export function Reports({
           open while the ledger moves has to turn into the refusal. */}
       <ReportSheet
         report={opened ?? null}
+        tab={sheetTab}
+        onTabChange={setSheetTab}
         onOpenChange={(o) => !o && showReport(null, true)}
         onOpenFact={onOpenFact}
       />
@@ -525,8 +437,207 @@ export function Reports({
   )
 }
 
-/** stale 徽标的悬停文字：报告引用里断言版本已变的结论，报告版本对账本版本。
- *  没有明细（服务端没算出条目）时返回 undefined，徽标保持无悬停。 */
+/** 页头的预检计数：一行，明细在浮层里。读取中与生成中是纯文本；读不到时
+ *  点按重试（生成路径的决策点仍是页内的「预检不可用」横幅）。 */
+function PrecheckMeta({
+  verdict,
+  unreported,
+  onRetry,
+  onOpenFact,
+}: {
+  verdict: ReturnType<typeof precheckVerdict>
+  unreported: ReturnType<typeof unreportedView>
+  onRetry: () => void
+  onOpenFact?: (id: string) => void
+}) {
+  if (verdict.kind === 'loading') {
+    return <span className="text-meta text-ink-3" role="status">预检读取中…</span>
+  }
+  if (verdict.kind === 'running') {
+    return <span className="text-meta text-ink-3" role="status">报告生成中</span>
+  }
+  if (verdict.kind === 'unavailable') {
+    return (
+      <button
+        type="button"
+        onClick={onRetry}
+        title={verdict.reason}
+        className="rounded px-1 py-0.5 text-meta text-warning transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      >
+        预检不可用，点按重试
+      </button>
+    )
+  }
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          data-testid="precheck-meta"
+          title="生成前先数一遍：这次会写进什么，哪些结论还没进过报告"
+          className="inline-flex items-baseline gap-1 whitespace-nowrap rounded px-1 py-0.5 text-meta text-ink-3 transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+        >
+          可入报告
+          <b className="zrcin-nums font-mono text-ui font-semibold text-ink">{fmtInt(verdict.precheck.reportable)}</b>
+          条
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-96">
+        <div className="max-h-[min(60vh,32rem)] overflow-y-auto overscroll-contain [scrollbar-width:thin]">
+          <PrecheckDetails precheck={verdict.precheck} unreported={unreported} onOpenFact={onOpenFact} />
+        </div>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+/** 浮层里的预检明细：可入报告与已撤回的计数、未进过报告的事实清单，以及
+ *  三类点不上数的报告（读不出来、未过自身校验、版本未知）。 */
+function PrecheckDetails({
+  precheck,
+  unreported,
+  onOpenFact,
+}: {
+  precheck: ReportPrecheck
+  unreported: ReturnType<typeof unreportedView>
+  onOpenFact?: (id: string) => void
+}) {
+  return (
+    <div className="space-y-2.5">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-caption">
+        <span className="inline-flex items-baseline gap-1.5">
+          <span className="text-ink-3">可入报告</span>
+          <b className="zrcin-nums font-mono font-semibold text-ink">{fmtInt(precheck.reportable)}</b>
+        </span>
+        {(precheck.withdrawn ?? 0) > 0 && (
+          <span className="inline-flex items-baseline gap-1.5">
+            <span className="text-ink-3">已撤回</span>
+            <b className="zrcin-nums font-mono font-semibold text-ink">{fmtInt(precheck.withdrawn ?? 0)}</b>
+          </span>
+        )}
+      </div>
+
+      {!unreported.present ? (
+        <p className="text-caption leading-relaxed text-ink-3" data-testid="unreported-absent">
+          服务端没有返回「未进过报告的事实」清单（旧版本接口）。这里不写 0——没有数过的事不能说成没有。
+        </p>
+      ) : unreported.total === 0 ? (
+        <p className="text-caption leading-relaxed text-ink-3" data-testid="unreported-empty">
+          活跃的结论都进过一份通过校验的报告。
+        </p>
+      ) : (
+        <div className="space-y-1.5" data-testid="unreported-list">
+          <div className="flex items-center gap-2">
+            <span className="text-caption font-medium text-ink-2">未进过报告的事实</span>
+            <span className="zrcin-nums font-mono text-meta text-ink-3">{fmtInt(unreported.total)} 条</span>
+          </div>
+          <ul className="space-y-1" aria-label="未进过报告的事实">
+            {unreported.items.map((item) => (
+              <li key={item.fact} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-caption leading-5">
+                <FactRef id={item.fact} onOpenFact={onOpenFact} />
+                <span className="zrcin-break min-w-0 flex-1 text-ink-2">{item.title || '（没有标题）'}</span>
+                {item.previous.length > 0 && (
+                  <span className="basis-full text-meta leading-relaxed text-ink-3">
+                    历史报告 {item.previous.map((p) => (p.claimVersion ? `${p.report}（v${p.claimVersion}）` : `${p.report}（版本未知）`)).join('、')}
+                    引用过旧断言；当前断言尚未收录。
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+          {unreported.hidden > 0 && (
+            <p className="text-meta leading-relaxed text-ink-3">
+              另有 {fmtInt(unreported.hidden)} 条未列出：接口一次最多返回 {fmtInt(unreported.limit)} 条，上面的数字是全部。
+            </p>
+          )}
+          {unreported.note && <p className="text-meta leading-relaxed text-ink-3">{unreported.note}</p>}
+        </div>
+      )}
+
+      {unreported.unreadable.length > 0 && (
+        <p className="text-meta leading-relaxed text-ink-3" data-testid="precheck-unreadable">
+          <span className="text-warning">读不出来的报告 {unreported.unreadable.length} 份</span>
+          （{unreported.unreadable.join('、')}）：里面引用过哪些事实无法判断，所以上面的差额没有把它们当成「没引用」。
+        </p>
+      )}
+      {unreported.uncounted.length > 0 && (
+        <p className="text-meta leading-relaxed text-ink-3" data-testid="precheck-uncounted">
+          <span className="text-warning">未通过自身校验的报告 {unreported.uncounted.length} 份</span>
+          （{unreported.uncounted.join('、')}）：它们的引用不计入差额——没通过校验的报告不算已交付。
+        </p>
+      )}
+      {unreported.unknownVersionReports.length > 0 && (
+        <p className="text-meta leading-relaxed text-ink-3" data-testid="precheck-unknown-version">
+          <span className="text-warning">版本未知的报告 {unreported.unknownVersionReports.length} 份</span>
+          （{unreported.unknownVersionReports.join('、')}）：写入时还没记录断言版本，不能算作当前断言的覆盖；需要重新生成报告才会按版本收录。
+        </p>
+      )}
+    </div>
+  )
+}
+
+/** 等级计数的显示顺序：固定的等级档在前，其余原值（含未标注的空串）按
+ *  字母序跟在后；只显示非零桶，计数不改写、不归并。 */
+const SEVERITY_ORDER = ['critical', 'high', 'medium', 'low', 'info']
+
+function severityCountList(counts?: Record<string, number>): Array<[string, number]> {
+  if (!counts) return []
+  const keys = Object.keys(counts).filter((k) => (counts[k] ?? 0) > 0)
+  const known = SEVERITY_ORDER.filter((k) => keys.includes(k))
+  const empty = keys.includes('') ? [''] : []
+  const rest = keys.filter((k) => !SEVERITY_ORDER.includes(k) && k !== '').sort()
+  return [...known, ...rest, ...empty].map((k) => [k, counts[k]] as [string, number])
+}
+
+/** 校验收成的一句：数字全部来自 Check 的结构化字段，不解析 detail。 */
+interface ChecksSummary {
+  total: number
+  failed: number
+  quotes?: { total: number; unmatched: number }
+}
+
+function checksSummary(checks?: ReportCheck[]): ChecksSummary | null {
+  if (!checks?.length) return null
+  const failed = checks.filter((c) => !c.ok).length
+  const q = checks.find((c) => c.rule === 'evidence_quotes')
+  const quotes =
+    q && typeof q.quotes_total === 'number'
+      ? { total: q.quotes_total, unmatched: q.quotes_unmatched ?? 0 }
+      : undefined
+  return { total: checks.length, failed, quotes }
+}
+
+function ChecksSentence({ checks, onOpen }: { checks?: ReportCheck[]; onOpen: () => void }) {
+  const summary = checksSummary(checks)
+  if (!summary) return null
+  const label = summary.failed > 0 ? `${summary.failed} 项未过` : `校验 ${summary.total} 项全过`
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      title="打开校验明细"
+      className={cn(
+        'rounded text-meta leading-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
+        summary.failed > 0 ? 'text-destructive hover:text-destructive/80' : 'text-success hover:text-success/80',
+      )}
+    >
+      {label}
+      {summary.quotes && summary.quotes.unmatched > 0 && (
+        <span className="ml-2">{`引用核验 ${summary.quotes.total} 段 ${summary.quotes.unmatched} 未定位`}</span>
+      )}
+    </button>
+  )
+}
+
+/** 行标题：Meta.Title；旧报告没有时按项目名与生成日期在界面拼显示标题
+ *  （只是显示，不写回数据），项目名与页头眉题同源。 */
+function reportDisplayTitle(r: ReportMeta, projectName?: string): string {
+  if (r.title) return r.title
+  return `${projectName ? `${projectName} ` : ''}渗透测试报告（${fmtDate(r.created_at)}）`
+}
+
+/** stale 状态灯的悬停文字：报告引用里断言版本已变的结论，报告版本对账本
+ *  版本。没有明细（服务端没算出条目）时返回 undefined，状态灯保持无悬停。 */
 function changedFactsTitle(r: ReportMeta): string | undefined {
   if (!r.changed_facts?.length) return undefined
   const lines = r.changed_facts.map((c) =>
@@ -553,7 +664,7 @@ function FactRef({ id, onOpenFact }: { id: string; onOpenFact?: (id: string) => 
         onOpenFact(id)
       }}
       title={`打开事实 ${id} 的断言版本、复核与原始证据`}
-      className="inline-flex shrink-0 items-center gap-0.5 rounded font-mono text-[11px] text-ink-3 underline-offset-2 transition-colors hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+      className="inline-flex shrink-0 items-center gap-0.5 rounded font-mono text-meta text-ink-3 underline-offset-2 transition-colors hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
     >
       {id}
       <ArrowUpRight className="h-3 w-3" />
@@ -562,62 +673,74 @@ function FactRef({ id, onOpenFact }: { id: string; onOpenFact?: (id: string) => 
 }
 
 /**
- * A report body either arrives as markdown or as the server's reason for
- * withholding it. 409 is the delivery gate (still generating, checks failed,
- * ledger moved since generation) — reading it as a transport failure would hide
- * the gate, so the two outcomes stay distinct here.
+ * A report's rows either arrive as the structured findings.json or as the
+ * server's reason for withholding them. 409 is the delivery gate (still
+ * generating, checks failed, ledger moved since generation) — reading it as a
+ * transport failure would hide the gate, so the two outcomes stay distinct.
  */
-type ReportBody = { text: string; refused?: undefined } | { text?: undefined; refused: string }
+type FindingsBody = ReportFinding[] | { refused: string }
 
+/** 报告预览：顶部固定标题与下载，下面两个页签。抽屉用 4xl——正文加左目录
+ *  两栏需要比详情抽屉（3xl）更宽的阅读面（UI DESIGN.md §6 的例外登记）。 */
 function ReportSheet({
   report,
+  tab,
+  onTabChange,
   onOpenChange,
   onOpenFact,
 }: {
   report: ReportMeta | null
+  tab: ReportTab
+  onTabChange: (tab: ReportTab) => void
   onOpenChange: (v: boolean) => void
   onOpenFact?: (id: string) => void
 }) {
+  const chrome = useContext(ProjectChromeContext)
   return (
     <DetailSheet
       open={!!report}
       onOpenChange={onOpenChange}
-      size="2xl"
+      size="4xl"
       header={
         <>
           <div className="zrcin-eyebrow">报告预览</div>
-          <SheetTitle className="zrcin-break font-mono text-h4 leading-6">{report?.id}</SheetTitle>
+          <SheetTitle className="zrcin-break text-h3 leading-7 text-ink">
+            {report ? reportDisplayTitle(report, chrome?.projectName || undefined) : ''}
+          </SheetTitle>
           {report && (
             <>
               <div className="flex flex-wrap items-center gap-2">
-                <StatusIndicator compact status={statusKind(report.status)} label={statusLabel(report.status)} />
+                <span title={changedFactsTitle(report)}>
+                  <StatusIndicator compact status={statusKind(report.status)} label={statusLabel(report.status)} />
+                </span>
                 <Badge size="sm" variant="secondary">
                   <span className="zrcin-nums font-mono">{report.findings}</span> 条结论
                 </Badge>
               </div>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] leading-4 text-ink-3">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-meta leading-4 text-ink-3">
                 <span className="zrcin-nums">生成 {fmtTime(report.created_at)}</span>
                 {report.finished_at && <span className="zrcin-nums">完成 {fmtTime(report.finished_at)}</span>}
-                {report.status === 'ready' ? (
-                  <a
-                    className="inline-flex items-center gap-1 text-ink-2 hover:text-primary"
-                    href={api.reportFileURL(report.id, 'index.md')}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    <Download className="h-3 w-3" /> 下载 index.md
-                  </a>
-                ) : report.status === 'draft' ? (
-                  <span>正文待生成</span>
-                ) : (
-                  <a
-                    className="inline-flex items-center gap-1 text-ink-2 hover:text-primary"
-                    href={api.reportFileURL(report.id, 'checks.json')}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    <FileText className="h-3 w-3" /> checks.json
-                  </a>
+                {report.status === 'ready' && (
+                  <>
+                    <a
+                      className="inline-flex items-center gap-1 text-ink-2 hover:text-primary"
+                      href={api.reportFileURL(report.id, 'index.md')}
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      <Download className="h-3 w-3" /> 下载 index.md
+                    </a>
+                    {report.has_replay && (
+                      <a
+                        className="inline-flex items-center gap-1 text-ink-2 hover:text-primary"
+                        href={api.reportReplayURL(report.id)}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        <Download className="h-3 w-3" /> 复现包
+                      </a>
+                    )}
+                  </>
                 )}
               </div>
             </>
@@ -630,6 +753,8 @@ function ReportSheet({
         <ReportSheetBody
           key={`${report.id}:${report.status}`}
           report={report}
+          tab={tab}
+          onTabChange={onTabChange}
           onOpenFact={onOpenFact}
         />
       )}
@@ -637,32 +762,41 @@ function ReportSheet({
   )
 }
 
-function ReportSheetBody({ report, onOpenFact }: { report: ReportMeta; onOpenFact?: (id: string) => void }) {
-  const doc = useLoad<ReportBody>(async () => {
+function ReportSheetBody({
+  report,
+  tab,
+  onTabChange,
+  onOpenFact,
+}: {
+  report: ReportMeta
+  tab: ReportTab
+  onTabChange: (tab: ReportTab) => void
+  onOpenFact?: (id: string) => void
+}) {
+  // findings.json is the preview's only source: the same deliverable file the
+  // operator can download, gated by the same 409 the server returns. There is
+  // no second summary to disagree with it.
+  const findings = useLoad<FindingsBody>(async () => {
     try {
-      return { text: await api.reportFileText(report.id, 'index.md') }
+      return await api.reportFindings(report.id)
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) return { refused: e.message }
       throw e
     }
   }, [report.id, report.status])
-  const failedChecks = (report.checks ?? []).filter((c) => !c.ok)
-  // Only a ready report has findings.json readable.
-  const findings = useLoad<ReportFinding[]>(
-    () => report.status === 'ready' ? api.reportFindings(report.id) : Promise.resolve([]),
-    [report.id, report.status],
-  )
   // 评分是漏洞库条目的操作员手工字段（docs/4zreport.md「评分」）：结论明细按
   // 来源事实 id 对到条目的 source_id，读侧 join 显示同一份分数与等级——只显
   // 示，不进 findings.json、不进报告模板、不进账本。读取失败不影响结论明细
   // 本身，只是不显示评分；同 Vulns 页一样按项目取一页（limit 200）。地址里
-  // 没有项目时不取：project 缺省的查询是整库，同 id 的条目可能来自别的项目。
+  // 没有项目时不取：project 缺省的查询是整库，同 id 的条目可能来自别的项目；
+  // 正文被交付门拦下时也没有可 join 的条目，同样不取。
   const project = projectID()
+  const findingsLoaded = Array.isArray(findings.data)
   const vulns = useLoad<VulnEntry[]>(
-    () => report.status === 'ready' && project
+    () => project && findingsLoaded
       ? api.vulns({ project, limit: 200 }).then((r) => r.vulns)
       : Promise.resolve([]),
-    [report.id, report.status, project],
+    [report.id, project, findingsLoaded],
   )
   const vulnScore = new Map<string, { score: number; rating?: string }>()
   for (const v of vulns.data ?? []) {
@@ -671,113 +805,245 @@ function ReportSheetBody({ report, onOpenFact }: { report: ReportMeta; onOpenFac
     }
   }
 
+  // 证据预览与目录跳转都是抽屉内的现场状态。
+  const [evidence, setEvidence] = useState<PreviewFile | null>(null)
+  const sectionRefs = useRef(new Map<string, HTMLElement>())
+  const registerSection = (key: string) => (el: HTMLElement | null) => {
+    if (el) sectionRefs.current.set(key, el)
+    else sectionRefs.current.delete(key)
+  }
+  const jumpTo = (key: string) => sectionRefs.current.get(key)?.scrollIntoView({ block: 'start' })
+
+  const rows = findingsLoaded ? (findings.data as ReportFinding[]) : []
+  const refused = findings.data && !findingsLoaded ? (findings.data as { refused: string }).refused : undefined
+  // 目录来自条目清单，不解析正文标题：概况 + 每条漏洞。
+  const tocEntries = [
+    { key: 'overview', label: '概况' },
+    ...rows.map((f, i) => ({ key: `finding-${f.fact || i}`, label: f.title || f.fact || `第 ${i + 1} 条` })),
+  ]
+
+  // 正文里的链接按目标分流：http(s) 开新页；报告内相对路径（evidence/…）开
+  // 证据预览。未匹配的路径预览会如实报 404，不猜。
+  const openEvidencePath = (path: string) => setEvidence(reportEvidencePreviewFile(report.id, path))
+  const handleLink = (href: string) => {
+    if (/^https?:/i.test(href)) window.open(href, '_blank', 'noopener')
+    else openEvidencePath(href)
+  }
+
+  const checks = report.checks ?? []
+  // 未过的排前面，组内保持原顺序。
+  const orderedChecks = [...checks.filter((c) => !c.ok), ...checks.filter((c) => c.ok)]
+
   return (
-    <ScrollArea className="min-h-0 flex-1">
-      <div className="px-5 py-4">
-        {doc.loading && <SkeletonList count={6} />}
-        {doc.error && (
-          <Callout tone="destructive">
-            {doc.error}
-            <Button size="xs" variant="outline" className="ml-2" onClick={doc.reload}>
-              重试
-            </Button>
-          </Callout>
-        )}
-        {doc.data?.refused && (
-          <div className="space-y-3">
-            <Callout tone="warning">
-              <div className="font-medium">正文不对外提供</div>
-              <p className="mt-1 leading-relaxed">{doc.data.refused}</p>
-            </Callout>
-            {failedChecks.length > 0 && (
-              <div>
-                <div className="zrcin-eyebrow mb-1.5">未通过的校验</div>
-                <ul className="space-y-1">
-                  {failedChecks.map((c, i) => (
-                    <li key={i} className="flex items-start gap-1.5 text-[12px] leading-5">
-                      <XCircle className="mt-0.5 h-3 w-3 shrink-0 text-destructive" />
-                      <span className="font-mono text-ink">{c.rule}</span>
-                      {c.detail && <span className="text-ink-3">{c.detail}</span>}
-                    </li>
+    <>
+      <Tabs value={tab} onValueChange={(v) => onTabChange(v as ReportTab)} className="flex min-h-0 flex-1 flex-col">
+        <div className="shrink-0 px-5 pt-3">
+          <TabsList>
+            <TabsTrigger value="body" data-testid="report-tab-body">正文</TabsTrigger>
+            <TabsTrigger value="checks" data-testid="report-tab-checks">校验明细</TabsTrigger>
+          </TabsList>
+        </div>
+
+        <TabsContent value="body" className="mt-0 min-h-0 flex-1">
+          <ScrollArea className="h-full min-h-0">
+            <div className="@container px-5 py-4">
+              <div className="flex min-w-0 flex-col gap-4 @3xl:flex-row @3xl:gap-6">
+                {/* 目录：窄容器退到正文顶部的一排入口，宽容器是左列窄栏。 */}
+                <nav
+                  data-testid="report-toc"
+                  aria-label="报告目录"
+                  className="flex shrink-0 flex-row flex-wrap items-start gap-1.5 self-start @3xl:w-52 @3xl:flex-col @3xl:gap-1 @3xl:sticky @3xl:top-0"
+                >
+                  {tocEntries.map((entry) => (
+                    <button
+                      key={entry.key}
+                      type="button"
+                      onClick={() => jumpTo(entry.key)}
+                      className="zrcin-break max-w-full truncate rounded border border-hairline bg-surface-2/60 px-2 py-1 text-left text-meta leading-4 text-ink-2 transition-colors hover:bg-surface-3 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 @3xl:border-0 @3xl:bg-transparent @3xl:px-0 @3xl:py-0.5"
+                    >
+                      {entry.label}
+                    </button>
                   ))}
-                </ul>
+                </nav>
+
+                <article className="min-w-0 flex-1">
+                  {findings.loading && <SkeletonList count={6} />}
+                  {findings.error && (
+                    <Callout tone="destructive">
+                      {findings.error}
+                      <Button size="xs" variant="outline" className="ml-2" onClick={findings.reload}>
+                        重试
+                      </Button>
+                    </Callout>
+                  )}
+                  {refused && (
+                    <Callout tone="warning">
+                      <div className="font-medium">正文不对外提供</div>
+                      <p className="mt-1 leading-relaxed">{refused}</p>
+                    </Callout>
+                  )}
+                  {findingsLoaded && (
+                    <div className="space-y-4">
+                      <section ref={registerSection('overview')} className="space-y-2">
+                        <div role="heading" aria-level={2} className="text-h4 font-semibold leading-6 text-ink">概况</div>
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                          {severityCountList(report.severity_counts).map(([key, count]) => (
+                            <span key={key} className="flex items-center text-caption text-ink-2">
+                              <span aria-hidden="true" className={cn('mr-1.5 size-2 rounded-full', severityDot(key))} />
+                              {`${key === '' ? '未标注' : severityLabel(key) || key} `}
+                              <span className="zrcin-nums font-mono text-ink">{count}</span>
+                            </span>
+                          ))}
+                          {report.findings > 0 && (
+                            <span className="text-caption text-ink-2">
+                              共 <span className="zrcin-nums font-mono text-ink">{report.findings}</span> 条结论
+                            </span>
+                          )}
+                        </div>
+                      </section>
+
+                      {rows.map((finding, index) => (
+                        <ReportFindingBlock
+                          key={finding.fact || index}
+                          finding={finding}
+                          reportID={report.id}
+                          cvss={finding.fact ? vulnScore.get(finding.fact) : undefined}
+                          registerRef={registerSection(`finding-${finding.fact || index}`)}
+                          onPreviewEvidence={openEvidencePath}
+                          onLink={handleLink}
+                          onOpenFact={onOpenFact}
+                        />
+                      ))}
+                      {rows.length === 0 && (
+                        <EmptyState
+                          compact
+                          icon={FileText}
+                          title="这份报告没有结论条目"
+                          description="正文与校验以列表行的状态与校验结果为准。"
+                        />
+                      )}
+                    </div>
+                  )}
+                </article>
               </div>
-            )}
-            {report.status !== 'draft' && (
-              <a
-                className="inline-flex items-center gap-1 text-[12px] text-ink-2 hover:text-primary"
-                href={api.reportFileURL(report.id, 'checks.json')}
-                target="_blank"
-                rel="noreferrer"
-              >
-                <FileText className="h-3 w-3" /> 查看完整校验结果 checks.json
-              </a>
-            )}
-          </div>
-        )}
-        {doc.data?.text && (
-          <div className="space-y-4">
-            {report.status === 'ready' && (findings.data?.length ?? 0) > 0 && (
-              <section className="space-y-2" aria-label="报告条目">
-                <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                  <h3 className="zrcin-section-title">条目</h3>
-                  <span className="zrcin-nums font-mono text-[11px] text-ink-3">{findings.data?.length ?? 0} 条</span>
-                  <span className="text-[11px] text-ink-3">描述 · 复现方式 · 证据文件 · 核验记录</span>
-                </div>
+            </div>
+          </ScrollArea>
+        </TabsContent>
+
+        <TabsContent value="checks" className="mt-0 min-h-0 flex-1">
+          <ScrollArea className="h-full min-h-0">
+            <div className="px-5 py-4" data-testid="report-checks-pane">
+              {checks.length === 0 ? (
+                <EmptyState
+                  compact
+                  icon={FileText}
+                  title="还没有校验结果"
+                  description="报告运行结束后，这里列出每条校验的结果、原因与计数。"
+                />
+              ) : (
                 <ul className="space-y-2">
-                  {(findings.data ?? []).map((finding, index) => (
-                    <ReportFindingItem
-                      key={finding.fact || index}
-                      finding={finding}
-                      reportID={report.id}
-                      cvss={finding.fact ? vulnScore.get(finding.fact) : undefined}
-                      onOpenFact={onOpenFact}
-                    />
+                  {orderedChecks.map((c, i) => (
+                    <CheckRow key={i} check={c} />
                   ))}
                 </ul>
-                {findings.error && (
-                  <p className="text-[11px] leading-relaxed text-ink-3">
-                    条目明细读取失败（{findings.error}）；正文仍按上面显示。
-                  </p>
-                )}
-              </section>
-            )}
-            <MiniMarkdown text={doc.data.text} />
-          </div>
-        )}
-      </div>
-    </ScrollArea>
+              )}
+            </div>
+          </ScrollArea>
+        </TabsContent>
+      </Tabs>
+
+      <EvidencePreview file={evidence} onOpenChange={(o) => !o && setEvidence(null)} />
+    </>
   )
 }
 
+/** 一条校验规则一行：结果、原因、结构化计数（数字来自字段，不解析 detail）。 */
+function CheckRow({ check }: { check: ReportCheck }) {
+  const counts = checkCountsLine(check)
+  return (
+    <li
+      data-testid="report-check"
+      className={cn(
+        'space-y-1 rounded-lg border px-3 py-2',
+        check.ok ? 'border-hairline' : 'border-destructive/30 bg-destructive/[0.04]',
+      )}
+    >
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        {check.ok
+          ? <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-success" aria-hidden="true" />
+          : <XCircle className="h-3.5 w-3.5 shrink-0 text-destructive" aria-hidden="true" />}
+        <span className="font-mono text-ui text-ink">{check.rule}</span>
+        <Badge size="sm" variant={check.ok ? 'success' : 'danger'}>
+          {check.ok ? '通过' : '未过'}
+        </Badge>
+      </div>
+      {check.detail && <p className="zrcin-break text-caption leading-relaxed text-ink-2">{check.detail}</p>}
+      {counts && <p className="zrcin-nums font-mono text-meta leading-4 text-ink-3">{counts}</p>}
+    </li>
+  )
+}
+
+/** 结构化计数的一行文案：只由字段拼，规则没有计数时整行不渲染。 */
+function checkCountsLine(check: ReportCheck): string | undefined {
+  if (check.rule === 'evidence_quotes' && typeof check.quotes_total === 'number') {
+    return `引用核验 ${check.quotes_total} 段 ${check.quotes_unmatched ?? 0} 未定位`
+  }
+  if (check.rule === 'steps_consistent' && typeof check.steps_total === 'number') {
+    return `复现步骤 ${check.steps_total} 个，${check.steps_missing_title ?? 0} 个缺标题，${check.steps_unresolved ?? 0} 个引用未解析`
+  }
+  if (check.rule === 'counts_consistent' && (check.counts_expected || check.counts_actual)) {
+    return `概况计数 report.json {${countsShort(check.counts_expected)}}｜findings {${countsShort(check.counts_actual)}}`
+  }
+  return undefined
+}
+
+function countsShort(counts?: Record<string, number>): string {
+  if (!counts) return '无'
+  return Object.keys(counts).sort()
+    .map((k) => `${k === '' ? '未标注' : k} ${counts[k]}`)
+    .join(', ')
+}
+
 /**
- * One report row, rendered as the narrowed deliverable: description, how to
- * reproduce it, the evidence files the report copied, and the assertion's review
- * record. No grade of its own — the only score is the source fact's library
- * entry (operator-maintained, joined read-side by `cvss`), shown with the same
- * rendering the library detail uses. A finding without an entry or a vector
- * shows nothing, never a placeholder.
+ * One finding as a document block. A row carrying the ten-section write-up
+ * (`vuln` key) renders through the shared profile sections — the same呈现 as
+ * the vulnerability detail drawer, with the description slot fed from the row
+ * and step citations opening the report's own evidence copies. A row without
+ * it (the old四项体例) renders description/reproduction as the document it is:
+ * no empty skeleton sections, no forcing.
  */
-function ReportFindingItem({
+function ReportFindingBlock({
   finding,
   reportID,
   cvss,
+  registerRef,
+  onPreviewEvidence,
+  onLink,
   onOpenFact,
 }: {
   finding: ReportFinding
   reportID: string
   /** 漏洞库条目的评分（按 finding.fact 对 source_id 读侧 join），无条目或缺向量时缺省。 */
   cvss?: { score: number; rating?: string }
+  registerRef: (el: HTMLElement | null) => void
+  onPreviewEvidence: (path: string) => void
+  onLink: (href: string) => void
   onOpenFact?: (id: string) => void
 }) {
-  const evidence = finding.evidence ?? []
   const review = finding.review
+  const hasSteps = (finding.vuln?.steps ?? []).length > 0
+  const description = finding.description
+    ? <MiniMarkdown text={finding.description} onLink={onLink} />
+    : undefined
+  const reproduction = finding.reproduction
+    ? <MiniMarkdown text={finding.reproduction} onLink={onLink} />
+    : undefined
   return (
-    <li className="rounded-lg border border-hairline px-3 py-2.5" data-testid="report-finding">
+    <section ref={registerRef} data-testid="report-finding" className="space-y-4 rounded-xl border border-hairline p-4">
       <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
-        <span className="zrcin-break min-w-0 flex-1 text-ui font-medium leading-5 text-ink">
+        <div role="heading" aria-level={3} className="zrcin-break min-w-0 flex-1 text-body font-semibold leading-6 text-ink">
           {finding.title || finding.fact || '（没有标题）'}
-        </span>
+        </div>
         {/* The conclusion's own fact id: without it a finding is a title with no
             ledger row behind it (the trace's ①). */}
         {finding.fact && <FactRef id={finding.fact} onOpenFact={onOpenFact} />}
@@ -795,67 +1061,89 @@ function ReportFindingItem({
             )}
           </>
         )}
-        <span className="shrink-0 text-[11px] text-ink-3">
+        <span className="shrink-0 text-meta text-ink-3">
           {finding.fact_claim_version ? `断言 v${finding.fact_claim_version}` : '断言版本未知'}
         </span>
       </div>
-      <dl className="mt-1.5 space-y-1 text-[12px] leading-5">
-        <div className="flex flex-wrap gap-x-2">
-          <dt className="shrink-0 text-ink-3">描述</dt>
-          <dd className="zrcin-break min-w-0 flex-1 text-ink-2">{finding.description || '（未写描述）'}</dd>
-        </div>
-        <div className="flex flex-wrap gap-x-2">
-          <dt className="shrink-0 text-ink-3">复现方式</dt>
-          <dd className="zrcin-break min-w-0 flex-1 text-ink-2">{finding.reproduction || '（未写复现方式）'}</dd>
-        </div>
-        <div className="flex flex-wrap items-baseline gap-x-2">
-          <dt className="shrink-0 text-ink-3">证据文件</dt>
-          <dd className="min-w-0 flex-1">
-            {evidence.length === 0 ? (
-              <span className="text-ink-3">（没有引用证据文件）</span>
-            ) : (
-              <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-                {evidence.map((path) => (
-                  <a
-                    key={path}
-                    className="zrcin-break inline-flex items-center gap-1 font-mono text-[11px] text-ink-2 underline-offset-2 hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                    href={api.reportFileURL(reportID, path)}
-                    target="_blank"
-                    rel="noreferrer"
-                    title={path}
-                  >
-                    <FileText className="h-3 w-3" /> {evidenceFileName(path)}
-                  </a>
-                ))}
-              </span>
+
+      {finding.vuln ? (
+        <>
+          <VulnProfileSections
+            profile={finding.vuln}
+            severity={finding.vuln.severity}
+            severityNote={finding.vuln.severity_note}
+            impactLine
+            description={description}
+            renderStepEvidence={(cite) => <EvidenceLink path={cite} reportID={reportID} onOpen={onPreviewEvidence} />}
+          />
+          {/* 复现步骤的结构化形态就是复现方式；没有步骤时成文才上场。 */}
+          {!hasSteps && reproduction && (
+            <DetailSection title="复现方式">{reproduction}</DetailSection>
+          )}
+        </>
+      ) : (
+        <>
+          {description && <DetailSection title="描述">{description}</DetailSection>}
+          {reproduction && <DetailSection title="复现方式">{reproduction}</DetailSection>}
+        </>
+      )}
+
+      <DetailSection title="证据文件">
+        {(finding.evidence ?? []).length === 0 ? (
+          <span className="text-caption text-ink-3">（没有引用证据文件）</span>
+        ) : (
+          <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            {(finding.evidence ?? []).map((path) => (
+              <EvidenceLink key={path} path={path} reportID={reportID} onOpen={onPreviewEvidence} />
+            ))}
+          </span>
+        )}
+      </DetailSection>
+
+      <DetailSection title="核验记录">
+        {review ? (
+          <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+            <StatusIndicator compact status={statusKind(review.verdict)} label={reviewVerdictWord(review)} />
+            <span className="zrcin-nums font-mono text-meta text-ink-3">{fmtTime(review.at)}</span>
+            <span className="text-meta text-ink-3">
+              {review.claim_version ? `断言 v${review.claim_version}` : '断言版本未记录'}
+            </span>
+            {review.verifier_run && (
+              <span className="zrcin-break font-mono text-meta text-ink-3">运行 {review.verifier_run}</span>
             )}
-          </dd>
-        </div>
-        <div className="flex flex-wrap items-baseline gap-x-2">
-          <dt className="shrink-0 text-ink-3">核验记录</dt>
-          <dd className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 gap-y-1">
-            {review ? (
-              <>
-                <StatusIndicator compact status={statusKind(review.verdict)} label={reviewVerdictWord(review)} />
-                <span className="zrcin-nums font-mono text-[11px] text-ink-3">{fmtTime(review.at)}</span>
-                <span className="text-[11px] text-ink-3">
-                  {review.claim_version ? `断言 v${review.claim_version}` : '断言版本未记录'}
-                </span>
-                {review.verifier_run && (
-                  <span className="zrcin-break font-mono text-[11px] text-ink-3">运行 {review.verifier_run}</span>
-                )}
-                {review.by && <span className="text-[11px] text-ink-3">由 {review.by}</span>}
-                {review.notes && (
-                  <span className="zrcin-break basis-full text-[11px] leading-relaxed text-ink-3">{review.notes}</span>
-                )}
-              </>
-            ) : (
-              <span className="text-ink-3">尚无核验记录</span>
+            {review.by && <span className="text-meta text-ink-3">由 {review.by}</span>}
+            {review.notes && (
+              <span className="zrcin-break basis-full text-caption leading-relaxed text-ink-3">{review.notes}</span>
             )}
-          </dd>
-        </div>
-      </dl>
-    </li>
+          </div>
+        ) : (
+          <span className="text-caption text-ink-3">尚无核验记录</span>
+        )}
+      </DetailSection>
+    </section>
+  )
+}
+
+/** 报告内的一份证据副本：点开抽屉里的 EvidencePreview，不离开报告页。 */
+function EvidenceLink({
+  path,
+  reportID,
+  onOpen,
+}: {
+  path: string
+  reportID: string
+  onOpen: (path: string) => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={() => onOpen(path)}
+      title="预览证据"
+      className="zrcin-break inline-flex min-w-0 items-center gap-1 rounded font-mono text-meta leading-4 text-info transition-colors hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+    >
+      <FileText className="h-3 w-3 shrink-0" aria-hidden="true" />
+      {evidenceFileName(path)}
+    </button>
   )
 }
 
@@ -865,8 +1153,8 @@ function reviewVerdictWord(review: ReviewRecord): string {
   return `${review.verdict}（${statusLabel(review.verdict)}）`
 }
 
-/** Evidence paths are report-relative (`evidence/<id>-<name>`); the link keeps
- *  the whole path in `title` while the label shows the file name. */
+/** Evidence paths are report-relative (`evidence/<id>-<name>`); the label shows
+ *  the file name while the preview keeps the whole path as its address. */
 function evidenceFileName(path: string): string {
   return path.split('/').filter(Boolean).pop() ?? path
 }

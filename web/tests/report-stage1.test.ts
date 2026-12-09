@@ -57,6 +57,9 @@ before(async () => {
   Reports = (await server.ssrLoadModule('/src/views/Reports.tsx')).Reports
   Vulns = (await server.ssrLoadModule('/src/views/Vulns.tsx')).Vulns
   api = (await server.ssrLoadModule('/src/lib/api.ts')).api
+  // Radix Tabs 的挂载路径用到 rAF；node 测试进程里没有，给一个同步垫片。
+  Object.defineProperty(globalThis, 'requestAnimationFrame', { configurable: true, value: (cb: (t: number) => void) => { cb(0); return 0 } })
+  Object.defineProperty(globalThis, 'cancelAnimationFrame', { configurable: true, value: () => {} })
   const listeners = new Map<string, Set<() => void>>()
   const applyURL = (url: string) => {
     const next = new URL(url, 'http://console.test')
@@ -127,19 +130,20 @@ test('复现包下载项只在 has_replay 为真的行出现', async () => {
   assert.ok(replayHrefs[0].includes('rp_replay'), '链接指向 has_replay 那一行')
 })
 
-test('stale 徽标的悬停文字列出断言版本已变的结论与截断标记', async () => {
+test('stale 行状态只留一处：状态灯即唯一呈现，悬停列出断言版本已变的结论', async () => {
   api.reports = async () => [staleRow]
   api.reportPrecheck = async () => ({})
   api.runs = async () => []
   await act(async () => { renderer = create(React.createElement(Reports)) })
 
-  const badges = renderer!.root.findAllByType('span').filter(
-    (node) => renderedText(node) === '账本变更后过期',
+  const text = JSON.stringify(renderer!.toJSON())
+  assert.ok(!text.includes('账本变更后过期'), '左侧的过期徽标删除，状态只剩右侧一处')
+  const titled = renderer!.root.findAllByType('span').filter(
+    (node) => typeof node.props.title === 'string' && node.props.title.includes('越权读订单：报告 v1 / 账本 v2'),
   )
-  assert.equal(badges.length, 1, 'stale 行有「账本变更后过期」徽标')
-  const title = badges[0].props.title as string
-  assert.ok(title.includes('越权读订单：报告 v1 / 账本 v2'), `悬停列出变版本的事实，得到 ${title}`)
-  assert.ok(title.includes('弱口令：账本中已不存在'), '不在账本的事实写账本中已不存在，不用 0 占位')
+  assert.equal(titled.length, 1, '状态灯的悬停逐条列出变版本的事实')
+  assert.ok(renderedText(titled[0]).includes('已过期'), '状态灯文字是唯一的过期呈现')
+  assert.ok(titled[0].props.title.includes('弱口令：账本中已不存在'), '不在账本的事实写账本中已不存在，不用 0 占位')
 })
 
 const vectorEntry = {
@@ -324,27 +328,38 @@ test('没有 quote_check 的旧复核记录不渲染引用区', async () => {
   assert.ok(text.includes('没有核验记录') === false, '核验记录本身照常渲染')
 })
 
-test('报告页 evidence_quotes 检查项显示引用核验文案，悬停列出未匹配引用', async () => {
+test('报告页校验收成一句，点开落到校验页签：引用核验文案与未匹配原文都在', async () => {
   api.reports = async () => [{
     id: 'rp_quotes', status: 'ready', created_at: '2026-12-09T00:00:00Z',
     source_digest: 'd1', findings: 1,
-    checks: [{
-      rule: 'evidence_quotes', ok: true,
-      detail: '引用核验；比对的是报告内证据副本；未匹配：curl http://nowhere.example/none',
-      quotes_total: 2, quotes_unmatched: 1,
-    }],
+    checks: [
+      { rule: 'findings_json', ok: true },
+      {
+        rule: 'evidence_quotes', ok: true,
+        detail: '引用核验：2 段，1 段未在证据中定位；比对的是报告内证据副本；未匹配：curl http://nowhere.example/none',
+        quotes_total: 2, quotes_unmatched: 1,
+      },
+    ],
   }]
   api.reportPrecheck = async () => ({})
   api.runs = async () => []
   await act(async () => { renderer = create(React.createElement(Reports)) })
-  const chips = renderer!.root.findAllByType('span').filter((node) => node.props.title?.includes('未匹配：'))
-  assert.equal(chips.length, 1, 'evidence_quotes 检查项有悬停')
-  assert.equal(
-    renderedText(chips[0]),
-    '引用核验：2 段，1 段未在证据中定位',
-    'chip 文案是引用核验统计，不是规则名',
-  )
-  assert.ok(chips[0].props.title.includes('curl http://nowhere.example/none'), '悬停含未匹配引用原文')
+
+  // 列表上是一句收成：数字来自结构化字段，有未定位段落时追加一句；规则名不上列表。
+  const sentence = renderer!.root.findAllByType('button').find((node) => renderedText(node).includes('校验 2 项全过'))
+  assert.ok(sentence, '校验收成一句')
+  assert.ok(renderedText(sentence!).includes('引用核验 2 段 1 未定位'), '追加未定位句，数字来自结构化字段')
+  const listText = JSON.stringify(renderer!.toJSON())
+  assert.ok(!listText.includes('evidence_quotes'), '内部规则名不平铺在列表上')
+
+  // 点这句直接落到校验页签：detail 原文可见（含未匹配引用），不再依赖悬停。
+  await act(async () => { sentence!.props.onClick() })
+  await act(async () => {})
+  const tabs = renderer!.root.findAll((node) => node.props?.role === 'tab')
+  assert.ok(tabs.some((node) => renderedText(node).includes('校验明细')), '预览有校验明细页签')
+  const text = JSON.stringify(renderer!.toJSON())
+  assert.ok(text.includes('引用核验：2 段，1 段未在证据中定位'), 'detail 原文可见')
+  assert.ok(text.includes('curl http://nowhere.example/none'), '未匹配引用原文可见')
 })
 
 test('复测按钮与状态徽标：进行中禁用且徽标注状态，点击触发回调', async () => {

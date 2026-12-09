@@ -2,19 +2,21 @@ import { Fragment } from 'react'
 
 /**
  * A deliberately small markdown reader for report files: headings, list items,
- * fenced code, quotes and paragraphs, plus the two inline markers (**bold**,
- * `code`). Output is React text nodes and elements only — never raw HTML — so
- * a report written by a model cannot inject markup into the console.
+ * fenced code (with the fence language shown as a corner label), quotes and
+ * paragraphs, plus the three inline markers (**bold**, `code`, [links](…)).
+ * Output is React text nodes and elements only — never raw HTML — so a report
+ * written by a model cannot inject markup into the console.
  *
- * Rhythm is fixed by the design system: headings 13–15px, body 13px, and the
- * vertical gap between blocks is 8px inside a section / 12px between sections,
- * so a long report reads as scannable sections instead of one grey wall.
+ * Links are split by destination: an `onLink` callback turns non-http targets
+ * (the report's own `evidence/…` copies) into buttons the host can route into
+ * its evidence preview; without one they stay literal text, exactly as before.
+ * `javascript:` and friends never become interactive in either mode.
  */
-export function MiniMarkdown({ text }: { text: string }) {
+export function MiniMarkdown({ text, onLink }: { text: string; onLink?: (href: string) => void }) {
   const src = text.split(/\r?\n/)
   const out: React.ReactNode[] = []
   let list: { ordered: boolean; items: string[] } | null = null
-  let code: string[] | null = null
+  let code: { lang: string | null; lines: string[] } | null = null
   let quote: string[] | null = null
 
   const flushList = (key: string) => {
@@ -27,7 +29,7 @@ export function MiniMarkdown({ text }: { text: string }) {
         <ol key={key} className={`${cls} list-decimal`}>
           {items.map((li, i) => (
             <li key={i} className="zrcin-break pl-0.5">
-              {inlineMarkdown(li)}
+              {inlineMarkdown(li, onLink)}
             </li>
           ))}
         </ol>
@@ -35,7 +37,7 @@ export function MiniMarkdown({ text }: { text: string }) {
         <ul key={key} className={`${cls} list-disc`}>
           {items.map((li, i) => (
             <li key={i} className="zrcin-break pl-0.5">
-              {inlineMarkdown(li)}
+              {inlineMarkdown(li, onLink)}
             </li>
           ))}
         </ul>
@@ -53,7 +55,7 @@ export function MiniMarkdown({ text }: { text: string }) {
       >
         {quote.map((line, i) => (
           <p key={i} className="zrcin-break">
-            {inlineMarkdown(line)}
+            {inlineMarkdown(line, onLink)}
           </p>
         ))}
       </blockquote>,
@@ -64,12 +66,21 @@ export function MiniMarkdown({ text }: { text: string }) {
   const flushCode = (key: string) => {
     if (!code) return
     out.push(
-      <pre
-        key={key}
-        className="zrcin-mono zrcin-break zrcin-inset my-3 overflow-x-auto overscroll-contain whitespace-pre-wrap rounded-lg p-3 text-[12px] leading-relaxed text-ink-2 [scrollbar-width:thin]"
-      >
-        {code.join('\n')}
-      </pre>,
+      <div key={key} className="relative my-3">
+        <pre
+          className="zrcin-mono zrcin-break zrcin-inset overflow-x-auto overscroll-contain whitespace-pre-wrap rounded-lg p-3 text-[12px] leading-relaxed text-ink-2 [scrollbar-width:thin]"
+        >
+          {code.lines.join('\n')}
+        </pre>
+        {code.lang && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute right-2.5 top-1.5 select-none font-mono text-meta text-ink-3"
+          >
+            {code.lang}
+          </span>
+        )}
+      </div>,
     )
     code = null
   }
@@ -86,11 +97,14 @@ export function MiniMarkdown({ text }: { text: string }) {
     if (line.startsWith('```')) {
       flushAll(idx)
       if (code) flushCode(`c${idx}`)
-      else code = []
+      else {
+        const m = /^`{3,}\s*(\S+)\s*$/.exec(line)
+        code = { lang: m?.[1] ?? null, lines: [] }
+      }
       continue
     }
     if (code) {
-      code.push(raw)
+      code.lines.push(raw)
       continue
     }
 
@@ -119,7 +133,7 @@ export function MiniMarkdown({ text }: { text: string }) {
         // screen reader and by the browser's document outline; +1 keeps the
         // report's H1 below the console's page H1.
         <div key={`h${idx}`} className={cls} role="heading" aria-level={level + 1}>
-          {inlineMarkdown(h[2])}
+          {inlineMarkdown(h[2], onLink)}
         </div>,
       )
       continue
@@ -159,7 +173,7 @@ export function MiniMarkdown({ text }: { text: string }) {
     flushAll(idx)
     out.push(
       <p key={`p${idx}`} className="zrcin-break my-2 text-[13px] leading-relaxed text-ink-2">
-        {inlineMarkdown(line)}
+        {inlineMarkdown(line, onLink)}
       </p>,
     )
   }
@@ -172,12 +186,18 @@ export function MiniMarkdown({ text }: { text: string }) {
 /**
  * Inline pass shared by every text-bearing block (paragraph, heading, list
  * item, quote line). Only paired, non-empty markers become elements: `**x**`
- * a <strong>, `x` a <code>. A code span is literal — markers inside it are
- * never parsed. Lone or empty markers (`**`, `****`, an unmatched backtick,
- * ``) stay literal characters, so a half-written emphasis never swallows the
- * text after it.
+ * a <strong>, `x` a <code>, `[label](href)` a link. A code span is literal —
+ * markers inside it are never parsed. Lone or empty markers (`**`, `****`, an
+ * unmatched backtick, ``) stay literal characters, so a half-written emphasis
+ * never swallows the text after it.
+ *
+ * Links resolve by destination. An http(s) href is an anchor to a new tab; any
+ * other safe href is only interactive when the host passed `onLink` (the report
+ * preview routes `evidence/…` into its own preview sheet) — otherwise it stays
+ * literal, since a bare relative href would navigate nowhere sane. A scheme
+ * outside http(s) (`javascript:`, `data:`…) never becomes interactive.
  */
-export function inlineMarkdown(text: string): React.ReactNode[] {
+export function inlineMarkdown(text: string, onLink?: (href: string) => void): React.ReactNode[] {
   const out: React.ReactNode[] = []
   let textBuf = ''
   let key = 0
@@ -209,10 +229,60 @@ export function inlineMarkdown(text: string): React.ReactNode[] {
         i = end + 2
         continue
       }
+    } else if (text[i] === '[') {
+      const m = /^\[([^[\]]+)\]\(([^()\s]+)\)/.exec(text.slice(i))
+      if (m) {
+        const [, label, href] = m
+        if (isSafeHref(href)) {
+          if (/^https?:/i.test(href)) {
+            flushText()
+            out.push(
+              <a
+                key={key++}
+                href={href}
+                target="_blank"
+                rel="noreferrer"
+                className="zrcin-break rounded text-info underline underline-offset-2 transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              >
+                {label}
+              </a>,
+            )
+            i += m[0].length
+            continue
+          }
+          if (onLink) {
+            flushText()
+            out.push(
+              <button
+                key={key++}
+                type="button"
+                onClick={() => onLink(href)}
+                title={href}
+                className="zrcin-break rounded text-info underline underline-offset-2 transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+              >
+                {label}
+              </button>,
+            )
+            i += m[0].length
+            continue
+          }
+        }
+      }
     }
     textBuf += text[i]
     i++
   }
   flushText()
   return out
+}
+
+/** A link target the reader may follow: http(s), an in-page anchor, or a
+ *  scheme-less relative path. `//host` is protocol-relative and reads as a
+ *  foreign scheme, so it is excluded; anything with another scheme is not a
+ *  navigation this console should perform. */
+function isSafeHref(href: string): boolean {
+  if (/^https?:\/\//i.test(href)) return true
+  if (href.startsWith('#')) return true
+  if (href.startsWith('//')) return false
+  return !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(href)
 }

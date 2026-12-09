@@ -73,6 +73,23 @@ export function vulnEvidencePreviewFile(path: string): PreviewFile {
   }
 }
 
+/**
+ * A report-directory evidence copy (`evidence/<id>-<name>`): addressed by its
+ * path inside the report, served inline by the same file endpoint the download
+ * link uses. Like a library copy it has no ledger row, so mime and size come
+ * from the response; the download button saves via the `download` attribute.
+ */
+export function reportEvidencePreviewFile(reportID: string, path: string): PreviewFile {
+  const url = api.reportFileURL(reportID, path)
+  return {
+    key: path,
+    name: path.split('/').pop() || path,
+    uri: path,
+    contentURL: url,
+    downloadURL: url,
+  }
+}
+
 const IMAGE_EXTS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'avif', 'ico'])
 
 /**

@@ -2134,6 +2134,14 @@ export interface ReportCheck {
    *  from fields instead of parsing the free-form detail. */
   quotes_total?: number
   quotes_unmatched?: number
+  /** steps_consistent only: step counts the console renders from fields. */
+  steps_total?: number
+  steps_missing_title?: number
+  steps_unresolved?: number
+  /** counts_consistent only: both sides of the概况计数 comparison, keyed by
+   *  the severity raw value (empty string = unlabelled). */
+  counts_expected?: Record<string, number>
+  counts_actual?: Record<string, number>
 }
 
 export interface ReportMeta {
@@ -2149,6 +2157,17 @@ export interface ReportMeta {
   findings: number
   run_id?: string
   checks?: ReportCheck[]
+  /** `<项目名> 渗透测试报告（YYYY-MM-DD）`, assembled by code at generation
+   *  time — never written by the model. Absent on reports written before the
+   *  field existed: the console composes a display title (project name +
+   *  date) for those, display only. */
+  title?: string
+  /** Conclusions per severity, counted from the frozen snapshot at generation
+   *  time. Keys are the raw severity values, empty string = unlabelled.
+   *  Absent on older reports: the list then shows the total only. */
+  severity_counts?: Record<string, number>
+  /** 非空 = 单漏洞自动报告，值是那条漏洞事实的 id；空 = 整项目报告。 */
+  vuln_ref?: string
   /** The evidence copies hold at least one full HTTP request packet, so the
    *  replay.zip download is worth offering; stamped at generation time from
    *  the same classifier the download endpoint re-runs. */
@@ -2212,6 +2231,18 @@ export interface ReportFinding {
   evidence: string[]
   /** The current assertion's review record, when one exists. */
   review?: ReviewRecord
+  /** The ten-section write-up copied verbatim from the fact's profile, plus
+   *  the grade slots. Absent = an old report row (the四项体例): rendered as
+   *  such, never force-fitted into the skeleton. */
+  vuln?: ReportVulnRow
+}
+
+/** findings.json 的 vuln 键（report.VulnRow）：槽位与账本 VulnDetails 一一
+ *  对应，外加随等级走的 severity 与 severity_note。步骤里的证据引用是报告内
+ *  相对路径（evidence_inside 校验过的那批）。 */
+export type ReportVulnRow = VulnDetails & {
+  severity?: string
+  severity_note?: string
 }
 
 /** Something the review queue accepted: how many were queued, how many were

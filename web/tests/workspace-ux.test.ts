@@ -36,8 +36,23 @@ before(async () => {
           export const SheetTitle = 'h2'
           export const SheetDescription = 'p'
         `
+        },
       },
-    }],
+      {
+        name: 'zrcin-test:inline-popover',
+        enforce: 'pre',
+        transform(_, id) {
+          if (!id.endsWith('/packages/ui/src/popover.tsx')) return
+          return `
+            import { createElement } from 'react'
+            export const Popover = ({ children }) => createElement('div', null, children)
+            export const PopoverTrigger = ({ children }) => children
+            export const PopoverClose = 'button'
+            export const PopoverContent = ({ children }) => createElement('div', { 'data-testid': 'popover-content' }, children)
+          `
+        },
+      },
+    ],
   })
   useSessionState = (await server.ssrLoadModule('/src/lib/session-state.ts')).useSessionState
   usePoll = (await server.ssrLoadModule('/src/lib/hooks.ts')).usePoll
@@ -51,6 +66,9 @@ before(async () => {
   // The generation path asks for the full evidence check; these tests mock the
   // light precheck per case, so route the full call through the same stub.
   api.reportPrecheckEvidence = () => api.reportPrecheck()
+  // Radix Tabs 的挂载路径用到 rAF（报告预览的页签）；node 测试进程里没有，给同步垫片。
+  Object.defineProperty(globalThis, 'requestAnimationFrame', { configurable: true, value: (cb: (t: number) => void) => { cb(0); return 0 } })
+  Object.defineProperty(globalThis, 'cancelAnimationFrame', { configurable: true, value: () => {} })
   ApiError = client.ApiError
   const listeners = new Map<string, Set<() => void>>()
   const applyURL = (url: string) => {
@@ -166,23 +184,27 @@ test('report polling continues past the first refresh and finds a completed repo
 })
 
 test('report preview drops the old body when a report changes status or the operator opens another', async () => {
-  let rows = ['report-a', 'report-b'].map(id => ({
-    id, status: 'ready', findings: 0, created_at: '2026-11-20T00:00:00Z',
-  }))
+  let rows = [
+    { id: 'report-a', status: 'ready', findings: 0, created_at: '2026-11-20T10:00:00Z' },
+    { id: 'report-b', status: 'ready', findings: 0, created_at: '2026-11-21T10:00:00Z' },
+  ]
   let rejectBody!: (reason: unknown) => void
-  const delayedBody = new Promise<string>((_, reject) => { rejectBody = reject })
+  const delayedBody = new Promise<never[]>((_, reject) => { rejectBody = reject })
   api.reports = async () => rows
   api.runs = async () => []
   api.reportPrecheck = async () => ({running: false})
-  api.reportFindings = async () => []
-  api.reportFileText = async (id: string) => {
-    if (id === 'report-b') return 'Body of report B'
-    return rows[0].status === 'ready' ? 'Body of report A' : delayedBody
+  api.reportFindings = async (id: string) => {
+    if (id === 'report-b') return [{ fact: 'f-b', title: '结论 B', description: 'Body of report B', reproduction: '', evidence: [] }]
+    return rows[0].status === 'ready' ? [{ fact: 'f-a', title: '结论 A', description: 'Body of report A', reproduction: '', evidence: [] }] : delayedBody
   }
   const text = () => JSON.stringify(renderer!.toJSON())
-  const open = (id: string) => renderer!.root.findAllByType('button').find(node => node.children.includes(id))!.props.onClick()
+  // 行的打开入口是标题按钮（编号降为小字）；没有 title 字段的报告按日期拼显示标题。
+  const open = (date: string) => renderer!.root.findAllByType('button')
+    .find(node => node.children.includes(`渗透测试报告（${date}）`))!.props.onClick()
   await act(async () => { renderer = create(React.createElement(Reports)) })
-  await act(async () => { open('report-a') })
+  await act(async () => { for (const tick of timers.values()) tick() })
+  await act(async () => { open('2026-11-20') })
+  await act(async () => {})
   assert.ok(text().includes('Body of report A'))
 
   rows = [{...rows[0], status: 'stale'}, rows[1]]
@@ -191,7 +213,8 @@ test('report preview drops the old body when a report changes status or the oper
   await act(async () => { rejectBody(new ApiError(409, '报告已过期')) })
   assert.ok(text().includes('报告已过期'))
 
-  await act(async () => { open('report-b') })
+  await act(async () => { open('2026-11-21') })
+  await act(async () => {})
   assert.ok(text().includes('Body of report B'))
   assert.ok(!/Body of report A|报告已过期/.test(text()))
 })
@@ -315,10 +338,9 @@ test('the precheck names the facts no report cites and the reports it could not 
 })
 
 test('a linked report opens from ?report=, so Back from a fact lands on that report', async () => {
-  api.reports = async () => [{id: 'rep_live', status: 'ready', findings: 1, created_at: '2026-11-20T00:00:00Z'}]
+  api.reports = async () => [{id: 'rep_live', status: 'ready', findings: 1, created_at: '2026-11-20T10:00:00Z'}]
   api.runs = async () => []
   api.reportPrecheck = async () => ({running: false, reportable: 1})
-  api.reportFileText = async () => 'REPORT BODY'
   api.reportFindings = async () => [{
     fact: 'f_a', fact_claim_version: 2, title: '示例结论',
     description: '示例描述', reproduction: '示例复现', evidence: [],
@@ -329,20 +351,21 @@ test('a linked report opens from ?report=, so Back from a fact lands on that rep
   try {
     await act(async () => { renderer = create(React.createElement(Reports)) })
     await act(async () => { for (const tick of timers.values()) tick() })
+    await act(async () => {})
     const text = JSON.stringify(renderer!.toJSON())
-    assert.ok(text.includes('REPORT BODY'), 'the linked report must open its preview')
-    const row = renderer!.root.findAllByType('button').find(node => node.children.includes('rep_live'))!
+    assert.ok(text.includes('示例描述'), 'the linked report must open its preview (the rebuilt document)')
+    const row = renderer!.root.findAllByType('button')
+      .find(node => node.children.includes('渗透测试报告（2026-11-20）'))!
     assert.equal(row.props['aria-expanded'], true, 'the list row must show which report is open')
   } finally {
     window.location.search = before
   }
 })
 
-test('the report page marks the feature unfinished and renders only the narrowed finding shape', async () => {
-  api.reports = async () => [{id: 'rep_shape', status: 'ready', findings: 1, created_at: '2026-11-20T00:00:00Z'}]
+test('the preview renders only the narrowed finding shape as a document (old四项体例)', async () => {
+  api.reports = async () => [{id: 'rep_shape', status: 'ready', findings: 1, created_at: '2026-11-20T10:00:00Z'}]
   api.runs = async () => []
   api.reportPrecheck = async () => ({running: false, reportable: 1, cited: 1})
-  api.reportFileText = async () => 'REPORT BODY'
   api.reportFindings = async () => [{
     fact: 'f_shape',
     fact_claim_version: 3,
@@ -356,9 +379,12 @@ test('the report page marks the feature unfinished and renders only the narrowed
     },
   }]
   await act(async () => { renderer = create(React.createElement(Reports)) })
+  await act(async () => { for (const tick of timers.values()) tick() })
 
-  const open = renderer!.root.findAllByType('button').find(node => node.children.includes('rep_shape'))!
+  const open = renderer!.root.findAllByType('button')
+    .find(node => node.children.includes('渗透测试报告（2026-11-20）'))!
   await act(async () => { open.props.onClick() })
+  await act(async () => {})
   const text = JSON.stringify(renderer!.toJSON())
   // A 4.1b finding row is exactly: description, reproduction, evidence files and
   // the review record of that assertion (word + time + claim version + run).
@@ -373,17 +399,23 @@ test('the report page marks the feature unfinished and renders only the narrowed
   assert.ok(!text.includes('分级'))
   assert.ok(!text.includes('confirmed'))
   assert.ok(!text.includes('candidate'))
-  const link = renderer!.root.findAllByType('a').find(node => String(node.props.href).includes('evidence%2Fe_1-actuator.txt'))
-  assert.ok(link, 'the finding must link its evidence file through the report file endpoint')
+  // 证据是预览入口（点开抽屉里的 EvidencePreview），按钮上可见文件名。
+  const evidenceButton = renderer!.root.findAllByType('button')
+    .find(node => node.props.title === '预览证据' && renderedNodeText(node).includes('e_1-actuator.txt'))
+  assert.ok(evidenceButton, 'the finding carries an evidence preview entry')
 })
+
+function renderedNodeText(node: any): string {
+  if (typeof node === 'string') return node
+  return ((node?.children ?? []) as any[]).map(renderedNodeText).join('')
+}
 
 test('a report id that is not in the list says so instead of opening the first report', async () => {
   const fetched: string[] = []
-  api.reports = async () => [{id: 'rep_first', status: 'ready', findings: 1, created_at: '2026-11-20T00:00:00Z'}]
+  api.reports = async () => [{id: 'rep_first', status: 'ready', findings: 1, created_at: '2026-11-20T10:00:00Z'}]
   api.runs = async () => []
   api.reportPrecheck = async () => ({running: false, reportable: 1})
-  api.reportFileText = async (id: string) => { fetched.push(id); return 'FIRST BODY' }
-  api.reportFindings = async () => []
+  api.reportFindings = async (id: string) => { fetched.push(id); return [] }
   const before = window.location.search
   window.location.search = '?view=reports&report=rep_gone'
   try {
@@ -396,7 +428,8 @@ test('a report id that is not in the list says so instead of opening the first r
     // A stale link must not swap in the first row or fetch another report's body.
     assert.deepEqual(fetched, [])
     assert.ok(!text.includes('FIRST BODY'))
-    const row = renderer!.root.findAllByType('button').find(node => node.children.includes('rep_first'))!
+    const row = renderer!.root.findAllByType('button')
+      .find(node => node.children.includes('渗透测试报告（2026-11-20）'))!
     assert.equal(row.props['aria-expanded'], false)
   } finally {
     window.location.search = before
