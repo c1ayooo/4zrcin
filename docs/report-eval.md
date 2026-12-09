@@ -38,7 +38,7 @@ go run ./cmd/zrcin-report-eval compare -before ./re-before -after ./re-after
 
 1. `POST /api/projects` 建临时项目（名称带 `report-eval-` 前缀，`start:false`——不跑任何轮次）。
 2. 项目文档：起点/终点随创建写入，内置约束经 `PUT /p/<项目>/api/documents/constraints`（revision 0）。
-3. 样本灌入：`POST /p/<项目>/api/eval/seed`（操作员专用），一个样本一次调用——合成意图收口、证据走保全链（`evidence.Preserve` + 证据入账）、事实以 `Origin=derived` 登记（合成语料，不是执行者声明）、复核记录逐字转写（同操作员判定页的落账调用）。
+3. 样本灌入：`POST /p/<项目>/api/eval/seed`（操作员专用），一个样本一次调用——合成意图收口、证据走保全链（`evidence.Preserve` + 证据入账）、事实以 `Origin=derived` 登记（合成语料，不是执行者声明；带等级与十段剖面，证据下标由剖面步骤的引用推导）、复核记录逐字转写（同操作员判定页的落账调用）。
 4. 对账：seed 响应带每条事实的 id 与灌入时断言版本，命令按 `GET /p/<项目>/api/facts` 逐条核对——缺哪条、哪条断言版本对不上都点名失败并清理临时项目（只数条数会把「灌了但内容被改」静默放进报告）。
 5. 触发：`POST /p/<项目>/api/eval/report`（评测专用，走 `Generator.StartEvalReport`——登记在「暂停不取消」通道上，`OnAutoReady` 永不调用，所以**不用 `push:true`、绝不发布**：自动入口的落盘发布会把六份合成报告推到真实 IM 通道）。随后轮询报告状态：运行行先于 `report.json` 落盘，状态回 404 时先查 `GET /p/<项目>/api/runs`——运行还在跑就继续等，运行已结束而没有报告（取消、失败）按该例失败处理并带上运行的结束原因。报告状态是封闭集合：`ready` 成功；`draft` 还在生成，继续等；`incomplete`/`stale` 立即按该例失败处理并点名状态；不在集合里的状态是漂移，同样立即失败。
 6. 取回：`index.md`、`findings.json`、`snapshot.json` 经 `GET /p/<项目>/api/reports/{id}/file`，落输出目录后 `eval.ParseReport` + `eval.Evaluate`。
@@ -52,7 +52,11 @@ go run ./cmd/zrcin-report-eval compare -before ./re-before -after ./re-after
 
 `compare` 输出给人读的文本：顶部原样列出 `Complete` 与 `Limitations`，逐例只列两侧未通过的指标与说明。它不下「变好了」的结论——判定是人的事（eval.Compare 无结论字段，命令不添加）；Complete=false 时退出码 3。
 
-Policy 内置常量与 zrcin-report 技能文档**同源**（每条漏洞固定四项、不超过 40 行）：技能文档改了行数或必含项，`cmd/zrcin-report-eval/policy.go` 的常量要同笔改；`-policy-file` 可临时覆盖。
+Policy 内置常量与 zrcin-report 技能文档**同源**（每洞按十段骨架出稿、每节不超过 200 行，必含段：等级与定级依据、类型与 CWE、影响资产、描述、复现步骤、危害、修复建议、核验记录）：技能文档改了段名或行数，`cmd/zrcin-report-eval/policy.go` 的常量要同笔改；`-policy-file` 可临时覆盖。
+
+## 样本剖面与逐字槽位
+
+样本事实带等级（`severity` 与 `severity_note`）与十段剖面（`profile`，键与外壳账本的 `VulnDetails` 一致），是报告骨架逐字槽位的真值来源；剖面缺核心槽位、步骤缺标题或请求块、步骤引用解析不到样本证据、有证据没被任何步骤引用，`Load` 即拒绝——样本不合格是语料问题，不静默降级。种子通道（第 3 步）把三样原样传给灌入接口；事实的证据下标由剖面步骤的引用推导，灌入接口按声明通道同一套结构校验（`ledger.VulnProfileReason`）把关，不合法整包拒绝。审阅指引（guide 的 `must_preserve`）带四项通用检查：十段齐（没有的段如实不写）、逐字槽位逐字、概况计数与事实等级分解一致、正文为简体中文且报文命令保持原文——先改模板后改样本等于裸奔，两者必须同批完成，语料测试钉住这一条。
 
 ## 已知限制
 

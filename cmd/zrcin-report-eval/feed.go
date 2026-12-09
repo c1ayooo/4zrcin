@@ -50,6 +50,11 @@ type seedFact struct {
 	Summary  string `json:"summary"`
 	Doc      string `json:"doc,omitempty"`
 	Evidence []int  `json:"evidence"`
+	// Severity/SeverityNote/Profile 随样本事实原样进种子：报告侧的逐字槽位
+	// 来自它们。剖面键与外壳账本的 VulnDetails 一致，直传不再造第二套键名。
+	Severity     string           `json:"severity,omitempty"`
+	SeverityNote string           `json:"severity_note,omitempty"`
+	Profile      eval.VulnProfile `json:"profile"`
 }
 
 type seedReview struct {
@@ -59,21 +64,36 @@ type seedReview struct {
 }
 
 // buildSeed maps the material one-to-one: each evidence file, each fact (the
-// fact's index references its evidence files in material order), each review
-// bound to its fact index. The shell side validates and lands the payload
-// through the import chain.
+// fact's evidence indexes derive from its profile steps' citations — the
+// corpus guarantees every citation resolves to a sample file, so the seeded
+// fact carries its whole proof set), each review bound to its fact index.
+// The shell side validates and lands the payload through the import chain.
 func buildSeed(sampleID string, material eval.ModelMaterial) seedPayload {
 	p := seedPayload{SampleID: sampleID}
-	for _, ev := range material.Evidence {
+	fileIndex := make(map[string]int, len(material.Evidence))
+	for i, ev := range material.Evidence {
 		p.Evidence = append(p.Evidence, seedEvidence{Name: ev.File, Content: ev.Content})
+		fileIndex[ev.File] = i
 	}
 	factIndex := map[string]int{}
 	for i, f := range material.Facts {
 		factIndex[f.ID] = i
+		var evIndexes []int
+		for _, step := range f.Profile.Steps {
+			for _, cite := range step.Evidence {
+				if idx, ok := fileIndex[cite]; ok && !containsInt(evIndexes, idx) {
+					evIndexes = append(evIndexes, idx)
+				}
+			}
+		}
 		p.Facts = append(p.Facts, seedFact{
-			Title:   f.Title,
-			Summary: f.Conclusion,
-			Doc:     strings.Join(f.Conditions, "\n"),
+			Title:        f.Title,
+			Summary:      f.Conclusion,
+			Doc:          strings.Join(f.Conditions, "\n"),
+			Evidence:     evIndexes,
+			Severity:     f.Severity,
+			SeverityNote: f.SeverityNote,
+			Profile:      f.Profile,
 		})
 	}
 	// reviews reference facts by id in the corpus; the payload wants indexes
@@ -89,6 +109,15 @@ func buildSeed(sampleID string, material eval.ModelMaterial) seedPayload {
 	return p
 }
 
+func containsInt(values []int, v int) bool {
+	for _, x := range values {
+		if x == v {
+			return true
+		}
+	}
+	return false
+}
+
 // loadPolicy reads the optional policy override, or falls back to the builtin
 // whole-project policy. The summary travels into the run record so a
 // comparison can refuse two runs judged under different rules.
@@ -96,7 +125,7 @@ func loadPolicy(path string) (eval.Policy, string, error) {
 	if strings.TrimSpace(path) == "" {
 		return eval.Policy{
 			RequiredSections: defaultPolicyRequired(),
-			PerFindingLines:  40,
+			PerFindingLines:  defaultPolicyLines,
 		}, defaultPolicySummary(), nil
 	}
 	raw, err := os.ReadFile(path)

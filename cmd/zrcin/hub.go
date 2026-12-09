@@ -691,6 +691,9 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 			Scope:    srv.Constraints(),
 			Timeout:  h.cfg.Timeout,
 			Track:    srv.TrackPurposeRun,
+			// 标题由生成时代码拼装（<项目名> 渗透测试报告（日期））；项目名
+			// 是唯一活值，来自项目清单。
+			NameFor: func() string { return p.Name },
 			// The writing pass is journaled too; it is the most expensive step of
 			// delivery, so it deserves the same audit trail (D138).
 			Log: srv.OpenPurposeRunLog,

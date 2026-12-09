@@ -69,6 +69,19 @@ type Finding struct {
 	// and grade); those keys are ignored on read, and the new fields render with
 	// fallbacks.
 	Review *ReviewRecord `json:"review,omitempty"`
+	// Vuln 是这条结论的十段剖面：事实 profile 的原样转写加等级与定级依据。
+	// 没有 profile 的事实省略整个键——报告如实缺那些段，不造空对象。
+	Vuln *VulnRow `json:"vuln,omitempty"`
+}
+
+// VulnRow 是 findings.json 的 vuln 键：槽位与账本 VulnDetails 一一对应
+// （vuln_type / cwe / assets / urls / impact / accounts / steps / harms /
+// sample / boundary / fixes），外加随等级走的 severity 与 severity_note。
+// 写侧逐字转写快照，这里只定义形状，不做任何归一或补齐。
+type VulnRow struct {
+	Severity     string `json:"severity,omitempty"`
+	SeverityNote string `json:"severity_note,omitempty"`
+	model.VulnDetails
 }
 
 // ReviewRecord is one review of the assertion a finding row describes. It is a
@@ -94,6 +107,16 @@ type Check struct {
 	// 前端用这两个数拼界面文案，不解析 Detail 的自由文本。
 	QuotesTotal     int `json:"quotes_total,omitempty"`
 	QuotesUnmatched int `json:"quotes_unmatched,omitempty"`
+	// Steps* 只由 steps_consistent 写入；Counts* 只由 counts_consistent 写入。
+	// 两条都是只提示不判负的确定性检查，数字进结构化字段供前端拼文案。
+	StepsTotal        int `json:"steps_total,omitempty"`
+	StepsMissingTitle int `json:"steps_missing_title,omitempty"`
+	StepsUnresolved   int `json:"steps_unresolved,omitempty"`
+	// CountsExpected/CountsActual：概况计数核对两侧——expected 来自
+	// report.json 的 severity_counts（冻结快照算定），actual 来自 findings
+	// 行按账本等级的分解。键是 severity 原值，空串 = 未标注等级。
+	CountsExpected map[string]int `json:"counts_expected,omitempty"`
+	CountsActual   map[string]int `json:"counts_actual,omitempty"`
 }
 
 // Meta is report.json: the index a reader (or the UI) can trust without
@@ -108,6 +131,13 @@ type Meta struct {
 	Findings     int        `json:"findings"`
 	RunID        string     `json:"run_id,omitempty"`
 	Checks       []Check    `json:"checks,omitempty"`
+	// Title 由生成时代码拼装（`<项目名> 渗透测试报告（YYYY-MM-DD）`），不由
+	// 模型编：正文一级标题与列表行标题都取它。项目名缺省时只带日期，不猜。
+	Title string `json:"title,omitempty"`
+	// SeverityCounts 是各等级结论数，生成时从冻结快照的事实算定。概况段的
+	// 计数是逐字槽位：写侧从这里转写，校验侧（counts_consistent）拿它与
+	// findings 行按账本等级的分解核对。键是 severity 原值，空串 = 未标注。
+	SeverityCounts map[string]int `json:"severity_counts,omitempty"`
 	// VulnRef 非空表示这是单漏洞自动报告，值是那条漏洞事实的 id；
 	// 空 = 整项目报告。
 	VulnRef string `json:"vuln_ref,omitempty"`
@@ -115,6 +145,33 @@ type Meta struct {
 	// 端点同一口径（ReplayRequests）：列表与详情据此决定是否显示「复现包」
 	// 下载项，下载时再按同一口径组装，确实没有就 404。
 	HasReplay bool `json:"has_replay,omitempty"`
+}
+
+// severityCounts 把事实等级按原值计数：空串 = 未标注等级，未知取值保持
+// 原键——计数不改写、不归并，读侧自己判断。
+func severityCounts(facts []model.Fact) map[string]int {
+	out := map[string]int{}
+	for _, f := range facts {
+		out[f.Severity]++
+	}
+	return out
+}
+
+// reportTitle 把报告标题拼死在代码里：`<项目名> 渗透测试报告（YYYY-MM-DD）`。
+// 项目名是唯一活值；缺省时只带日期——标题里没有模型编的内容。
+func reportTitle(name string, at time.Time) string {
+	name = strings.TrimSpace(name)
+	if name != "" {
+		return name + " 渗透测试报告（" + at.Format("2006-01-02") + "）"
+	}
+	return "渗透测试报告（" + at.Format("2006-01-02") + "）"
+}
+
+func (g *Generator) projectName() string {
+	if g.NameFor == nil {
+		return ""
+	}
+	return g.NameFor()
 }
 
 // Generator owns one report run at a time.
@@ -159,6 +216,11 @@ type Generator struct {
 	// 不经过它——自动报告的 wiki 推送编排挂这里，操作员手动出稿不被连带推送。
 	// 生成失败不调。
 	OnAutoReady func(Meta)
+	// NameFor returns the project name the title is assembled from. The title
+	// is code-assembled（`<项目名> 渗透测试报告（YYYY-MM-DD）`）——the writer
+	// transcribes report.json, it never invents one. nil or an empty name
+	// degrades the title to「渗透测试报告（日期）」: the absence is honest.
+	NameFor func() string
 
 	mu      sync.Mutex
 	running bool
@@ -411,14 +473,17 @@ func (g *Generator) generate(ctx context.Context, run model.Run, spec runSpec) (
 		return Meta{}, err
 	}
 
+	createdAt := time.Now()
 	meta := Meta{
-		ID:           id,
-		Status:       StatusDraft,
-		CreatedAt:    time.Now(),
-		SourceDigest: board.ContentDigest(board.BuildFromDB(db, 20)),
-		ScopeDigest:  ScopeDigest(scope),
-		Findings:     len(facts),
-		RunID:        run.ID,
+		ID:             id,
+		Status:         StatusDraft,
+		CreatedAt:      createdAt,
+		SourceDigest:   board.ContentDigest(board.BuildFromDB(db, 20)),
+		ScopeDigest:    ScopeDigest(scope),
+		Findings:       len(facts),
+		RunID:          run.ID,
+		Title:          reportTitle(g.projectName(), createdAt),
+		SeverityCounts: severityCounts(facts),
 	}
 	// has_replay 与下载端点同口径：现在数一遍写死进 report.json，之后证据
 	// 目录不再重读两次。
@@ -719,12 +784,22 @@ type factView struct {
 	Kind string `json:"kind"`
 	// ClaimVersion is the assertion the report writer saw. The finding row must
 	// copy it so the citation stays bound to the content it described.
-	ClaimVersion uint64   `json:"claim_version"`
-	Title        string   `json:"title"`
-	Summary      string   `json:"summary"`
-	Doc          string   `json:"doc,omitempty"`
-	Surface      string   `json:"surface,omitempty"`
-	Evidence     []string `json:"evidence"`
+	ClaimVersion uint64 `json:"claim_version"`
+	Title        string `json:"title"`
+	Summary      string `json:"summary"`
+	Doc          string `json:"doc,omitempty"`
+	// Severity/SeverityNote/Profile 是十段骨架的逐字槽位来源：写侧原样转写进
+	// findings 的 vuln 键，没有就缺省——快照不补齐、不改写。
+	Severity     string             `json:"severity,omitempty"`
+	SeverityNote string             `json:"severity_note,omitempty"`
+	Profile      *model.VulnDetails `json:"profile,omitempty"`
+	Surface      string             `json:"surface,omitempty"`
+	Evidence     []string           `json:"evidence"`
+	// EvidenceBySource 把步骤引用的名字空间（声明路径）映射到报告内的证据副本：
+	// 键是证据行的 SourceURI 去掉意图前缀（执行者声明的路径）与证据原名（合成
+	// 语料的引用按原文件名走）；两条同名的证据让名字键退出映射——按名字解析
+	// 不了就不给键，写侧按纯文本照录，不猜。映射不改变引用本身，只给写侧对照。
+	EvidenceBySource map[string]string `json:"evidence_by_source,omitempty"`
 	// Review is the review record bound to the current assertion. The report
 	// attaches it as-is; it is not a ledger state.
 	Review *ReviewRecord `json:"review,omitempty"`
@@ -765,10 +840,16 @@ func writeSnapshot(dir string, db store.DB, evidence map[string][]string, scope 
 			ID: in.ID, Version: in.Version, IntentID: in.IntentID, Text: in.Text,
 		})
 	}
+	byEvidence := make(map[string]model.Evidence, len(db.Evidence))
+	for _, e := range db.Evidence {
+		byEvidence[e.ID] = e
+	}
 	for _, f := range facts {
 		v := factView{
 			ID: f.ID, ClaimVersion: f.ClaimVersion, Kind: f.Kind, Title: f.Title, Summary: f.Summary,
 			Doc: f.Doc, Evidence: evidence[f.ID], Refs: f.Refs,
+			Severity: f.Severity, SeverityNote: f.SeverityNote, Profile: f.Profile,
+			EvidenceBySource: evidenceBySource(f, byEvidence, evidence[f.ID]),
 		}
 		if r, ok := model.LatestReviewForClaim(f, reviews[f.ID]); ok {
 			v.Review = viewOf(r)
@@ -780,6 +861,50 @@ func writeSnapshot(dir string, db store.DB, evidence map[string][]string, scope 
 		return err
 	}
 	return os.WriteFile(filepath.Join(dir, Snapshot), b, 0o644)
+}
+
+// evidenceBySource builds the declaration-path → report-copy mapping a writer
+// needs to turn a step citation into a link inside the report. Keys come from
+// the ledger's own fields — the evidence row's SourceURI minus the intent
+// prefix (the declared path), and the admitted source name — never from a
+// guess. Two evidence rows sharing a name make that name ambiguous, so the
+// name key drops out rather than pointing at one of them.
+func evidenceBySource(f model.Fact, byEvidence map[string]model.Evidence, copies []string) map[string]string {
+	if len(f.EvidenceIDs) == 0 || len(copies) == 0 {
+		return nil
+	}
+	out := make(map[string]string, 2*len(f.EvidenceIDs))
+	byName := make(map[string]string, len(f.EvidenceIDs))
+	ambiguous := map[string]bool{}
+	for _, eid := range f.EvidenceIDs {
+		e, ok := byEvidence[eid]
+		if !ok {
+			continue
+		}
+		rel := EvidenceDir + "/" + eid + "-" + evidenceCopyName(e)
+		if strings.HasPrefix(e.SourceURI, f.IntentID+"/") {
+			out[strings.TrimPrefix(e.SourceURI, f.IntentID+"/")] = rel
+		}
+		name := filepath.Base(filepath.FromSlash(e.Name))
+		if name == "" || name == "." {
+			continue
+		}
+		if prev, seen := byName[name]; seen && prev != rel {
+			ambiguous[name] = true
+		}
+		byName[name] = rel
+	}
+	for name, rel := range byName {
+		if !ambiguous[name] {
+			if _, taken := out[name]; !taken {
+				out[name] = rel
+			}
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }
 
 func writeMeta(dir string, m Meta) error {

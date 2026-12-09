@@ -64,5 +64,6 @@ Vulnerability write-up skeleton and writing standards
 -----------------------------------------------------
 The structured vulnerability write-up (the ten-section skeleton, the
 reproduction-step shape and the related writing rules in the declaration
-prompt) is adapted from github.com/v-yun/vuln-report-skill
-(MIT License, Copyright (c) 2026 Yun).
+prompt, plus the report skills' section order, verbatim-slot discipline,
+overview/appendix layout and writing standards) is adapted from
+github.com/v-yun/vuln-report-skill (MIT License, Copyright (c) 2026 Yun).

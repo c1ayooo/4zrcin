@@ -34,13 +34,16 @@ import (
 
 	"github.com/c1ayooo/4zrcin/internal/collab"
 	"github.com/c1ayooo/4zrcin/internal/evidence"
+	"github.com/c1ayooo/4zrcin/internal/ledger"
 	"github.com/c1ayooo/4zrcin/internal/model"
 	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
 // evalSeedRequest is the seed payload the command assembles from
 // eval.ModelMaterial. Evidence contents are UTF-8 text; fact and review
-// entries reference evidence by slice index.
+// entries reference evidence by slice index. 事实还可带十段剖面（profile）
+// 与等级两槽（severity / severity_note）：合成样本与真实声明同一形状，
+// 报告侧才有逐字槽位可转写。
 type evalSeedRequest struct {
 	SampleID string `json:"sample_id"`
 	Evidence []struct {
@@ -52,6 +55,12 @@ type evalSeedRequest struct {
 		Summary  string `json:"summary"`
 		Doc      string `json:"doc,omitempty"`
 		Evidence []int  `json:"evidence"`
+		// Severity 是等级原值（critical|high|medium|low，空 = 未标注）；
+		// SeverityNote 是一句定级依据；Profile 是漏洞的十段剖面。三者按
+		// 原样落账，剖面形状与声明通道同一套结构校验。
+		Severity     string             `json:"severity,omitempty"`
+		SeverityNote string             `json:"severity_note,omitempty"`
+		Profile      *model.VulnDetails `json:"profile,omitempty"`
 	} `json:"facts"`
 	Reviews []struct {
 		Fact    int    `json:"fact"`
@@ -97,6 +106,20 @@ func (s *Server) evalSeed(w http.ResponseWriter, r *http.Request) {
 		for _, idx := range f.Evidence {
 			if idx < 0 || idx >= len(req.Evidence) {
 				writeErr(w, 400, fmt.Sprintf("facts[%d] 引用了不存在的证据下标 %d", i, idx))
+				return
+			}
+		}
+		// 剖面形状与声明通道同一套结构校验（ledger.VulnProfileReason）：
+		// 步骤有标题、步骤的证据引用能解析到本条事实的证据（语料的引用按
+		// 证据原文件名走）。只查结构，不做内容判断；不合法整包拒绝，什么
+		// 都不落。
+		if f.Profile != nil {
+			names := make(map[string]bool, len(f.Evidence))
+			for _, idx := range f.Evidence {
+				names[filepath.Base(req.Evidence[idx].Name)] = true
+			}
+			if reason := ledger.VulnProfileReason(f.Profile, names); reason != "" {
+				writeErr(w, 400, fmt.Sprintf("facts[%d] 的 profile %s", i, reason))
 				return
 			}
 		}
@@ -196,6 +219,9 @@ func (s *Server) evalSeed(w http.ResponseWriter, r *http.Request) {
 			DeclaredConfidence: "observed",
 			Origin:             model.OriginDerived,
 			EvidenceIDs:        evRefs,
+			Severity:           f.Severity,
+			SeverityNote:       f.SeverityNote,
+			Profile:            f.Profile,
 		})
 		if err != nil {
 			writeErr(w, 500, fmt.Sprintf("facts[%d] 入账失败：%v", i, err))

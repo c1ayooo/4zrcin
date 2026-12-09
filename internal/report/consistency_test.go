@@ -181,8 +181,8 @@ func TestReportSnapshotDigestAndValidationShareOneFrozenMoment(t *testing.T) {
 	if meta.Status != StatusReady {
 		t.Fatalf("report status = %q, want ready; checks = %+v", meta.Status, meta.Checks)
 	}
-	if len(meta.Checks) != 5 {
-		t.Fatalf("checks = %+v, want the four evidence-integrity rules plus the advisory quote check", meta.Checks)
+	if len(meta.Checks) != 7 {
+		t.Fatalf("checks = %+v, want the four evidence-integrity rules, the advisory quote check and the two advisory skeleton checks", meta.Checks)
 	}
 	for _, c := range meta.Checks {
 		if !c.OK {
