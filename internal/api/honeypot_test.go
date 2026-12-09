@@ -87,60 +87,76 @@ func TestHoneypotMissLandsNothing(t *testing.T) {
 	}
 }
 
-// The assets endpoint joins the badge on the note's structured fields: a
-// service fact on the scored host:port carries the note, a host on another
-// address does not.
-func TestAssetsCarryTheHoneypotBadge(t *testing.T) {
+// The project asset view joins the badge on the note's structured fields
+// (shared with the mirror through pickHoneypotView): a service fact on the
+// scored host:port carries the note, an unscored host does not.
+func TestProjectAssetsCarryTheHoneypotBadge(t *testing.T) {
 	s, p, runID, verdict := honeypotFixture(t)
+	// The api fixture has no hub around it, so the OnFact mirror does not
+	// run; the test mirrors the two facts the way the hook would.
+	svc := assetLibraryForTest(t)
+	s.AssetLibrary = svc
+	mirror := func(kind, title string) {
+		svc.MirrorFact(p.ID, model.Fact{ID: "f-" + title, Kind: kind, Title: title, ClaimVersion: 1}, nil)
+	}
 	if _, err := p.Store.AddFact(model.Fact{IntentID: "in_other", Kind: "service", Title: "10.0.0.5:2222", Summary: "ssh"}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := p.Store.AddFact(model.Fact{IntentID: "in_other", Kind: "host", Title: "10.0.0.9"}); err != nil {
 		t.Fatal(err)
 	}
+	mirror("service", "10.0.0.5:2222")
+	mirror("host", "10.0.0.9")
 	s.noteHoneypotHit(runID, verdict)
 
-	w := call(t, s, "GET", "/api/assets", nil)
+	w := call(t, s, "GET", "/api/assets/members", nil)
 	var body struct {
-		Hosts []struct {
-			Host     string `json:"host"`
-			Honeypot *struct {
-				Target string `json:"target"`
-			} `json:"honeypot"`
-			Ports []struct {
-				Port     string `json:"port"`
+		Groups []struct {
+			Asset struct {
+				Label    string `json:"label"`
 				Honeypot *struct {
 					Target string `json:"target"`
 				} `json:"honeypot"`
-			} `json:"ports"`
-		} `json:"hosts"`
+			} `json:"asset"`
+			Children []struct {
+				Label    string `json:"label"`
+				Honeypot *struct {
+					Target string `json:"target"`
+				} `json:"honeypot"`
+			} `json:"children"`
+		} `json:"groups"`
 	}
-	dec := json.NewDecoder(w.Body)
-	if err := dec.Decode(&body); err != nil {
+	if err := json.NewDecoder(w.Body).Decode(&body); err != nil {
 		t.Fatal(err)
 	}
-	byHost := map[string]int{}
-	for i, h := range body.Hosts {
-		byHost[h.Host] = i
-	}
-	idx, ok := byHost["10.0.0.5"]
-	if !ok {
-		t.Fatalf("scored host missing from assets: %+v", body.Hosts)
-	}
-	if body.Hosts[idx].Honeypot == nil || body.Hosts[idx].Honeypot.Target != "10.0.0.5:2222" {
-		t.Fatalf("host badge = %+v", body.Hosts[idx].Honeypot)
-	}
-	var portBadge bool
-	for _, port := range body.Hosts[idx].Ports {
-		if port.Port == "2222" && port.Honeypot != nil && port.Honeypot.Target == "10.0.0.5:2222" {
-			portBadge = true
+	// The service hangs under its IP root; the badge joins on both rows.
+	find := func(label string) *struct {
+		Label    string `json:"label"`
+		Honeypot *struct {
+			Target string `json:"target"`
+		} `json:"honeypot"`
+	} {
+		for _, g := range body.Groups {
+			if g.Asset.Label == label {
+				return &g.Asset
+			}
+			for i := range g.Children {
+				if g.Children[i].Label == label {
+					return &g.Children[i]
+				}
+			}
 		}
+		return nil
 	}
-	if !portBadge {
-		t.Fatalf("the scored port carries no badge: %+v", body.Hosts[idx].Ports)
+	svcRow := find("10.0.0.5:2222")
+	if svcRow == nil {
+		t.Fatalf("scored service missing from the membership view: %+v", body.Groups)
 	}
-	if idx9, ok := byHost["10.0.0.9"]; ok && body.Hosts[idx9].Honeypot != nil {
-		t.Fatalf("an unscored host grew a badge: %+v", body.Hosts[idx9].Honeypot)
+	if svcRow.Honeypot == nil || svcRow.Honeypot.Target != "10.0.0.5:2222" {
+		t.Fatalf("service badge = %+v", svcRow.Honeypot)
+	}
+	if unscored := find("10.0.0.9"); unscored != nil && unscored.Honeypot != nil {
+		t.Fatalf("an unscored host grew a badge: %+v", unscored.Honeypot)
 	}
 }
 
@@ -204,35 +220,44 @@ func TestHoneypotBadgeKeysAcceptURLTargets(t *testing.T) {
 		}
 	}
 
-	// 缺陷现场端到端：service 事实 127.0.0.1:18080 的端口行带蜜罐标记。
+	// 缺陷现场端到端：service 事实 127.0.0.1:18080 的行带蜜罐标记。
 	if _, err := p.Store.AddFact(model.Fact{IntentID: "in_x", Kind: "service", Title: "127.0.0.1:18080", Summary: "http"}); err != nil {
 		t.Fatal(err)
 	}
-	w := call(t, s, "GET", "/api/assets", nil)
+	svc := assetLibraryForTest(t)
+	s.AssetLibrary = svc
+	svc.MirrorFact(p.ID, model.Fact{ID: "f-127.0.0.1:18080", Kind: "service", Title: "127.0.0.1:18080", ClaimVersion: 1}, nil)
+	w := call(t, s, "GET", "/api/assets/members", nil)
 	var body struct {
-		Hosts []struct {
-			Host  string `json:"host"`
-			Ports []struct {
-				Port     string `json:"port"`
+		Groups []struct {
+			Asset struct {
+				Label    string `json:"label"`
 				Honeypot *struct {
 					Target string `json:"target"`
 				} `json:"honeypot"`
-			} `json:"ports"`
-		} `json:"hosts"`
+			} `json:"asset"`
+			Children []struct {
+				Label    string `json:"label"`
+				Honeypot *struct {
+					Target string `json:"target"`
+				} `json:"honeypot"`
+			} `json:"children"`
+		} `json:"groups"`
 	}
 	if err := json.NewDecoder(w.Body).Decode(&body); err != nil {
 		t.Fatal(err)
 	}
 	badged := false
-	for _, h := range body.Hosts {
-		for _, port := range h.Ports {
-			if port.Port == "18080" && port.Honeypot != nil && port.Honeypot.Target == "http://127.0.0.1:18080/tw-honey" {
+	for _, g := range body.Groups {
+		for _, child := range g.Children {
+			if child.Label == "127.0.0.1:18080" && child.Honeypot != nil &&
+				child.Honeypot.Target == "http://127.0.0.1:18080/tw-honey" {
 				badged = true
 			}
 		}
 	}
 	if !badged {
-		t.Fatalf("service 端口行没有挂上 URL 形式的蜜罐标记：%s", w.Body.String())
+		t.Fatalf("service 行没有挂上 URL 形式的蜜罐标记：%s", w.Body.String())
 	}
 }
 

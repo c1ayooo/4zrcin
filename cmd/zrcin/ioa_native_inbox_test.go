@@ -199,9 +199,9 @@ func TestNativeInboxReadsASentinelAddressedProxiedNotice(t *testing.T) {
 		Envelope: &ioa.Envelope{Version: 1, Event: ioa.EventMessage, ID: "evt-notice",
 			Target: ioa.Address{SessionID: commanderSentinel(p.ID)}},
 		Content: map[string]any{
-			"text":       "操作员已处理授权请求",
+			"text": "操作员已处理授权请求",
 			"from": collab.OperatorID,
-			"kind":       "operator_request_resolved",
+			"kind": "operator_request_resolved",
 		},
 	}}
 	dir := filepath.Join(root, "ioa")

@@ -29,6 +29,7 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/api"
 	"github.com/c1ayooo/4zrcin/internal/bundle"
 	"github.com/c1ayooo/4zrcin/internal/collab"
+	"github.com/c1ayooo/4zrcin/internal/assetsmirror"
 	"github.com/c1ayooo/4zrcin/internal/decider"
 	"github.com/c1ayooo/4zrcin/internal/evidence"
 	"github.com/c1ayooo/4zrcin/internal/executor"
@@ -53,6 +54,7 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/web"
 	"google.golang.org/protobuf/types/known/anypb"
 )
+	"github.com/chainreactors/cyber/exts/4zfence/globalfence"
 
 type hubConfig struct {
 	DataDir string
@@ -186,6 +188,9 @@ func newHub(ctx context.Context, cfg hubConfig, mgr *project.Manager,
 	// The review/report gate is instance-wide and its capacity is a persisted
 	// runtime setting. It is created once here and only resized afterwards: the
 	// verifier and report generators capture the pointer, so replacing it on a
+	// assets is the instance asset library (4zassets), opened at start and
+	// shared by every project; nil = degraded start without a library.
+	assets      *assetsmirror.Service
 	// settings save would keep routing new work through the old gate.
 	auxCapacity := 1
 	if st != nil {
@@ -202,6 +207,22 @@ func newHub(ctx context.Context, cfg hubConfig, mgr *project.Manager,
 		notifyStore = ns
 		names := func(projectID string) string {
 			if p := mgr.Get(projectID); p != nil {
+	// 资产库（docs/assets.md）：实例级派生索引，<data>/assets/assets.db。
+	// 打不开只降级为无资产库（资产接口 503），不阻断控制台启动；账本不受影响。
+	var assets *assetsmirror.Service
+	if svc, fresh, openErr := openAssetLibrary(cfg.DataDir); openErr != nil {
+		log.Printf("assets: 资产库打开失败：%v（本次启动没有资产库，账本不受影响）", openErr)
+	} else {
+		assets = svc
+		if fresh || assetLibraryNeedsBackfill(assets) {
+			// 首建回填后台跑：只读账本、只写派生库，完成才写标记；中途
+			// 崩溃下次启动按缺失的标记重跑（Mirror 幂等）。
+			go func() {
+				facts, projects := backfillLibrary(mgr, assets)
+				log.Printf("assets: 初始回填完成：%d 个项目 %d 条事实镜像进库", projects, facts)
+			}()
+		}
+	}
 				return p.Name
 			}
 			return ""
@@ -251,6 +272,7 @@ func newHub(ctx context.Context, cfg hubConfig, mgr *project.Manager,
 	// reads the library directory directly.
 	h.rulesSync = assembleRulesSync(ctx, cfg, lib)
 	// The remote rule source (docs/rules.md): the shell's own package, mounted
+		assets:        assets,
 	// at /api/rules/source. It writes through the rule library's validated
 	// batch, so the node's existing hot reload is the only consumer. The audit
 	// line lands in the instance operator-actions.jsonl.
@@ -585,6 +607,22 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 	// project's own workspace, so they are per project: a report must never
 	// read another engagement's evidence (D7, D26). They go through the same
 	// node router as intents — the run records Purpose, not a fake node id.
+	// The asset library rides the same seam as the verifier: the api layer
+	// declares the field, the hub supplies the instance-opened handle (nil on
+	// a degraded start; the asset endpoints answer 503 then).
+	srv.AssetLibrary = h.assets
+	// The instance red-line Set for the candidate registration review: the
+	// saved fence config through scope's WireSet, rebuilt per call so a
+	// settings save applies to the next review without a restart.
+	if h.settings != nil {
+		srv.FenceSet = func() *globalfence.Set {
+			if fence, ok := h.settings.Fence(); ok {
+				set := fence.WireSet()
+				return &set
+			}
+			return nil
+		}
+	}
 	if h.cfg.Nodes != nil {
 		admitAuxiliary := func(ctx context.Context) (func(), error) {
 			return h.auxiliaryGate.Acquire(ctx)
@@ -690,6 +728,12 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 		// 本项目还没有运行在跑，收口不会误伤；失败只记日志——一条遗留行
 		// 不该挡住项目启动。
 		if closed, err := vf.RestoreRetests(); err != nil {
+		// The asset mirror is the second consumer of this single hook slot:
+		// it swallows its own failures (derived index), the fact is already
+		// durable (internal/assetsmirror).
+		if h.assets != nil {
+			h.assets.MirrorFact(p.ID, f, uris)
+		}
 			log.Printf("project %s：复测重启收口部分失败（已收 %d）：%v", p.ID, closed, err)
 		} else if closed > 0 {
 			log.Printf("project %s：重启收口 %d 条进行中的复测（无法确认）", p.ID, closed)
@@ -1169,6 +1213,8 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/api/rules/kinds":
 		h.serveRuleKinds(w, r)
 	case r.URL.Path == "/api/rules/content":
+	case strings.HasPrefix(r.URL.Path, "/api/assets"):
+		h.serveAssets(w, r)
 		h.serveRuleContent(w, r)
 	case r.URL.Path == "/api/rules/file":
 		h.serveRuleFile(w, r)

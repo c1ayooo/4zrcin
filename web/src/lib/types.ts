@@ -2240,6 +2240,89 @@ export interface VulnLibraryQuarantine {
   /** When the boot quarantined it (RFC 3339, instance clock). */
   quarantined_at: string
 }
+// ---- 资产库（4zassets；docs/assets.md）----
+
+export type AssetCoverageState = 'tested' | 'untested' | 'outside'
+
+export interface AssetMember {
+  id: number
+  type: string
+  key: string
+  label: string
+  parent_id: number
+  attrs?: Record<string, unknown>
+  first_seen: string
+  last_seen: string
+  coverage?: AssetCoverageState
+  honeypot?: { summary?: string } & Record<string, unknown>
+}
+
+export interface AssetGroup {
+  asset: AssetMember
+  children: AssetMember[]
+}
+
+export interface AssetCoverage {
+  tested: number
+  untested: number
+  outside: number
+}
+
+export interface AssetMembersResponse {
+  groups: AssetGroup[]
+  coverage: AssetCoverage
+  truncated?: boolean
+}
+
+
+export interface AssetSourceRow {
+  project_id: string
+  fact_id: string
+  assert_ver: number
+  /** 断言事实声明的证据引用，原样列表。 */
+  evidence: string[]
+  status: 'active' | 'withdrawn'
+  observed_at: string
+}
+
+/** 实例资产库里的一个实体（store.Asset 的 JSON）。 */
+export interface LibraryAsset {
+  id: number
+  type: string
+  key: string
+  label: string
+  parent_id: number
+  attrs?: Record<string, unknown>
+  first_seen: string
+  last_seen: string
+}
+
+/** 实例资产库 GET /api/assets/tree 的一页。 */
+export interface AssetTreeResponse {
+  roots: { asset: LibraryAsset; children: LibraryAsset[] }[]
+  meta: { mirrored: number; skipped: number; failed: number }
+}
+
+export interface AssetReviewHit {
+  type: string
+  key: string
+  rule?: string
+  verdict?: string
+}
+
+export interface AssetCandidate {
+  id: number
+  origin: string
+  raw: unknown
+  status: 'pending' | 'evaluated' | 'registered' | 'dropped'
+  priority: number
+  reason?: string
+  enqueued?: boolean
+  evaluator?: string
+  evaluated_at?: string
+  review_hits?: AssetReviewHit[]
+}
+
 
 /** One whole-project transfer archive. Files carries a SHA-256 per entry; the
  *  console shows the summary, never the file list. */

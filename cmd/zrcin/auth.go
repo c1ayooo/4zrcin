@@ -402,7 +402,6 @@ func hostEnv(modelEnv []string, sessionEnv string, otelEnv []string) []string {
 	return out
 }
 
-
 // withDefaultEnv appends key=value unless the caller already set that key.
 func withDefaultEnv(env []string, key, value string) []string {
 	prefix := key + "="

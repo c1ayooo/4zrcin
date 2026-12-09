@@ -29,6 +29,7 @@ import (
 	"github.com/c1ayooo/4zcontrol/runwindow"
 	"github.com/c1ayooo/4zrcin/internal/aopexec"
 	"github.com/c1ayooo/4zrcin/internal/assets"
+	"github.com/c1ayooo/4zrcin/internal/assetsmirror"
 	"github.com/c1ayooo/4zrcin/internal/board"
 	"github.com/c1ayooo/4zrcin/internal/bundle"
 	"github.com/c1ayooo/4zrcin/internal/collab"
@@ -51,6 +52,7 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/traffic"
 	"github.com/c1ayooo/4zrcin/internal/verifier"
 	"github.com/c1ayooo/4zwebshell/webshell"
+	"github.com/chainreactors/cyber/exts/4zfence/globalfence"
 	"google.golang.org/protobuf/types/known/anypb"
 )
 
@@ -772,6 +774,17 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/ops/connections/{id}/files/list", s.listOpsFiles)
 	mux.HandleFunc("POST /api/ops/connections/{id}/files/mkdir", s.mkdirOpsFiles)
 	mux.HandleFunc("POST /api/ops/connections/{id}/files/rename", s.renameOpsFiles)
+	// Asset library project face (docs/assets.md): membership grouped by root
+	// asset with the three-state coverage, and the candidate lifecycle. The
+	// literal paths must stay ahead of the {id} pattern.
+	mux.HandleFunc("GET /api/assets/members", s.listAssetMembers)
+	mux.HandleFunc("GET /api/assets/candidates", s.listAssetCandidates)
+	mux.HandleFunc("POST /api/assets/candidates/{id}/evaluate", s.evaluateAssetCandidate)
+	mux.HandleFunc("POST /api/assets/candidates/{id}/register", s.registerAssetCandidate)
+	mux.HandleFunc("POST /api/assets/candidates/{id}/drop", s.dropAssetCandidate)
+	mux.HandleFunc("GET /api/assets/{id}", func(w http.ResponseWriter, r *http.Request) {
+		s.assetDetail(w, r, s.Project.ID)
+	})
 	mux.HandleFunc("POST /api/ops/connections/{id}/files/delete", s.deleteOpsFiles)
 	mux.HandleFunc("GET /api/ops/connections/{id}/terminal", s.opsTerminalWS)
 	mux.HandleFunc("GET /api/ops/connections/{id}/files/transfer", s.opsTransferWS)
@@ -3868,7 +3881,7 @@ func (s *Server) importTraffic(w http.ResponseWriter, r *http.Request) {
 
 // importAssets ingests the harness's own scan results (gogo/neutron JSONL) as
 // service and host facts. No separate asset schema: the scanner's output *is*
-// the schema (docs/10-assets.md).
+// the schema (docs/assets.md).
 func (s *Server) importAssets(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Path string `json:"path"`
