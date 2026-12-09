@@ -1211,3 +1211,28 @@ func TestSupportRunNotesAreChinese(t *testing.T) {
 		}
 	}
 }
+
+// 长度上限作为事实告诉执行者：一句话带具体数字（不写它就拿不到），声明与
+// 补写两处渲染同一句（contract 从 model 的一份定义生成）。写作规则里不堆
+// 数字之外的话术——措辞管不住长度，计数归机器。
+func TestHandoffStatesTheLengthLimits(t *testing.T) {
+	var b strings.Builder
+	writeHandoff(&b, "")
+	section := b.String()
+	for _, want := range []string{
+		"长度上限按字符数计",
+		"标题 48",
+		"摘要 120",
+		"`impact` 80",
+		"`harms`/`fixes` 每条 100",
+		"`severity_note` 200",
+		"步骤标题 40",
+		"步骤上下文 200",
+		// 声明通道的后果：超长不丢内容，告警点名。
+		"超长",
+	} {
+		if !strings.Contains(section, want) {
+			t.Fatalf("the handoff does not state the length limit %q:\n%s", want, section)
+		}
+	}
+}

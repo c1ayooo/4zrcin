@@ -446,6 +446,18 @@ func readDeclared(casesRoot, workDir string, start int64, final bool) (Declared,
 			df.Profile = nil
 		}
 
+		// 展示槽位的长度是格式契约（model.WritingLimit* 一份定义，与补写通道
+		// 共用）。超长的处理与形状非法不同：形状非法的剖面读侧用不了，丢剖面
+		// 保事实；超长只是格式超标、值完全可用，原样入账并逐槽位告警——不让
+		// 一次笔误丢掉一条已验证结论的内容，也不在读侧截断账本原文（列表截断
+		// 是展示层的事）。告警点名槽位、字数与上限，同一声明身份的下一行照它
+		// 改写即可。
+		if viols := model.WritingLimitViolations(df.Title, df.Summary, df.SeverityNote, df.Profile); len(viols) > 0 {
+			d.Warnings = append(d.Warnings, fmt.Sprintf(
+				"事实「%s」的展示槽位超长，已原样入账：%s；按同一声明身份改写压到上限内",
+				clipRunes(df.Title, 80), model.FormatTextViolations(viols)))
+		}
+
 		df.Location = fmt.Sprintf(".zrcin/facts.jsonl#bytes=%d-%d", consumed-n, consumed)
 		df.DeclarationID = strings.TrimSpace(df.DeclarationID)
 		df.ExecutionContextRef = strings.TrimSpace(df.ExecutionContextRef)

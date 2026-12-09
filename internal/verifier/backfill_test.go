@@ -3,6 +3,7 @@ package verifier
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -81,6 +82,114 @@ func TestRunBackfillRewritesAndLands(t *testing.T) {
 	}
 }
 
+// 超长产物：标题比上限多一字，其余槽位合规。
+func overlongBackfillBody(t *testing.T, f model.Fact) string {
+	t.Helper()
+	return strings.Replace(backfillBodyFor(t, f),
+		"10.0.0.5 存在管理接口越权读取订单漏洞",
+		strings.Repeat("测", model.WritingLimitTitle+1),
+		1)
+}
+
+// 长度上限恰好压线的产品（全部展示槽位等于上限，request/result 承载原文不受限）。
+func atLimitBackfillBody(t *testing.T, f model.Fact) string {
+	t.Helper()
+	at := func(n int) string { return strings.Repeat("测", n) }
+	return `{"title":"` + at(model.WritingLimitTitle) + `","summary":"` + at(model.WritingLimitSummary) +
+		`","doc":"分层正文，长度不限。","severity_note":"` + at(model.WritingLimitSeverityNote) +
+		`","profile":{"impact":"` + at(model.WritingLimitImpact) +
+		`","steps":[{"title":"` + at(model.WritingLimitStepTitle) + `","context":"` + at(model.WritingLimitStepContext) +
+		`","request":"` + strings.Repeat("POST /api/x?a=1&b=2 HTTP/1.1 ", 3000) + `","result":"` + strings.Repeat("HTTP/1.1 200 OK content ", 9000) +
+		`","evidence":["` + f.EvidenceIDs[0] + `"]}],"harms":["` + at(model.WritingLimitHarm) +
+		`"],"fixes":["` + at(model.WritingLimitFix) + `"]}}`
+}
+
+// 长度由确定性检查把关：第一轮产物超限，把超了哪些槽位原样反馈给模型重写一轮；
+// 第二轮合格就照常落账。一次补写最多两次执行调用。
+func TestRunBackfillRewritesOnceWhenOverLimit(t *testing.T) {
+	st, f, root := setup(t)
+	good := backfillBodyFor(t, *f)
+	ex := &stubExec{backfillBodies: []string{overlongBackfillBody(t, *f), good}}
+	v := New(st, ex, root)
+	got, err := v.RunBackfill(context.Background(), f.ID)
+	if err != nil {
+		t.Fatalf("the rewrite round did not land: %v", err)
+	}
+	if ex.runs != 2 {
+		t.Fatalf("exec calls = %d, want 2 (one rewrite round)", ex.runs)
+	}
+	if got.Title != "10.0.0.5 存在管理接口越权读取订单漏洞" || got.ClaimVersion != f.ClaimVersion+1 {
+		t.Fatalf("the rewritten artifact did not land: %+v", got)
+	}
+	// 反馈带槽位、字数与上限，可拿去直接重写。
+	feedback := ex.reqs[1].Prompt
+	if !strings.Contains(feedback, fmt.Sprintf("title %d 字（上限 %d）", model.WritingLimitTitle+1, model.WritingLimitTitle)) {
+		t.Fatalf("the rewrite feedback does not name the over-limit slot:\n%s", feedback)
+	}
+	// 反馈重申这些槽位的写法（标题句式、摘要两句、impact 一句、harms 一句结论）。
+	for _, want := range []string{"<资产> 存在 <漏洞类型>，<终局危害>", "摘要固定两句", "一句话终局危害", "每条是一句结论"} {
+		if !strings.Contains(feedback, want) {
+			t.Fatalf("the rewrite feedback lost the writing rule %q:\n%s", want, feedback)
+		}
+	}
+	// 运行行记下用了两轮（ExitReason 可见），状态 done。
+	for _, r := range st.Runs() {
+		if r.Purpose == "backfill" {
+			if r.Status != model.RunDone {
+				t.Fatalf("a run that landed after one rewrite must be done: %+v", r)
+			}
+			if !strings.Contains(r.ExitReason, "2 轮") {
+				t.Fatalf("the run row does not record the round count: %q", r.ExitReason)
+			}
+		}
+	}
+}
+
+// 两轮都超限：这次补写如实失败，账本一字不动，运行行落败，错误可读（列出仍
+// 超限的槽位）。不做第三轮。
+func TestRunBackfillTwoOverlimitRoundsFail(t *testing.T) {
+	st, f, root := setup(t)
+	ex := &stubExec{backfillBodies: []string{overlongBackfillBody(t, *f)}}
+	v := New(st, ex, root)
+	_, err := v.RunBackfill(context.Background(), f.ID)
+	if err == nil {
+		t.Fatal("an over-limit artifact landed after two rounds")
+	}
+	if ex.runs != 2 {
+		t.Fatalf("exec calls = %d, want exactly 2 (no third round)", ex.runs)
+	}
+	if !strings.Contains(err.Error(), "title") || !strings.Contains(err.Error(), fmt.Sprintf("上限 %d", model.WritingLimitTitle)) {
+		t.Fatalf("the failure does not name the over-limit slot: %v", err)
+	}
+	got, _ := st.FactByID(f.ID)
+	if got.Title != f.Title || got.Summary != f.Summary || got.Profile != nil ||
+		got.ClaimVersion != f.ClaimVersion || got.ClaimHash != f.ClaimHash {
+		t.Fatalf("the ledger was touched by a rejected rewrite: %+v", got)
+	}
+	for _, r := range st.Runs() {
+		if r.Purpose == "backfill" && r.Status != model.RunFailed {
+			t.Fatalf("the run row must fail honestly: %+v", r)
+		}
+	}
+}
+
+// request/result 承载原文，不设长度上限：很长的原文不触发重写，照常落账。
+func TestRunBackfillLongRequestResultLandWithoutRewrite(t *testing.T) {
+	st, f, root := setup(t)
+	ex := &stubExec{backfillBody: atLimitBackfillBody(t, *f)}
+	v := New(st, ex, root)
+	got, err := v.RunBackfill(context.Background(), f.ID)
+	if err != nil {
+		t.Fatalf("long request/result were rejected: %v", err)
+	}
+	if ex.runs != 1 {
+		t.Fatalf("exec calls = %d, want 1 (no rewrite for原文槽位)", ex.runs)
+	}
+	if got.Profile == nil || len(got.Profile.Steps) != 1 || len(got.Profile.Steps[0].Request) < 1000 {
+		t.Fatalf("the long request did not land: %+v", got.Profile)
+	}
+}
+
 // 资格：只补未撤回的 vuln 结论。cred/host/note 不补（骨架是漏洞稿形状），
 // 已撤回的没有可补写的结论面。
 func TestRunBackfillEligibility(t *testing.T) {
@@ -146,6 +255,17 @@ func TestRunBackfillBadArtifactLeavesLedgerUntouched(t *testing.T) {
 			if got.Title != f.Title || got.Summary != f.Summary || got.Doc != f.Doc ||
 				got.ClaimVersion != f.ClaimVersion || got.ClaimHash != f.ClaimHash || got.Profile != nil {
 				t.Fatalf("the ledger was touched by a rejected backfill: %+v", got)
+			}
+			// 两轮都不合格后运行行落败（原因可读），不留一个写着 done 的失败。
+			for _, r := range st.Runs() {
+				if r.Purpose == "backfill" {
+					if r.Status != model.RunFailed {
+						t.Fatalf("run row = %s, want failed after two bad rounds", r.Status)
+					}
+					if !strings.Contains(r.ExitReason, "仍不合格") && !strings.Contains(r.ExitReason, "超长") && !strings.Contains(r.ExitReason, "必填") && !strings.Contains(r.ExitReason, "没有标题") && !strings.Contains(r.ExitReason, "解析不到") {
+						t.Fatalf("the failed run row does not name the reason: %q", r.ExitReason)
+					}
+				}
 			}
 		})
 	}
@@ -226,6 +346,10 @@ func TestBuildBackfillPrompt(t *testing.T) {
 		"摘要固定两句：第一句说问题",
 		"分层成段，一段一件事",
 		"没有数字或事实支撑的空话",
+		// 长度上限是一句带数字的事实：重写轮的机器检查就是查这些数。
+		"长度上限按字符数计",
+		"标题 48",
+		"两轮仍不合格，本轮补写失败",
 		// 证据里没有的如实不写，不补造。
 		"如实不写",
 		// 不改等级：补写只改写文字与结构。

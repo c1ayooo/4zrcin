@@ -102,6 +102,11 @@ func readBackfillArtifact(path string, evidenceIDs []string) (backfillArtifact, 
 	if reason := backfillProfileReason(a.Profile, evidenceIDs); reason != "" {
 		return backfillArtifact{}, fmt.Errorf("%s 的剖面不合法：%s", BackfillArtifactPath, reason)
 	}
+	// 展示槽位的长度上限与「每步必须有标题」同一类：只数字数，不看内容。
+	// 报错逐项列出槽位、字数与上限，超限反馈重写时直接引用。
+	if viols := model.WritingLimitViolations(a.Title, a.Summary, a.SeverityNote, a.Profile); len(viols) > 0 {
+		return backfillArtifact{}, fmt.Errorf("%s 的展示槽位超长：%s", BackfillArtifactPath, model.FormatTextViolations(viols))
+	}
 	return a, nil
 }
 
@@ -163,6 +168,9 @@ func BuildBackfillPrompt(f model.Fact, evidenceIDs, evidencePaths []string, scop
 	b.WriteString("- " + contract.ChineseFactText + "\n")
 	b.WriteString("- `profile` 写全证据能支撑的槽位：`impact` 一句话终局危害；`steps` 每步「一句话标题 + 上下文 + 原始请求块 + 逐字结果 + 指向本轮证据的引用」，说明不超过两行，否定对照写成正式的一步，`evidence` 引用上面列出的证据 id；`accounts` 只写测试角色与获取路径；证据里没有的槽位如实不写。\n")
 	b.WriteString("- `severity_note` 一句定级依据：解释现有等级为什么成立。\n")
+	// 长度上限是机器检查的事实：数字只在这里出现一次（contract 渲染 model
+	// 的一份定义），产物会被同一台机器重查，两轮超限本轮失败。
+	b.WriteString("- " + contract.WritingLimitsText() + "超限的产物被原样退回重写一轮，两轮仍不合格，本轮补写失败、账本不动。\n")
 	b.WriteString("- 证据里没有的内容如实不写、不补造：原文怎么写就怎么引，不推测、不填空。\n")
 
 	b.WriteString("\n" + materialBoundaryHeading + "\n")
@@ -176,6 +184,19 @@ func BuildBackfillPrompt(f model.Fact, evidenceIDs, evidencePaths []string, scop
 	b.WriteString("\n## 输出\n")
 	fmt.Fprintf(&b, "把结果写进当前目录的 %s：\n", BackfillArtifactPath)
 	b.WriteString(`{"title":"资产 + 问题 + 终局危害","summary":"一两句话","doc":"分层成段的正文","severity_note":"一句定级依据","profile":{"vuln_type":"…","cwe":"…","assets":["…"],"urls":["…"],"impact":"…","accounts":"…","steps":[{"title":"…","context":"…","request":"…","result":"…","evidence":["证据id"]}],"harms":["…"],"sample":"…","boundary":"…","fixes":["…"]}}` + "\n")
+	return b.String()
+}
+
+// BuildBackfillRewritePrompt 是重写轮的整份任务书：原任务书前面加一段机器
+// 检查的反馈。辅助运行是一次性调用（aopexec 对非 commander 用途结束即关会话、
+// 不写续跑标记），重写轮是同一工作目录里的全新会话，所以带上完整任务书而不
+// 是一条增量指令；上一轮的 backfill.json 草稿还在当前目录，模型读它修它。
+func BuildBackfillRewritePrompt(base, reason string) string {
+	var b strings.Builder
+	b.WriteString("【重写轮】你上一轮写的 backfill.json 没有通过机器检查。原因是形状校验的确定性计数，只数字数不看内容：\n")
+	b.WriteString(reason + "\n")
+	b.WriteString("当前目录里的 backfill.json 就是你上一轮的草稿：以下面的任务书为准，把不合格项修正（超长的压到上限内，其余按原因修正），合格槽位原样保留，覆盖写回 backfill.json。写完会被同一台机器再查一遍：两轮仍不合格，本轮补写失败、账本不动。\n\n")
+	b.WriteString(base)
 	return b.String()
 }
 
@@ -364,12 +385,13 @@ func (v *Verifier) runBackfill(ctx context.Context, f model.Fact, factID string)
 			r.ExecutionStartedAt, r.QueueMS = executionStarted, queueMS
 		})
 	}
+	var stagedSkills []string
+	var fence []*anypb.Any
 	if runErr == nil {
 		stagedSkills, stageErr := skills.Stage(workDir, nil)
 		if stageErr != nil {
 			runErr = fmt.Errorf("准备技能失败：%w", stageErr)
 		} else {
-			var fence []*anypb.Any
 			if v.FenceExtensions != nil {
 				fence, runErr = v.FenceExtensions()
 				if runErr != nil {
@@ -390,15 +412,15 @@ func (v *Verifier) runBackfill(ctx context.Context, f model.Fact, factID string)
 		}
 	}
 
-	now := time.Now()
 	if executionStarted != nil {
-		ms := now.Sub(*executionStarted).Milliseconds()
+		ms := time.Now().Sub(*executionStarted).Milliseconds()
 		executionMS = &ms
 	} else {
-		ms := now.Sub(queuedAt).Milliseconds()
+		ms := time.Now().Sub(queuedAt).Milliseconds()
 		queueMS = &ms
 	}
 	if cause := settle(); cause != "" {
+		now := time.Now()
 		_, _ = v.Store.UpdateRun(run.ID, func(r *model.Run) {
 			r.Status = model.RunCanceled
 			r.CancelCause = cause
@@ -411,41 +433,88 @@ func (v *Verifier) runBackfill(ctx context.Context, f model.Fact, factID string)
 		})
 		return model.Fact{}, fmt.Errorf("补写已取消（%s）：账本未改动，可重新发起", cause)
 	}
-	status := model.RunDone
-	reason := ""
-	if runErr != nil || res.ExitCode != 0 || res.IsError || res.StopReason == "error" || ctx.Err() != nil {
-		status = model.RunFailed
-		reason = strings.TrimSpace(res.Output)
-		if runErr != nil {
-			reason = runErr.Error()
+
+	// 执行失败（取消、超时、拨号失败、回合出错）：失败就是失败，没有重写轮。
+	// 产物不合法才走重写——那是模型能照着改的输出问题。
+	execCause := func(res executor.Result, err error) string {
+		if err != nil {
+			return err.Error()
 		}
+		if res.ExitCode != 0 || res.IsError || res.StopReason == "error" || ctx.Err() != nil {
+			return strings.TrimSpace(res.Output)
+		}
+		return ""
 	}
-	_, _ = v.Store.UpdateRun(run.ID, func(r *model.Run) {
-		r.Status = status
-		r.QueueMS, r.ExecutionMS = queueMS, executionMS
-		r.EndedAt = &now
-		r.Events = res.Events
-		r.ExitReason = reason
-		r.Tokens = res.Tokens
-		r.StopReason = res.StopReason
-		r.Model = modelName
-		r.Usage = executor.UsageOf(res)
-	})
-	if status != model.RunDone {
-		cause := reason
-		if runErr != nil {
-			cause = runErr.Error()
-		}
-		if cause == "" {
-			cause = status
-		}
+	// finalize 是运行行的唯一出口：两轮累计的用量与事件一起写进去，EndedAt
+	// 取结算时刻（覆盖重写轮消耗的时间）。运行行如实落败的语义包括产物不合格
+	// ——这与 docs/4zreport.md 的失败语义同一句话。
+	tokens, events := res.Tokens, res.Events
+	usage := executor.UsageOf(res)
+	finalize := func(status, reason string, res executor.Result) {
+		now := time.Now()
+		_, _ = v.Store.UpdateRun(run.ID, func(r *model.Run) {
+			r.Status = status
+			r.QueueMS, r.ExecutionMS = queueMS, executionMS
+			r.EndedAt = &now
+			r.Events = events
+			r.ExitReason = reason
+			r.Tokens = tokens
+			r.StopReason = res.StopReason
+			r.Model = modelName
+			r.Usage = usage
+		})
+	}
+
+	if cause := execCause(res, runErr); cause != "" {
+		finalize(model.RunFailed, cause, res)
 		return model.Fact{}, fmt.Errorf("补写没有正常结束（%s）：账本未改动，可重新发起", clip(cause, 300))
 	}
 	artifact, err := readBackfillArtifact(filepath.Join(workDir, BackfillArtifactPath), evidenceIDs)
 	if err != nil {
-		return model.Fact{}, fmt.Errorf("补写产物不可用（%v）：账本未改动，可重新发起", err)
+		// 产物不合法：把不合格项原样反馈给模型重写一轮。辅助运行是一次性
+		// 调用（aopexec 对非 commander 用途结束即关会话），重写轮是同一工作
+		// 目录里的全新会话——完整任务书加反馈；上一轮草稿、只读凭据与围栏
+		// 都还在。只重写这一轮：两轮仍不合格就如实失败，不做第三轮，不在
+		// 落账时截断。
+		res, runErr = v.Exec.Run(ctx, executor.Request{
+			IntentID:   f.IntentID,
+			Prompt:     BuildBackfillRewritePrompt(prompt, err.Error()),
+			WorkDir:    workDir,
+			Node:       nodeID,
+			Purpose:    "backfill",
+			Skills:     stagedSkills,
+			Extensions: fence,
+		}, observe)
+		tokens += res.Tokens
+		events += res.Events
+		usage = addUsage(usage, executor.UsageOf(res))
+		if cause := execCause(res, runErr); cause != "" {
+			finalize(model.RunFailed, cause, res)
+			return model.Fact{}, fmt.Errorf("补写重写一轮没有正常结束（%s）：账本未改动，可重新发起", clip(cause, 300))
+		}
+		if artifact, err = readBackfillArtifact(filepath.Join(workDir, BackfillArtifactPath), evidenceIDs); err != nil {
+			finalize(model.RunFailed, fmt.Sprintf("重写一轮后产物仍不合格：%v", err), res)
+			return model.Fact{}, fmt.Errorf("补写产物两轮都不合格（%v）：账本未改动，可重新发起", err)
+		}
+		finalize(model.RunDone, "第 1 轮产物不合格，已原样反馈并重写 1 轮（共 2 轮）后落账", res)
+	} else {
+		finalize(model.RunDone, "", res)
 	}
 	return v.landBackfill(f, artifact)
+}
+
+// addUsage 把重写轮的用量并进第一轮的：运行行的成本是两轮的和，Known 只要
+// 有一轮上报过就是已测量。
+func addUsage(a, b model.Usage) model.Usage {
+	a.InputTokens += b.InputTokens
+	a.OutputTokens += b.OutputTokens
+	a.CachedInputTokens += b.CachedInputTokens
+	a.CacheWriteTokens += b.CacheWriteTokens
+	a.TotalTokens += b.TotalTokens
+	a.Requests += b.Requests
+	a.Missing += b.Missing
+	a.Known = a.Known || b.Known
+	return a
 }
 
 // landBackfill 把补写产物落进账本：与声明相同的身份（这条事实行）、相同的

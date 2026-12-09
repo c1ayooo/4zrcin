@@ -17,17 +17,30 @@ type stubExec struct {
 	body         string // written to review.json, empty means "writes nothing"
 	retestBody   string // written to retest.json for retest runs
 	backfillBody string // written to backfill.json for backfill runs
-	runHook      func() // fires before the verdict files are written
-	fail         bool
-	lastReq      executor.Request
-	runs         int // how many times Run executed a turn
+	// backfillBodies 按调用轮次覆盖 backfillBody：第 i 次 Run 写第 i 项，
+	// 越界后重复最后一项。重写轮的测试靠它给两轮不同的产物。
+	backfillBodies []string
+	runHook        func() // fires before the verdict files are written
+	fail           bool
+	lastReq        executor.Request
+	reqs           []executor.Request // every dispatch, in order
+	runs           int                // how many times Run executed a turn
 }
 
 func (s *stubExec) Name() string { return "stub" }
 
 func (s *stubExec) Run(ctx context.Context, req executor.Request, emit func(executor.Event)) (executor.Result, error) {
 	s.lastReq = req
+	s.reqs = append(s.reqs, req)
 	s.runs++
+	backfillBody := s.backfillBody
+	if len(s.backfillBodies) > 0 {
+		i := s.runs - 1
+		if i >= len(s.backfillBodies) {
+			i = len(s.backfillBodies) - 1
+		}
+		backfillBody = s.backfillBodies[i]
+	}
 	if s.fail {
 		return executor.Result{ExitCode: 1, Output: "boom"}, nil
 	}
@@ -44,8 +57,8 @@ func (s *stubExec) Run(ctx context.Context, req executor.Request, emit func(exec
 			return executor.Result{ExitCode: 1}, err
 		}
 	}
-	if req.Purpose == "backfill" && s.backfillBody != "" {
-		if err := os.WriteFile(filepath.Join(req.WorkDir, BackfillArtifactPath), []byte(s.backfillBody), 0o644); err != nil {
+	if req.Purpose == "backfill" && backfillBody != "" {
+		if err := os.WriteFile(filepath.Join(req.WorkDir, BackfillArtifactPath), []byte(backfillBody), 0o644); err != nil {
 			return executor.Result{ExitCode: 1}, err
 		}
 	}

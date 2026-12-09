@@ -67,3 +67,7 @@ reproduction-step shape and the related writing rules in the declaration
 prompt, plus the report skills' section order, verbatim-slot discipline,
 overview/appendix layout and writing standards) is adapted from
 github.com/v-yun/vuln-report-skill (MIT License, Copyright (c) 2026 Yun).
+The idea of backing those writing standards with a zero-model length audit
+whose rejection is fed back verbatim for one rewrite round (the backfill
+length check in internal/verifier/backfill.go) follows the same skill's
+"machine audit after the rewrite pass" approach.

@@ -160,6 +160,23 @@ test('有 profile 的列表行显示目标 + 一行影响；旧条目回退两�
   assert.ok(text.includes('旧条目的一行长摘要第一行。'), 'a legacy row keeps its summary slot')
 })
 
+test('列表行标题单行截断、悬停显全文；一行影响两行截断；详情不截断', async () => {
+  await mountWith([PROFILED])
+  // 标题按钮：单行截断类 + 悬停带全文。
+  const titleBtn = renderer!.root.findAllByType('button').find((n) => renderedText(n).includes(PROFILED.title))!
+  assert.ok(titleBtn.props.className.includes('truncate'), 'the list title truncates to one line')
+  assert.strictEqual(titleBtn.props.title, PROFILED.title, 'the hover carries the full title')
+  // 一行影响：两行截断。
+  const impact = renderer!.root.findAllByType('div').find((n) => renderedText(n) === PROFILED.profile.impact)
+  assert.ok(impact, 'the impact line renders')
+  assert.ok(impact!.props.className.includes('line-clamp-2'), 'the impact line clamps to two lines')
+  // 详情抽屉不截断：完整标题照常上屏（SheetTitle 不带截断类）。
+  await act(async () => { titleBtn.props.onClick({ stopPropagation() {} }) })
+  const h2 = renderer!.root.findAllByType('h2').find((n) => renderedText(n).includes(PROFILED.title))
+  assert.ok(h2, 'the sheet opens with the full title')
+  assert.ok(!String(h2!.props.className ?? '').includes('truncate'), 'the sheet title is not truncated')
+})
+
 test('列表里 32 位哈希证据文件名不再出现；证据收成计数小标，点开详情', async () => {
   await mountWith([PROFILED])
   const text = renderedText(renderer!.root)

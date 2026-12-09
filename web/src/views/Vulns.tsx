@@ -466,7 +466,8 @@ export function Vulns({
                           e.stopPropagation()
                           openVuln(v)
                         }}
-                        className="zrcin-break max-w-full rounded text-left text-ui font-medium leading-5 text-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                        title={v.title}
+                        className="max-w-full truncate rounded text-left text-ui font-medium leading-5 text-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                       >
                         {v.title}
                       </button>
@@ -478,8 +479,9 @@ export function Vulns({
                     </div>
                     {v.profile
                       ? // 一行影响只来自 profile：缺省就空着，不用摘要冒充影响。
+                        // 两行截断：超长的影响文字在行内收起，详情抽屉给全文。
                         impact && (
-                          <div className="zrcin-break mt-1 text-caption text-ink-2">{impact}</div>
+                          <div className="zrcin-break mt-1 line-clamp-2 text-caption text-ink-2">{impact}</div>
                         )
                       : // 旧条目（profile 为空）诚实使用旧槽位：两行摘要。
                         v.summary && (

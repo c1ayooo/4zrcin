@@ -1,6 +1,7 @@
 package ledger
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -269,6 +270,36 @@ func TestInvalidProfileUpdateKeepsTheRecordedOne(t *testing.T) {
 	}
 	if f.Profile == nil || f.Profile.VulnType != "越权" || len(f.Profile.Steps) != 1 || f.Profile.Steps[0].Title != "好步骤" {
 		t.Fatalf("the invalid later line erased the recorded write-up: %+v", f.Profile)
+	}
+}
+
+// 展示槽位超长的声明不丢任何内容：事实、剖面原样入账，逐槽位告警点名槽位、
+// 字数与上限。与「形状非法丢剖面」的先例不同——形状非法的值读侧用不了，而
+// 超长只是格式超标、值完全可用，丢掉它等于让一次笔误抹掉一条已验证结论的
+// 写全剖面；账本照录原文，列表截断是展示层（Vulns.tsx）的事。
+func TestOverlongSlotsLandAsIsWithPerSlotWarning(t *testing.T) {
+	over := func(limit int) string { return strings.Repeat("测", limit+1) }
+	body := `{"kind":"vuln","declaration_id":"obs-1","title":"` + over(model.WritingLimitTitle) +
+		`","summary":"` + over(model.WritingLimitSummary) + `","severity":"high","severity_note":"` + over(model.WritingLimitSeverityNote) +
+		`","evidence":["raw/resp.txt"],"profile":{"impact":"` + over(model.WritingLimitImpact) +
+		`","steps":[{"title":"` + over(model.WritingLimitStepTitle) + `","context":"` + over(model.WritingLimitStepContext) +
+		`","request":"GET /x","result":"200","evidence":["raw/resp.txt"]}],"harms":["` + over(model.WritingLimitHarm) +
+		`"],"fixes":["` + over(model.WritingLimitFix) + `"]}}` + "\n"
+	db, st := ingestProfile(t, body, 1)
+	f := vulnOf(db, t)
+	if f.Title != over(model.WritingLimitTitle) {
+		t.Fatalf("an overlong title was rewritten at the door: %q", f.Title)
+	}
+	if f.Summary == "" || f.SeverityNote == "" {
+		t.Fatalf("an overlong summary/severity_note was dropped: %+v", f)
+	}
+	if f.Profile == nil || f.Profile.Impact == "" || len(f.Profile.Steps) != 1 || f.Profile.Steps[0].Title == "" || len(f.Profile.Harms) != 1 || len(f.Profile.Fixes) != 1 {
+		t.Fatalf("an overlong profile was dropped: %+v", f.Profile)
+	}
+	if !sawWarning(st, "展示槽位超长") ||
+		!sawWarning(st, fmt.Sprintf("title %d 字（上限 %d）", model.WritingLimitTitle+1, model.WritingLimitTitle)) ||
+		!sawWarning(st, fmt.Sprintf("profile.steps[0].title %d 字（上限 %d）", model.WritingLimitStepTitle+1, model.WritingLimitStepTitle)) {
+		t.Fatal("no warning names the over-limit slots with their counts")
 	}
 }
 
