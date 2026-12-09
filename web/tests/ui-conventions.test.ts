@@ -203,7 +203,7 @@ test('应用层存量 arbitrary 字号只能减不能增', () => {
     'src/views/Terminal.tsx': 5,
     'src/views/Toolbox.tsx': 20,
     'src/views/Traffic.tsx': 13,
-    'src/views/Vulns.tsx': 33,
+    'src/views/Vulns.tsx': 10,
   }
   const problems: string[] = []
   for (const f of files) {

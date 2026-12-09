@@ -1137,3 +1137,29 @@ func TestRenderFactShowsLiveText(t *testing.T) {
 		t.Fatalf("withdrawn rendering exposed the text: %q", got)
 	}
 }
+
+// The vuln declaration rules teach the structured write-up: the skeleton slots
+// are judgment rules (write what the site can answer, omit honestly), the
+// profile carries the repro steps with their evidence citations, and the
+// accounts section never carries credentials. This pins the wording a run
+// actually saw, next to the golden section hash.
+func TestHandoffTeachesVulnProfileWritingRules(t *testing.T) {
+	var b strings.Builder
+	writeHandoff(&b, "")
+	section := b.String()
+	for _, want := range []string{
+		"`severity_note` 一句定级依据",
+		"`impact` 一句话终局危害",
+		"否定对照写成正式的一步",
+		"一句话标题 + 上下文 + 原始请求块 + 逐字结果",
+		"只写测试角色与获取路径",
+	} {
+		if !strings.Contains(section, want) {
+			t.Fatalf("fact-writing section lost the vuln profile rule %q:\n%s", want, section)
+		}
+	}
+	// The credentials boundary is stated on the accounts slot itself.
+	if !strings.Contains(section, "Cookie/token 本体不进事实与证据") {
+		t.Fatalf("the accounts rule does not carry the credentials boundary:\n%s", section)
+	}
+}

@@ -555,6 +555,18 @@ type Fact struct {
 	// from store.claimHash, so re-grading a proven conclusion keeps its version
 	// and its review. The writer may declare it; no read path re-maps it.
 	Severity string `json:"severity,omitempty"`
+	// SeverityNote is the one-sentence rationale for the grade, declared with it.
+	// It rides with Severity (same exclusion from claimHash): re-grading is
+	// bookkeeping, and the note justifies the label, not the content a reviewer
+	// judged. Empty = the writer gave a grade without a rationale, or none at all.
+	SeverityNote string `json:"severity_note,omitempty"`
+	// Profile is the structured vulnerability write-up (VulnDetails), declared
+	// by the executor when the content slots are writable on site. nil = an old
+	// row or one that has not been written to the skeleton yet, and every read
+	// path renders the absence honestly instead of filling it. Only a vuln
+	// declaration carries content in it — that is a data shape, not a kind
+	// switch: readers look at whether the field is set, never at kind.
+	Profile *VulnDetails `json:"profile,omitempty"`
 	// SourceRef is the stable identity of the thing this fact was translated
 	// from, when the writer knows it: an audit finding is
 	// "report:<reportID>#<findingID>". Two findings that cite the same file are
@@ -606,6 +618,58 @@ type Fact struct {
 // an authorship statement ("this record should not have been made"), recorded
 // on the row itself; it is the only state a fact carries beyond its claim.
 func (f Fact) Withdrawn() bool { return f.RetractedAt != nil }
+
+// VulnDetails is the structured write-up of one vulnerability, mapped from the
+// ten-section skeleton of vuln-report-skill (MIT, see NOTICE). The writer
+// fills the slots that the site can answer and leaves the rest empty — "every
+// section present must be written, absent sections are left out" — so a read
+// side renders only the sections that carry content. Shape validity is
+// structural only: a step names a title, and its evidence citations resolve to
+// the fact's own evidence (ledger.declare).
+//
+// The whole struct is part of the assertion fingerprint (store.claimHash):
+// adding a URL, a step or a harm line changes what the claim rests on, which
+// is exactly what a reviewer re-judges.
+type VulnDetails struct {
+	// VulnType is the vulnerability type in full words; CWE (e.g. "CWE-639")
+	// is optional.
+	VulnType string `json:"vuln_type,omitempty"`
+	CWE      string `json:"cwe,omitempty"`
+	// Assets are the affected assets, first entry = primary (domain/scope).
+	// They coexist with Fact.EntityRef: EntityRef names the observed entity,
+	// Assets name the affected surface.
+	Assets []string `json:"assets,omitempty"`
+	// URLs are the vulnerable URLs, a plain list.
+	URLs []string `json:"urls,omitempty"`
+	// Impact is the one-line end-state harm the list page shows.
+	Impact string `json:"impact,omitempty"`
+	// Accounts describes the test accounts and session context: roles,
+	// how they were obtained, isolation, environment. It deliberately has no
+	// slot for the credentials themselves — those never enter facts or
+	// evidence; re-verification material lives in the login materials (.access/).
+	Accounts string     `json:"accounts,omitempty"`
+	Steps    []VulnStep `json:"steps,omitempty"`
+	// Harms enumerate the harm lines, each carrying an already-verified fact.
+	Harms []string `json:"harms,omitempty"`
+	// Sample is a plaintext sample of the affected data (optional).
+	Sample string `json:"sample,omitempty"`
+	// Boundary states what was not done (optional).
+	Boundary string `json:"boundary,omitempty"`
+	// Fixes are the remediation suggestions, numbered entries.
+	Fixes []string `json:"fixes,omitempty"`
+}
+
+// VulnStep is one reproduction step: a one-sentence title, the operating
+// context, the raw request block, the verbatim result, and citations pointing
+// at members of the fact's EvidenceIDs. A negative control (the experiment
+// that ruled out the normal-feature explanation) is a step like any other.
+type VulnStep struct {
+	Title    string   `json:"title"`
+	Context  string   `json:"context,omitempty"`
+	Request  string   `json:"request,omitempty"`
+	Result   string   `json:"result,omitempty"`
+	Evidence []string `json:"evidence,omitempty"`
+}
 
 // Unusable reports that the row must not support a premise, a goal receipt, a
 // handoff or a report finding. A fact is unusable exactly when it was

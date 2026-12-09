@@ -2035,6 +2035,38 @@ export interface VulnReview {
   created_at: string
 }
 
+/** One reproduction step of the structured write-up (model.VulnStep): a
+ *  one-sentence title, the operating context, the raw request block, the
+ *  verbatim result, and citations into the entry's evidence list. */
+export interface VulnStep {
+  title: string
+  context?: string
+  request?: string
+  result?: string
+  evidence?: string[]
+}
+
+/** The structured vulnerability write-up (model.VulnDetails), declared by the
+ *  executor on site. Every slot is optional: an absent section renders as
+ *  absent, never filled. */
+export interface VulnDetails {
+  vuln_type?: string
+  cwe?: string
+  /** Affected assets, first entry = primary (domain/scope). */
+  assets?: string[]
+  urls?: string[]
+  /** The one-line end-state harm the list page shows. */
+  impact?: string
+  /** Test accounts and session context: roles and how they were obtained,
+   *  never the credentials themselves. */
+  accounts?: string
+  steps?: VulnStep[]
+  harms?: string[]
+  sample?: string
+  boundary?: string
+  fixes?: string[]
+}
+
 export interface VulnEntry {
   id: string
   project_id: string
@@ -2052,6 +2084,13 @@ export interface VulnEntry {
    *  is a projection, not a second judge): critical|high|medium|low, absent =
    *  unlabelled. */
   severity?: string
+  /** The one-sentence rationale declared with the grade; absent = a grade
+   *  without one, or no grade. */
+  severity_note?: string
+  /** The structured write-up copied from the source fact. Absent = an old row
+   *  or one not written to the skeleton yet: the detail keeps its current
+   *  layout for those, and the list falls back to the two-line summary. */
+  profile?: VulnDetails
   /** dynamic|static, mirrored from the source fact; absent falls back to the
    *  fact default (dynamic), same as the graph inspector reads it. */
   proof?: 'dynamic' | 'static'
@@ -2070,6 +2109,9 @@ export interface VulnEntry {
   withdrawn?: boolean
   evidence?: string[]
   evidence_dropped?: string[]
+  /** Declared evidence path → library-relative copy, for the write-up's step
+   *  citations. A citation that maps nowhere renders as plain text. */
+  evidence_by_source?: Record<string, string>
   created_at: string
   updated_at: string
   orphaned?: boolean

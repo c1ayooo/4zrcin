@@ -59,3 +59,10 @@ page (web/src/views/ApprovalRecords.tsx) follows the information structure of
 ARTEX-Pro approval-records.tsx. Code-level ports of ARTEX-Pro material live
 in the companion modules 4zassets, 4zreport and 4zcontrol; each carries a
 NOTICE naming the source files.
+
+Vulnerability write-up skeleton and writing standards
+-----------------------------------------------------
+The structured vulnerability write-up (the ten-section skeleton, the
+reproduction-step shape and the related writing rules in the declaration
+prompt) is adapted from github.com/v-yun/vuln-report-skill
+(MIT License, Copyright (c) 2026 Yun).

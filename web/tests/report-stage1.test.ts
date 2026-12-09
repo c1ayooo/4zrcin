@@ -151,8 +151,12 @@ test('评分：失焦保存走 vulnSetVector，非法向量的原因上屏且输
   window.location.search = '?vuln=gv_1'
   await act(async () => { renderer = create(React.createElement(Vulns)) })
 
+  // 评分点开才编辑（vuln-profile 折叠契约）：先展开评分卡。
+  const scoreToggle = renderer!.root.findAllByType('button').find((n) => renderedText(n).includes('评分'))
+  assert.ok(scoreToggle, '评分卡默认折叠，有展开入口')
+  await act(async () => { scoreToggle.props.onClick({}) })
   const input = renderer!.root.findAllByType('input').find((node) => node.props['aria-label'] === 'CVSS 向量')
-  assert.ok(input, '详情里有 CVSS 向量输入框')
+  assert.ok(input, '展开后有 CVSS 向量输入框')
   await act(async () => { input.props.onChange({ target: { value: 'CVSS:4.0/AV:x' } }) })
   await act(async () => { input.props.onBlur() })
 

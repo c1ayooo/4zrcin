@@ -37,13 +37,19 @@ func claimHash(f model.Fact) string {
 	})
 	base := f.DeclaredConfidence
 	// The struct field order is the hash contract: reordering fields changes
-	// every hash and would silently unverify the whole ledger.
+	// every hash and would silently unverify the whole ledger. Profile rides at
+	// the tail behind omitempty, so a nil profile serializes to exactly the
+	// bytes the pre-profile builds wrote — the ledger's stored hashes all keep
+	// matching (internal/store/claim_test.go pins this against the inlined
+	// legacy implementation). SeverityNote stays out with Severity: re-grading
+	// is bookkeeping, not an assertion change.
 	raw, _ := json.Marshal(struct {
 		Kind, Entity, Summary, Doc, Confidence, Proof, Context string
 		Tags, Evidence                                         []string
 		Refs                                                   []model.Ref
 		ObservedAt                                             any
-	}{f.Kind, f.EntityRef, f.Summary, f.Doc, base, f.Proof, f.ExecutionContextRef, tags, evidence, refs, f.ObservedAt})
+		Profile                                                *model.VulnDetails `json:"profile,omitempty"`
+	}{f.Kind, f.EntityRef, f.Summary, f.Doc, base, f.Proof, f.ExecutionContextRef, tags, evidence, refs, f.ObservedAt, f.Profile})
 	h := sha256.Sum256(raw)
 	return hex.EncodeToString(h[:])
 }

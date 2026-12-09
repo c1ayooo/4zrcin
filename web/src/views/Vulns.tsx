@@ -5,6 +5,7 @@ import {
   Button,
   Callout,
   Chip,
+  DisclosureCard,
   EmptyState,
   Input,
   ScrollArea,
@@ -253,15 +254,17 @@ export function Vulns({
   const meta = locked ? (
     <span className="text-[11px] text-ink-3">已入库 <span className="font-mono zrcin-nums">{matched}</span> 条</span>
   ) : (
-    <>
-      <span className="text-[11px] text-ink-3">全库 <span className="font-mono zrcin-nums">{total}</span> 条</span>
+    // 页头 meta 是唯一计数出口；筛选计数带 live 语义，筛选变化时读屏播报
+    // 结果数，替掉了删掉的「显示 x / y」工具条状态区。
+    <span role="status" aria-live="polite" className="text-[11px] text-ink-3">
+      全库 <span className="font-mono zrcin-nums">{total}</span> 条
       {matched !== total && (
         <>
-          <span aria-hidden="true" className="text-[11px] text-ink-3/40">·</span>
-          <span className="text-[11px] text-ink-3">筛选 <span className="font-mono zrcin-nums">{matched}</span> 条</span>
+          <span aria-hidden="true" className="text-ink-3/40"> · </span>
+          筛选 <span className="font-mono zrcin-nums">{matched}</span> 条
         </>
       )}
-    </>
+    </span>
   )
 
   const canBatch = scope !== ''
@@ -275,9 +278,11 @@ export function Vulns({
         hasHeaderActions ? (
           <div className="flex flex-wrap items-center gap-2">
             {canBatch && (
+              // 页头唯一 CTA 降为 outline：本页没有必须抢眼的实心动作，
+              // 批量核验是消耗 token 的重操作，按钮的形态不该催它。
               <Button
                 size="sm"
-                variant="default"
+                variant="outline"
                 onClick={() => void verifyAll()}
                 disabled={batchBusy}
                 title="把本项目所有未撤回结论排入核验——按项目整体，不受当前搜索与已载入条数限制；每条是一次真实的复核 run（消耗 token）"
@@ -331,9 +336,6 @@ export function Vulns({
         )}
         {labelled && (
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="按等级过滤">
-            <span className="text-[11px] text-ink-3" title="等级 chip 的计数同样只统计已载入的这 N 条；行顺序由服务端决定，这里不重排">
-              等级 · 已载入 {rows.length} 条内
-            </span>
             <Chip active={severity === ''} onClick={() => setSeverity('')}>
               全部
             </Chip>
@@ -342,12 +344,11 @@ export function Vulns({
                 key={tier}
                 active={severity === tier}
                 onClick={() => setSeverity(severity === tier ? '' : tier)}
-                title={`按等级筛选已加载的 ${rows.length} 条（不改服务端顺序）`}
                 className="gap-1.5"
               >
                 <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${severityDot(tier)}`} />
                 {severityLabel(tier)}
-                <span className="zrcin-nums font-mono text-[11px] opacity-70">{severityCount(tier)}</span>
+                <span className="zrcin-nums font-mono text-meta opacity-70">{severityCount(tier)}</span>
               </Chip>
             ))}
             <Chip
@@ -356,24 +357,13 @@ export function Vulns({
               title="还没有等级的事实：不是低危，只是没被判定过"
             >
               未标注
-              <span className="zrcin-nums font-mono text-[11px] opacity-70">{severityCount(UNLABELLED)}</span>
+              <span className="zrcin-nums font-mono text-meta opacity-70">{severityCount(UNLABELLED)}</span>
             </Chip>
           </div>
         )}
-        <span role="status" aria-live="polite" className="zrcin-nums ml-auto font-mono text-[11px] text-ink-3">
-          显示 {visible.length} / {rows.length}
-        </span>
       </div>
 
-      <Panel
-        title="漏洞条目"
-        extra={
-          <span className="zrcin-nums font-mono text-[11px] text-ink-3">
-            共 {total} 条{matched !== total ? ` · 当前筛选 ${matched}` : ''}
-          </span>
-        }
-        bodyClassName="p-0"
-      >
+      <Panel title="漏洞条目" bodyClassName="p-0">
         {list.loading && (
           <div className="p-4">
             <SkeletonList count={6} />
@@ -407,20 +397,37 @@ export function Vulns({
           <ul role="list" className="divide-y divide-hairline" aria-label="漏洞条目">
             {visible.map((v, index) => {
               const active = v.id === selectedId
+              const impact = v.profile?.impact
               return (
                 <li
                   key={v.id}
                   onClick={() => openVuln(v)}
-                  title="点击查看完整详情（摘要、复现、证据、核验记录）"
+                  title="点击查看完整详情（内容、复现、证据、核验记录）"
                   className={cn(
-                    'group flex cursor-pointer items-start gap-3 px-2.5 py-2.5 transition-colors',
+                    'group relative flex cursor-pointer items-start gap-3 py-2.5 pr-2.5 pl-4 transition-colors',
                     index >= 8 && '[contain-intrinsic-size:auto_5.5rem] [content-visibility:auto]',
                     active
                       ? 'bg-primary/[0.09] zrcin-selected'
                       : 'hover:bg-surface-2',
                   )}
                 >
+                  {/* 等级色条是行的阅读标记，不是选中标记；选中态仍走 bg-primary/[0.09] + .zrcin-selected。 */}
+                  <span
+                    aria-hidden="true"
+                    className={cn('absolute bottom-0 left-0 top-0 w-[3px]', severityDot(v.severity))}
+                  />
+                  <div className="w-12 shrink-0 pt-0.5">
+                    <span className="text-meta font-medium text-ink-2">{v.severity ? severityLabel(v.severity) : '未标注'}</span>
+                    {(v.cvss_score ?? 0) > 0 && (
+                      // 分数列右对齐读起来像一列数：mono + tabular。
+                      <div className="zrcin-nums font-mono text-meta text-ink-3">{v.cvss_score!.toFixed(1)}</div>
+                    )}
+                  </div>
+
                   <div className="min-w-0 flex-1">
+                    {v.profile?.assets?.[0] && (
+                      <div className="zrcin-break text-meta text-ink-3">{v.profile.assets[0]}</div>
+                    )}
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <button
                         type="button"
@@ -429,110 +436,58 @@ export function Vulns({
                           e.stopPropagation()
                           openVuln(v)
                         }}
-                        className="zrcin-break max-w-full rounded text-left text-[13px] font-medium leading-5 text-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                        className="zrcin-break max-w-full rounded text-left text-ui font-medium leading-5 text-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                       >
                         {v.title}
                       </button>
-                      {v.withdrawn && (
-                        <Badge size="sm" variant="warning" title="来源事实已被作者或操作员撤回：保留记录与证据，不作为结论">
-                          已撤回
-                        </Badge>
-                      )}
-                      {v.severity && (
-                        <Badge
-                          size="sm"
-                          variant={severityVariant(v.severity)}
-                          title="等级只用于筛读；列表顺序由服务端决定"
-                        >
-                          {severityLabel(v.severity)}
-                        </Badge>
-                      )}
-                      {v.review?.verdict === 'needs_evidence' && <ReviewChip review={v.review} />}
-                      {v.orphaned && (
-                        <Badge
-                          size="sm"
-                          variant="warning"
-                          title="来源项目已删除：条目保留在全局漏洞库，只能从实例页查看"
-                        >
-                          项目已删
-                        </Badge>
-                      )}
                       {!locked && v.project && (
                         <Badge size="sm" variant="muted">
                           {v.project}
                         </Badge>
                       )}
                     </div>
-
-                    {v.summary && (
-                      // 列表只负责扫读：摘要压成两行，完整内容在详情面板里。
-                      <div className="zrcin-break mt-1 line-clamp-2 text-[12px] leading-relaxed text-ink-2">
-                        {v.summary}
-                      </div>
-                    )}
-                    {v.review && v.review.verdict !== 'pass' && (
-                      // 不打开面板也能看到「为什么没过」，不留下只有「复核未通过」一个词。
-                      <div className="zrcin-break mt-1 text-[12px] leading-relaxed text-warning">
-                        复核未通过：{oneLine(v.review.notes, 80) || statusLabel(v.review.verdict)}
-                      </div>
-                    )}
-                    {(v.evidence ?? []).length > 0 && (
-                      // 列表只露前三个证据：一行一条结论，全部证据和文件路径在详情面板里。
-                      // 点击是预览（与「证据」页一致），不是把原始字节丢给新标签页或下载。
-                      <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1">
-                        {v.evidence!.slice(0, 3).map((p) => (
-                          <button
-                            key={p}
-                            type="button"
-                            // 行本身可点开详情，证据按钮不能顺带触发它。
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              setEvidencePreview(vulnEvidencePreviewFile(p))
-                            }}
-                            title="预览证据（不离开漏洞页，不下载）"
-                            className="flex min-w-0 items-center gap-1 rounded font-mono text-[11px] text-info hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                          >
-                            <Eye className="h-3 w-3 shrink-0" />
-                            <span className="truncate">{p.split('/').pop()}</span>
-                          </button>
-                        ))}
-                        {v.evidence!.length > 3 && (
-                          <span className="zrcin-nums text-[11px] text-ink-3">
-                            还有 {v.evidence!.length - 3} 个（详情里看全部）
-                          </span>
+                    {v.profile
+                      ? // 一行影响只来自 profile：缺省就空着，不用摘要冒充影响。
+                        impact && (
+                          <div className="zrcin-break mt-1 text-caption text-ink-2">{impact}</div>
+                        )
+                      : // 旧条目（profile 为空）诚实使用旧槽位：两行摘要。
+                        v.summary && (
+                          <div className="zrcin-break mt-1 line-clamp-2 text-caption leading-relaxed text-ink-2">
+                            {v.summary}
+                          </div>
                         )}
-                      </div>
-                    )}
-                    {(v.evidence_dropped ?? []).length > 0 && (
-                      <div className="zrcin-nums mt-1 text-[11px] text-warning">
-                        缺失证据 {v.evidence_dropped!.length} 个（项目删除时已不存在）
-                      </div>
-                    )}
                   </div>
 
-                  <div className="flex shrink-0 flex-col items-end gap-1.5">
-                    <span className="zrcin-nums whitespace-nowrap font-mono text-[11px] leading-4 text-ink-3">
+                  {/* 状态位：时间在上，三枚状态徽标与证据计数竖排其下。 */}
+                  <div className="flex shrink-0 flex-col items-end gap-1">
+                    <span className="zrcin-nums whitespace-nowrap font-mono text-meta text-ink-3">
                       {fmtTime(v.created_at)}
                     </span>
-                    {!v.orphaned && !v.withdrawn && (
-                      <Button
-                        size="xs"
-                        variant="outline"
-                        disabled={verifyRows[v.id] !== undefined}
-                        // 行本身可点开详情，行内动作不能顺带触发它。
+                    {v.withdrawn && (
+                      <Badge size="sm" variant="warning" title="来源事实已被作者或操作员撤回：保留记录与证据，不作为结论">
+                        已撤回
+                      </Badge>
+                    )}
+                    {v.review?.verdict === 'needs_evidence' && <ReviewChip review={v.review} />}
+                    {v.orphaned && (
+                      <Badge size="sm" variant="warning" title="来源项目已删除：条目保留在全局漏洞库，只能从实例页查看">
+                        项目已删
+                      </Badge>
+                    )}
+                    {(v.evidence ?? []).length > 0 && (
+                      <button
+                        type="button"
                         onClick={(e) => {
                           e.stopPropagation()
-                          void verifyRow(v)
+                          openVuln(v)
                         }}
-                        title="排一次核验 run：真实模型运行，结论作为一条核验记录追加，不改事实"
+                        title="查看证据（详情面板里预览）"
+                        className="zrcin-nums flex items-center gap-1 rounded font-mono text-meta text-ink-3 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                       >
-                        <ShieldCheck className="h-3 w-3" />
-                        {verifyRows[v.id] === 'queued'
-                          ? '已排队'
-                          : verifyRows[v.id] === 'busy'
-                            ? '排队中…'
-                            : '核验'}
-                      </Button>
+                        <Eye className="h-3 w-3 shrink-0" aria-hidden="true" />
+                        证据 {(v.evidence ?? []).length}
+                      </button>
                     )}
                   </div>
                 </li>
@@ -592,9 +547,10 @@ function ReviewChip({ review }: { review: VulnReview }) {
  * 一条漏洞的完整详情。面板数据全部来自列表响应本身（list endpoint 已带全量
  * doc/summary），打开不额外发请求，也就不会出现列表与详情两个版本。
  *
- * 阅读顺序：标题 + 状态 → 元信息（mono，两列）→ 复核结果 → 摘要 → 详情/复现
- * （MiniMarkdown）→ 证据（每行 mono + 预览 + 下载）→ 底部动作。分区之间用
- * hairline + 16px，分区内部 8–12px。
+ * 阅读顺序：标题 + 状态 → 按骨架声明的内容（有 profile 走十段自然标题；
+ * 旧条目没有 profile，按现状布局，不摆空段）→ 核验记录 → 证据（每行 mono +
+ * 预览 + 下载）→ 评分（点开才编辑）→ 元信息（默认折叠）→ 底部动作。分区
+ * 之间用 hairline + 16px，分区内部 8–12px。
  */
 function VulnSheet({
   vuln,
@@ -707,34 +663,125 @@ function VulnSheet({
                 长路径/长命令行不该把内容顶成一条 15k 宽的窄条，按块级排版。 */}
             <ScrollArea className="min-h-0 flex-1 [&_[data-radix-scroll-area-viewport]>div]:!block">
               <div className="min-w-0 space-y-4 px-5 py-4">
-                <section className="space-y-2">
-                  <h3 className="zrcin-section-title">元信息</h3>
-                  <dl className="grid grid-cols-1 gap-x-4 gap-y-2.5 rounded-lg border border-hairline bg-surface-2/40 p-3 sm:grid-cols-2">
-                    <MetaItem label="来源事实 id" mono>
-                      {vuln.source_id || '—'}
-                    </MetaItem>
-                    <MetaItem label="意图" mono={!vuln.intent} title={vuln.intent_id}>
-                      {vuln.intent || vuln.intent_id || '—'}
-                    </MetaItem>
-                    <MetaItem label="置信度">{vuln.declared_confidence || '—'}</MetaItem>
-                    <MetaItem
-                      label="等级"
-                      title="事实上的展示标签（严重/高/中/低），与模板等级是两套；空表示还没判定过，不是低危。"
-                    >
-                      {vuln.severity ? severityLabel(vuln.severity) : '未标注'}
-                    </MetaItem>
-                    <MetaItem
-                      label="证明方式"
-                      title="dynamic＝有真实运行回显（动态验证）；static＝仅静态推断。旧数据缺该字段时按事实默认 dynamic 显示，与事实图一致。"
-                    >
-                      {`proof:${vuln.proof ?? 'dynamic'}`}
-                    </MetaItem>
-                  </dl>
+                {vuln.profile ? (
+                  <VulnProfileSections vuln={vuln} onPreviewEvidence={onPreviewEvidence} />
+                ) : (
+                  <VulnLegacySections vuln={vuln} />
+                )}
+
+                <section
+                  className={cn(
+                    'space-y-2 rounded-lg border p-3',
+                    review && review.verdict !== 'pass'
+                      ? 'border-warning/35 bg-warning/[0.05]'
+                      : 'border-hairline bg-surface-2/40',
+                  )}
+                >
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="zrcin-section-title">核验记录</h3>
+                    {review && (
+                      <StatusIndicator
+                        compact
+                        status={statusKind(review.verdict)}
+                        label={statusLabel(review.verdict)}
+                      />
+                    )}
+                    {review && (
+                      <span className="zrcin-nums ml-auto font-mono text-meta text-ink-3">
+                        {fmtTime(review.created_at)}
+                      </span>
+                    )}
+                  </div>
+                  {review ? (
+                    <>
+                      {review.verifier_run && (
+                        <div className="zrcin-break font-mono text-meta text-ink-3">
+                          复核 run {review.verifier_run}
+                        </div>
+                      )}
+                      {review.notes ? (
+                        <MiniMarkdown text={review.notes} />
+                      ) : (
+                        <p className="text-caption leading-relaxed text-ink-2">
+                          这次复核没有留下文字理由。
+                        </p>
+                      )}
+                    </>
+                  ) : (
+                    <p className="zrcin-break text-caption leading-relaxed text-ink-2">
+                      还没有核验记录。核验会排一次真实的 verifier run（消耗 token）：结论作为一条只读记录追加，事实行本身不变；人工按钮不会代替它。
+                    </p>
+                  )}
                 </section>
 
                 <section className="space-y-2">
-                  <h3 className="zrcin-section-title">评分</h3>
                   <div className="flex items-center gap-2">
+                    <h3 className="zrcin-section-title">证据</h3>
+                    <span className="zrcin-nums font-mono text-meta text-ink-3">{evidence.length}</span>
+                  </div>
+                  {evidence.length === 0 && (
+                    <p className="text-caption leading-relaxed text-ink-3">
+                      没有证据副本；结论是否可信以复核结论为准。
+                    </p>
+                  )}
+                  {evidence.length > 0 && (
+                    <div className="space-y-1.5">
+                      {evidence.map((p) => (
+                        <div
+                          key={p}
+                          className="flex items-center gap-1.5 rounded-lg border border-hairline bg-surface-2/40 p-1 pl-2 transition-colors hover:border-ink-3/30"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => onPreviewEvidence(p)}
+                            title="预览证据（不离开漏洞页，不下载）"
+                            className="zrcin-break flex min-w-0 flex-1 items-center gap-1.5 rounded py-1 text-left font-mono text-meta leading-4 text-info hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                          >
+                            <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                            <span className="min-w-0 truncate">{p}</span>
+                          </button>
+                          <a
+                            href={api.vulnEvidenceDownloadURL(p)}
+                            download={p.split('/').pop() || undefined}
+                            title="下载证据原件（显式保存）"
+                            aria-label={`下载 ${p}`}
+                            className="shrink-0 rounded-md p-1.5 text-ink-3 transition-colors hover:bg-surface-3 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                          >
+                            <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                          </a>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                  {dropped.length > 0 && (
+                    <Callout tone="warning">
+                      <span className="zrcin-break">
+                        缺失证据 {dropped.length} 个（项目删除时已不存在）：{dropped.join('、')}
+                      </span>
+                    </Callout>
+                  )}
+                </section>
+
+                {/* 评分点开才编辑：显式保存与 role="alert" 错误位置照旧；已评的
+                    分数在收起态就能看到，不必展开。 */}
+                <DisclosureCard
+                  bodyID="vuln-cvss"
+                  header={<h3 className="zrcin-section-title">评分</h3>}
+                  title="展开填写或修改 CVSS 向量"
+                  collapsedPreview={
+                    (vuln.cvss_score ?? 0) > 0 ? (
+                      <span className="zrcin-nums flex items-center gap-2 font-mono text-ui text-ink">
+                        {vuln.cvss_score!.toFixed(1)}
+                        {vuln.cvss_rating && (
+                          <Badge size="sm" variant={severityVariant(vuln.cvss_rating)}>
+                            {severityLabel(vuln.cvss_rating)}
+                          </Badge>
+                        )}
+                      </span>
+                    ) : undefined
+                  }
+                >
+                  <div className="flex items-center gap-2 pt-2">
                     <Input
                       value={vectorDraft}
                       onChange={(ev) => setVectorDraft(ev.target.value)}
@@ -763,124 +810,36 @@ function VulnSheet({
                       {vectorError}
                     </p>
                   )}
-                </section>
+                </DisclosureCard>
 
-                <section
-                  className={cn(
-                    'space-y-2 rounded-lg border p-3',
-                    review && review.verdict !== 'pass'
-                      ? 'border-warning/35 bg-warning/[0.05]'
-                      : 'border-hairline bg-surface-2/40',
-                  )}
+                {/* 元信息默认折叠：来源与入库信息是审计材料，不占阅读首屏。 */}
+                <DisclosureCard
+                  bodyID="vuln-meta"
+                  header={<h3 className="zrcin-section-title">元信息</h3>}
+                  title="展开看来源事实与入库信息"
                 >
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 className="zrcin-section-title">核验记录</h3>
-                    {review && (
-                      <StatusIndicator
-                        compact
-                        status={statusKind(review.verdict)}
-                        label={statusLabel(review.verdict)}
-                      />
-                    )}
-                    {review && (
-                      <span className="zrcin-nums ml-auto font-mono text-[11px] text-ink-3">
-                        {fmtTime(review.created_at)}
-                      </span>
-                    )}
-                  </div>
-                  {review ? (
-                    <>
-                      {review.verifier_run && (
-                        <div className="zrcin-break font-mono text-[11px] text-ink-3">
-                          复核 run {review.verifier_run}
-                        </div>
-                      )}
-                      {review.notes ? (
-                        <MiniMarkdown text={review.notes} />
-                      ) : (
-                        <p className="text-[12px] leading-relaxed text-ink-2">
-                          这次复核没有留下文字理由。
-                        </p>
-                      )}
-                    </>
-                  ) : (
-                    <p className="zrcin-break text-[12px] leading-relaxed text-ink-2">
-                      还没有核验记录。核验会排一次真实的 verifier run（消耗 token）：结论作为一条只读记录追加，事实行本身不变；人工按钮不会代替它。
-                    </p>
-                  )}
-                </section>
-
-                <section className="space-y-2 border-t border-hairline pt-4">
-                  <h3 className="zrcin-section-title">摘要</h3>
-                  {vuln.summary ? (
-                    <p className="zrcin-break whitespace-pre-wrap text-[13px] leading-relaxed text-ink-2">
-                      {vuln.summary}
-                    </p>
-                  ) : (
-                    <p className="text-[12px] text-ink-3">这条结论没有摘要。</p>
-                  )}
-                </section>
-
-                <section className="space-y-2 border-t border-hairline pt-4">
-                  <h3 className="zrcin-section-title">详情 / 复现</h3>
-                  {vuln.doc ? (
-                    <div className="zrcin-inset rounded-lg p-3">
-                      <MiniMarkdown text={vuln.doc} />
-                    </div>
-                  ) : (
-                    <p className="text-[12px] leading-relaxed text-ink-3">
-                      这条结论没有写入详情（doc 为空）——复现命令和请求/响应包都该在这里。
-                    </p>
-                  )}
-                </section>
-
-                <section className="space-y-2 border-t border-hairline pt-4">
-                  <div className="flex items-center gap-2">
-                    <h3 className="zrcin-section-title">证据</h3>
-                    <span className="zrcin-nums font-mono text-[11px] text-ink-3">{evidence.length}</span>
-                  </div>
-                  {evidence.length === 0 && (
-                    <p className="text-[12px] leading-relaxed text-ink-3">
-                      没有证据副本；结论是否可信以复核结论为准。
-                    </p>
-                  )}
-                  {evidence.length > 0 && (
-                    <div className="space-y-1.5">
-                      {evidence.map((p) => (
-                        <div
-                          key={p}
-                          className="flex items-center gap-1.5 rounded-lg border border-hairline bg-surface-2/40 p-1 pl-2 transition-colors hover:border-ink-3/30"
-                        >
-                          <button
-                            type="button"
-                            onClick={() => onPreviewEvidence(p)}
-                            title="预览证据（不离开漏洞页，不下载）"
-                            className="zrcin-break flex min-w-0 flex-1 items-center gap-1.5 rounded py-1 text-left font-mono text-[11px] leading-4 text-info hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                          >
-                            <Eye className="h-3.5 w-3.5 shrink-0" />
-                            <span className="min-w-0 truncate">{p}</span>
-                          </button>
-                          <a
-                            href={api.vulnEvidenceDownloadURL(p)}
-                            download={p.split('/').pop() || undefined}
-                            title="下载证据原件（显式保存）"
-                            aria-label={`下载 ${p}`}
-                            className="shrink-0 rounded-md p-1.5 text-ink-3 transition-colors hover:bg-surface-3 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                          >
-                            <Download className="h-3.5 w-3.5" />
-                          </a>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                  {dropped.length > 0 && (
-                    <Callout tone="warning">
-                      <span className="zrcin-break">
-                        缺失证据 {dropped.length} 个（项目删除时已不存在）：{dropped.join('、')}
-                      </span>
-                    </Callout>
-                  )}
-                </section>
+                  <dl className="mt-2 grid grid-cols-1 gap-x-4 gap-y-2.5 rounded-lg border border-hairline bg-surface-2/40 p-3 sm:grid-cols-2">
+                    <MetaItem label="来源事实 id" mono>
+                      {vuln.source_id || '—'}
+                    </MetaItem>
+                    <MetaItem label="意图" mono={!vuln.intent} title={vuln.intent_id}>
+                      {vuln.intent || vuln.intent_id || '—'}
+                    </MetaItem>
+                    <MetaItem label="置信度">{vuln.declared_confidence || '—'}</MetaItem>
+                    <MetaItem
+                      label="等级"
+                      title="事实上的展示标签（严重/高/中/低），与模板等级是两套；空表示还没判定过，不是低危。"
+                    >
+                      {vuln.severity ? severityLabel(vuln.severity) : '未标注'}
+                    </MetaItem>
+                    <MetaItem
+                      label="证明方式"
+                      title="dynamic＝有真实运行回显（动态验证）；static＝仅静态推断。旧数据缺该字段时按事实默认 dynamic 显示，与事实图一致。"
+                    >
+                      {`proof:${vuln.proof ?? 'dynamic'}`}
+                    </MetaItem>
+                  </dl>
+                </DisclosureCard>
               </div>
             </ScrollArea>
 
@@ -922,6 +881,222 @@ function VulnSheet({
           </>
         )}
     </DetailSheet>
+  )
+}
+
+/** 详情里一个自然标题的分节：数据里缺的段整段不渲染，不摆空标题。 */
+function DetailSection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="space-y-2 border-t border-hairline pt-4 first:border-t-0 first:pt-0">
+      <h3 className="zrcin-section-title">{title}</h3>
+      {children}
+    </section>
+  )
+}
+
+/**
+ * 按骨架声明的内容，按十段的自然标题分节：等级与依据 → 类型 → 影响资产 →
+ * URL → 描述 → 测试账号与会话上下文 → 复现步骤 → 危害 → 修复建议（名称在
+ * SheetTitle）。写全哪些槽位由执行者按现场判断，读侧只渲染有内容的段——
+ * 缺省是「还没有写」，不是「没有危害」。
+ */
+function VulnProfileSections({
+  vuln,
+  onPreviewEvidence,
+}: {
+  vuln: VulnEntry
+  onPreviewEvidence: (path: string) => void
+}) {
+  const p = vuln.profile!
+  return (
+    <>
+      {(vuln.severity || vuln.severity_note) && (
+        <DetailSection title="等级与依据">
+          <div className="flex flex-wrap items-center gap-2">
+            {vuln.severity && (
+              <Badge size="sm" variant={severityVariant(vuln.severity)}>
+                {severityLabel(vuln.severity)}
+              </Badge>
+            )}
+            {vuln.severity_note && (
+              <p className="zrcin-break text-caption text-ink-2">{vuln.severity_note}</p>
+            )}
+          </div>
+        </DetailSection>
+      )}
+      {(p.vuln_type || p.cwe) && (
+        <DetailSection title="类型">
+          <p className="text-body text-ink-2">
+            {p.vuln_type}
+            {p.cwe && (
+              <span className="zrcin-mono ml-2 text-caption text-ink-3">{p.cwe}</span>
+            )}
+          </p>
+        </DetailSection>
+      )}
+      {(p.assets ?? []).length > 0 && (
+        <DetailSection title="影响资产">
+          <ul className="space-y-1" role="list">
+            {p.assets!.map((a, i) => (
+              <li key={`${a}-${i}`} className="zrcin-break text-body text-ink-2">
+                {a}
+                {i === 0 && p.assets!.length > 1 && (
+                  <span className="ml-2 text-meta text-ink-3">主资产</span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </DetailSection>
+      )}
+      {(p.urls ?? []).length > 0 && (
+        <DetailSection title="URL">
+          <ul className="space-y-1" role="list">
+            {p.urls!.map((u, i) => (
+              <li key={`${u}-${i}`} className="zrcin-break font-mono text-caption text-ink-2">
+                {u}
+              </li>
+            ))}
+          </ul>
+        </DetailSection>
+      )}
+      {(vuln.summary || vuln.doc) && (
+        <DetailSection title="描述">
+          {vuln.summary && (
+            <p className="zrcin-break whitespace-pre-wrap text-body leading-relaxed text-ink-2">
+              {vuln.summary}
+            </p>
+          )}
+          {vuln.doc && (
+            <div className="zrcin-inset rounded-lg p-3">
+              <MiniMarkdown text={vuln.doc} />
+            </div>
+          )}
+        </DetailSection>
+      )}
+      {p.accounts && (
+        <DetailSection title="测试账号与会话上下文">
+          <p className="zrcin-break whitespace-pre-wrap text-caption leading-relaxed text-ink-2">
+            {p.accounts}
+          </p>
+        </DetailSection>
+      )}
+      {(p.steps ?? []).length > 0 && (
+        <DetailSection title="复现步骤">
+          <ol className="space-y-3" role="list">
+            {p.steps!.map((s, i) => (
+              <li
+                key={`${s.title}-${i}`}
+                className="space-y-1.5 rounded-lg border border-hairline bg-surface-2/40 p-3"
+              >
+                <div className="flex items-baseline gap-2">
+                  <span className="zrcin-nums font-mono text-meta text-ink-3">{i + 1}</span>
+                  <span className="text-ui font-medium text-ink">{s.title}</span>
+                </div>
+                {s.context && <p className="zrcin-break text-caption text-ink-2">{s.context}</p>}
+                {s.request && (
+                  <pre className="zrcin-inset zrcin-break whitespace-pre-wrap rounded p-2 font-mono text-meta leading-4 text-ink-2">
+                    {s.request}
+                  </pre>
+                )}
+                {s.result && (
+                  <p className="zrcin-break text-caption text-ink-2">
+                    <span className="text-ink-3">结果：</span>
+                    {s.result}
+                  </p>
+                )}
+                {(s.evidence ?? []).length > 0 && (
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    {s.evidence!.map((cite) => {
+                      const libPath = vuln.evidence_by_source?.[cite]
+                      return libPath ? (
+                        <button
+                          key={cite}
+                          type="button"
+                          onClick={() => onPreviewEvidence(libPath)}
+                          title="预览证据（不离开漏洞页，不下载）"
+                          className="flex min-w-0 items-center gap-1 rounded font-mono text-meta text-info hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                        >
+                          <Eye className="h-3 w-3 shrink-0" aria-hidden="true" />
+                          <span className="zrcin-break">{cite}</span>
+                        </button>
+                      ) : (
+                        <span key={cite} className="zrcin-break font-mono text-meta text-ink-3">
+                          {cite}
+                        </span>
+                      )
+                    })}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ol>
+        </DetailSection>
+      )}
+      {((p.harms ?? []).length > 0 || p.sample || p.boundary) && (
+        <DetailSection title="危害">
+          {(p.harms ?? []).length > 0 && (
+            <ul className="space-y-1" role="list">
+              {p.harms!.map((h, i) => (
+                <li key={`${h}-${i}`} className="zrcin-break text-body text-ink-2">
+                  {i + 1}. {h}
+                </li>
+              ))}
+            </ul>
+          )}
+          {p.sample && (
+            <div className="zrcin-inset zrcin-break whitespace-pre-wrap rounded p-2 font-mono text-meta leading-4 text-ink-2">
+              {p.sample}
+            </div>
+          )}
+          {p.boundary && (
+            <p className="zrcin-break text-caption text-ink-3">
+              <span>边界：</span>
+              {p.boundary}
+            </p>
+          )}
+        </DetailSection>
+      )}
+      {(p.fixes ?? []).length > 0 && (
+        <DetailSection title="修复建议">
+          <ol className="space-y-1" role="list">
+            {p.fixes!.map((f, i) => (
+              <li key={`${f}-${i}`} className="zrcin-break text-body text-ink-2">
+                {i + 1}. {f}
+              </li>
+            ))}
+          </ol>
+        </DetailSection>
+      )}
+    </>
+  )
+}
+
+/**
+ * 没有 profile 的旧条目按现状布局：摘要 + 详情/复现 + 证据。这是「字段不在」
+ * 的诚实呈现——同一组件的两个分支，不摆十个空标题。
+ */
+function VulnLegacySections({ vuln }: { vuln: VulnEntry }) {
+  return (
+    <>
+      <DetailSection title="摘要">
+        {vuln.summary ? (
+          <p className="zrcin-break whitespace-pre-wrap text-ui leading-relaxed text-ink-2">
+            {vuln.summary}
+          </p>
+        ) : (
+          <p className="text-caption text-ink-3">这条结论没有摘要。</p>
+        )}
+      </DetailSection>
+      <DetailSection title="详情 / 复现">
+        {vuln.doc ? (
+          <div className="zrcin-inset rounded-lg p-3">
+            <MiniMarkdown text={vuln.doc} />
+          </div>
+        ) : (
+          <p className="text-caption leading-relaxed text-ink-3">这条结论没有写入详情。</p>
+        )}
+      </DetailSection>
+    </>
   )
 }
 

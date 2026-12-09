@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/c1ayooo/4zrcin/internal/model"
 )
 
 func TestUpsertKeepsOneRowPerFact(t *testing.T) {
@@ -284,5 +286,76 @@ func TestMarkOrphanedKeepsRows(t *testing.T) {
 		if !e.Orphaned {
 			t.Fatal("orphan flag lost on reload")
 		}
+	}
+}
+
+// The library List orders by severity first (critical > high > medium > low >
+// ungraded), newest-first within a grade. The console loads one page (limit
+// 200) and must not re-sort client-side, so the server owns the order; the
+// project page and the global page read the same List.
+func TestListOrdersBySeverityThenTime(t *testing.T) {
+	l, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	rows := []Entry{
+		{ProjectID: "a", SourceID: "f_low_old", Title: "低危旧", Severity: model.SeverityLow, UpdatedAt: base},
+		{ProjectID: "a", SourceID: "f_crit", Title: "严重", Severity: model.SeverityCritical, UpdatedAt: base.Add(time.Hour)},
+		{ProjectID: "a", SourceID: "f_ungraded", Title: "未标注", UpdatedAt: base.Add(2 * time.Hour)},
+		{ProjectID: "a", SourceID: "f_high_new", Title: "高危新", Severity: model.SeverityHigh, UpdatedAt: base.Add(3 * time.Hour)},
+		{ProjectID: "a", SourceID: "f_high_old", Title: "高危旧", Severity: model.SeverityHigh, UpdatedAt: base},
+		{ProjectID: "a", SourceID: "f_med", Title: "中危", Severity: model.SeverityMedium, UpdatedAt: base.Add(4 * time.Hour)},
+	}
+	for _, e := range rows {
+		if _, err := l.Upsert(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := l.List("", "", 0)
+	want := []string{"f_crit", "f_high_new", "f_high_old", "f_med", "f_low_old", "f_ungraded"}
+	if len(got) != len(want) {
+		t.Fatalf("List = %d rows, want %d", len(got), len(want))
+	}
+	for i, id := range want {
+		if got[i].SourceID != id {
+			t.Fatalf("row %d = %s, want %s (severity desc, newest first within a grade)", i, got[i].SourceID, id)
+		}
+	}
+}
+
+// The mirrored entry carries the structured write-up and the grade rationale
+// the fact declared, and both survive a reload: the library outlives the
+// project, so a deleted project's entries must still render their write-up.
+func TestUpsertMirrorsProfileAndSeverityNote(t *testing.T) {
+	root := t.TempDir()
+	l, err := Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.Upsert(Entry{
+		ProjectID: "acme", SourceID: "f_1", Title: "越权读订单",
+		Severity:     model.SeverityHigh,
+		SeverityNote: "可枚举他人订单，属越权",
+		Profile: &model.VulnDetails{
+			VulnType: "越权（IDOR）", Impact: "任意用户可枚举全部订单数据",
+			Steps: []model.VulnStep{{Title: "普通用户读他人订单", Evidence: []string{"raw/resp.txt"}}},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	l2, err := Open(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := l2.List("", "", 0)
+	if len(got) != 1 {
+		t.Fatalf("reloaded %d rows, want 1", len(got))
+	}
+	if got[0].SeverityNote != "可枚举他人订单，属越权" {
+		t.Fatalf("severity_note lost: %q", got[0].SeverityNote)
+	}
+	if got[0].Profile == nil || got[0].Profile.VulnType != "越权（IDOR）" || len(got[0].Profile.Steps) != 1 {
+		t.Fatalf("profile lost on reload: %+v", got[0].Profile)
 	}
 }

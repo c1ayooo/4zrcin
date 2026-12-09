@@ -76,6 +76,13 @@ type Entry struct {
 	// (critical|high|medium|low; empty = ungraded). It is a copy of the ledger
 	// label, not a second judgement: the library never re-maps or invents it.
 	Severity string `json:"severity,omitempty"`
+	// SeverityNote copies the one-sentence rationale the writer declared with
+	// the grade; empty = the fact gave a grade without one, or none at all.
+	SeverityNote string `json:"severity_note,omitempty"`
+	// Profile copies the fact's structured vulnerability write-up. nil = an old
+	// row or one that has not been written to the skeleton yet; the console
+	// renders the absence honestly (the current layout) instead of filling it.
+	Profile *model.VulnDetails `json:"profile,omitempty"`
 	// Proof says how the conclusion is reproduced: dynamic|static (D35).
 	Proof string `json:"proof,omitempty"`
 	// CVSSVector is the operator-maintained CVSS 4.0 vector, stored in the
@@ -97,6 +104,12 @@ type Entry struct {
 	// Evidence paths are relative to the library root.
 	Evidence []string `json:"evidence,omitempty"`
 	Dropped  []string `json:"evidence_dropped,omitempty"`
+	// EvidenceBySource maps a declared evidence path (the shape the write-up's
+	// step citations use, e.g. "raw/resp.txt") to the library-relative copy, so
+	// the detail sheet can resolve a step citation into a previewable file. A
+	// citation that maps nowhere renders as plain text — the absence is honest,
+	// never guessed.
+	EvidenceBySource map[string]string `json:"evidence_by_source,omitempty"`
 	// CreatedAt is when the project declared it; UpdatedAt follows the fact's
 	// current row (a re-declaration or a withdrawal updates the entry).
 	CreatedAt time.Time `json:"created_at"`
@@ -365,8 +378,11 @@ func (l *Library) MarkOrphaned(projectID string) (int, error) {
 	return n, l.flush()
 }
 
-// List returns entries newest first, optionally filtered by project and by a
-// case-insensitive substring of the title, summary and doc.
+// List returns entries ordered by severity (critical first, ungraded last),
+// newest first within a grade, optionally filtered by project and by a
+// case-insensitive substring of the title, summary and doc. The console loads
+// one page (limit 200) and must not re-sort client-side, so the server owns
+// the order for both the project page and the global page.
 func (l *Library) List(projectID, q string, limit int) []Entry {
 	l.mu.Lock()
 	out := make([]Entry, 0, len(l.order))
@@ -379,7 +395,13 @@ func (l *Library) List(projectID, q string, limit int) []Entry {
 	}
 	l.mu.Unlock()
 
-	sort.SliceStable(out, func(i, j int) bool { return out[i].UpdatedAt.After(out[j].UpdatedAt) })
+	sort.SliceStable(out, func(i, j int) bool {
+		ri, rj := model.SeverityRank(out[i].Severity), model.SeverityRank(out[j].Severity)
+		if ri != rj {
+			return ri > rj
+		}
+		return out[i].UpdatedAt.After(out[j].UpdatedAt)
+	})
 	if limit > 0 && len(out) > limit {
 		out = out[:limit]
 	}

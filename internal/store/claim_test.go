@@ -1,7 +1,12 @@
 package store
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/c1ayooo/4zrcin/internal/model"
@@ -120,6 +125,63 @@ func TestClaimHashCoversTheAssertionNotTheBookkeeping(t *testing.T) {
 		if claimHash(edited) == h {
 			t.Fatalf("assertion edit did not change the claim fingerprint: %+v", edited)
 		}
+	}
+}
+
+// legacyClaimHash is the fingerprint implementation before Fact.Profile existed
+// (schema 20 and earlier). It is inlined here, field for field, so the test
+// pins the byte contract directly: appending a tail-omitted field to
+// claimHash must not move a single hash the ledger has already stored, or
+// every existing review would silently stop matching its row.
+func legacyClaimHash(f model.Fact) string {
+	tags, evidence, refs := slices.Clone(f.Tags), slices.Clone(f.EvidenceIDs), slices.Clone(f.Refs)
+	slices.Sort(tags)
+	slices.Sort(evidence)
+	slices.SortFunc(refs, func(a, b model.Ref) int {
+		if a.Scheme != b.Scheme {
+			return strings.Compare(a.Scheme, b.Scheme)
+		}
+		return strings.Compare(a.Locator, b.Locator)
+	})
+	raw, _ := json.Marshal(struct {
+		Kind, Entity, Summary, Doc, Confidence, Proof, Context string
+		Tags, Evidence                                         []string
+		Refs                                                   []model.Ref
+		ObservedAt                                             any
+	}{f.Kind, f.EntityRef, f.Summary, f.Doc, f.DeclaredConfidence, f.Proof, f.ExecutionContextRef, tags, evidence, refs, f.ObservedAt})
+	h := sha256.Sum256(raw)
+	return hex.EncodeToString(h[:])
+}
+
+// A fact built from the old field set must hash identically under the old and
+// the new implementation: Profile rides behind an omitempty tail field, so a
+// nil profile serializes to exactly the bytes schema 20 wrote.
+func TestClaimHashSurvivesProfileTailAppend(t *testing.T) {
+	base := model.Fact{
+		Kind: "vuln", EntityRef: "host:10.0.0.5", Title: "越权读订单",
+		Summary: "普通用户可读全部订单", Doc: "根因：对象级鉴权缺失",
+		DeclaredConfidence: "observed", Severity: model.SeverityHigh,
+		Tags:        []string{"technique:idor"},
+		EvidenceIDs: []string{"ev_2", "ev_1"},
+		Refs:        []model.Ref{{Scheme: model.RefURL, Locator: "https://t/api"}},
+	}
+	if claimHash(base) != legacyClaimHash(base) {
+		t.Fatal("a fact without a profile hashes differently under the old and the new implementation")
+	}
+	// The same holds when the profile is set: the field participates (it is an
+	// assertion change), but SeverityNote must not — it rides with Severity.
+	withProfile := base
+	withProfile.Profile = &model.VulnDetails{
+		VulnType: "越权", Assets: []string{"api.example.com"},
+		Steps: []model.VulnStep{{Title: "普通用户读他人订单", Evidence: []string{"ev_1"}}},
+	}
+	if claimHash(withProfile) == claimHash(base) {
+		t.Fatal("a profile did not change the claim fingerprint")
+	}
+	note := base
+	note.SeverityNote = "可枚举他人订单，属越权"
+	if claimHash(note) != legacyClaimHash(base) {
+		t.Fatal("severity_note moved the claim fingerprint")
 	}
 }
 

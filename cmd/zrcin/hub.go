@@ -963,6 +963,27 @@ func (h *hub) recordVuln(p *project.Project, srv *api.Server, f model.Fact, uris
 			CreatedAt:   r.CreatedAt,
 		}
 	}
+	// Step citations name the declared evidence path; the library copy lives
+	// under its own layout. Build the explicit mapping from each evidence row's
+	// recorded source (case-relative, "<intent id>/<declared path>") to the copy
+	// that was kept, so the detail sheet resolves a citation into a previewable
+	// file instead of matching by name. A citation that maps nowhere stays
+	// plain text — the absence is honest, never guessed.
+	keptByURI := make(map[string]string, len(kept))
+	prefix := vulnlib.EvidenceDir + "/" + p.ID + "/"
+	for _, rel := range kept {
+		keptByURI[strings.TrimPrefix(rel, prefix)] = rel
+	}
+	bySource := make(map[string]string, len(f.EvidenceIDs))
+	for _, id := range f.EvidenceIDs {
+		e, ok := p.Store.EvidenceByID(id)
+		if !ok {
+			continue
+		}
+		if libPath, ok := keptByURI[e.URI]; ok {
+			bySource[strings.TrimPrefix(e.SourceURI, f.IntentID+"/")] = libPath
+		}
+	}
 	entry, err := h.vulns.Upsert(vulnlib.Entry{
 		ProjectID:          p.ID,
 		Project:            p.Name,
@@ -974,11 +995,14 @@ func (h *hub) recordVuln(p *project.Project, srv *api.Server, f model.Fact, uris
 		Doc:                f.Doc,
 		DeclaredConfidence: f.DeclaredConfidence,
 		Severity:           f.Severity,
+		SeverityNote:       f.SeverityNote,
+		Profile:            f.Profile,
 		Proof:              f.Proof,
 		Withdrawn:          f.Withdrawn(),
 		Review:             review,
 		Evidence:           kept,
 		Dropped:            dropped,
+		EvidenceBySource:   bySource,
 		CreatedAt:          f.CreatedAt,
 	})
 	if err != nil {

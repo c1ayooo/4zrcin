@@ -8,6 +8,7 @@ package ledger
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -78,6 +79,8 @@ func ApplyDeclaration(st *store.Store, intentID, runID string, df DeclaredFact, 
 			Doc:                 df.Doc,
 			DeclaredConfidence:  df.Confidence,
 			Severity:            df.Severity,
+			SeverityNote:        df.SeverityNote,
+			Profile:             cloneProfile(df.Profile),
 			Proof:               df.Proof,
 			Tags:                cloneList(df.Tags),
 			SourceRef:           df.SourceRef,
@@ -106,6 +109,8 @@ func ApplyDeclaration(st *store.Store, intentID, runID string, df DeclaredFact, 
 		f.Doc = next.Doc
 		f.DeclaredConfidence = next.DeclaredConfidence
 		f.Severity = next.Severity
+		f.SeverityNote = next.SeverityNote
+		f.Profile = next.Profile
 		f.Proof = next.Proof
 		f.Tags = next.Tags
 		f.SourceRef = next.SourceRef
@@ -148,6 +153,21 @@ func declarationUpdate(existing model.Fact, df DeclaredFact, declaredBy, summary
 	// same rule SourceRef follows. Only a valid declared value updates it.
 	if df.Severity != "" {
 		next.Severity = df.Severity
+	}
+	// The grade's rationale rides with the grade: an omitted note keeps the
+	// recorded one. SeverityNote is bookkeeping like Severity itself, so this
+	// write alone never starts a new assertion version.
+	if df.SeverityNote != "" {
+		next.SeverityNote = df.SeverityNote
+	}
+	// The write-up follows the same omission-keeps rule: a line that corrects
+	// its summary or appends evidence must not be forced to re-copy the whole
+	// profile, and must not have it blanked by omission. The parse layer already
+	// dropped invalid shapes with a warning; this second structural check is the
+	// last line of defence for a direct caller, and it makes "brought but
+	// invalid" mean "did not update" instead of storing an unrenderable profile.
+	if df.Profile != nil && vulnProfileReason(df.Profile, df.Evidence) == "" {
+		next.Profile = cloneProfile(df.Profile)
 	}
 	next.Proof = df.Proof
 	next.Tags = cloneList(df.Tags)
@@ -203,8 +223,15 @@ func sameDeclarationFields(a, b model.Fact) bool {
 		a.DeclarationID != b.DeclarationID || a.ExecutionContextRef != b.ExecutionContextRef ||
 		a.EntityRef != b.EntityRef || a.Summary != b.Summary || a.Doc != b.Doc ||
 		a.DeclaredConfidence != b.DeclaredConfidence || a.Severity != b.Severity ||
+		a.SeverityNote != b.SeverityNote ||
 		a.Proof != b.Proof || a.SourceRef != b.SourceRef ||
 		a.Origin != b.Origin {
+		return false
+	}
+	// Profiles compare by content, not by pointer: two parses of the same line
+	// yield two distinct values, and a duplicate read must not look like a
+	// change because of that.
+	if !reflect.DeepEqual(a.Profile, b.Profile) {
 		return false
 	}
 	if (a.ObservedAt == nil) != (b.ObservedAt == nil) {
@@ -230,6 +257,26 @@ func cloneInvocation(in *model.DeclarationInvocation) *model.DeclarationInvocati
 		return nil
 	}
 	value := *in
+	return &value
+}
+
+// cloneProfile deep-copies a declared write-up so the fact never shares slice
+// backing with the parse layer's line (the same reason every list field is
+// cloned on the way into a fact).
+func cloneProfile(in *model.VulnDetails) *model.VulnDetails {
+	if in == nil {
+		return nil
+	}
+	value := *in
+	value.Assets = cloneList(in.Assets)
+	value.URLs = cloneList(in.URLs)
+	value.Harms = cloneList(in.Harms)
+	value.Fixes = cloneList(in.Fixes)
+	value.Steps = make([]model.VulnStep, 0, len(in.Steps))
+	for _, s := range in.Steps {
+		s.Evidence = cloneList(s.Evidence)
+		value.Steps = append(value.Steps, s)
+	}
 	return &value
 }
 

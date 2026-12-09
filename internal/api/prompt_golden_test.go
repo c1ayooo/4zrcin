@@ -268,7 +268,7 @@ func buildGolden(t *testing.T) goldenDoc {
 	}
 	return goldenDoc{
 		Schema:         "zrcin.prompt-golden/v1",
-		Version:        12,
+		Version:        13,
 		Description:    "P0-5 提示词/日志金样：固定夹具下的派发任务书与指挥官回合提示词版本化段落、预算常量与日志锚点。",
 		Normalization:  []string{"统一换行到 \\n", "唯一动态数据「当前时间：<RFC3339>」整行替换为「当前时间：<normalized-time>」", "夹具不含绝对路径、随机 id 或平台相关路径"},
 		Budgets:        goldenBudgets(),
@@ -294,6 +294,7 @@ func buildGolden(t *testing.T) goldenDoc {
 			"v10 意图粒度与并发口径：意图对应一个可独立验收的结果，一个结果不必再拆、多个独立结果不合成一条待办；max_runs 限制同时 running 的 run 数，不是意图数。",
 			"v11 continue 语义：任务书按原意图正文重建，目标和 eval 不变，评估器仍按原验收判分；新范围新建带自己 eval 的意图，消息不改任务书。",
 			"v12 声明投递回到 handoff 文件：事实写入 `.zrcin/facts.jsonl`（每行一个 JSON），删掉不存在的 declare 会话命令与调用身份注入。",
+			"v13 漏洞内容按骨架补齐：声明体示例与「结论可复核」行扩 vuln 的 profile/severity_note 槽位（doc 承载功能→根因→攻击者→验证结论的叙事，复现的请求块与逐字结果进 steps，否定对照是正式一步，accounts 只写角色与获取路径）；证据段的「复现命令写进 doc」随迁到 profile。",
 		},
 	}
 }

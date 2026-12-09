@@ -177,6 +177,84 @@ func TestLedgerWithFenceAndScanJobRowsReadsBack(t *testing.T) {
 	}
 }
 
+// Schema 21 adds content fields to the fact row (vuln profile, severity note)
+// without adding a row kind, so a schema 20 ledger reads as-is and a fact
+// declared with a profile survives the store round trip whole. Pinning
+// CurrentSchemaVersion at 21 is the reverse-direction contract: a build that
+// predates the field refuses the ledger instead of silently dropping the
+// profile content.
+func TestLedgerSchema21CarriesVulnProfile(t *testing.T) {
+	if CurrentSchemaVersion() != 21 {
+		t.Fatalf("CurrentSchemaVersion = %d, want 21 (fact content fields ride schema 21)", CurrentSchemaVersion())
+	}
+	path := filepath.Join(t.TempDir(), "ledger.sqlite")
+	s, err := OpenSQLite(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	in, err := s.CreateIntent(model.Intent{Title: "剖面意图"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := s.AddFact(model.Fact{
+		IntentID: in.ID, Kind: "vuln", Title: "越权读订单",
+		Summary: "普通用户可读全部订单", Severity: model.SeverityHigh,
+		SeverityNote: "可枚举他人订单，属越权",
+		Profile: &model.VulnDetails{
+			VulnType: "越权（IDOR）", CWE: "CWE-639",
+			Assets: []string{"api.example.com"}, URLs: []string{"https://api.example.com/v1/orders"},
+			Impact: "任意用户可枚举全部订单数据",
+			Steps:  []model.VulnStep{{Title: "普通用户读他人订单", Request: "GET /v1/orders/1001", Result: "200", Evidence: []string{}}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Close(); err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := OpenSQLite(path)
+	if err != nil {
+		t.Fatalf("a schema 21 ledger with a profiled fact does not open: %v", err)
+	}
+	defer func() { _ = reopened.Close() }()
+	got, ok := reopened.FactByID(f.ID)
+	if !ok {
+		t.Fatal("the profiled fact did not survive")
+	}
+	if got.SeverityNote != "可枚举他人订单，属越权" {
+		t.Fatalf("severity_note lost: %q", got.SeverityNote)
+	}
+	if got.Profile == nil || got.Profile.VulnType != "越权（IDOR）" || len(got.Profile.Steps) != 1 || got.Profile.Steps[0].Title != "普通用户读他人订单" {
+		t.Fatalf("profile lost or mangled: %+v", got.Profile)
+	}
+
+	// The old layout still opens: schema 21 adds fields, not row kinds, so a
+	// schema 20 ledger reads as-is and its rows carry no profile.
+	older := filepath.Join(t.TempDir(), "ledger.sqlite")
+	old, err := OpenSQLite(older)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := old.CreateIntent(model.Intent{Title: "二十的账本"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := old.Close(); err != nil {
+		t.Fatal(err)
+	}
+	rewriteLedgerVersion(t, older, 20)
+	r20, err := OpenSQLite(older)
+	if err != nil {
+		t.Fatalf("a schema 20 ledger was refused by a schema 21 build: %v", err)
+	}
+	defer func() { _ = r20.Close() }()
+	for _, fact := range r20.Snapshot().Facts {
+		if fact.Profile != nil {
+			t.Fatalf("a schema 20 row carries a profile: %+v", fact.Profile)
+		}
+	}
+}
+
 // A fresh ledger is written at the current schema, and bookkeeping writes do not
 // move it backwards.
 func TestLedgerIsWrittenAtTheCurrentSchema(t *testing.T) {

@@ -154,10 +154,13 @@ func (s *Store) evidenceURIsLocked(ids []string) []string {
 // code must not reinterpret, so they are refused rather than migrated.
 // Schema 19 only adds row kinds (scan_job, scope_rules, egress_proxy) beside
 // the existing ones, so an 18 ledger reads as-is. Schema 20 adds one more
-// (retest) the same way. The reverse direction is why the version stamp
-// exists — a build that does not know the rows refuses the whole ledger with
-// a named error instead of failing on an unknown row kind.
-const schemaVersion = 20
+// (retest) the same way. Schema 21 adds content fields to the fact row (the
+// vuln profile and the severity note) without a row kind, so a 20 ledger
+// reads as-is and its rows carry no profile. The reverse direction is why the
+// version stamp exists — a build that does not know the rows (or the fields)
+// refuses the whole ledger with a named error instead of silently dropping
+// content it cannot represent.
+const schemaVersion = 21
 
 const schemaMinReadable = 18
 

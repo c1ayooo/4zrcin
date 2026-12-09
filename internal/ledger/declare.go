@@ -67,6 +67,18 @@ type DeclaredFact struct {
 	// unknown value is dropped (and reported) rather than coerced to a tier.
 	// An omitted value never clears a grade already recorded on the row.
 	Severity string `json:"severity,omitempty"`
+	// SeverityNote is the one-sentence rationale for the declared grade. It
+	// rides with Severity in the same way: an omitted value keeps the recorded
+	// one. It is bookkeeping, not part of the assertion fingerprint.
+	SeverityNote string `json:"severity_note,omitempty"`
+	// Profile is the structured vulnerability write-up (model.VulnDetails). It
+	// is part of the assertion: a changed profile is a new claim version. An
+	// omitted profile keeps the recorded one (omission-keeps, like Severity);
+	// a present one is accepted only when shape-valid (a step names a title and
+	// its evidence citations resolve to this fact's own evidence) — an invalid
+	// shape drops the profile with a warning and keeps the fact, the same rule
+	// an unusable grade follows.
+	Profile *model.VulnDetails `json:"profile,omitempty"`
 	// SourceRef is the writer's stable identity for this fact, when it has one
 	// (an audit finding: "report:<reportID>#<findingID>"). The ledger dedupes
 	// on it before falling back to (kind,title) (D74).
@@ -423,6 +435,17 @@ func readDeclared(casesRoot, workDir string, start int64, final bool) (Declared,
 		df.From = from
 		df.Refs = citations
 
+		// The profile is checked structurally once, at parse time, where the
+		// evidence list is already resolved. An invalid shape loses only the
+		// profile — the same rule an unusable grade follows — and the warning
+		// names the reason so the next round can fix the shape instead of
+		// wondering why the write-up never showed up.
+		if reason := vulnProfileReason(df.Profile, df.Evidence); reason != "" {
+			d.Warnings = append(d.Warnings, fmt.Sprintf(
+				"事实「%s」的剖面已忽略：%s", clipRunes(df.Title, 80), reason))
+			df.Profile = nil
+		}
+
 		df.Location = fmt.Sprintf(".zrcin/facts.jsonl#bytes=%d-%d", consumed-n, consumed)
 		df.DeclarationID = strings.TrimSpace(df.DeclarationID)
 		df.ExecutionContextRef = strings.TrimSpace(df.ExecutionContextRef)
@@ -511,6 +534,35 @@ const (
 	maxDeclarationID       = 200
 	maxExecutionContextRef = 300
 )
+
+// vulnProfileReason checks the structural shape of a declared write-up. The
+// only two rules are structural: a step names a title (a step the read side
+// cannot caption is a step that will not render), and a step's evidence
+// citations resolve to this fact's own evidence (a citation that names nothing
+// the reader can open is a dangling reference). Content is never judged here —
+// no keyword check, no completeness bar: whether the write-up is good enough is
+// the writer's and the reviewer's judgment, not the parse layer's.
+// evidence is the declaration's resolved file list (df.Evidence).
+func vulnProfileReason(p *model.VulnDetails, evidence []string) string {
+	if p == nil {
+		return ""
+	}
+	resolved := make(map[string]bool, len(evidence))
+	for _, e := range evidence {
+		resolved[e] = true
+	}
+	for i, step := range p.Steps {
+		if strings.TrimSpace(step.Title) == "" {
+			return fmt.Sprintf("第 %d 步没有标题", i+1)
+		}
+		for _, cite := range step.Evidence {
+			if !resolved[cite] {
+				return fmt.Sprintf("第 %d 步的证据引用「%s」解析不到本条事实的证据", i+1, cite)
+			}
+		}
+	}
+	return ""
+}
 
 // maxHandoffLine bounds one handoff line. A longer line is not a fact we can
 // parse; it is counted as bad and skipped, not allowed to eat memory.

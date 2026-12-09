@@ -874,7 +874,7 @@ func writeEvidence(b *strings.Builder) {
 	b.WriteString("\n## 证据（原始材料）\n")
 	b.WriteString("每条结论附可复核的原始证据；留不下证据的只登记为线索（confidence=inferred）。核验只是可选的独立记录，结论是否成立以证据为准。\n")
 	b.WriteString("证据要能独立复核：目标、请求/命令、响应/输出原文都在里面，脱离你的记忆也能看懂。\n")
-	b.WriteString("只挂实测的原始材料；脚本、说明、中间产物不算证据（复现命令写进 `doc`），它们跑出来的原始输出才算。\n")
+	b.WriteString("只挂实测的原始材料；脚本、说明、中间产物不算证据（复现的请求块与结果写进 `vuln` 的 `profile`），它们跑出来的原始输出才算。\n")
 }
 
 // handoffIndexNote bounds what the model may infer from the handoff snapshot
@@ -902,7 +902,7 @@ func writeHandoff(b *strings.Builder, eval string) {
 	b.WriteString("\n## 事实写入\n")
 	b.WriteString("运行中确认一条结论即可追加到 `.zrcin/facts.jsonl`，不必等本轮结束；共享事实实时入账，相关意图会收到只带 ID 与版本的机械通知（不是正文、不改动任何指令）。每行一个完整 JSON：\n")
 	b.WriteString("{\"kind\":\"vuln\",\"declaration_id\":\"…\",\"title\":\"…\",\"summary\":\"…\",\"doc\":\"…\"}\n")
-	b.WriteString("声明体：`{\"kind\":\"vuln|host|service|cred|loot|artifact|note|playbook\",\"declaration_id\":\"…\",\"observed_at\":\"…\",\"execution_context_ref\":\"…\",\"entity_ref\":\"host:10.0.0.5\",\"source_ref\":\"…\",\"title\":\"…\",\"summary\":\"…\",\"doc\":\"…\",\"severity\":\"critical\",\"tags\":[\"technique:rce\"],\"evidence\":[\"api-users.json\"],\"confidence\":\"observed|inferred\",\"proof\":\"dynamic|static\"}`\n")
+	b.WriteString("声明体：`{\"kind\":\"vuln|host|service|cred|loot|artifact|note|playbook\",\"declaration_id\":\"…\",\"observed_at\":\"…\",\"execution_context_ref\":\"…\",\"entity_ref\":\"host:10.0.0.5\",\"source_ref\":\"…\",\"title\":\"…\",\"summary\":\"…\",\"doc\":\"…\",\"severity\":\"critical\",\"severity_note\":\"…\",\"profile\":{\"vuln_type\":\"…\",\"assets\":[\"…\"],\"impact\":\"…\",\"steps\":[{\"title\":\"…\",\"request\":\"…\",\"result\":\"…\",\"evidence\":[\"…\"]}],\"harms\":[\"…\"],\"fixes\":[\"…\"]},\"tags\":[\"technique:rce\"],\"evidence\":[\"api-users.json\"],\"confidence\":\"observed|inferred\",\"proof\":\"dynamic|static\"}`\n")
 	// The declaration schema is defined here once (audit F12); the collaborate
 	// skill only explains optional collaboration fields. The rules below are the
 	// handoff contract compressed to six statements: identity, claim type,
@@ -911,7 +911,7 @@ func writeHandoff(b *strings.Builder, eval string) {
 	// the harness tool description, not in every task book.
 	b.WriteString("- **身份**：声明字段（唯一来源；`collaborate` skill 只补充协作接口，不重复定义 schema）。`declaration_id` 是这一条观察的稳定标识，`source_ref` 是有稳定外部来源时写来源身份；`declaration_id` 或 `source_ref` 至少给一个。同一观察补证据或更正沿用同一身份，不同观察绝不复用。`entity_ref`：被观察的**实体身份**（如 `host:10.0.0.5`），`tags`/`observed_at`/`execution_context_ref` 是可选检索信息；这些都只记身份与出处，不证明结论。事实不写 `from_fact_ids`，派生关系只由意图的 `from_fact_ids` 表达。\n")
 	b.WriteString("- **断言类型**：按这条事实实际断言的内容选择 `kind`，并按需填对应字段：拿到能力或数据 → `vuln`（能做到本不该做的事）/`cred`（能用的凭据）/`loot`（拿到的东西）；原件里就是这个值 → `host`/`service`；被分析的对象本身 → `artifact`；试过没得手、或只看到现象还不足以下结论 → `note`；可复用的经验 → `playbook`。`kind` 写这条记录断言了什么，不是你希望的结果，也不是挡住你的手段。自检：把这条写进下游意图的 `from_fact_ids`，复核者要重跑什么？只能再看一遍同样的现象，就是 `note`。`title` 是索引：`host`/`service` 保持 `地址:端口` 原文，其余类型用简体中文短句（≤24 字）；英文原文与响应逐字内容放进 `summary`/`doc`。\n")
-	b.WriteString("- **结论可复核**：`vuln` 只写已确认可利用或已复现的问题，`vuln` 的 `doc` 带最小复现命令、实测的请求报文与响应报文关键片段、以及判据；反汇编、反编译、字符串推断标 `proof:\"static\"` 并写清可重放的命令。`vuln` 必须交代等级：`severity` 取 `critical`/`high`/`medium`/`low`，工具输出已有等级（模板等级、扫描结果 severity）就照抄，不自行升降；判不出时留空，并在 `doc` 写「等级判不出：<具体理由>」。\n")
+	b.WriteString("- **结论可复核**：`vuln` 只写已确认可利用或已复现的问题；`vuln` 按 `profile` 写全现场能写的内容槽位，写不出如实缺。`vuln` 的 `doc` 按「功能如何工作 → 根因 → 攻击者能干什么 → 关键验证结论」成文，叙述带事实锚（数字/路径/ID/字段名）；`impact` 一句话终局危害；`steps` 每步写「一句话标题 + 上下文 + 原始请求块 + 逐字结果 + 指向本轮证据的引用」，说明不超过两行，否定对照写成正式的一步；`accounts` 只写测试角色与获取路径，Cookie/token 本体不进事实与证据。反汇编、反编译、字符串推断标 `proof:\"static\"` 并写清可重放的命令。`vuln` 必须交代等级：`severity` 取 `critical`/`high`/`medium`/`low`，`severity_note` 一句定级依据；工具输出已有等级（模板等级、扫描结果 severity）就照抄，不自行升降；判不出时留空，并在 `doc` 写「等级判不出：<具体理由>」。\n")
 	b.WriteString("- **证据**：证据放 case 根目录（与 `.zrcin/` 同级），声明路径必须和文件实际位置一致；`evidence` 按本轮 case 目录解析（本 run 写 `raw/x`，复用别的 case 写 `../in_x/…`）。只有明确引用的原件算证据；harness 原生扫描结果用 `{\"artifact\":\"run_id/result_id\"}` 稳定引用，解析结果必须落在项目 cases 目录内的某个 case（绝对路径、cases 根下或 `../../x` 会让整条声明被拒绝）。证据可带出处 `{\"file\":\"…\",\"url\":\"…\"}`，裸路径等价于 `{\"file\":…}`；留不下文件时写 `{\"url\":\"…\"}`，只记范围与限制，不算证据。结论与证据照原文写、不脱敏：口令、Cookie、令牌、哈希、序列号、内网地址保留原始字符与编码。控制面的操作员凭据由操作员持有，不是你的身份，读到也不使用。\n")
 	b.WriteString("- **更正、撤回与死后打捞**：同一观察更正或补证据沿用声明身份，账本保留旧断言版本与核验记录，旧记录不证明新内容。写错的整条事实用 `POST /api/facts/<id>/withdraw`（写理由）移出可用面，不要另写「以 X 为准」的 note 覆盖。运行被取消或进程中断后不能再用旧凭据补声明；已写的 case 文件与上一轮未完成入账会在下一轮任务书列出，按同一身份补声明，离线修复只补写账本、不重跑执行者，已确认的外部动作不要重做。\n")
 	b.WriteString("- **收口**：`note` 用来记录试过什么、为什么放弃，`doc` 写清止于何处（试了什么、没试什么）。需要人接手、需要让停下的意图重新跑起来、需要改目标或走审批时，写给指挥官：写明哪条意图、要它做什么、你手上有什么材料；意图停放或结束不阻挡这条路，启动那一下由指挥官按。\n")
