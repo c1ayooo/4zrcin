@@ -222,8 +222,7 @@ test('无向量或账本无对应条目的结论不显示评分', async () => {
   ])
   const text = await openReportDetail()
 
-  // 只断言评分两件套（分数与等级文案）不出现：「严重」是页面未完善提示里
-  // 「严重度」的子串，不能当负面词。
+  // 只断言评分两件套（分数与等级文案）不出现。
   for (const gone of ['8.7', '高危', '中危', '低危']) {
     assert.ok(!text.includes(gone), `无评分时不显示 ${gone}`)
   }

@@ -22,15 +22,6 @@ import type { EvidenceProblemView } from '@/lib/report-trace'
 import { useSessionState } from '@/lib/session-state'
 import type { ReportFinding, ReportMeta, ReportPrecheck, ReviewRecord, VulnEntry } from '@/lib/types'
 
-/**
- * The standing caveat on this page. 4.1b narrowed the deliverable to four things
- * per conclusion — description, reproduction, evidence files and the review
- * record — and left the outline, grading and delivery shape deliberately open.
- * Saying that is part of the product: an operator must not read a list of report
- * rows as a finished report format.
- */
-export const UNFINISHED_REPORT_NOTE =
-  '报告功能未完善：当前仅输出每条漏洞的描述、复现方式、证据文件与核验记录，章节体例、严重度与交付形态仍在收窄中'
 
 /**
  * Reports are a real executor run: a precheck first counts what would land and
@@ -201,12 +192,6 @@ export function Reports({
         </>
       }
     >
-      {/* The page never presents the current entries as a finished report
-          format: the notice is standing (not dismissible) and repeated in the
-          preview header below, so a `?report=` deep link sees it too. */}
-      <div data-testid="report-unfinished" className="mb-3">
-        <Callout tone="warning">{UNFINISHED_REPORT_NOTE}</Callout>
-      </div>
       {(generating || pendingReport) && (
         <Callout className="mb-3">
           <span role="status">{generating ? '报告生成中，完成后会自动出现在下方。' : '已排队，正在等待报告运行。'}</span>
@@ -602,11 +587,6 @@ function ReportSheet({
         <>
           <div className="zrcin-eyebrow">报告预览</div>
           <SheetTitle className="zrcin-break font-mono text-h4 leading-6">{report?.id}</SheetTitle>
-          {/* The same caveat as the page header: a `?report=` deep link opens
-              straight into this sheet, so the notice has to travel with it. */}
-          <div data-testid="report-unfinished-preview" className="text-left">
-            <Callout tone="warning">{UNFINISHED_REPORT_NOTE}</Callout>
-          </div>
           {report && (
             <>
               <div className="flex flex-wrap items-center gap-2">

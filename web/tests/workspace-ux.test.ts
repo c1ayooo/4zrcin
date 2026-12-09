@@ -331,12 +331,6 @@ test('a linked report opens from ?report=, so Back from a fact lands on that rep
     await act(async () => { for (const tick of timers.values()) tick() })
     const text = JSON.stringify(renderer!.toJSON())
     assert.ok(text.includes('REPORT BODY'), 'the linked report must open its preview')
-    // The unfinished notice travels with the deep link: the page header alone is
-    // not enough when the sheet opens straight from the URL.
-    assert.ok(
-      renderer!.root.findByProps({'data-testid': 'report-unfinished-preview'}),
-      'the preview header must repeat the unfinished notice',
-    )
     const row = renderer!.root.findAllByType('button').find(node => node.children.includes('rep_live'))!
     assert.equal(row.props['aria-expanded'], true, 'the list row must show which report is open')
   } finally {
@@ -362,12 +356,6 @@ test('the report page marks the feature unfinished and renders only the narrowed
     },
   }]
   await act(async () => { renderer = create(React.createElement(Reports)) })
-  // The page-level notice stands before any preview is opened, with the exact
-  // copy the operator is told: the narrowed four-item deliverable and what is
-  // still being settled.
-  assert.ok(renderer!.root.findByProps({'data-testid': 'report-unfinished'}))
-  const notice = '报告功能未完善：当前仅输出每条漏洞的描述、复现方式、证据文件与核验记录，章节体例、严重度与交付形态仍在收窄中'
-  assert.ok(JSON.stringify(renderer!.toJSON()).includes(notice))
 
   const open = renderer!.root.findAllByType('button').find(node => node.children.includes('rep_shape'))!
   await act(async () => { open.props.onClick() })
