@@ -166,7 +166,7 @@ func declarationUpdate(existing model.Fact, df DeclaredFact, declaredBy, summary
 	// dropped invalid shapes with a warning; this second structural check is the
 	// last line of defence for a direct caller, and it makes "brought but
 	// invalid" mean "did not update" instead of storing an unrenderable profile.
-	if df.Profile != nil && vulnProfileReason(df.Profile, df.Evidence) == "" {
+	if df.Profile != nil && VulnProfileReason(df.Profile, resolveCitations(df.Evidence)) == "" {
 		next.Profile = cloneProfile(df.Profile)
 	}
 	next.Proof = df.Proof

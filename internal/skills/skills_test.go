@@ -420,11 +420,11 @@ func TestShippedSkills(t *testing.T) {
 	}
 }
 
-// The report skill is the single source of the deliverable's body shape. After
-// the report narrowed to per-vulnerability description/reproduction/evidence/
-// review, the fixed outline and the report-side states are gone; pin the
-// remaining order and the fields a finding row must carry so a rename cannot
-// silently change what the writer produces.
+// The report skill is the single source of the deliverable's body shape. The
+// body is the ten-section skeleton: overview → one group per finding → the
+// re-verification appendix, with the verbatim slots named so a rename cannot
+// silently change what the writer produces. Report-side verdict states stay
+// banned: the report copies review records, it never invents a grade.
 func TestReportSkillPinsNarrowedOutline(t *testing.T) {
 	dir := t.TempDir()
 	p, err := Install(Report, dir)
@@ -437,10 +437,11 @@ func TestReportSkillPinsNarrowedOutline(t *testing.T) {
 	}
 	sections := []string{
 		"## 一、产物",
-		"## 二、每条漏洞的固定内容",
-		"## 三、findings.json 字段",
-		"## 四、不写什么",
-		"## 五、写法",
+		"## 二、正文结构",
+		"## 三、每条漏洞的十段骨架",
+		"## 四、findings.json 字段",
+		"## 五、不写什么",
+		"## 六、写法",
 	}
 	last := -1
 	for _, s := range sections {
@@ -454,17 +455,34 @@ func TestReportSkillPinsNarrowedOutline(t *testing.T) {
 		last = i
 	}
 	for _, want := range []string{
-		"描述", "复现方式", "证据文件", "核验记录", "尚无核验记录",
-		"fact_claim_version", "verifier_run", "不建每条漏洞的独立页面",
+		"概况", "附录「复验说明」", "severity_counts",
+		"**等级与定级依据**", "**类型与 CWE**", "**影响资产**", "**漏洞URL**", "**描述**",
+		"**测试账号与会话上下文**", "**复现步骤**", "**危害**", "**修复建议**", "**核验记录**",
+		"逐字槽位", "evidence_by_source", "没有剖面的旧事实",
+		"尚无核验记录", "fact_claim_version", "verifier_run", "不建每条漏洞的独立页面",
+		"简体中文", "200 行",
 	} {
 		if !strings.Contains(string(body), want) {
 			t.Errorf("report skill missing %q", want)
 		}
 	}
-	for _, banned := range []string{"confirmed", "candidate", "severity", "六节", "已复核", "待复核"} {
+	for _, banned := range []string{"confirmed", "candidate", "已复核", "待复核"} {
 		if strings.Contains(string(body), banned) {
 			t.Errorf("report skill still carries the removed report contract: %q", banned)
 		}
+	}
+	// 十段顺序在骨架表里按序出现：段名一旦换序，写侧的十段就跟着乱。
+	segments := []string{"**等级与定级依据**", "**类型与 CWE**", "**影响资产**", "**漏洞URL**", "**描述**", "**测试账号与会话上下文**", "**复现步骤**", "**危害**", "**修复建议**", "**核验记录**"}
+	last = -1
+	for _, s := range segments {
+		i := strings.Index(string(body), "| "+s)
+		if i < 0 {
+			t.Fatalf("report skill skeleton missing segment %q", s)
+		}
+		if i < last {
+			t.Fatalf("report skill skeleton segment %q is out of order", s)
+		}
+		last = i
 	}
 }
 

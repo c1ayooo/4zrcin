@@ -156,3 +156,63 @@ func TestValidateEvidenceQuotesSkipsOversizeEvidence(t *testing.T) {
 		t.Fatalf("detail missing the oversize note: %q", c.Detail)
 	}
 }
+
+// 提取面扩到十段骨架：复现步骤（标题、上下文、请求块、结果）与危害段里的
+// 围栏引用同样参与逐字核验——步骤里的请求块是最大的转写面，漏掉它核验就
+// 只覆盖旧体例的两项。
+func TestValidateEvidenceQuotesCoversStepsAndHarms(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "reports", "rep_1")
+	if err := os.MkdirAll(filepath.Join(dir, EvidenceDir), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	body := "HTTP/1.1 200 OK\nadmin visible"
+	if err := os.WriteFile(filepath.Join(dir, EvidenceDir, "e_1-packet.txt"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	findings := []Finding{{
+		Fact: "f_1", FactClaimVersion: 1, Title: "越权",
+		Description:  "描述",
+		Reproduction: "旧字段没有围栏",
+		Evidence:     []string{"evidence/e_1-packet.txt"},
+		Vuln: &VulnRow{
+			VulnDetails: model.VulnDetails{
+				Steps: []model.VulnStep{{
+					Title:   "第一步",
+					Request: "```\nadmin visible\n```",
+					Result:  "",
+				}},
+				Harms: []string{"危害引用：", "```\ncurl http://nowhere.example/none\n```"},
+			},
+		},
+	}}
+	raw, err := json.Marshal(findings)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, Findings), raw, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fact := model.Fact{ID: "f_1", Kind: "vuln", Title: "越权", EvidenceIDs: []string{"e_1"}}
+	db := store.DB{
+		Facts:    []model.Fact{fact},
+		Evidence: []model.Evidence{{ID: "e_1", URI: "in_1/packet.txt", Digest: digestOf([]byte(body))}},
+	}
+	var c Check
+	for _, check := range Validate(dir, db) {
+		if check.Rule == "evidence_quotes" {
+			c = check
+		}
+	}
+	if !c.OK {
+		t.Fatal("evidence_quotes stays non-gating")
+	}
+	// 步骤请求块里 1 段命中、危害段里 1 段未命中；description/reproduction
+	// 没有围栏，计数全部来自步骤与危害。
+	if c.QuotesTotal != 2 || c.QuotesUnmatched != 1 {
+		t.Fatalf("structured counts = %d/%d, want 2/1", c.QuotesTotal, c.QuotesUnmatched)
+	}
+	if !strings.Contains(c.Detail, "curl http://nowhere.example/none") {
+		t.Fatalf("detail must name the unmatched harm quote: %q", c.Detail)
+	}
+}

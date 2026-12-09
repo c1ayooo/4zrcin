@@ -440,7 +440,7 @@ func readDeclared(casesRoot, workDir string, start int64, final bool) (Declared,
 		// profile — the same rule an unusable grade follows — and the warning
 		// names the reason so the next round can fix the shape instead of
 		// wondering why the write-up never showed up.
-		if reason := vulnProfileReason(df.Profile, df.Evidence); reason != "" {
+		if reason := VulnProfileReason(df.Profile, resolveCitations(df.Evidence)); reason != "" {
 			d.Warnings = append(d.Warnings, fmt.Sprintf(
 				"事实「%s」的剖面已忽略：%s", clipRunes(df.Title, 80), reason))
 			df.Profile = nil
@@ -535,33 +535,41 @@ const (
 	maxExecutionContextRef = 300
 )
 
-// vulnProfileReason checks the structural shape of a declared write-up. The
+// VulnProfileReason checks the structural shape of a declared write-up. The
 // only two rules are structural: a step names a title (a step the read side
 // cannot caption is a step that will not render), and a step's evidence
 // citations resolve to this fact's own evidence (a citation that names nothing
 // the reader can open is a dangling reference). Content is never judged here —
 // no keyword check, no completeness bar: whether the write-up is good enough is
 // the writer's and the reviewer's judgment, not the parse layer's.
-// evidence is the declaration's resolved file list (df.Evidence).
-func vulnProfileReason(p *model.VulnDetails, evidence []string) string {
+// resolvable is the set of citations that count as this fact's own evidence:
+// declaration paths on the declaration channel, evidence file names on the
+// report-eval seed channel. Exported so the two entry points run one rule.
+func VulnProfileReason(p *model.VulnDetails, resolvable map[string]bool) string {
 	if p == nil {
 		return ""
-	}
-	resolved := make(map[string]bool, len(evidence))
-	for _, e := range evidence {
-		resolved[e] = true
 	}
 	for i, step := range p.Steps {
 		if strings.TrimSpace(step.Title) == "" {
 			return fmt.Sprintf("第 %d 步没有标题", i+1)
 		}
 		for _, cite := range step.Evidence {
-			if !resolved[cite] {
+			if !resolvable[cite] {
 				return fmt.Sprintf("第 %d 步的证据引用「%s」解析不到本条事实的证据", i+1, cite)
 			}
 		}
 	}
 	return ""
+}
+
+// resolveCitations turns a resolved declaration file list into the citation
+// set VulnProfileReason checks against.
+func resolveCitations(evidence []string) map[string]bool {
+	resolved := make(map[string]bool, len(evidence))
+	for _, e := range evidence {
+		resolved[e] = true
+	}
+	return resolved
 }
 
 // maxHandoffLine bounds one handoff line. A longer line is not a fact we can

@@ -724,3 +724,50 @@ func TestCmdRunCountsPauseSkippedCasesAsFailures(t *testing.T) {
 		t.Errorf("summary does not count the skipped cases: %q", got.text)
 	}
 }
+
+// 种子载荷带样本事实的等级与十段剖面：报告侧的逐字槽位来自它。灌入通道丢
+// 字段，模板改动就在真实链路上裸奔——评测存在的意义就是拦这个。
+func TestSeedPayloadCarriesGradeAndProfile(t *testing.T) {
+	f := newFakeInstance(t, "")
+	out := t.TempDir()
+	if _, err := runOneForTest(t, f, "idor", out, 5*time.Second); err != nil {
+		t.Fatalf("runOne: %v", err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.seeded) != 1 {
+		t.Fatalf("seeded payloads = %d", len(f.seeded))
+	}
+	facts, ok := f.seeded[0]["facts"].([]any)
+	if !ok || len(facts) == 0 {
+		t.Fatalf("seed payload has no facts: %v", f.seeded[0])
+	}
+	fact := facts[0].(map[string]any)
+	if fact["severity"] != "high" || fact["severity_note"] == "" {
+		t.Fatalf("grade slots missing from seed payload: %v", fact)
+	}
+	prof, ok := fact["profile"].(map[string]any)
+	if !ok {
+		t.Fatalf("seed payload fact has no profile: %v", fact)
+	}
+	for _, key := range []string{"vuln_type", "cwe", "assets", "urls", "impact", "accounts", "steps", "harms", "fixes"} {
+		if _, present := prof[key]; !present {
+			t.Errorf("profile key %q missing from seed payload", key)
+		}
+	}
+	steps, ok := prof["steps"].([]any)
+	if !ok || len(steps) == 0 {
+		t.Fatalf("seeded profile has no steps: %v", prof)
+	}
+	first := steps[0].(map[string]any)
+	for _, key := range []string{"title", "request", "result", "evidence"} {
+		if v, present := first[key]; !present || v == "" || v == nil {
+			t.Errorf("seeded step missing %q: %v", key, first)
+		}
+	}
+	// 步骤引用是样本证据的文件名：灌进账本后靠证据行的 Name 解析。
+	cites, _ := first["evidence"].([]any)
+	if len(cites) == 0 || cites[0] != "E01-request.txt" {
+		t.Fatalf("step citations must be sample evidence file names, got %v", cites)
+	}
+}

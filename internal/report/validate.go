@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"github.com/c1ayooo/4zrcin/internal/model"
@@ -82,32 +83,82 @@ func Validate(dir string, db store.DB) []Check {
 	// file belongs to the fact it is attached to: a report that swaps two proofs
 	// is worse than one with no proof at all. The path is model-written, so it
 	// goes through safeJoin; `../..` must not turn the check into a filesystem
-	// probe outside the report directory.
+	// probe outside the report directory. 复现步骤里的证据引用走同一判定：
+	// 引用别的结论的证据副本（或指向不存在的文件）同样在这条里点名——十段
+	// 骨架把引用搬进步骤，归属门槛不因此多一处也不少一处。
 	var dangling []string
 	for _, f := range findings {
 		for _, rel := range f.Evidence {
-			abs, ok := safeJoin(dir, rel)
-			if !ok {
-				dangling = append(dangling, f.Fact+" 路径越界 "+rel)
-				continue
+			if msg := danglingEvidence(dir, db, byID, f.Fact, rel); msg != "" {
+				dangling = append(dangling, msg)
 			}
-			if st, err := os.Stat(abs); err != nil || st.IsDir() {
-				dangling = append(dangling, f.Fact+" 证据不存在 "+rel)
-				continue
-			}
-			if fact, ok := byID[f.Fact]; ok && !ownedBy(db, fact, rel) {
-				dangling = append(dangling, f.Fact+" 证据不属于该事实 "+rel)
+		}
+		if f.Vuln == nil {
+			continue
+		}
+		for _, step := range f.Vuln.Steps {
+			for _, rel := range step.Evidence {
+				if msg := danglingEvidence(dir, db, byID, f.Fact, rel); msg != "" {
+					dangling = append(dangling, msg)
+				}
 			}
 		}
 	}
 	add("evidence_inside", len(dangling) == 0, strings.Join(dangling, "；"))
 
-	// 5. 引用核验（evidence_quotes）：findings.json 每条的 description 与
-	// reproduction 里的围栏代码块逐行，能否在报告目录内该条结论自己的证据
-	// 副本（safeJoin 限定；归属由 evidence_inside 已核对）中逐字定位。
-	// 只提示不判负：OK 恒为 true，报告状态不因它变 incomplete——引用定位
-	// 只回答「转写是否逐字」，采信与否由读它的人决定。未匹配引用列前几条
-	// 进 Detail，界面据此显示与悬停。
+	// 4.5 steps_consistent（只提示不判负）：十段骨架的复现步骤按声明顺序编号
+	// （数组顺序即编号），每步有标题，步骤的证据引用解析到该条自己的证据副本
+	// ——最后一项的归属判定已并入上一条 evidence_inside（判负不变），这里只
+	// 出结构化计数：步数、缺标题数、引用未解析数。转写是否逐字、写得好不好，
+	// 归评测与读它的人，不是交付门槛。
+	stepsTotal, missingTitle, stepUnresolved := 0, 0, 0
+	for _, f := range findings {
+		if f.Vuln == nil {
+			continue
+		}
+		for _, step := range f.Vuln.Steps {
+			stepsTotal++
+			if strings.TrimSpace(step.Title) == "" {
+				missingTitle++
+			}
+			for _, rel := range step.Evidence {
+				if msg := danglingEvidence(dir, db, byID, f.Fact, rel); msg != "" {
+					stepUnresolved++
+				}
+			}
+		}
+	}
+	stepDetail := fmt.Sprintf("复现步骤 %d 个（按声明顺序编号），%d 个缺标题，%d 个证据引用未解析到该条自己的证据副本", stepsTotal, missingTitle, stepUnresolved)
+	add("steps_consistent", true, stepDetail)
+	checks[len(checks)-1].StepsTotal = stepsTotal
+	checks[len(checks)-1].StepsMissingTitle = missingTitle
+	checks[len(checks)-1].StepsUnresolved = stepUnresolved
+
+	// 4.6 counts_consistent（只提示不判负）：report.json 的 severity_counts
+	// 是生成时从冻结快照算定的概况计数（逐字槽位的真值侧）；findings 行按
+	// 账本等级分解是实际侧。两侧一致说明概况计数与报告行数对得上；行少了、
+	// 多了都只进计数与 Detail，不拦交付。meta 没带 severity_counts（旧目录、
+	// 手工构造的夹具）时如实说明，两侧数字都不造。
+	if meta, err := ReadMeta(dir); err != nil || meta.SeverityCounts == nil {
+		add("counts_consistent", true, "report.json 缺 severity_counts，概况计数无从核对")
+	} else {
+		actual := map[string]int{}
+		for _, f := range findings {
+			if fact, ok := byID[f.Fact]; ok {
+				actual[fact.Severity]++
+			}
+		}
+		add("counts_consistent", true, countsDetail("概况计数核对：report.json", meta.SeverityCounts, "；findings", actual))
+		checks[len(checks)-1].CountsExpected = meta.SeverityCounts
+		checks[len(checks)-1].CountsActual = actual
+	}
+
+	// 5. 引用核验（evidence_quotes）：findings.json 每条的 description、
+	// reproduction 与十段骨架的复现步骤（标题、上下文、请求块、结果）、危害
+	// 段里的围栏代码块逐行，能否在报告目录内该条结论自己的证据副本（safeJoin
+	// 限定；归属由 evidence_inside 已核对）中逐字定位。只提示不判负：OK 恒为
+	// true，报告状态不因它变 incomplete——引用定位只回答「转写是否逐字」，
+	// 采信与否由读它的人决定。未匹配引用列前几条进 Detail，界面据此显示与悬停。
 	quoteTotal, quoteMiss := 0, 0
 	var misses []string
 	// 单文件读取上限（S4 乙-6）：4zreport evidencecheck 文档把正文大小上限
@@ -116,7 +167,7 @@ func Validate(dir string, db store.DB) []Check {
 	const maxQuoteEvidenceBytes = 4 << 20
 	oversizeFindings := 0
 	for _, f := range findings {
-		quotes := evidencecheck.Extract(f.Description + "\n" + f.Reproduction)
+		quotes := evidencecheck.Extract(quotableText(f))
 		if len(quotes) == 0 {
 			continue
 		}
@@ -186,6 +237,73 @@ func ownedBy(db store.DB, fact model.Fact, rel string) bool {
 	return false
 }
 
+// danglingEvidence returns the human sentence for one evidence path that does
+// not resolve to the fact's own copy inside the report, or "" when it does.
+// The conclusion's evidence list and the skeleton's step citations share this
+// single judgment.
+func danglingEvidence(dir string, db store.DB, byID map[string]model.Fact, factID, rel string) string {
+	abs, ok := safeJoin(dir, rel)
+	if !ok {
+		return factID + " 路径越界 " + rel
+	}
+	if st, err := os.Stat(abs); err != nil || st.IsDir() {
+		return factID + " 证据不存在 " + rel
+	}
+	if fact, ok := byID[factID]; ok && !ownedBy(db, fact, rel) {
+		return factID + " 证据不属于该事实 " + rel
+	}
+	return ""
+}
+
+// countsDetail renders both sides of the counts comparison over the union of
+// both key sets, zeros included: a bucket present on one side and absent on
+// the other is exactly the drift a reader needs to see, so the detail spells
+// it out instead of hiding it behind a missing key.
+func countsDetail(prefix string, expected map[string]int, middle string, actual map[string]int) string {
+	keys := map[string]bool{}
+	for k := range expected {
+		keys[k] = true
+	}
+	for k := range actual {
+		keys[k] = true
+	}
+	sorted := make([]string, 0, len(keys))
+	for k := range keys {
+		sorted = append(sorted, k)
+	}
+	sort.Strings(sorted)
+	left := make([]string, 0, len(sorted))
+	right := make([]string, 0, len(sorted))
+	for _, k := range sorted {
+		name := k
+		if k == "" {
+			name = "未标注"
+		}
+		left = append(left, fmt.Sprintf("%s %d", name, expected[k]))
+		right = append(right, fmt.Sprintf("%s %d", name, actual[k]))
+	}
+	return prefix + " {" + strings.Join(left, ", ") + "}" + middle + " {" + strings.Join(right, ", ") + "}"
+}
+
+// quotableText is the extraction input of evidence_quotes: the prose fields of
+// one finding row. The skeleton's step blocks (title, context, request, result)
+// and the harm section (harms, sample, boundary) joined in — the extraction
+// itself (fenced blocks only) is unchanged.
+func quotableText(f Finding) string {
+	text := f.Description + "\n" + f.Reproduction
+	if f.Vuln == nil {
+		return text
+	}
+	var b strings.Builder
+	b.WriteString(text)
+	for _, step := range f.Vuln.Steps {
+		b.WriteString("\n" + step.Title + "\n" + step.Context + "\n" + step.Request + "\n" + step.Result)
+	}
+	b.WriteString("\n" + strings.Join(f.Vuln.Harms, "\n"))
+	b.WriteString("\n" + f.Vuln.Sample + "\n" + f.Vuln.Boundary)
+	return b.String()
+}
+
 func safeJoin(dir, rel string) (string, bool) {
 	rel = strings.TrimSpace(strings.TrimPrefix(rel, "./"))
 	if rel == "" || filepath.IsAbs(rel) || strings.HasPrefix(rel, "/") || strings.HasPrefix(rel, `\`) {
@@ -235,8 +353,8 @@ func BuildPrompt(findings int, scope string) string {
 	// authorization scope.
 	b.WriteString("你是报告撰写者。材料在当前目录；体例、产物与 findings.json 字段按上面的 zrcin-report 技能执行（只写 " + IndexFile + " 与 " + Findings + "，不建其他文件或目录）。\n\n")
 	b.WriteString("## 材料（都在当前目录）\n")
-	b.WriteString("- " + Snapshot + "：本次要写的事实、目标、范围（唯一的结论来源）；每条事实带它当前断言的核验记录\n")
-	b.WriteString("- report.json：本报告的编号与生成时间\n")
+	b.WriteString("- " + Snapshot + "：本次要写的事实、目标、范围（唯一的结论来源）；每条事实带它当前断言的核验记录，漏洞事实带它的十段剖面（profile）与声明路径到证据副本的映射（evidence_by_source）\n")
+	b.WriteString("- report.json：本报告的标题（title）、编号、生成时间与各等级结论数（severity_counts）\n")
 	b.WriteString("- " + EvidenceDir + "/：证据原文件，文件名形如 <证据id>-<原名>\n")
 	fmt.Fprintf(&b, "- 可写结论 %d 条\n", findings)
 	if scope != "" {
@@ -251,8 +369,8 @@ func BuildSinglePrompt(scope string) string {
 	var b strings.Builder
 	b.WriteString("你是报告撰写者。材料在当前目录；体例、产物与 findings.json 字段按上面的 zrcin-vuln-report 技能执行（只写 " + IndexFile + " 与 " + Findings + "，不建其他文件或目录）。\n\n")
 	b.WriteString("## 材料（都在当前目录）\n")
-	b.WriteString("- " + Snapshot + "：本次只含那一条漏洞事实，附它当前断言的核验记录（唯一的结论来源）\n")
-	b.WriteString("- report.json：本报告的编号与生成时间\n")
+	b.WriteString("- " + Snapshot + "：本次只含那一条漏洞事实，附它当前断言的核验记录与十段剖面（profile）、evidence_by_source 映射（唯一的结论来源）\n")
+	b.WriteString("- report.json：本报告的标题（title）、编号、生成时间与各等级结论数（severity_counts）\n")
 	b.WriteString("- " + EvidenceDir + "/：证据原文件，文件名形如 <证据id>-<原名>\n")
 	b.WriteString("- 可写结论只有 snapshot.json 里的那一条，不多不少\n")
 	if scope != "" {

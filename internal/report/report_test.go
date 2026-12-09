@@ -80,8 +80,8 @@ func writeFindings(t *testing.T, dir, body string) {
 func TestValidatePassesOnCompleteReport(t *testing.T) {
 	dir, fx := fixture(t)
 	checks := validate(t, dir, fx)
-	if len(checks) != 5 {
-		t.Fatalf("expected the four evidence-integrity rules plus the advisory quote check, got %d: %v", len(checks), checks)
+	if len(checks) != 7 {
+		t.Fatalf("expected the four evidence-integrity rules, the advisory quote check and the two advisory skeleton checks, got %d: %v", len(checks), checks)
 	}
 	for rule, c := range checks {
 		if !c.OK {
@@ -499,12 +499,12 @@ func readSnapshotFile(t *testing.T, dir string) snapshot {
 // test noticing; this pins the single-source boundary.
 func TestBuildPromptDefersStyleToTheReportSkill(t *testing.T) {
 	p := BuildPrompt(2, "https://example.test")
-	for _, want := range []string{"zrcin-report", Snapshot, Findings, IndexFile, EvidenceDir, "可写结论 2 条", "https://example.test"} {
+	for _, want := range []string{"zrcin-report", Snapshot, Findings, IndexFile, EvidenceDir, "可写结论 2 条", "https://example.test", "severity_counts", "evidence_by_source"} {
 		if !strings.Contains(p, want) {
 			t.Errorf("prompt missing control-plane material %q:\n%s", want, p)
 		}
 	}
-	for _, moved := range []string{"fact_claim_version", "review", "已撤回", "不写等级", "不做测试"} {
+	for _, moved := range []string{"fact_claim_version", "review", "已撤回", "等级与定级依据", "不做测试"} {
 		if strings.Contains(p, moved) {
 			t.Errorf("prompt repeats the report skill's %q; the skill body is the single source:\n%s", moved, p)
 		}
@@ -513,7 +513,9 @@ func TestBuildPromptDefersStyleToTheReportSkill(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"fact_claim_version", "review", "已撤回", "不写等级", "不做测试"} {
+	// 「不写等级」随骨架退役：等级改为逐字槽位（不自评、不改写），守卫
+	// 相应换成骨架段名。
+	for _, want := range []string{"fact_claim_version", "review", "已撤回", "等级与定级依据", "不做测试"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("report skill body lost %q", want)
 		}

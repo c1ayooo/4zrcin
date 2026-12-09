@@ -323,3 +323,64 @@ func TestOperatorRunListCarriesReportRowsWithModel(t *testing.T) {
 	}
 	t.Fatalf("operator run list has no row for the report run %s", run.ID)
 }
+
+// 样本事实的十段剖面随灌入落账：severity、severity_note 与 profile 原样进
+// 事实行（形状由账本声明层同一套结构校验把关），报告侧才有逐字槽位可转写。
+// profile 缺步骤标题时整包拒绝，什么都不落。
+func TestEvalSeedLandsProfile(t *testing.T) {
+	profile := map[string]any{
+		"vuln_type": "越权访问（IDOR）",
+		"cwe":       "CWE-639",
+		"assets":    []string{"report-eval.invalid"},
+		"urls":      []string{"https://report-eval.invalid/api/jobs/job-a"},
+		"impact":    "普通用户可修改他人作业的脱敏设置",
+		"steps": []map[string]any{
+			{"title": "以 user-b 身份修改 job-a", "request": "POST /api/jobs/job-a/types HTTP/1.1", "result": "{\"ok\":true}", "evidence": []string{"E01-response.txt"}},
+		},
+		"harms": []string{"他人作业状态被任意更改"},
+		"fixes": []string{"修改接口按归属校验"},
+	}
+	payload := seedPayload()
+	payload["facts"] = []map[string]any{{
+		"title": "普通用户修改其他用户的脱敏设置", "summary": "user-b 使用自己的身份修改 job-a。",
+		"evidence": []int{0, 1},
+		"severity": "high", "severity_note": "越权修改他人业务状态", "profile": profile,
+	}}
+	f := newSeedFixture(t)
+	f.s.EvalMode = true
+	rec := call(t, f.s, http.MethodPost, "/api/eval/seed", payload)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("eval/seed = %d %s", rec.Code, rec.Body.String())
+	}
+	facts := f.s.Store.ListFacts("", 0)
+	if len(facts) != 1 {
+		t.Fatalf("facts = %d, want the one seeded fact", len(facts))
+	}
+	fact := facts[0]
+	if fact.Severity != "high" || fact.SeverityNote != "越权修改他人业务状态" {
+		t.Fatalf("grade slots lost: %q/%q", fact.Severity, fact.SeverityNote)
+	}
+	if fact.Profile == nil || fact.Profile.VulnType != "越权访问（IDOR）" || fact.Profile.CWE != "CWE-639" {
+		t.Fatalf("profile lost: %+v", fact.Profile)
+	}
+	if len(fact.Profile.Steps) != 1 || fact.Profile.Steps[0].Title != "以 user-b 身份修改 job-a" {
+		t.Fatalf("profile steps lost: %+v", fact.Profile)
+	}
+	if fact.Profile.Steps[0].Evidence[0] != "E01-response.txt" {
+		t.Fatalf("step citation must be transcribed verbatim, got %q", fact.Profile.Steps[0].Evidence[0])
+	}
+
+	// 缺步骤标题的剖面：整包 400，事实不落账。
+	bad := seedPayload()
+	bad["facts"] = []map[string]any{{
+		"title": "x", "summary": "y", "evidence": []int{0},
+		"profile": map[string]any{"vuln_type": "t", "steps": []map[string]any{{"title": " "}}},
+	}}
+	rec = call(t, f.s, http.MethodPost, "/api/eval/seed", bad)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("profile without step titles = %d %s", rec.Code, rec.Body.String())
+	}
+	if facts := f.s.Store.ListFacts("", 0); len(facts) != 1 {
+		t.Fatalf("a rejected profile landed a fact: %+v", facts)
+	}
+}
