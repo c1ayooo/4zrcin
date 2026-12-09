@@ -53,6 +53,7 @@ import type {
   SideQuestionList,
   AssetMembersResponse,
   AssetCandidate,
+  AssetSearchResponse,
   AssetTreeResponse,
   AssetUnit,
   AssetSourceRow,
@@ -351,7 +352,8 @@ export const api = {
     get<SideQuestionList>(`${pbase()}/api/sessions/${encodeURIComponent(sessionID)}/side-questions`, options),
   sideQuestionSettings: (options?: RequestOptions) =>
     get<{ per_session_quota: number }>(`/api/settings/side-question`, options),
-  // 资产库（docs/assets.md）：项目面成员/覆盖/候选；注册与确认走项目面，
+  // 资产库（docs/assets.md）：本项目自己的库，全部走项目面。成员/覆盖/候选、
+  // 查询语言搜索、tree、详情、单位、导出与重建同在 /p/<id>/api/assets 下；
   // 参与者面另有只读查询与评估。
   assetMembers: () =>
     get<AssetMembersResponse>(`${pbase()}/api/assets/members`),
@@ -365,6 +367,18 @@ export const api = {
     ),
   dropAssetCandidate: (id: number) =>
     post<{ id: number; status: string }>(`${pbase()}/api/assets/candidates/${id}/drop`),
+  assetSearch: (expr: string) =>
+    get<AssetSearchResponse>(`${pbase()}/api/assets${expr ? `?expr=${encodeURIComponent(expr)}` : ''}`),
+  assetTree: () =>
+    get<AssetTreeResponse>(`${pbase()}/api/assets/tree`),
+  assetDetail: (id: number) =>
+    get<{ id: number; sources: AssetSourceRow[] }>(`${pbase()}/api/assets/${encodeURIComponent(String(id))}`),
+  assetUnits: () => get<{ units: AssetUnit[] }>(`${pbase()}/api/assets/units`),
+  assetUnitCreate: (name: string) => post<AssetUnit>(`${pbase()}/api/assets/units`, { name }),
+  assetUnitDelete: (id: number) => del<{ id: number; deleted: boolean }>(`${pbase()}/api/assets/units/${id}`),
+  assetUnitAssign: (id: number, unitId: number) => post<{ id: number; unit_id: number }>(`${pbase()}/api/assets/${encodeURIComponent(String(id))}/unit`, { unit_id: unitId }),
+  assetExportUrl: (expr: string) => `${pbase()}/api/assets/export${expr ? `?expr=${encodeURIComponent(expr)}` : ''}`,
+  assetRebuild: () => post<{ rebuilt: boolean; facts: number; projects: number }>(`${pbase()}/api/assets/rebuild?confirm=assets`),
   saveSideQuestionSettings: (per_session_quota: number, options?: RequestOptions) =>
     put<{ per_session_quota: number }>(`/api/settings/side-question`, { per_session_quota }, options),
   // A 409 (state "failed" | "unavailable") is an answer, not a transport error:
@@ -557,18 +571,6 @@ export const api = {
     return get<{ vulns: VulnEntry[]; total: number; matched?: number }>(`/api/vulns${suffix}`)
   },
   vulnEvidenceURL: (path: string) => `/api/vulns/evidence/${path.split('/').map(encodeURIComponent).join('/')}`,
-  // 实例资产库（docs/assets.md）：tree/detail/rebuild。rebuild 的 ?confirm=assets
-  // 是服务端的确认门（409 带说明），这里原样透传。
-  assetLibraryTree: (expr: string) =>
-    get<AssetTreeResponse>(`/api/assets/tree${expr ? `?expr=${encodeURIComponent(expr)}` : ''}`),
-  assetLibraryDetail: (id: number) =>
-    get<{ id: number; sources: AssetSourceRow[] }>(`/api/assets/${encodeURIComponent(String(id))}`),
-  assetLibraryRebuild: () => post<{ rebuilt: boolean; facts: number; projects: number }>('/api/assets/rebuild?confirm=assets'),
-  assetUnits: () => get<{ units: AssetUnit[] }>('/api/assets/units'),
-  assetUnitCreate: (name: string) => post<AssetUnit>('/api/assets/units', { name }),
-  assetUnitDelete: (id: number) => del<{ id: number; deleted: boolean }>(`/api/assets/units/${id}`),
-  assetUnitAssign: (id: number, unitId: number) => post<{ id: number; unit_id: number }>(`/api/assets/${encodeURIComponent(String(id))}/unit`, { unit_id: unitId }),
-  assetLibraryExport: (expr: string) => `/api/assets/export${expr ? `?expr=${encodeURIComponent(expr)}` : ''}`,
   // 评分是操作员手工字段：非法向量 400 带库的原因上屏，合法返回保存后的整条
   // 条目（规范化向量、分数、等级一起），界面只渲染服务端算出的那份。
   vulnSetVector: (id: string, vector: string) =>

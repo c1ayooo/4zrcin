@@ -17,14 +17,14 @@ func TestAssetHandlersAnswer503WithoutLibrary(t *testing.T) {
 	detail := httptest.NewRequest(http.MethodGet, "/api/assets/1", nil)
 	detail.SetPathValue("id", "1")
 	rec := httptest.NewRecorder()
-	s.assetDetail(rec, detail, s.Project.ID)
+	s.assetDetail(rec, detail)
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("assetDetail without library = %d, want 503", rec.Code)
 	}
 
 	search := httptest.NewRequest(http.MethodGet, "/api/assets", nil)
 	rec = httptest.NewRecorder()
-	s.searchAssets(rec, s.Project.ID, search)
+	s.searchAssets(rec, search)
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("searchAssets without library = %d, want 503", rec.Code)
 	}

@@ -2281,6 +2281,15 @@ export interface AssetMembersResponse {
   groups: AssetGroup[]
   coverage: AssetCoverage
   truncated?: boolean
+  /** 本项目库的镜像计数（页头「未镜像 / 镜像失败」的来源）。 */
+  meta?: AssetMirrorMeta
+}
+
+/** 镜像计数：自本进程打开本项目库以来，成功 / 不可解析 / 失败的事实数。 */
+export interface AssetMirrorMeta {
+  mirrored: number
+  skipped: number
+  failed: number
 }
 
 
@@ -2302,7 +2311,7 @@ export interface AssetSourceRow {
   observed_at: string
 }
 
-/** 实例资产库里的一个实体（store.Asset 的 JSON）。 */
+/** 项目资产库里的一个实体（store.Asset 的 JSON）。 */
 export interface LibraryAsset {
   id: number
   type: string
@@ -2317,10 +2326,17 @@ export interface LibraryAsset {
   last_seen: string
 }
 
-/** 实例资产库 GET /api/assets/tree 的一页。 */
+/** 查询语言搜索 GET /p/<id>/api/assets 的一页。 */
+export interface AssetSearchResponse {
+  items: LibraryAsset[]
+  next_cursor: string
+  meta: AssetMirrorMeta
+}
+
+/** 项目资产库 GET /api/assets/tree 的一页。 */
 export interface AssetTreeResponse {
   roots: { asset: LibraryAsset; children: LibraryAsset[] }[]
-  meta: { mirrored: number; skipped: number; failed: number }
+  meta: AssetMirrorMeta
 }
 
 export interface AssetReviewHit {

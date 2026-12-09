@@ -125,6 +125,10 @@ type kit struct {
 	// ctx is the project's own context: the run-window watcher and the other
 	// per-project loops die with it (delete cancels, instance exit ends all).
 	ctx context.Context
+	// assets is the project's own asset library (docs/assets.md); nil on an
+	// open failure. Delete closes it before removing the directory — an open
+	// SQLite handle keeps the tree alive on Windows.
+	assets *assetsmirror.Service
 }
 
 type hub struct {
@@ -188,9 +192,6 @@ type hub struct {
 	// IM 通知：notifyStore 持通道配置（data/notify.json），notifier 是投递引擎。
 	// 两者都可能为 nil（配置文件不可写时降级为无通知，控制台相应报错）。
 	notifyStore *notify.Store
-	// assets is the instance asset library (4zassets), opened at start and
-	// shared by every project; nil = degraded start without a library.
-	assets      *assetsmirror.Service
 	deliveryLog *deliveryLog
 	notifier    *notify.Engine
 }
@@ -207,22 +208,6 @@ func newHub(ctx context.Context, cfg hubConfig, mgr *project.Manager,
 	}
 	// IM 通知（docs/notify.md）：配置在 data/notify.json，引擎是 hub 生命周期内的
 	// 一个 goroutine。打不开配置只降级为无通知，不阻断控制台启动。
-	// 资产库（docs/assets.md）：实例级派生索引，<data>/assets/assets.db。
-	// 打不开只降级为无资产库（资产接口 503），不阻断控制台启动；账本不受影响。
-	var assets *assetsmirror.Service
-	if svc, fresh, openErr := openAssetLibrary(cfg.DataDir); openErr != nil {
-		log.Printf("assets: 资产库打开失败：%v（本次启动没有资产库，账本不受影响）", openErr)
-	} else {
-		assets = svc
-		if fresh || assetLibraryNeedsBackfill(assets) {
-			// 首建回填后台跑：只读账本、只写派生库，完成才写标记；中途
-			// 崩溃下次启动按缺失的标记重跑（Mirror 幂等）。
-			go func() {
-				facts, projects := backfillLibrary(mgr, assets)
-				log.Printf("assets: 初始回填完成：%d 个项目 %d 条事实镜像进库", projects, facts)
-			}()
-		}
-	}
 	var notifyStore *notify.Store
 	var notifier *notify.Engine
 	ns, notifyErr := notify.OpenStore(filepath.Join(cfg.DataDir, "notify.json"))
@@ -272,7 +257,6 @@ func newHub(ctx context.Context, cfg hubConfig, mgr *project.Manager,
 		ioaClients:    map[string]*ioa.Client{},
 		modelLimits:   map[string]int{},
 		notifyStore:   notifyStore,
-		assets:        assets,
 		notifier:      notifier,
 		deliveryLog:   notifier.Sink.(*deliveryLog),
 	}
@@ -607,10 +591,12 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 	}
 	srv.Skills = h.cfg.Skills
 	srv.SkillsDir = h.cfg.SkillsDir
-	// The asset library rides the same seam as the verifier: the api layer
-	// declares the field, the hub supplies the instance-opened handle (nil on
-	// a degraded start; the asset endpoints answer 503 then).
-	srv.AssetLibrary = h.assets
+	// The asset library is the project's own (docs/assets.md): opened with the
+	// project, at <项目目录>/assets/assets.db. The handle is structurally
+	// scoped — this server cannot reach another project's store. nil on an
+	// open failure; this project's asset endpoints answer 503 then.
+	assets := attachAssetLibrary(p)
+	srv.AssetLibrary = assets
 	// The instance red-line Set for the candidate registration review: the
 	// saved fence config through scope's WireSet, rebuilt per call so a
 	// settings save applies to the next review without a restart.
@@ -722,17 +708,17 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 		}
 	}
 
-	// Every vuln fact is mirrored into the instance library the moment it is
-	// written (D34). Reviews are append-only records that no longer touch the
-	// fact, so the same mirror runs from its own hook: a verdict still reaches
-	// the library without a second write path.
+	// Every vuln fact is mirrored into the instance vuln library the moment it
+	// is written (D34). Reviews are append-only records that no longer touch
+	// the fact, so the same mirror runs from its own hook: a verdict still
+	// reaches the library without a second write path.
 	p.Store.OnFact(func(f model.Fact, uris []string) {
 		h.recordVuln(p, srv, f, uris)
 		// The asset mirror is the second consumer of this single hook slot:
 		// it swallows its own failures (derived index), the fact is already
-		// durable (internal/assetsmirror).
-		if h.assets != nil {
-			h.assets.MirrorFact(p.ID, f, uris)
+		// durable (internal/assetsmirror). The library is this project's own.
+		if assets != nil {
+			assets.MirrorFact(p.ID, f, uris)
 		}
 	})
 	p.Store.OnReview(func(f model.Fact, _ model.Review) {
@@ -789,7 +775,7 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 	srv.Register(mux)
 	mux.HandleFunc("GET /{$}", web.Index())
 
-	k := &kit{proj: p, srv: srv, mux: mux, cancel: cancel, ctx: ctx}
+	k := &kit{proj: p, srv: srv, mux: mux, cancel: cancel, ctx: ctx, assets: assets}
 
 	// IOA-native mail that was saved while a participant had no live run rides
 	// that participant's next prompt. The closure binds this kit: participant
@@ -1213,8 +1199,6 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.serveNotify(w, r)
 	case r.URL.Path == "/api/egress":
 		h.serveEgress(w, r)
-	case strings.HasPrefix(r.URL.Path, "/api/assets"):
-		h.serveAssets(w, r)
 	case r.URL.Path == "/api/runtime-settings":
 		h.serveRuntimeSettings(w, r)
 	case r.URL.Path == "/api/models":
@@ -2807,7 +2791,8 @@ func (h *hub) deleteProject(w http.ResponseWriter, r *http.Request, id string) {
 	// running now. There is no evidence window: a process shutdown waits for
 	// executors to write down what they already have, but a delete does not owe
 	// the engagement another turn.
-	if k := h.kit(id); k != nil {
+	k := h.kit(id)
+	if k != nil {
 		k.srv.SetDeleting(true)
 		if n := k.srv.CancelAllWithCause(model.CancelCauseProjectStop, deleteCancelReason); n > 0 {
 			log.Printf("project: %s 删除取消了 %d 个运行", id, n)
@@ -2838,9 +2823,14 @@ func (h *hub) deleteProject(w http.ResponseWriter, r *http.Request, id string) {
 	// idle connection (internal/store/sqlite.go), and Windows refuses to remove
 	// a directory whose ledger/WAL files are still open. Everything above has
 	// already sealed admission and settled the canceled runs, so no writer is
-	// left.
+	// left. The project's asset library (same tree) is closed the same way.
 	if err := p.Store.Close(); err != nil {
 		log.Printf("project: %s 关闭账本失败：%v", id, err)
+	}
+	if k != nil && k.assets != nil {
+		if err := k.assets.Store.Close(); err != nil {
+			log.Printf("project: %s 关闭资产库失败：%v", id, err)
+		}
 	}
 	if err := os.RemoveAll(p.Dir); err != nil {
 		// The directory is still here, so the project must stay usable: an

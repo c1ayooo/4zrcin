@@ -319,11 +319,15 @@ type Server struct {
 	runWindow            *runwindow.Schedule
 	runWindowLastAllowed bool
 	runWindowNow         func() time.Time
-	// AssetLibrary is the instance asset library handle (4zassets), opened by
-	// the hub and shared by every project. nil means the library is
-	// unavailable this process (open failure is degraded, never fatal): the
-	// asset endpoints answer 503 instead of pretending to serve.
+	// AssetLibrary is this project's own asset library handle (4zassets),
+	// opened by the hub when the project attached — the structural scoping
+	// that keeps every asset read and write inside this project's store. nil
+	// means the library is unavailable (open failure is degraded, never
+	// fatal): the asset endpoints answer 503 instead of pretending to serve.
 	AssetLibrary *assetsmirror.Service
+	// assetsRebuilding guards the explicit library rebuild: one at a time per
+	// project, a second click answers 409.
+	assetsRebuilding atomic.Bool
 	// FenceSet reports the instance red-line Set (the saved fence config run
 	// through scope's WireSet). nil when this instance has no red-line
 	// config; the candidate registration review skips it then.
@@ -776,17 +780,24 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/access/{id}/lease", s.browserLease)
 	mux.HandleFunc("DELETE /api/access/{id}", s.deleteAccess)
 	mux.HandleFunc("GET /api/access/{id}/material", s.accessMaterial)
-	// Asset library project face (docs/assets.md): membership grouped by root
-	// asset with the three-state coverage, and the candidate lifecycle. The
-	// literal paths must stay ahead of the {id} pattern.
+	// Asset library project face (docs/assets.md): the project's own library —
+	// query search, the grouped tree, units, export and rebuild, membership
+	// grouped by root asset with the three-state coverage, and the candidate
+	// lifecycle. Literal paths outrank the {id} patterns by mux precedence.
+	mux.HandleFunc("GET /api/assets", s.searchAssets)
 	mux.HandleFunc("GET /api/assets/members", s.listAssetMembers)
+	mux.HandleFunc("GET /api/assets/tree", s.assetTree)
+	mux.HandleFunc("GET /api/assets/units", s.assetUnits)
+	mux.HandleFunc("POST /api/assets/units", s.assetUnitCreate)
+	mux.HandleFunc("DELETE /api/assets/units/{id}", s.assetUnitDelete)
 	mux.HandleFunc("GET /api/assets/candidates", s.listAssetCandidates)
 	mux.HandleFunc("POST /api/assets/candidates/{id}/evaluate", s.evaluateAssetCandidate)
 	mux.HandleFunc("POST /api/assets/candidates/{id}/register", s.registerAssetCandidate)
 	mux.HandleFunc("POST /api/assets/candidates/{id}/drop", s.dropAssetCandidate)
-	mux.HandleFunc("GET /api/assets/{id}", func(w http.ResponseWriter, r *http.Request) {
-		s.assetDetail(w, r, s.Project.ID)
-	})
+	mux.HandleFunc("GET /api/assets/export", s.assetExport)
+	mux.HandleFunc("POST /api/assets/rebuild", s.assetRebuild)
+	mux.HandleFunc("POST /api/assets/{id}/unit", s.assetUnitAssign)
+	mux.HandleFunc("GET /api/assets/{id}", s.assetDetail)
 	mux.HandleFunc("GET /api/operator-requests", s.operatorRequests)
 	mux.HandleFunc("GET /api/operator-inbox", s.operatorInbox)
 	// Tool approval: the host holds an intercepted tool call until the operator

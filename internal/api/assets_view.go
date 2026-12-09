@@ -11,6 +11,7 @@ import (
 
 	assetquery "github.com/c1ayooo/4zassets/query"
 	assetstore "github.com/c1ayooo/4zassets/store"
+	"github.com/c1ayooo/4zrcin/internal/assets"
 )
 
 // memberLimit caps one members listing: the view groups by root asset, and a
@@ -31,8 +32,8 @@ type assetJSON struct {
 	// Honeypot marks an asset the ledger's derived notes scored as a
 	// honeypot hit; carried so the page keeps the old list's badge.
 	Honeypot *honeypotView `json:"honeypot,omitempty"`
-	// Coverage is the project-scoped three-state; omitted on the instance
-	// face, where assets have no single project.
+	// Coverage is the project-scoped three-state; omitted on search rows,
+	// where the query language carries the filtering instead.
 	Coverage string `json:"coverage,omitempty"`
 	// UnitID 与 Unit 是操作员定义的归属；Unit 省略即未归属。
 	UnitID int64  `json:"unit_id"`
@@ -105,10 +106,12 @@ func assetPage(r *http.Request) assetstore.SearchOptions {
 
 const defaultAssetSearchLimit = 50
 
-// searchAssets runs one page of the query language. A syntax or field error
-// surfaces the module's own validation text — the operator sees which field
-// the query got wrong, not a stripped message.
-func (s *Server) searchAssets(w http.ResponseWriter, projectID string, r *http.Request) {
+// searchAssets runs one page of the query language over this project's
+// library. A syntax or field error surfaces the module's own validation text
+// — the operator sees which field the query got wrong, not a stripped
+// message. The mirror meta rides along (the merged library page's header
+// counts), the same shape the old instance face answered with.
+func (s *Server) searchAssets(w http.ResponseWriter, r *http.Request) {
 	if !s.requireLibrary(w) {
 		return
 	}
@@ -116,10 +119,10 @@ func (s *Server) searchAssets(w http.ResponseWriter, projectID string, r *http.R
 	if !ok {
 		return
 	}
-	res, err := s.AssetLibrary.Store.Search(projectID, expr, assetPage(r))
+	res, err := s.AssetLibrary.Store.Search(s.Project.ID, expr, assetPage(r))
 	if err != nil {
 		// 查询写错（语法/字段校验哨兵）是 400 带原因；库内部的失败是 500
-		// ——操作员能改的和改不了的不能共用一个状态码（与实例面同规则）。
+		// ——操作员能改的和改不了的不能共用一个状态码。
 		if errors.Is(err, assetquery.ErrInvalidQuery) {
 			writeErr(w, http.StatusBadRequest, err.Error())
 		} else {
@@ -129,14 +132,20 @@ func (s *Server) searchAssets(w http.ResponseWriter, projectID string, r *http.R
 	}
 	items := make([]assetJSON, 0, len(res.Items))
 	for _, a := range res.Items {
-		items = append(items, toAssetJSON(a, "", nil))
+		items = append(items, toAssetJSON(a, "", unitNames(s.AssetLibrary.Store)))
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"items": items, "next_cursor": res.NextCursor})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"items": items, "next_cursor": res.NextCursor,
+		"meta": map[string]int64{
+			"mirrored": s.AssetLibrary.Mirrored(), "skipped": s.AssetLibrary.Skipped(), "failed": s.AssetLibrary.Failed(),
+		},
+	})
 }
 
-// assetDetail lists one asset with its source rows; a project face narrows
-// the sources to its own project.
-func (s *Server) assetDetail(w http.ResponseWriter, r *http.Request, projectID string) {
+// assetDetail lists one asset with its source rows. The library is the
+// project's own store, so every source row is this project's — no narrowing
+// left to do.
+func (s *Server) assetDetail(w http.ResponseWriter, r *http.Request) {
 	if !s.requireLibrary(w) {
 		return
 	}
@@ -163,9 +172,6 @@ func (s *Server) assetDetail(w http.ResponseWriter, r *http.Request, projectID s
 		Sources []assetSourceJSON `json:"sources"`
 	}{ID: id, Sources: []assetSourceJSON{}}
 	for _, src := range sources {
-		if projectID != "" && src.ProjectID != projectID {
-			continue
-		}
 		out.Sources = append(out.Sources, assetSourceJSON{
 			ProjectID: src.ProjectID, FactID: src.FactID, AssertVer: src.AssertVer,
 			Evidence: src.Evidence, Status: src.Status, ObservedAt: formatAssetTime(src.ObservedAt),
@@ -270,6 +276,11 @@ func (s *Server) listAssetMembers(w http.ResponseWriter, r *http.Request) {
 		"groups": assetGroups(items, byID, honeypotOf, unitNames(s.AssetLibrary.Store)),
 		"coverage": map[string]int64{
 			"tested": coverage.Tested, "untested": coverage.Untested, "outside": coverage.Outside,
+		},
+		// 镜像计数与搜索/tree 响应同源（本项目自己的库）：页头「未镜像 /
+		// 镜像失败」从成员视图读数，不必再发一次查询。
+		"meta": map[string]int64{
+			"mirrored": s.AssetLibrary.Mirrored(), "skipped": s.AssetLibrary.Skipped(), "failed": s.AssetLibrary.Failed(),
 		},
 		// 与 memberLimit 同源：读到的行数顶满上限即视为截断，界面据此提示
 		// 「用查询语言看其余」。
@@ -482,4 +493,202 @@ func (s *Server) dropAssetCandidate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"id": id, "status": "dropped"})
+}
+
+// ---- library face ----
+// 查询语言搜索、tree、单位、导出与重建：本项目自己那份库（docs/assets.md）
+// 的完整操作面。tree 与重建按库整体走——库里只有本项目的行，无需再筛。
+
+func (s *Server) assetTree(w http.ResponseWriter, r *http.Request) {
+	if !s.requireLibrary(w) {
+		return
+	}
+	roots, err := s.AssetLibrary.Store.Roots()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	units := unitNames(s.AssetLibrary.Store)
+	out := make([]map[string]any, 0, len(roots))
+	for _, root := range roots {
+		children, err := s.AssetLibrary.Store.Children(root.ID)
+		if err != nil {
+			writeErr(w, http.StatusInternalServerError, err.Error())
+			return
+		}
+		kids := make([]assetJSON, 0, len(children))
+		for _, k := range children {
+			kids = append(kids, toAssetJSON(k, "", units))
+		}
+		out = append(out, map[string]any{"asset": toAssetJSON(root, "", units), "children": kids})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"roots": out,
+		"meta": map[string]int64{
+			"mirrored": s.AssetLibrary.Mirrored(), "skipped": s.AssetLibrary.Skipped(), "failed": s.AssetLibrary.Failed(),
+		},
+	})
+}
+
+// unitView is the wire shape of one unit row (store.Unit) with its count.
+type unitView struct {
+	ID        int64  `json:"id"`
+	Name      string `json:"name"`
+	CreatedAt string `json:"created_at"`
+	Assets    int    `json:"assets"`
+}
+
+func (s *Server) assetUnits(w http.ResponseWriter, r *http.Request) {
+	if !s.requireLibrary(w) {
+		return
+	}
+	units, err := s.AssetLibrary.Store.Units()
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	out := make([]unitView, 0, len(units))
+	for _, u := range units {
+		out = append(out, unitView{ID: u.ID, Name: u.Name, CreatedAt: u.CreatedAt, Assets: u.Assets})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"units": out})
+}
+
+// assetUnitCreate adds a unit. The module's duplicate sentinel is the 409:
+// a second naming is a state the operator can fix, not a server fault.
+func (s *Server) assetUnitCreate(w http.ResponseWriter, r *http.Request) {
+	if !s.requireLibrary(w) {
+		return
+	}
+	var in struct {
+		Name string `json:"name"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil {
+		writeErr(w, http.StatusBadRequest, "请求体不是合法 JSON 或超出 4KiB")
+		return
+	}
+	u, err := s.AssetLibrary.Store.CreateUnit(in.Name)
+	if err != nil {
+		if errors.Is(err, assetstore.ErrUnitExists) {
+			writeErr(w, http.StatusConflict, err.Error())
+			return
+		}
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, unitView{ID: u.ID, Name: u.Name, CreatedAt: u.CreatedAt, Assets: u.Assets})
+}
+
+// assetUnitDelete removes an unreferenced unit; a referenced one is 409 —
+// detaching assets is the operator's explicit act, never a delete side
+// effect.
+func (s *Server) assetUnitDelete(w http.ResponseWriter, r *http.Request) {
+	if !s.requireLibrary(w) {
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		writeErr(w, http.StatusBadRequest, "单位 id 必须是正整数")
+		return
+	}
+	err = s.AssetLibrary.Store.DeleteUnit(id)
+	switch {
+	case err == nil:
+		writeJSON(w, http.StatusOK, map[string]any{"id": id, "deleted": true})
+	case errors.Is(err, assetstore.ErrUnitInUse):
+		writeErr(w, http.StatusConflict, err.Error())
+	case errors.Is(err, assetstore.ErrUnitNotFound):
+		writeErr(w, http.StatusNotFound, err.Error())
+	default:
+		writeErr(w, http.StatusInternalServerError, err.Error())
+	}
+}
+
+// assetUnitAssign assigns an asset to a unit; unit_id 0 clears. Missing
+// asset or unit are 404 — a dangling assignment is not a writable state.
+func (s *Server) assetUnitAssign(w http.ResponseWriter, r *http.Request) {
+	if !s.requireLibrary(w) {
+		return
+	}
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil || id <= 0 {
+		writeErr(w, http.StatusBadRequest, "资产 id 必须是正整数")
+		return
+	}
+	var in struct {
+		UnitID int64 `json:"unit_id"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&in); err != nil {
+		writeErr(w, http.StatusBadRequest, "请求体不是合法 JSON 或超出 4KiB")
+		return
+	}
+	if err := s.AssetLibrary.Store.SetAssetUnit(id, in.UnitID); err != nil {
+		if errors.Is(err, assetstore.ErrUnitNotFound) || errors.Is(err, assetstore.ErrAssetNotFound) {
+			writeErr(w, http.StatusNotFound, err.Error())
+			return
+		}
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"id": id, "unit_id": in.UnitID})
+}
+
+// assetExport streams the query's service rows as gogo-shaped JSONL — the
+// artifact form the Hub asset panel's CSTX import accepts. The filename
+// carries "gogo" so the Hub import dialog auto-recognizes the artifact type.
+func (s *Server) assetExport(w http.ResponseWriter, r *http.Request) {
+	if !s.requireLibrary(w) {
+		return
+	}
+	expr, ok := assetExpr(w, r)
+	if !ok {
+		return
+	}
+	res, err := s.AssetLibrary.Store.Search(s.Project.ID, expr, assetstore.SearchOptions{Limit: 5000})
+	if err != nil {
+		if errors.Is(err, assetquery.ErrInvalidQuery) {
+			writeErr(w, http.StatusBadRequest, err.Error())
+		} else {
+			writeErr(w, http.StatusInternalServerError, err.Error())
+		}
+		return
+	}
+	out, err := assets.ExportGogoJSONL(res.Items)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "application/jsonl")
+	w.Header().Set("Content-Disposition", `attachment; filename="assets-gogo.jsonl"`)
+	_, _ = w.Write(out)
+}
+
+// assetRebuild wipes this project's derived library and re-runs the backfill
+// synchronously — small libraries finish in milliseconds, and a synchronous
+// answer can carry the resulting counts. The ledger is read-only; one rebuild
+// at a time, a second click answers 409.
+func (s *Server) assetRebuild(w http.ResponseWriter, r *http.Request) {
+	if !s.requireLibrary(w) {
+		return
+	}
+	if r.URL.Query().Get("confirm") != "assets" {
+		writeErr(w, http.StatusConflict, "重建会清空本项目的派生索引并从本项目账本重跑镜像；账本不受影响。带 ?confirm=assets 确认")
+		return
+	}
+	if !s.assetsRebuilding.CompareAndSwap(false, true) {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "资产库正在重建，稍后重试", "code": "assets_rebuild_busy"})
+		return
+	}
+	defer s.assetsRebuilding.Store(false)
+	if err := s.AssetLibrary.Store.Reset(); err != nil {
+		writeErr(w, http.StatusServiceUnavailable, err.Error())
+		return
+	}
+	facts := s.AssetLibrary.Backfill(s.Project.ID, s.Store)
+	if facts > 0 {
+		// projects 字段沿用旧响应形状：单项目库里就是 0 或 1。
+		writeJSON(w, http.StatusOK, map[string]any{"rebuilt": true, "facts": facts, "projects": 1})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"rebuilt": true, "facts": 0, "projects": 0})
 }

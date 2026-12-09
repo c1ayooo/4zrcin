@@ -1,8 +1,8 @@
 // assets-S3 修复的渲染契约：
 // - 登记被 block（403）时，界面显示的是服务端那句原因，不是「HTTP 403」
 //   （mock fetch 回 403+error，走真实 api.ts 的错误提取）。
-// - 详情请求失败在 DetailSheet 里按错误显示，不冒充「候选登记、无来源」。
-// - 全局库空态只答为什么是空的，行为描述（「会自动镜像进库」）不回潮。
+// - 详情请求失败在抽屉里按错误显示，不冒充「候选登记、无来源」。
+// - 空态只答为什么是空的，行为描述（「会自动镜像进库」）不回潮。
 import { after, afterEach, before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
@@ -14,7 +14,6 @@ import { installFormElementShim } from './helpers/dom.ts'
 let server: Awaited<ReturnType<typeof createTestServer>>
 let renderer: ReactTestRenderer | undefined
 let Assets: React.ComponentType
-let AssetLibrary: React.ComponentType
 let api: any
 const storage = new Map<string, string>()
 
@@ -47,7 +46,6 @@ before(async () => {
     }],
   })
   Assets = (await server.ssrLoadModule('/src/views/Assets.tsx')).Assets
-  AssetLibrary = (await server.ssrLoadModule('/src/views/AssetLibrary.tsx')).AssetLibrary
   api = (await server.ssrLoadModule('/src/lib/api.ts')).api
   const listeners = new Map<string, Set<() => void>>()
   const applyURL = (url: string) => {
@@ -93,6 +91,13 @@ const rootAsset = {
   parent_id: 0, first_seen: '2026-12-09T00:00:00Z', last_seen: '2026-12-09T00:00:00Z',
 }
 
+const oneGroupMembers = () => ({
+  groups: [{ asset: rootAsset, children: [] }],
+  coverage: { tested: 1, untested: 0, outside: 0 },
+  truncated: false,
+  meta: { mirrored: 1, skipped: 0, failed: 0 },
+})
+
 test('登记被 block 时界面显示服务端的原因，不是「HTTP 403」', async () => {
   api.assetMembers = async () => ({ groups: [], coverage: { tested: 0, untested: 0, outside: 0 }, truncated: false })
   api.assetCandidates = async () => ({ candidates: [{
@@ -128,9 +133,10 @@ test('登记被 block 时界面显示服务端的原因，不是「HTTP 403」',
 })
 
 test('详情请求失败按错误显示，不冒充「候选登记、无来源」', async () => {
-  api.assetLibraryTree = async () => ({ roots: [{ asset: rootAsset, children: [] }], meta: { mirrored: 1, skipped: 0, failed: 0 } })
-  api.assetLibraryDetail = async (_id: number) => { throw new Error('详情加载失败') }
-  await act(async () => { renderer = create(React.createElement(AssetLibrary)) })
+  api.assetMembers = async () => oneGroupMembers()
+  api.assetCandidates = async () => ({ candidates: [] })
+  api.assetDetail = async (_id: number) => { throw new Error('详情加载失败') }
+  await act(async () => { renderer = create(React.createElement(Assets)) })
   const row = renderer!.root.findAllByType('button').find((node) => renderedText(node).includes('example.com'))
   assert.ok(row, '根资产行可点开')
   await act(async () => { row!.props.onClick() })
@@ -140,10 +146,11 @@ test('详情请求失败按错误显示，不冒充「候选登记、无来源�
   assert.ok(!text.includes('来自候选登记'), '失败不冒充成无来源')
 })
 
-test('全局库空态只答为什么是空的，行为描述不回潮', async () => {
-  api.assetLibraryTree = async () => ({ roots: [], meta: { mirrored: 0, skipped: 0, failed: 0 } })
-  await act(async () => { renderer = create(React.createElement(AssetLibrary)) })
+test('空态只答为什么是空的，行为描述不回潮', async () => {
+  api.assetMembers = async () => ({ groups: [], coverage: { tested: 0, untested: 0, outside: 0 }, truncated: false, meta: { mirrored: 0, skipped: 0, failed: 0 } })
+  api.assetCandidates = async () => ({ candidates: [] })
+  await act(async () => { renderer = create(React.createElement(Assets)) })
   const text = JSON.stringify(renderer!.toJSON())
-  assert.ok(text.includes('库里还没有资产'), '空态标题')
+  assert.ok(text.includes('还没有资产'), '空态标题')
   assert.ok(!text.includes('会自动镜像进库'), '行为描述不回潮')
 })

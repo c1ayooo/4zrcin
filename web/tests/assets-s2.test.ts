@@ -2,7 +2,8 @@
 // - 成员截断的提示出现（truncated 字段驱动，不数行数）。
 // - 候选列表加载失败有错误出口（与成员同一出口、同一重试）。
 // - 空态描述不再预言（「会自动镜像进库」不回潮）、候选空态是事实陈述。
-// - 全局资产库页头 failed>0 与「未镜像」并列提示；证据按列表渲染。
+// - 资产页头 failed>0 与「未镜像」并列提示（项目自己的库，docs/assets.md）；
+//   来源行的证据按列表渲染。
 import { after, afterEach, before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { fileURLToPath } from 'node:url'
@@ -14,7 +15,6 @@ import { installFormElementShim } from './helpers/dom.ts'
 let server: Awaited<ReturnType<typeof createTestServer>>
 let renderer: ReactTestRenderer | undefined
 let Assets: React.ComponentType
-let AssetLibrary: React.ComponentType
 let api: any
 const storage = new Map<string, string>()
 
@@ -47,7 +47,6 @@ before(async () => {
     }],
   })
   Assets = (await server.ssrLoadModule('/src/views/Assets.tsx')).Assets
-  AssetLibrary = (await server.ssrLoadModule('/src/views/AssetLibrary.tsx')).AssetLibrary
   api = (await server.ssrLoadModule('/src/lib/api.ts')).api
   const listeners = new Map<string, Set<() => void>>()
   const applyURL = (url: string) => {
@@ -137,31 +136,26 @@ test('空态文案只答为什么是空的：预言式描述不回潮，候选�
   assert.ok(candidateText.includes('还没有产生候选的来源'), '候选空态是事实陈述')
 })
 
-test('全局资产库页头 failed>0 与「未镜像」并列提示；证据按列表渲染', async () => {
-  api.assetLibraryTree = async () => ({
-    roots: [{
-      asset: {
-        id: 1, type: 'root_domain', key: 'root:example.com', label: 'example.com',
-        parent_id: 0, first_seen: '2026-12-09T00:00:00Z', last_seen: '2026-12-09T00:00:00Z',
-      },
-      children: [],
-    }],
+test('资产页头 failed>0 与「未镜像」并列提示；详情抽屉里的证据按列表渲染', async () => {
+  api.assetMembers = async () => ({
+    groups: [memberGroup()], coverage: { tested: 1, untested: 0, outside: 0 }, truncated: false,
     meta: { mirrored: 5, skipped: 2, failed: 3 },
   })
-  api.assetLibraryDetail = async (id: number) => ({
-    id,
+  api.assetCandidates = async () => ({ candidates: [] })
+  api.assetDetail = async (_id: number) => ({
+    id: _id,
     sources: [{
       project_id: 'p1', fact_id: 'f1', assert_ver: 2,
       evidence: ['.evidence/objects/aaa', '.evidence/objects/bbb'],
       status: 'active', observed_at: '2026-12-09T00:00:00Z',
     }],
   })
-  await act(async () => { renderer = create(React.createElement(AssetLibrary)) })
+  await act(async () => { renderer = create(React.createElement(Assets)) })
   let text = JSON.stringify(renderer!.toJSON())
   assert.ok(text.includes('未镜像 2'), '未镜像提示')
   assert.ok(text.includes('镜像失败 3'), 'failed 提示与未镜像并列')
 
-  // 打开详情：来源行的证据按列表渲染（多条给计数，title 带全部引用）。
+  // 打开详情抽屉：来源行的证据按列表渲染（多条给计数，title 带全部引用）。
   const row = renderer!.root.findAllByType('button').find((node) => renderedText(node).includes('example.com'))
   assert.ok(row, '根资产行可点开')
   await act(async () => { row!.props.onClick() })
@@ -170,4 +164,29 @@ test('全局资产库页头 failed>0 与「未镜像」并列提示；证据按�
   assert.ok(text.includes('2 条证据'), '多条证据给计数')
   const badge = renderer!.root.findAllByType('span').find((node) => node.props.title === '.evidence/objects/aaa；.evidence/objects/bbb')
   assert.ok(badge, '悬停带全部证据引用')
+})
+
+test('查询语言搜索切换列表：结果行带类型与单位徽标', async () => {
+  api.assetMembers = async () => ({
+    groups: [memberGroup()], coverage: { tested: 1, untested: 0, outside: 0 }, truncated: false,
+    meta: { mirrored: 1, skipped: 0, failed: 0 },
+  })
+  api.assetCandidates = async () => ({ candidates: [] })
+  api.assetSearch = async (_expr: string) => ({
+    items: [{
+      id: 5, type: 'service', key: 'tcp:10.0.0.5:22', label: '10.0.0.5:22', parent_id: 1,
+      first_seen: '2026-12-09T00:00:00Z', last_seen: '2026-12-09T00:00:00Z', unit: '星澜科技',
+    }],
+    next_cursor: '',
+    meta: { mirrored: 1, skipped: 0, failed: 0 },
+  })
+  await act(async () => { renderer = create(React.createElement(Assets)) })
+  const input = renderer!.root.findAllByType('input').find((node) => node.props.value !== undefined && String(node.props.placeholder || '').includes('type'))
+  assert.ok(input, '查询语言搜索框存在')
+  await act(async () => { input!.props.onChange({ target: { value: 'type=="service"' } }) })
+  await act(async () => {})
+  const text = JSON.stringify(renderer!.toJSON())
+  assert.ok(text.includes('10.0.0.5:22'), '查询结果行上屏')
+  assert.ok(text.includes('服务'), '类型徽标上屏')
+  assert.ok(text.includes('星澜科技'), '单位徽标上屏')
 })

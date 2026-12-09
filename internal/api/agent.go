@@ -225,14 +225,10 @@ func (s *Server) registerAgent(mux *http.ServeMux) {
 	// scoped to this project plus the candidate evaluation entry. No
 	// register here — registration runs the scope review, which is an
 	// operator decision on the project face.
-	mux.HandleFunc("GET /api/assets", func(w http.ResponseWriter, r *http.Request) {
-		s.searchAssets(w, s.Project.ID, r)
-	})
+	mux.HandleFunc("GET /api/assets", s.searchAssets)
 	mux.HandleFunc("GET /api/assets/candidates", s.listAssetCandidates)
 	mux.HandleFunc("POST /api/assets/candidates/{id}/evaluate", s.evaluateAssetCandidate)
-	mux.HandleFunc("GET /api/assets/{id}", func(w http.ResponseWriter, r *http.Request) {
-		s.assetDetail(w, r, s.Project.ID)
-	})
+	mux.HandleFunc("GET /api/assets/{id}", s.assetDetail)
 	s.registerActions(mux)
 	s.registerResourceRoutes(mux)
 	s.registerFocusRoutes(mux)

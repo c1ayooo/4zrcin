@@ -274,17 +274,15 @@ harness 还提供少量控制面没有接线的载荷与服务：节点路由、
 
 流量列表与详情（`GET /api/traffic/flows`、`GET /api/traffic/flow`）同时挂在项目面与参与者面；会话读不到辅助运行的捕获，得到与缺失相同的 404。
 
-**资产不另起一套库**。`POST /api/assets/import` 收 harness gogo / neutron 的扫描结果（JSONL 或 JSON 数组，上限 2000 条记录、500 个主机），经账本建一条合成意图「资产导入」并保全原文件，每 ip:port 落一条 service 事实、每个 IP 一条 host 事实，全部标为观察与派生并挂证据；已存在同标题的事实跳过。扫描作业拉回的 gogo 服务记录与这个格式一致，经 `POST /api/scans/{id}/import` 走同一导入器（第 12 节）。事实写入时镜像进**资产库**（见第 14 节与 [docs/assets.md](assets.md)）：host 与 service 事实（标题按 IP、域名或 `host:port` 解析）确定性映射为资产实体，来源带项目、事实 ID、断言版本与证据引用列表；事实撤回只撤来源，资产保留；标题不可解析的事实不镜像，计数与明细见实例日志。控制台的「证据 → 资产」页读资产库的项目关联视图（覆盖三态、候选），蜜罐命中的行带标记；按服务器上的文件路径导入资产或 HAR 的入口照旧——操作员的显式导入直接落事实，不经过候选。
+**资产不另起一套库**。`POST /p/<id>/api/assets/import` 收 harness gogo / neutron 的扫描结果（JSONL 或 JSON 数组，上限 2000 条记录、500 个主机），经账本建一条合成意图「资产导入」并保全原文件，每 ip:port 落一条 service 事实、每个 IP 一条 host 事实，全部标为观察与派生并挂证据；已存在同标题的事实跳过。扫描作业拉回的 gogo 服务记录与这个格式一致，经 `POST /api/scans/{id}/import` 走同一导入器（第 12 节）。事实写入时镜像进**资产库**——项目所属的派生索引，每个项目一份，在 `<项目目录>/assets/assets.db`（存储、回填、重建、接口与界面，以及候选/单位/导出，见 [docs/assets.md](assets.md)）：host 与 service 事实（标题按 IP、域名或 `host:port` 解析）确定性映射为资产实体，来源带项目、事实 ID、断言版本与证据引用列表；事实撤回只撤来源，资产保留；标题不可解析的事实不镜像，计数与明细见实例日志。控制台的「证据 → 资产」页就是这个项目的资产库页（查询语言搜索、覆盖三态、候选、单位、导出与重建），蜜罐命中的行带标记；按服务器上的文件路径导入资产或 HAR 的入口照旧——操作员的显式导入直接落事实，不经过候选。
 
 ## 14. 实例级的库
 
-以下各库属于实例，不属于某个项目；项目删除不影响它们。
+以下各库属于实例，不属于某个项目；项目删除不影响它们。资产库不在此列：它是项目所属的（第 13 节与 [docs/assets.md](assets.md)）。
 
 **漏洞库**在数据目录的 `vulns/`（索引 `vulns.json` 加证据目录）：每条漏洞事实写入或追加核验记录时即刻镜像进来，条目带来源项目与事实 ID。删除项目不删条目，只标为 orphaned。证据只从保全对象复制，单个不超过 32 MiB。索引损坏时启动把文件改名隔离，以空库继续，隔离信息随项目列表报给控制台。条目带操作员手工维护的 CVSS 4.0 评分（`PUT /api/vulns/{id}/vector`，事实重声明不冲掉），接口 `GET /api/vulns`、`GET /api/vulns/evidence/{path}` 与 `PUT /api/vulns/{id}/vector` 靠控制台登录鉴权；评分的校验、清除与界面见 [docs/4zreport.md](4zreport.md)。
 
 **世界知识**分两层：内置条目随二进制分发，启动时物化到 `kb/builtin`；操作员与模型的条目在 `kb/entries`，同 id 覆盖内置。每次派发把合并后的快照复制进案例目录的 `.zrcin/kb`，执行者直接读副本；指挥官经项目面 `GET /api/kb` 检索。模型经参与者面提交晋升候选（`POST /api/kb/candidates`），必须写明为什么这条知识可以跨项目使用，由操作员发布。语义检索需要单独的 embedding 连接（环境变量 `ZRCIN_EMBEDDING_URL`、`ZRCIN_EMBEDDING_MODEL`、`ZRCIN_EMBEDDING_KEY`），未配置时语义接口回 501；索引经 `POST /api/retrieval/index` 分页建立，每次 embedding 调用记为一条 `purpose` 为 `embedding` 的 run。
-
-**资产库**（[docs/assets.md](assets.md)）在数据目录的 `assets/assets.db`（4zassets 模块的 SQLite，schema 带版本号，版本不符拒绝打开）：实例级的实体索引，账本是事实真值、库回答「是不是同一个东西、在层级里的位置、谁见过它、测过没有」。事实只进不出——库里的东西要成为项目事实，只能走现有导入入口；库可以随时显式重建（`POST /api/assets/rebuild`，带确认），首次建库自动回填全部项目的 host/service 事实（只读账本、只写库）。候选（将来的自动测绘来源）先评估再登记，登记前按项目范围规则表与实例红线复核。资产可归属到操作员定义的单位（子公司/部门/业务线，显式指派，查询语言 `unit` 字段可筛）；`GET /api/assets/export` 把服务资产导出为 gogo 形 JSONL 供引擎 Hub 资产面板（CSTX）导入。打开失败降级为无库（资产接口 503），不阻断启动。
 
 **规则库**、**通知中心**、**受管 webshell** 与**远程操作**各有专门的文档：
 

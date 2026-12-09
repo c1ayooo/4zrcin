@@ -178,7 +178,9 @@ test('应用层存量 arbitrary 字号只能减不能增', () => {
     'src/components/graph/RunSummaryLine.tsx': 1,
     'src/console/ConsoleView.tsx': 38,
     'src/views/Access.tsx': 36,
-    'src/views/Assets.tsx': 11,
+    // 2026-12-09 资产库并入项目「证据 → 资产」页（docs/assets.md）：查询结果
+    // 行沿用成员行的字号（text-[13px]/text-[11px]），存量 +2。
+    'src/views/Assets.tsx': 13,
     'src/views/Decisions.tsx': 15,
     'src/views/Documents.tsx': 11,
     'src/views/Evidence.tsx': 9,

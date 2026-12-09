@@ -590,6 +590,13 @@ func agentRouteHidden(path string) bool {
 	switch seg {
 	case "instructions":
 		return false // Read and ACK are available; operator writes are gated by method below.
+	case "assets":
+		// The project's own asset library is a read surface for sessions
+		// (docs/assets.md): search, tree, detail, units list and export. The
+		// writes — unit create/delete/assign and the rebuild — stay operator
+		// actions: sessionWriteRoutes has no assets entry, so every
+		// non-GET is absent here.
+		return false
 	case "changes", "context", "experience", "focus", "resources", "communication":
 		return false
 	case "graph":

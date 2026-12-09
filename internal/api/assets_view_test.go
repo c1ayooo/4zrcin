@@ -85,6 +85,10 @@ func TestProjectMembersGroupsAndCoverage(t *testing.T) {
 	if cov["tested"].(float64) != 3 || cov["outside"].(float64) != 0 {
 		t.Fatalf("coverage = %v, want 3 tested members and nothing outside", cov)
 	}
+	// 镜像计数与成员视图同源：页头「未镜像 / 镜像失败」从这条响应读数。
+	if meta, ok := out["meta"].(map[string]any); !ok || meta["mirrored"] == nil {
+		t.Fatalf("members response lost the mirror meta: %s", rec.Body.String())
+	}
 }
 
 // A withdrawal removes the source, so the member's tested state follows the
@@ -301,7 +305,7 @@ func TestSearchAssetsInternalErrorIs500(t *testing.T) {
 	}
 	req := httptest.NewRequest(http.MethodGet, "/api/assets", nil)
 	rec := httptest.NewRecorder()
-	s.searchAssets(rec, p.ID, req)
+	s.searchAssets(rec, req)
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("search with a closed store = %d %s, want 500", rec.Code, rec.Body.String())
 	}

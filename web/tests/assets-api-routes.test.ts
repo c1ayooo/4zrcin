@@ -1,10 +1,8 @@
-// 项目面的资产接口必须带 /p/<项目> 前缀。成员、候选、评估、登记、放弃五条只挂
-// 在项目路由上（(*Server).Register）；裸 /api/assets/… 会落到实例面的资产库
-// 分支，被当成资产 id 解析而回 400——项目里的证据页因此整个不可用。实例库的
-// tree/detail/rebuild 相反只挂在实例面。复现的是组合副本交叉评审的甲-3a：单线
-// 的 Go 测试直调处理函数、前端测试替换了 api 对象，两边都看不到这个前缀。
-// 评估一条同时钉住方法：服务端两个面都是 POST {id}/evaluate，前端曾经发 PUT
-// （会回 405）——界面上还没有调用方，所以同样是单线看不见的错。
+// 资产库的全部方法都必须带 /p/<项目> 前缀：库是项目所属的（docs/assets.md），
+// 实例面 /api/assets/… 已整体撤掉，任何裸 /api/assets 调用都到不了库。成员、
+// 候选、评估、登记、放弃与查询、tree、详情、单位、导出、重建同走项目路由
+// （(*Server).Register）。评估一条同时钉住方法：服务端两个面都是 POST
+// {id}/evaluate，前端曾经发 PUT（会回 405）。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { api } from '../src/lib/api.ts'
@@ -48,29 +46,58 @@ test('the project-face asset methods address the project namespace', async () =>
   ])
 })
 
-test('the instance library methods stay on the instance face', async () => {
+test('the library methods address the project namespace too', async () => {
   const sent = await requestsWhileOnProject(async () => {
-    await api.assetLibraryTree('')
-    await api.assetLibraryDetail(9)
-  })
-  assert.deepEqual(sent, ['GET /api/assets/tree', 'GET /api/assets/9'])
-})
-
-// 单位归属与 CSTX 导出是库级操作，只挂实例面；项目页只读（行上带单位徽标，
-// 筛选走查询语言），不存在项目面的单位路由可混用。
-test('unit and export methods stay on the instance face', async () => {
-  const sent = await requestsWhileOnProject(async () => {
+    await api.assetSearch('type=="service"')
+    await api.assetTree()
+    await api.assetDetail(9)
     await api.assetUnits()
     await api.assetUnitCreate('星澜科技')
     await api.assetUnitDelete(1)
     await api.assetUnitAssign(9, 1)
+    await api.assetRebuild()
   })
   assert.deepEqual(sent, [
-    'GET /api/assets/units',
-    'POST /api/assets/units',
-    'DELETE /api/assets/units/1',
-    'POST /api/assets/9/unit',
+    'GET /p/p_example/api/assets?expr=type%3D%3D%22service%22',
+    'GET /p/p_example/api/assets/tree',
+    'GET /p/p_example/api/assets/9',
+    'GET /p/p_example/api/assets/units',
+    'POST /p/p_example/api/assets/units',
+    'DELETE /p/p_example/api/assets/units/1',
+    'POST /p/p_example/api/assets/9/unit',
+    'POST /p/p_example/api/assets/rebuild?confirm=assets',
   ])
+})
+
+test('the export URL builder stays on the project face', async () => {
+  const sent = await requestsWhileOnProject(async () => {
+    await fetch(api.assetExportUrl(''))
+    await fetch(api.assetExportUrl('type=="service"'))
+  })
+  assert.deepEqual(sent, [
+    'GET /p/p_example/api/assets/export',
+    'GET /p/p_example/api/assets/export?expr=type%3D%3D%22service%22',
+  ])
+})
+
+test('no asset method addresses the removed instance face', async () => {
+  const sent = await requestsWhileOnProject(async () => {
+    await api.assetMembers()
+    await api.assetCandidates('')
+    await api.assetSearch('')
+    await api.assetTree()
+    await api.assetDetail(1)
+    await api.assetUnits()
+    await api.assetUnitCreate('x')
+    await api.assetUnitDelete(1)
+    await api.assetUnitAssign(1, 1)
+    await api.assetRebuild()
+    await fetch(api.assetExportUrl(''))
+  })
+  for (const line of sent) {
+    assert.ok(line.includes('/p/p_example/api/assets'), `instance-face call leaked: ${line}`)
+    assert.ok(!/^GET \/api\/assets|^POST \/api\/assets|^DELETE \/api\/assets/.test(line), `instance-face call leaked: ${line}`)
+  }
 })
 
 // 对抗（review-supervisor-fixes）：URL 形状的边角——无尾斜杠、带 query、
