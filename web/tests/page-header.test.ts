@@ -172,6 +172,35 @@ test('the header and the cards share the one edge the shell supplies', async () 
   }
 })
 
+test('no floating card paints a decorative gradient', async () => {
+  // 失败原因：页头曾带 primary 6% 的斜向渐变，侧栏品牌区是 radial 渐变，项目卡
+  // 与指标卡是 surface-2 渐变——同一套浮置卡片语言里只有这几张带品牌色过渡，
+  // 亮色下尤其显脏。现在浮置面一律纯色 card；渐变只允许出现在网格线、进度条
+  // 与图例色带这类功能位置。边界：只锁类名对应的规则，不扫全文件。
+  const css = await readSource('../src/app.css')
+  const consoleView = await readSource('../src/console/ConsoleView.tsx')
+
+  const rules: [string, RegExp][] = [
+    ['page header', /\.zrcin-page-header\s*\{([^}]*)\}/],
+    ['Panel', /\.zrcin-panel\s*\{([^}]*)\}/],
+    ['metric card', /\.zrcin-metric-cards > \*\s*\{([^}]*)\}/],
+  ]
+  for (const [name, pattern] of rules) {
+    const rule = pattern.exec(css)
+    assert.ok(rule, `${name} rule exists`)
+    assert.match(rule![1], /background:\s*var\(--card\)/, `${name} is plain card`)
+    assert.doesNotMatch(rule![1], /gradient/, `${name} has no gradient`)
+  }
+  assert.doesNotMatch(css, /\.zrcin-rail-brand\s*\{/, 'the brand strip no longer paints a radial wash')
+  assert.doesNotMatch(css, /\.zrcin-project-card\s*\{/, 'the project card no longer paints a gradient')
+  assert.doesNotMatch(css, /--zrcin-float-surface/, 'the gradient token is gone')
+  assert.match(
+    consoleView,
+    /rounded-xl border border-hairline bg-card shadow-soft @3xl:flex-row/,
+    'the console workspace is a plain floating card',
+  )
+})
+
 test('from lg up the header is one line, and the title is the slot that never yields', async () => {
   // 失败原因：1024–1439 宽的页头会在三层各自换行（标题组内、meta 行内、右列整列
   // 掉下去），每种页面换与不换取决于自己内容的宽度——页头高度重新随页面漂移。

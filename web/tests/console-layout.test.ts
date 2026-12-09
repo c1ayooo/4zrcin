@@ -23,7 +23,7 @@ test('the session workspace starts on the page header edges', async () => {
   assert.match(
     source,
     /rounded-xl border border-hairline bg-card shadow-soft @3xl:flex-row/,
-    'the two columns share one floating card, like the header',
+    'the two columns share one plain floating card, like the header',
   )
 })
 

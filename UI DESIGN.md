@@ -56,6 +56,7 @@
   - 移动 `<1024px`：顶栏也是浮置圆角卡片，与页头、内容卡片共用外壳 `p-3` 的同一条边（自己不写 `mx`），高度与页头一致（`pageHeaderMinHeight`），加 `Sheet side="left"` 抽屉（宽 280px，最大 85vw），点击导航项/视图变宽自动关闭，抽屉不提供收缩形态。
   - rail 内容自上而下：Brand（84px 宽）→ 收起开关 → 标题 → context（项目壳）→ 导航项 → footer（`mt-auto`，收起时隐藏）。品牌行直接复用 `pageHeaderMinHeight`，与工作区页头同高、同一条顶边（基础 61px、≥1440px 63px、≥2200px 65px）。
 - `[已确认]` 全局壳导航是扁平 7 项（态势/项目/世界知识/漏洞库/规则库/通知中心/设置，`GlobalShell.tsx:28-36`）；项目壳导航 11 项分 3 组（项目现场/发现与证据/指挥与运行，`GraphView.tsx:124-145`）。会话页并入会话对话面（`web/src/console/ConsoleView.tsx`）；3 个合并页通过 `?tab=` 二级切换：执行环境 6 tab（节点/会话/终端/REPL/工具与能力/扫描作业，`GraphView.tsx:153`、`views/ExecutionEnv.tsx:15`）、决策 2 tab（`GraphView.tsx:154`）、证据 3 tab（`GraphView.tsx:155`）。战场知识页另有页内两级 tab（打法知识/经验库，`views/Playbooks.tsx:71,217-228`）。
+- `[已确认]` 全局壳侧栏底部的「进入项目」指向**最近有运行活动**的项目：实例快照 `api.fleet` 里正在跑的 run 优先，其次最近一次 run 的结束（或开始）时间；快照没到时退回项目索引第一个，按钮不藏也不闪（`web/src/lib/project-activity.ts`、`web/tests/project-activity.test.ts`）。项目列表页里的「打开项目」仍是各行自己的按钮，不走这个 shortcut。
 - `[已确认]` 项目壳的「项目设置」页只呈现当前项目，按「起飞前检查」的顺序排：项目概览（名称、围栏与目标状态徽标、范围、简报、三项派发参数）→ 任务定义摘要（起点/目标/约束，只读，目标行带状态）→ 围栏编辑器与出口代理 → 派发默认值；不列实例全部项目，也不读 `?project=`。跨项目切换由外壳的项目选择器负责。页头不再用 meta 重复项目名（外壳选择器、面包屑与概览都已指明）；概览指标只留派发参数三项（生效并发/单轮时限/创建日期，`@sm` 起一行三列），账本计数在页头条、不重复，「执行中」只由标题徽标表达；围栏与目标的状态句先于任何计数，因为这一页先回答「能不能继续跑」（`views/ProjectSettings.tsx`、`tests/project-settings-view.test.ts`）。
 - `[已确认]` 页面 chunk 一律 `lazy` 加载，`Suspense` fallback 为 `PageSkeleton`，hover/focus 预取（`GlobalShell.tsx:43-66,120-163`）。
 
@@ -93,6 +94,7 @@
 - `[已确认]` 文本只用四级 ink：`--ink-1`（主文）、`--ink-2`（次文）、`--ink-3`（caption/eyebrow/占位）、`--ink-disabled` 场景由 opacity 表达（`app.css:75-79`、`133-135`）。
 - `[已确认]` **亮色是象牙白纸面（2026-12-08）**：`--background: #faf6ec`、`--card: #fffdf6`、`--popover: #fffdf6`；surface 阶梯 `#f2ede1 / #fbf7ee / #e9e2d3`；border 阶梯 `#ddd5c4 / #ece5d7 / #d4cbb9`；ink 阶梯 `#1a1815 / #45403a / #6b6458`。所有中性色带一点暖黄，不回到冷蓝灰；`--primary` 仍是 `#c92a2a`（白字 CTA `#c92a2a`/hover `#b32525`）。`ink-3` 在象牙白上 ≥4.5:1，11px meta 也达 AA。
 - `[已确认]` **主题开关只有一个**：`Page` 页头右侧的 `ThemeToggle`（`data-testid="theme-toggle"`，日/月图标，`aria-label` 说明下一步切到哪）；状态由 `ThemeProvider`（`@cyber/theme`）管理，存储键 `aspect-theme`，默认 `dark`，切换时同步 `<html class="dark">` 与 `color-scheme`。`web/index.html` 在首帧前读取同一键：保存为 `light` 时先移除 `.dark`，避免亮色用户看到一帧暗色；`theme-color` 为暗 `#0a0c10` / 亮 `#faf6ec` 两档。回归测试 `web/tests/theme-toggle.test.ts`。
+- `[已确认]` **浮置卡片一律纯色、无装饰渐变**：页头、Panel、会话工作面、项目卡与指标卡都用 `var(--card)`，侧栏品牌区也不再带 radial wash；渐变只允许出现在网格线、进度条与图例色带这类功能位置。回归测试 `web/tests/page-header.test.ts`。
 - `[已确认]` 语义色集合：success / warning / caution / info / review / ai / stopped。其中 `review`（teal）= 独立复核进行中；`stopped`（rose）= 显式停止，不是失败（`app.css:27-32`）。派生半透明一律 `color-mix(in oklab, <token> N%, transparent)`。
 - `[已确认]` 画布状态色映射：意图 running/pending/waiting/done/parked/stopped 与事实类型（vuln/cred/host/service/loot/artifact/note）各有独立色（`web/src/graph/palette.ts:49-98`）。
 - `[合法变体]` 选中态高亮三种形态按控件语义区分：导航当前页 = `aria-current` + 左侧 3px primary 条（`app.css:360-372`）；列表行选中 = `bg-primary/[0.09]` + 左侧 inset 2px primary（`web/packages/ui/src/list-row.tsx:28`）；tab 选中 = `bg-surface-3` + `shadow-soft`，**不用强调色**以保持 CTA 唯一强调（`web/src/components/TabBar.tsx:94-99`）。三类不可互换。

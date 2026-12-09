@@ -552,16 +552,15 @@ func TestSelectFacts(t *testing.T) {
 func TestTrackForPrefersAutoChannel(t *testing.T) {
 	track := func(string, context.CancelFunc) func() string { return func() string { return "track" } }
 	trackAuto := func(string, context.CancelFunc) func() string { return func() string { return "" } }
-	g := &Generator{Track: track, TrackAuto: trackAuto, autoRun: false}
-	if got := g.trackFor(); got == nil {
+	g := &Generator{Track: track, TrackAuto: trackAuto}
+	if got := g.trackFor(false); got == nil {
 		t.Fatal("手动运行应回落到 Track")
 	}
-	g.autoRun = true
-	if got := g.trackFor(); got == nil {
+	if got := g.trackFor(true); got == nil {
 		t.Fatal("自动运行应使用 TrackAuto")
 	}
 	g.TrackAuto = nil
-	if got := g.trackFor(); got == nil {
+	if got := g.trackFor(true); got == nil {
 		t.Fatal("TrackAuto 未配置时自动运行应回落到 Track")
 	}
 }

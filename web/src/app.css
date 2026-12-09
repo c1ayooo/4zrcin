@@ -367,10 +367,6 @@
     background: var(--surface-1);
   }
 
-  .zrcin-rail-brand {
-    background: radial-gradient(ellipse at top left, color-mix(in oklab, var(--primary) 11%, transparent), transparent 74%);
-  }
-
   .zrcin-nav-item[aria-current="page"] {
     background: color-mix(in oklab, var(--primary) 9%, var(--surface-2));
   }
@@ -386,9 +382,8 @@
   }
 
   .zrcin-page-header {
-    background: linear-gradient(115deg, color-mix(in oklab, var(--primary) 6%, var(--card)), var(--card) 48%);
+    background: var(--card);
   }
-
 
   /* The one card recipe: hairline border on a card tint, no stacked shadows. */
   .zrcin-panel {
@@ -431,7 +426,7 @@
   .zrcin-metric-cards > * {
     border: 1px solid var(--border);
     border-radius: var(--radius-xl);
-    background: linear-gradient(155deg, color-mix(in oklab, var(--surface-2) 46%, var(--card)), var(--card) 72%);
+    background: var(--card);
   }
 
   @media (width < 40rem) {
@@ -442,10 +437,6 @@
     .zrcin-fleet-metrics > :nth-child(n + 4) {
       grid-column: span 3;
     }
-  }
-
-  .zrcin-project-card {
-    background: linear-gradient(155deg, color-mix(in oklab, var(--surface-2) 59%, var(--card)), var(--card) 78%);
   }
 
   .zrcin-project-card:hover,

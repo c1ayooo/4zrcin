@@ -146,17 +146,11 @@ type Generator struct {
 	// Optional (nil): nothing rides. A returned error fails the run with the
 	// field named.
 	FenceExtensions func() ([]*anypb.Any, error)
-	// FactID 把报告限定为这一条漏洞事实（单漏洞自动报告）。空 = 整项目报告：
-	// 体例用 zrcin-report，提示词列全部结论；非空时体例换成 zrcin-vuln-report，
-	// 快照与证据只冻结目标事实，失败也只算目标那一份的失败。
-	FactID string
 	// OnAutoReady 只在**自动触发**的运行（StartVulnAuto / StartProjectAuto）
 	// 落盘后调用，同一 goroutine 内同步执行；手动发起的报告（操作员 API）
 	// 不经过它——自动报告的 wiki 推送编排挂这里，操作员手动出稿不被连带推送。
 	// 生成失败不调。
 	OnAutoReady func(Meta)
-	// autoRun 标记当前独占期内是否为自动触发的运行；与 FactID 同锁同生命周期。
-	autoRun bool
 
 	mu      sync.Mutex
 	running bool
@@ -164,8 +158,8 @@ type Generator struct {
 
 // trackFor 返回本次运行应使用的登记通道：自动运行优先 TrackAuto（暂停不
 // 取消，宿主接 TrackReviewRun 语义），手动/未配置时回落 Track。
-func (g *Generator) trackFor() func(runID string, cancel context.CancelFunc) func() string {
-	if g.autoRun && g.TrackAuto != nil {
+func (g *Generator) trackFor(auto bool) func(runID string, cancel context.CancelFunc) func() string {
+	if auto && g.TrackAuto != nil {
 		return g.TrackAuto
 	}
 	return g.Track
@@ -242,14 +236,6 @@ func (g *Generator) start(ctx context.Context, factID string, auto bool, onError
 		g.release()
 		return "", err
 	}
-	g.mu.Lock()
-	g.FactID, g.autoRun = factID, auto
-	g.mu.Unlock()
-	defer func() {
-		g.mu.Lock()
-		g.FactID, g.autoRun = "", false
-		g.mu.Unlock()
-	}()
 	run, err := g.prepareRun()
 	if err != nil {
 		g.release()
@@ -257,7 +243,11 @@ func (g *Generator) start(ctx context.Context, factID string, auto bool, onError
 	}
 	go func() {
 		defer g.release()
-		if _, err := g.generate(ctx, run); err != nil && onError != nil {
+		// factID/auto 作为参数随这次运行走：曾经用共享字段+defer 复位，
+		// start 返回即复位、goroutine 才开始跑，TrackAuto 的选择永远落空——
+		// 自动报告全部错走会被暂停取消的通道（真实事故）。
+		_, err := g.generate(ctx, run, factID, auto)
+		if err != nil && onError != nil {
 			onError(err)
 		}
 	}()
@@ -273,7 +263,7 @@ func (g *Generator) Generate(ctx context.Context) (Meta, error) {
 	if err != nil {
 		return Meta{}, err
 	}
-	return g.generate(ctx, run)
+	return g.generate(ctx, run, "", false)
 }
 
 func (g *Generator) prepareRun() (model.Run, error) {
@@ -305,7 +295,7 @@ func (g *Generator) prepareRun() (model.Run, error) {
 	return g.Store.AddRun(model.Run{Node: nodeID, Purpose: "report"})
 }
 
-func (g *Generator) generate(ctx context.Context, run model.Run) (Meta, error) {
+func (g *Generator) generate(ctx context.Context, run model.Run, factID string, auto bool) (Meta, error) {
 	fail := func(reason string) {
 		now := time.Now()
 		_, _ = g.Store.UpdateRun(run.ID, func(r *model.Run) {
@@ -345,7 +335,7 @@ func (g *Generator) generate(ctx context.Context, run model.Run) (Meta, error) {
 	}()
 
 	facts := reportable(db.Facts)
-	facts, err = selectFacts(facts, g.FactID)
+	facts, err = selectFacts(facts, factID)
 	if err != nil {
 		fail(err.Error())
 		return Meta{}, err
@@ -372,8 +362,8 @@ func (g *Generator) generate(ctx context.Context, run model.Run) (Meta, error) {
 		Findings:     len(facts),
 		RunID:        run.ID,
 	}
-	if g.FactID != "" {
-		meta.VulnRef = g.FactID
+	if factID != "" {
+		meta.VulnRef = factID
 	}
 	if err := writeMeta(dir, meta); err != nil {
 		fail(err.Error())
@@ -407,7 +397,7 @@ func (g *Generator) generate(ctx context.Context, run model.Run) (Meta, error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	settle := func() string { return "" }
-	if track := g.trackFor(); track != nil {
+	if track := g.trackFor(auto); track != nil {
 		settle = track(run.ID, cancel)
 	}
 	if g.Timeout > 0 {
@@ -429,7 +419,7 @@ func (g *Generator) generate(ctx context.Context, run model.Run) (Meta, error) {
 	if runErr == nil {
 		skillName := skills.Report
 		prompt := BuildPrompt(len(facts), scope)
-		if g.FactID != "" {
+		if factID != "" {
 			skillName = skills.VulnReport
 			prompt = BuildSinglePrompt(scope)
 		}
@@ -528,7 +518,7 @@ func (g *Generator) generate(ctx context.Context, run model.Run) (Meta, error) {
 	}
 	finished = true
 	recordRun(model.RunDone, "")
-	if g.autoRun && g.OnAutoReady != nil {
+	if auto && g.OnAutoReady != nil {
 		g.OnAutoReady(meta)
 	}
 	return meta, nil

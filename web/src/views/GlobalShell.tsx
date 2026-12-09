@@ -16,9 +16,10 @@ import { ConsoleRail } from '@/components/ConsoleRail'
 import { PageSkeleton } from '@/components/PageSkeleton'
 import { SideNav } from '@/components/SideNav'
 import { api, gotoProject } from '@/lib/api'
-import { useConsoleLocation, useLoad } from '@/lib/hooks'
+import { useConsoleLocation, useLoad, usePoll } from '@/lib/hooks'
 import { navigate } from '@/lib/navigation'
 import { pageTitle } from '@/lib/page-title'
+import { mostRecentlyActiveProject } from '@/lib/project-activity'
 import { createPrefetchRegistry } from '@/lib/prefetch'
 
 // The instance view: the fleet 态势 page, projects, the shared vulnerability
@@ -87,7 +88,10 @@ export function GlobalShell() {
   // instance returns nothing until it is fixed; `null` is the healthy answer, a
   // missing field is an older build and renders nothing rather than guessing.
   const quarantine = projects.data?.vuln_library_quarantine ?? null
-  const first = list[0]
+  // 侧栏底部的「进入项目」跟着最近有运行活动的项目走：实例快照给出正在跑的
+  // run 和最近一次 run 的时间；快照还没到就退回索引第一个，按钮不闪也不消失。
+  const fleet = usePoll(api.fleet, 30000)
+  const entryProject = mostRecentlyActiveProject(list, fleet.data?.projects ?? [])
 
   // The tab names the instance page. No "全局" prefix: this shell *is* the
   // instance, and the project pages are the ones that need disambiguating.
@@ -107,12 +111,12 @@ export function GlobalShell() {
       <span className="sr-only" role="status" aria-live="polite">
         已打开{GLOBAL_NAV.find((item) => item.id === view)?.label}页面
       </span>
-      <ConsoleRail title="全局控制台" active={view} footer={first ? (
-        <Button variant="outline" className="h-auto w-full justify-start gap-2 px-2.5 py-2 text-left" aria-label={`进入项目 · ${first.name}`} title={first.name} onClick={() => gotoProject(first.id)}>
+      <ConsoleRail title="全局控制台" active={view} footer={entryProject ? (
+        <Button variant="outline" className="h-auto w-full justify-start gap-2 px-2.5 py-2 text-left" aria-label={`进入项目 · ${entryProject.name}`} title={entryProject.name} onClick={() => gotoProject(entryProject.id)}>
           <Waypoints aria-hidden="true" className="size-4 shrink-0 text-ink-3" />
           <span className="grid min-w-0 flex-1">
             <span className="text-[11px] text-ink-3">进入项目</span>
-            <span className="truncate text-caption">{first.name}</span>
+            <span className="truncate text-caption">{entryProject.name}</span>
           </span>
           <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0 text-ink-3" />
         </Button>
