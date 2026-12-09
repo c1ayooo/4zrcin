@@ -106,6 +106,9 @@ func EntityForFact(f shellmodel.Fact) (model.Entity, bool) {
 		if entity, err := classifyHost(title); err == nil {
 			return entity, true
 		}
+		// A host fact titled `host:port` is an open port the model filed
+		// under host: it mirrors as the service it describes.
+		fallthrough
 	case "service":
 		if host, port, ok := splitHostPort(title); ok {
 			if entity, err := model.NewOtherService(domainPart(host), ipPart(host), port, ""); err == nil {

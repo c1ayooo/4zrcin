@@ -133,3 +133,29 @@ func TestHookFailureNeverFailsFactWrite(t *testing.T) {
 		t.Fatalf("counters mirrored=%d failed=%d, want 0/1", svc.Mirrored(), svc.Failed())
 	}
 }
+
+// 模型常把一个开放端口声明成 host 事实、标题写成 `域名:端口`（线上数据：
+// "accountclaw.cn:443"）。那是看到一个服务，按服务镜像；只认纯 IP 与纯域名时
+// 这类事实全部被跳过，资产库里少掉这些端口。
+func TestEntityForFactHostFactTitledHostPortIsAService(t *testing.T) {
+	for _, title := range []string{"accountclaw.cn:443", "10.0.0.5:8080", "[2606:4700::1]:443"} {
+		entity, ok := EntityForFact(fact("host", title, 1))
+		if !ok {
+			t.Fatalf("EntityForFact(host %q) skipped the fact", title)
+		}
+		service, isService := entity.(*model.Service)
+		if !isService {
+			t.Fatalf("EntityForFact(host %q) = %T, want a service", title, entity)
+		}
+		if service.Port() == 0 {
+			t.Fatalf("EntityForFact(host %q) lost the port: %+v", title, service)
+		}
+	}
+	// 没有端口的 host 事实仍是主机；带说明文字的标题仍不镜像。
+	if entity, ok := EntityForFact(fact("host", "wia.example.com", 1)); !ok || entity.Type() == model.TypeService {
+		t.Fatalf("a bare host title = %v, %t; want a host entity", entity, ok)
+	}
+	if _, ok := EntityForFact(fact("host", "wia.example.com CNAME 至 yundunwaf2", 1)); ok {
+		t.Fatal("a prose title became an asset")
+	}
+}
