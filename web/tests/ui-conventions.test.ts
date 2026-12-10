@@ -208,6 +208,16 @@ test('页级 tab 位于页头下方、滚动体之外', () => {
   assert.ok(!settings.includes('\n   <SettingsTabs tab={tab} onTab={setTab} />'))
 })
 
+test('横向表格容器不叠加 zrcin-scroll，避免吞掉页面纵向滚轮', () => {
+  // 失败原因：规则表格外层同时写了 `zrcin-scroll` 与 `overflow-x-auto`。
+  // overflow-x:auto 会让 overflow-y 的计算值也成为 auto，而 .zrcin-scroll 的
+  // overscroll-behavior:contain 把滚轮锁在这个没有纵向溢出的内层容器里，页面
+  // 就不再响应鼠标滚轮。边界：只禁止横向-only 容器叠加该滚动区类；真正的纵向
+  // 增长滚动区仍应使用 .zrcin-scroll。
+  const offenders = files.filter((file) => readFileSync(file, 'utf8').includes('zrcin-scroll overflow-x-auto'))
+  assert.deepEqual(offenders.map(rel), [])
+})
+
 test('窄屏操作员提醒上移：断点与态势页窄屏判定一致', () => {
   // 失败原因：提醒原本固定在右下角，390/375 与 768 竖屏下压住态势页底部统计；
   // 只按 640px 收口会漏掉 768×1024（宽高比 0.75，仍是窄屏）。

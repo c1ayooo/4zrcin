@@ -695,7 +695,7 @@ export function GitHub({ tab, onTab }: { tab: GithubTab; onTab: (tab: GithubTab)
             action={<Button size="sm" variant="outline" disabled={busy} onClick={openCreate}>新建查询</Button>}
           />
         ) : (
-          <div className="zrcin-scroll overflow-x-auto">
+          <div className="overflow-x-auto">
             <div className="min-w-[900px]">
               <div className={`${QUERY_GRID} border-b border-hairline px-4 py-2 text-meta text-ink-3`}>
                 <span>名称</span>
@@ -816,7 +816,7 @@ export function GitHub({ tab, onTab }: { tab: GithubTab; onTab: (tab: GithubTab)
               : undefined}
           />
         ) : (
-          <div className="zrcin-scroll overflow-x-auto">
+          <div className="overflow-x-auto">
             <div className="min-w-[1120px]">
               <div className={`${FINDING_GRID} border-b border-hairline px-4 py-2 text-meta text-ink-3`}>
                 <span>级别</span>
@@ -1005,7 +1005,7 @@ export function GitHub({ tab, onTab }: { tab: GithubTab; onTab: (tab: GithubTab)
               : <Button size="sm" variant="outline" disabled={ruleBusy} onClick={openRuleCreate}>新建规则</Button>}
           />
         ) : (
-          <div className="zrcin-scroll overflow-x-auto">
+          <div className="overflow-x-auto">
             <div className="min-w-[880px]">
               <div className={`${RULE_GRID} border-b border-hairline px-4 py-2 text-meta text-ink-3`}>
                 <span>启用</span>

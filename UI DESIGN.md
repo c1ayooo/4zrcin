@@ -35,7 +35,7 @@
 
 - `[已确认]` **动效预算（2026-12-10 登记新例外）**：页面 body、panel、行、卡片、通知原地出现，不做入场淡入/错峰上浮/扫描线/呼吸光晕。保留的动效只有：进行中状态反馈、图谱画布自身动效、以及侧栏切换视图时新挂载工作区的 140ms opacity 入场（`.zrcin-view-enter`；`@starting-style` 触发，无 keyframe、不改几何、骨架不参与、reduced-motion 关闭）。
 - `[已确认]` **导航提交瞬时**：不使用 View Transitions，页面切换仍是同步 `navigate()`；视觉入场只发生在新页面挂载后，不把快照/等待插进点击路径（`web/src/lib/navigation.ts:10-33`）。
-- `[已确认]` **窗口本身永不滚动**：`html/body/#root` 为 `overflow:hidden` + `overscroll-behavior:none`，滚动区域全部在页面/面板内部，且增长型滚动区用 `.zrcin-scroll`（stable gutter + contain）（`app.css:267-293`、`app.css:552-561`）。
+- `[已确认]` **窗口本身永不滚动**：`html/body/#root` 为 `overflow:hidden` + `overscroll-behavior:none`，滚动区域全部在页面/面板内部，且增长型滚动区用 `.zrcin-scroll`（stable gutter + contain）（`app.css:267-293`、`app.css:552-561`）。纯横向表格容器不加 `.zrcin-scroll`：`overflow-x:auto` 会让 `overflow-y` 计算值也变成 `auto`，叠加 `contain` 后鼠标滚轮停在表格上被内层容器吞掉，页面纵向滚动失效。
 - `[已确认]` **键盘可见环全局统一**：`focus-visible` 走 `app.css:305-308` 的全局 outline（2px、ring 色 70% 透明、offset 2px）；组件内不需要重复写 outline，只有当组件改用 Radix ring 写法时才自管（现状见 §14 冲突 6）。
 - `[已确认]` **文字最小 12px**：正文不低于 13px；12px 仅用于 mono meta（ID、计数）与 badge；任何渲染不得小于 12px（`app.css` 的 `@theme inline` 字号 ramp）。现状违规登记见 §14 冲突 4。
 - `[已确认]` **非目标**：不做营销页/插画体系；不引入第二套图标库；不做路由库（URL 即状态，见 §12）；不做页面级权限门（见 §8.5）。
