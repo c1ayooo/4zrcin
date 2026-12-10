@@ -41,6 +41,7 @@ import {
   useConfirm,
 } from '@cyber/ui'
 import { Page, Panel } from '@/components/Page'
+import { TabBar, type TabItem } from '@/components/TabBar'
 import { DataError } from '@/components/DataError'
 import { SearchField } from '@/components/SearchField'
 import { api } from '@/lib/api'
@@ -87,6 +88,17 @@ const AUDIT_LEVEL: Record<GithubAuditResult['level'], { label: string; variant: 
   dangerous: { label: '危险', variant: 'danger' },
   pending: { label: '待定', variant: 'muted' },
 }
+
+// One page, three views: 情报 opens first because that is why the operator
+// comes here; configuration and rules stay one click away instead of pushing
+// the lead list below a long scroll. The ids are URL state (`?tab=`).
+export type GithubTab = 'intel' | 'rules' | 'settings'
+
+export const GITHUB_TABS: readonly TabItem<GithubTab>[] = [
+  { id: 'intel', label: '情报' },
+  { id: 'rules', label: '规则' },
+  { id: 'settings', label: '设置' },
+]
 
 const QUERY_GRID =
   'grid grid-cols-[minmax(120px,1fr)_minmax(180px,1.6fr)_72px_44px_96px_104px_minmax(120px,1fr)_52px_108px] items-center gap-3'
@@ -143,7 +155,7 @@ function candidateLabel(candidate: GithubConnectionCandidate): string {
   return `${candidate.kind} ${user}${candidate.host}:${candidate.port}${database}`
 }
 
-export function GitHub() {
+export function GitHub({ tab, onTab }: { tab: GithubTab; onTab: (tab: GithubTab) => void }) {
   // 运行状态和统计要跟着后台巡检走：轮询 meta，其余三块在动作后显式刷新。
   const meta = usePoll(api.githubMeta, 5000)
   const queries = useLoad(api.githubQueries, [])
@@ -647,9 +659,18 @@ export function GitHub() {
         </Callout>
       )}
 
-      {/* A. 查询 */}
-      <Panel
-        title="查询"
+      <TabBar tabs={GITHUB_TABS} tab={tab} onTab={onTab} ariaLabel="GitHub 情报" panelId="github-panel" />
+      <div
+        id="github-panel"
+        role="tabpanel"
+        aria-labelledby={`github-panel-tab-${tab}`}
+        className="flex min-w-0 flex-col gap-4"
+      >
+        {tab === 'settings' && (
+          <>
+            {/* A. 查询 */}
+            <Panel
+              title="查询"
         extra={(
           <span className="flex items-center gap-2">
             <span className="text-caption text-ink-3">{queryList.length} 条</span>
@@ -721,11 +742,14 @@ export function GitHub() {
             </div>
           </div>
         )}
-      </Panel>
-
-      {/* B. 线索 */}
-      <Panel
-        title="线索"
+            </Panel>
+          </>
+        )}
+        {tab === 'intel' && (
+          <>
+            {/* B. 线索 */}
+            <Panel
+              title="线索"
         extra={(
           <span className="text-caption text-ink-3">
             已显示 {rows.length} / {total}
@@ -864,11 +888,14 @@ export function GitHub() {
             </Button>
           </div>
         )}
-      </Panel>
-
-      {/* C. 令牌池 */}
-      <Panel
-        title="令牌池"
+            </Panel>
+          </>
+        )}
+        {tab === 'settings' && (
+          <>
+            {/* C. 令牌池 */}
+            <Panel
+              title="令牌池"
         extra={<span className="text-caption text-ink-3">{tokens.data?.count ?? tokenItems.length} 个令牌</span>}
         bodyClassName="p-0"
       >
@@ -919,11 +946,14 @@ export function GitHub() {
             })}
           </div>
         )}
-      </Panel>
-
-      {/* D. 检测规则 */}
-      <Panel
-        title="检测规则"
+            </Panel>
+          </>
+        )}
+        {tab === 'rules' && (
+          <>
+            {/* D. 检测规则 */}
+            <Panel
+              title="检测规则"
         extra={(
           <span className="flex items-center gap-2">
             <span className="text-caption text-ink-3">{enabledRuleCount} / {ruleList.length} 启用</span>
@@ -1022,11 +1052,11 @@ export function GitHub() {
             </div>
           </div>
         )}
-      </Panel>
-
-      {/* E. 设置 */}
-      {settings && (
-        <Panel title="设置">
+            </Panel>
+          </>
+        )}
+        {tab === 'settings' && settings && (
+          <Panel title="设置">
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="flex items-center gap-3">
               <Switch
@@ -1052,8 +1082,9 @@ export function GitHub() {
               </Button>
             </div>
           </div>
-        </Panel>
-      )}
+          </Panel>
+        )}
+      </div>
 
       {draft && (
         <QueryDialog

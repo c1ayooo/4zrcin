@@ -21,6 +21,7 @@ import { useConsoleLocation, useLoad, usePoll } from '@/lib/hooks'
 import { navigate } from '@/lib/navigation'
 import { pageTitle } from '@/lib/page-title'
 import { mostRecentlyActiveProject } from '@/lib/project-activity'
+import type { GithubTab } from '@/views/GitHub'
 import { createPrefetchRegistry } from '@/lib/prefetch'
 
 // The instance view: the fleet 态势 page, projects, the shared vulnerability
@@ -40,6 +41,10 @@ const GLOBAL_NAV = [
 ] as const
 
 type GlobalView = (typeof GLOBAL_NAV)[number]['id']
+
+// GitHub 情报页自己的三个 tab 也走 `?tab=`（与项目壳合并页一致）。这里只留 id
+// 名单，不从懒加载的视图里引入运行时值，否则会把整页提前拉进外壳包。
+const GITHUB_TAB_IDS = ['intel', 'rules', 'settings'] as const satisfies readonly GithubTab[]
 
 // One loader per page, used twice: `lazy` renders it and the hover prefetch
 // starts it early. Keeping a single definition means the chunk the rail warms
@@ -83,6 +88,8 @@ export function GlobalShell() {
       ? 'vulns'
       : 'fleet'
   const view: GlobalView = initialView
+  // 情报是默认落点；显式 ?tab= 只在合法 id 内生效，坏参数退回默认而不是空页。
+  const githubTab: GithubTab = GITHUB_TAB_IDS.find((id) => id === initialParams.get('tab')) ?? 'intel'
   // The index carries both the projects that loaded and the data-root
   // directories that did not: one request, and the page can say which project is
   // missing instead of quietly showing a shorter list.
@@ -107,6 +114,11 @@ export function GlobalShell() {
 
   function select(next: GlobalView) {
     navigate(`/g/?view=${next}`)
+  }
+
+  // Tab 点击只换 URL：外壳随 location 重渲染，视图与滚动位置一起落到新 tab。
+  function selectGithubTab(next: GithubTab) {
+    navigate(`/g/?view=github&tab=${next}`)
   }
 
   return (
@@ -187,7 +199,7 @@ export function GlobalShell() {
             ) : view === 'rules' ? (
               <Rules />
             ) : view === 'github' ? (
-              <GithubView />
+              <GithubView tab={githubTab} onTab={selectGithubTab} />
             ) : view === 'notifications' ? (
               <Notifications />
             ) : (
