@@ -1,196 +1,541 @@
 # 4zrcin
 
-4zrcin 是面向授权渗透测试的平台：指挥官与执行者两个自主 agent 在操作员给定的授权范围内规划并执行渗透测试，操作员负责边界、关键决定与结果验收。平台不预设打法——侦察什么、怎么验证、是否利用，由模型按现场判断；4zrcin 负责把真实工具跑起来、把过程变得可见、把结论留成可复核的记录。
+4zrcin 是面向**已授权**渗透测试的自主平台。操作员给出授权边界与验收标准，指挥官与执行者两个同级模型在真实目标上规划、执行并留下可复核的记录；控制台负责监督、审批与交付。
 
-它采用单账号、单实例、多项目部署，由 Go 控制面、Web 控制台和独立的 harness 宿主组成。
+平台不预设打法：侦察什么、怎么验证、是否利用，由模型按现场判断。4zrcin 只负责三件事——把现场变得可见、把证据留住、提供停手线。
 
-> 当前为 0.x 版本。接口与账本格式仍可能变化。升级前请备份实例数据，并核对[账本兼容规则](docs/01-architecture.md#9-兼容与验证边界)。
+它按**单实例、单操作员账号、多项目**部署：一个 Go 控制面进程承载 API、调度、账本与控制台，harness 宿主（Hub 与 scan 节点）承载模型会话与工具。
 
-## 它怎么工作
+> 当前为 0.x 版本，接口与账本格式仍可能变化。升级前备份实例数据，并核对[账本兼容规则](docs/01-architecture.md#9-兼容与验证边界)。
 
-一次渗透测试由一个项目承载。操作员写下起点（已知信息与范围）、终点（验收标准）和内置约束（授权范围、禁止动作、时间窗口）。指挥官读这三份文档的原文；执行者每轮拿到的是内置约束的原文与本轮指派，起点与终点的原文不进执行者的上下文，只告诉它本轮的目标与验收标准。
+## 目录
 
-- **指挥官**读取项目文档、账本与未决事项，把下一批可独立验收的意图登记下来，可以派发、改写或停放。
-- **执行者**在真实目标上使用宿主提供的工具执行意图；可以照做、换路或上报，也可以把值得独立开展的工作直接登记为下一步意图。意图是计划中的下一步，不是逐步指令。
-- **看门狗**负责存活检查、取消失联运行、账本对账和控制面重启后的恢复。
-- **操作员**在控制台监督运行、暂停或停止项目、处理工具审批与人工请求，并在最后验收结论。
+- [1. 三个实体与两种角色](#1-三个实体与两种角色)
+- [2. 一次渗透测试怎么走](#2-一次渗透测试怎么走)
+- [3. 能力边界](#3-能力边界)
+- [4. 架构总览](#4-架构总览)
+- [5. 仓库结构与同级依赖](#5-仓库结构与同级依赖)
+- [6. 构建与启动](#6-构建与启动)
+- [7. 控制台](#7-控制台)
+- [8. 关键机制](#8-关键机制)
+- [9. 实例目录、备份与安全](#9-实例目录备份与安全)
+- [10. 开发与检查](#10-开发与检查)
+- [11. 维护命令](#11-维护命令)
+- [12. 文档索引](#12-文档索引)
+- [13. 许可与第三方](#13-许可与第三方)
 
-执行者之间、执行者与指挥官之间通过 IOA 直接通信；交接沿用原意图，带走已归档的输入、事实与证据引用。
+## 1. 三个实体与两种角色
 
-操作员也可以在会话页直接和指挥官对话：指挥官以助手身份给出意图建议，逐条确认后才进入待派发队列。
+平台只有三个业务实体，代码、提示词与界面文案都用同一套词：
 
-## 能力
+| 实体 | 含义 |
+| --- | --- |
+| 意图 | 可独立验收的一项工作；是计划中的下一步，不是逐步指令 |
+| 事实 | 有稳定 ID、断言版本与来源引用的记录；可更正，可撤回 |
+| 线索 | 需要进一步验证的观察或判断；不是事实，不进项目账本 |
 
-工具链由 harness 宿主（Hub + scan）提供，具体可用工具取决于部署与授权范围：
+两种角色是**同级决策模型**：
+
+- **指挥官**读取项目三份文档的原文（起点、终点、内置约束）、账本与未决事项，登记可独立验收的意图，并派发、改写或停放它们。操作员在会话页与它对话时，它以助手身份给出意图建议。
+- **执行者**拿到内置约束原文与本轮指派，在真实目标上使用宿主工具执行意图。它可以照做、改造、换路或上报；也可以把值得独立开展的工作直接登记为待派发意图。登记是计划与痕迹，不产生执行授权，起跑仍走显式派发。
+
+派发给执行者的意图只说明「这一步要做什么、怎样算完成」，不规定怎么打。完成与否以验收标准为准，平台不校验执行者是否照做。
+
+**约束只来自两处**：项目三份核心文档的原文及其机器可读形式（范围规则表与实例红线），以及操作员开启的审批模型（工具审批、JEV、LLM 裁判）。审批只放行被拦的单次调用，不改写授权边界。
+
+## 2. 一次渗透测试怎么走
+
+1. **建立边界**。新建项目，写下起点（已知信息与范围）、终点（验收标准）与内置约束（授权范围、禁止动作、时间窗口）。范围规则表、出口代理、运行窗口与 WAF 识别在项目设置页维护。
+2. **规划与派发**。指挥官读取文档与账本，登记意图；显式派发后，执行者在同一事务里认领并创建运行。挂载事实在认领时冻结断言版本。
+3. **执行与协作**。执行者在真实目标上运行，提交事实与原始证据；执行者之间、执行者与指挥官之间通过 IOA 直接通信，交接沿用原意图与已归档的进展。看门狗负责存活检查、取消失联运行、账本对账与重启恢复。
+4. **监督与人工介入**。操作员在控制台看事件流、处理工具审批与操作员请求、接手登录材料与浏览器会话；必要时暂停项目、停止运行或改写未派发的意图。
+5. **复核与交付**。需要独立核验时由操作员发起，记录绑定断言版本但不改变事实；报告页先预检再生成；项目可导出为 `.twproj`。
+
+控制台对话是另一条入口：操作员直接对指挥官说话，回合是 `purpose=console` 的普通运行，产出的意图建议落成 `draft`，逐条确认（adopt）后才进入待派发队列。确认只作用于这条建议路径；决策轮登记的意图、执行者自主登记、工具审批与终点判定都不经它。
+
+## 3. 能力边界
+
+**宿主提供**（harness 的 Hub 与 scan，可用集合取决于部署与授权）：
 
 - 资产与攻击面侦察、指纹识别、服务与目录发现；
 - 漏洞验证与可利用性验证，PoC 在授权范围内执行；
-- 浏览器交互、终端命令、HTTP 流量捕获与观测。
+- 浏览器交互、终端命令、HTTP 流量捕获与观测；
+- 源码审计执行器 `cyber-audit`（工具包内置 rg、ast-grep、osv-scanner，运行期不联网下载）。
 
-平台自身提供：
+**平台自身提供**：
 
-- 证据原件留存、结论记录与渗透测试报告交付；
-- 意图、事实与证据的账本，独立核验记录，项目导出为 `.twproj`；
-- 实例级规则库（指纹、POC、字典，保存后节点热重载）、GitHub 规则源同步，并镜像到远端节点；
-- 实例级世界知识（内置、GitHub 知识源热更新与本实例发布三层），条目源自 `templates@4z/kb`，支持构建期全量拉取与运行期同步；
-- 范围围栏：项目范围规则表、实例红线与每会话出口代理，随每一轮下发给节点；影子模式的规则只打「范围内外」的标，不拦截；
-- 操作员直接下发的扫描作业：Hub 挑扫描节点执行，可查进度、取消、把产物拉回并导入为资产；
-- 节点管理：本地与远端 scan 节点接入；不共享案例目录的节点以输入播种与证据回传工作；Hub 会话列表与删除、子会话查看与停止；
-- 捕获流量带范围判定与蜜罐标记，蜜罐命中落成账本线索；
-- 节点上 JEV 经验库（判断与反射）的只读视图；
-- 漏洞入库与节点异常的通道通知（钉钉、飞书、企业微信、Telegram、邮件、Webhook）；
-- 多账号的模型连接链，某个账号被拒或额度耗尽时按链切换；
-- 受管 webshell 台账与远程 SSH / 数据库操作的 HTTP 接口。
+| 能力 | 入口 / 形态 |
+| --- | --- |
+| 意图、事实、证据、回执、目标、持续指令、项目文档修订的账本 | 每项目一份 SQLite；WAL + FULL 同步；同项目提交串行 |
+| 证据原件留存、结论记录、报告预检 / 生成 / 下载、复现包、修复后复测 | 证据页、报告页；`retest` 辅助运行 |
+| 独立核验记录 | 绑定事实断言版本的追加记录，不设事实状态、不拦派发 |
+| 范围围栏 | 项目范围规则表 + 实例红线 + 每会话出口代理；判定可选记录、转人工或拦截，影子规则只打标 |
+| 资产库 | 项目所属实体索引（`<项目>/assets/assets.db`），事实单向镜像；查询语言、单位归属、候选先评估再入队 |
+| 规则库 | 内置、本实例与执行者生成三层规则文件（指纹、POC、字典、spray、extract、workflow 等）；保存后节点热重载，可镜像到远端节点 |
+| 世界知识 | 内置 < 远端 < 本实例三层合并；构建期拉取与运行期同步 |
+| GitHub 情报 | 实例级巡检公开代码、仓库、提交、议题与用户，命中保存为线索；检测规则、令牌池、隔离与审计门 |
+| 通知中心 | 钉钉、飞书、企业微信、Telegram、邮件、Webhook；通道级事件选择与自动报告 |
+| 工具审批 | 工具审批、JEV 与 LLM 裁判三档；审批记录可在决策页查看 |
+| 运行控制 | 运行窗口到点暂停、模型异常暂停与通知、WAF 识别与出站减速 |
+| 节点管理 | 本地与远端 scan 节点接入；不共享案例目录的节点按输入播种与证据回传工作 |
+| 扫描作业 | Hub 挑节点执行，可查进度、取消、拉回产物并导入为资产 |
+| 模型连接链 | 连接 + Key 链，按故障类型冷却与切换；项目页头可手动切换 |
+| 受管 webshell 台账与远程操作 | SSH / 数据库连接的 HTTP 面；凭据封存，命令走独立通道 |
 
-平台不内置固定攻击剧本，也不保证发现特定漏洞。结果取决于目标、授权范围与模型在现场的判断。
+平台**不内置固定攻击剧本**，不保证发现特定漏洞，也不把协议测试等同于真实渗透效果。
 
-## 架构总览
+## 4. 架构总览
 
 ```mermaid
 flowchart LR
     Operator["操作员"] --> Console["Web 控制台"]
     Console -->|"HTTP API · SSE"| Server["Go 控制面"]
-    Server <-->|"项目状态与事实版本"| Ledger[("项目账本 · SQLite")]
-    Server <-->|"证据原件与会话材料"| Workspace[("项目工作区")]
-    Server <-->|"会话状态与运行事件"| Host["harness 宿主 · Hub / scan"]
+    Server <-->|"意图 / 事实 / 证据 / 运行状态"| Ledger[("项目账本 · SQLite")]
+    Server <-->|"原件与会话材料"| Workspace[("项目工作区 · cases / runs")]
+    Server <-->|"会话、事件与工具调用"| Host["harness 宿主 · Hub + scan + audit"]
+    Server <-->|"消息与投影"| IOA[("IOA")]
+    Host <--> Nodes["远端 scan 节点"]
 ```
 
-组件职责、授权边界与数据流向见[核心架构](docs/01-architecture.md)。账本事务、证据核验、通信记录和离线修复见[关键机制详解](docs/02-key-mechanisms.md)。
-
-## 控制台
-
-实例首次启动时在浏览器打开 `/setup` 创建管理账号，之后经 `/login` 登录。项目内的入口：
-
-| 需要查看或处理的内容 | 入口 |
+| 组件 | 职责 |
 | --- | --- |
-| 关键指标、意图链路树、模型用量；底部的统一下发框 | 概览 |
-| 当前意图及关联的事实、证据 | 图谱 |
-| 起点、终点与内置约束三份文档；项目范围规则表与每会话出口代理 | 项目文档 |
-| 指挥官对话（意图建议与确认，可贴图片附件）、每个意图的执行会话与事件流；执行会话里可查看和停止在跑的子会话 | 运行 |
-| 登录材料与浏览器接管：执行者需要扫码或验证码时在这里接手；人工操作请求在这里处理 | 访问与交接 |
-| 原始证据和关联材料 | 证据 |
-| 执行轮观察到的 HTTP 请求与响应，带范围围栏判定（影子判定单独可筛）与蜜罐标记 | 证据 → HTTP 流量 |
-| 按主机与端口阅读的服务清单（蜜罐命中带标记）；按服务器上的文件路径导入 harness 扫描结果（gogo / neutron）或 HAR | 证据 → 资产 |
-| 本项目的漏洞事实，可整批排入核验 | 漏洞 |
-| 打法条目：按状态与标签筛选，可退役、归档；节点上 JEV 经验库（判断与反射）的只读列表 | 战场知识 |
-| 渗透测试报告的预检、生成与下载 | 报告 |
-| 指挥官每轮的决策记录；它的笔记在「决策 → 记忆」 | 决策 |
-| 节点与接入（含 Hub 自报状态与自带界面入口）、Hub 全量会话与删除、宿主终端与 REPL、宿主注册的能力与本机工具文件、扫描作业（提交、进度、取消、产物拉回与导入为资产） | 执行环境 |
+| Go 控制面 `cmd/zrcin` | 项目、账本、调度、指挥官 / 执行者运行编排、HTTP API、嵌入的控制台、SSE、看门狗 |
+| Web 控制台 `web/` | 项目壳（`/p/<id>/`）与实例壳（`/g/`）；只消费 API，不持有业务状态 |
+| 项目账本 | 意图、运行、事实断言、证据、回执、笔记、目标、持续指令、外部动作、操作员请求、打法、webshell 台账与文档修订；消息不在这里 |
+| 项目工作区 | 证据原件、案例目录、运行材料、授予执行者的本轮指派与知识副本 |
+| harness 宿主 | 模型会话与工具执行；Hub 管理会话，scan 执行扫描，audit 做第三方内容审计 |
+| IOA | 消息、收件箱与交接的唯一原文；账本不保存消息副本 |
+| 远端节点 | 独立 scan 执行位置；按范围与审批边界工作，不共享案例目录时按播种 / 回传协作 |
 
-跨项目的入口：
+控制面默认监听 `127.0.0.1:8080`；本机 Hub 默认 `127.0.0.1:18766`（被占用时换空闲端口）。控制台维持一条项目级 SSE 连接（`/api/ioa/stream`），连接、重连与投影变化时发送最近 500 条消息快照。
 
-| 内容 | 入口 |
+组件职责、授权边界与数据流见的[核心架构](docs/01-architecture.md)；账本事务、证据核验、通信记录与离线修复见[关键机制详解](docs/02-key-mechanisms.md)。
+
+## 5. 仓库结构与同级依赖
+
+### 5.1 本仓库
+
+| 路径 | 内容 |
 | --- | --- |
-| 所有项目的运行与指挥官进度 | 态势 |
-| 新建、导入、导出与删除项目 | 项目 |
-| 实例共享的知识条目、晋升候选与 GitHub 知识源同步 | 世界知识 |
-| 实例级漏洞库（项目删除后保留） | 漏洞库 |
-| 规则库与规则源同步 | 规则库 |
-| 通知通道与投递历史 | 通知中心 |
-| 模型连接（文件值与 Hub 实际生效值并排、测试连接）、裁判与工具审批、实例红线、观测导出、可选工具组、技能库、工具 API 网关、出口状态、扩展工具、流量捕获、测绘源、复核与报告并发、各项目的运行参数、账号 | 设置 |
+| `cmd/zrcin` | 控制面入口：项目、账本、调度、决策者、HTTP API、嵌入控制台 |
+| `cmd/zrcin-gate` | 本地门禁的唯一实现（构建、静态检查、测试、前端、嵌入产物、文档、harness、二进制、清单） |
+| `cmd/zrcin-repair` | 离线修复单个意图的交接游标与未完成入账，默认只预览 |
+| `cmd/zrcin-kb-fetch` | 从 `templates@4z/kb` 拉取世界知识到构建暂存 |
+| `cmd/zrcin-manifest` | 只生成构建清单，不跑检查 |
+| `cmd/zrcin-report-eval` | 对隔离实例跑报告质量评测 |
+| `cmd/zrcin-metrics` | 计算项目目录的纵向与能力使用指标 |
+| `cmd/ledger` | 对离线账本重建全文与关系索引 |
+| `cmd/redact-logs` | 清理历史运行日志中可能残留的凭据 |
+| `cmd/tmpsession` | 本地临时会话令牌助手（读实例 `jwt.key`，不输出密钥） |
+| `cmd/aopspike` | AOP 协议试跑探针 |
+| `internal/` | 服务端实现：`api`、`ledger`、`project`、`lifecycle`、`decider`、`executor`、`board`、`collab`、`host`、`node`、`verifier`、`report`、`assets`、`ghmonitor`、`kb`、`kb source`、`rules`、`rulesource`、`notify` 接入、`scope`、`traffic`、`wafwatch`、`skills`、`settings`、`store`、`web` 等 |
+| `web/` | 控制台源码；`web/packages/ui` 与 `web/packages/theme` 是仓内源码包，不发布 |
+| `scripts/` | 门禁、harness 构建 / 下载、race、安装、日志收集、文档检查与验收脚本 |
+| `docs/` | 架构、关键机制、能力模块、会话页、规则库、世界知识、通知、GitHub 情报、远程操作、WebShell、报告与评测 |
+| `internal/web/static` | 前端构建产物，入库；Go 用 `go:embed` 打进二进制 |
 
-模型账号链配置后显示在项目页头：点一行手动切换账号、调整链内顺序、停用或添加 Key。
+### 5.2 必须同级的七个检出
 
-会话页的行为见[会话页](docs/04-unified-console.md)，世界知识见[世界知识](docs/kb.md)，规则库见[规则库](docs/rules.md)，通知见[通知中心](docs/notify.md)。项目暂停后，派发与运行停止；因控制面重启而暂停的项目在对账后自动恢复。
+控制面编译时链接引擎与六个伴生模块，它们都不在本仓库。`go.mod` 的 `replace` 指向与本仓库**同级**的本地检出，缺任何一个，`go build`、`go vet`、`go test` 都无法解析依赖：
 
-## 环境要求
+| 同级目录 | 内容 |
+| --- | --- |
+| `../cyber-harness` | 引擎：Hub、scan 与 `cyber-audit` 的源码；使用 `c1ayooo/cyber-harness` 的 `tianwu/fixes` 分支 |
+| `../4zops` | 远程操作模块（SSH / 数据库连接、GitHub 检索与规则、审计门） |
+| `../4zwebshell` | 受管 webshell 模块 |
+| `../4znotify` | IM 通知、投递引擎、飞书知识库发布 |
+| `../4zcontrol` | 运行窗口、模型失败分类、WAF 出站减速 |
+| `../4zreport` | 引用核验、CVSS 评分、复现包、修复后复测、报告评测 |
+| `../4zassets` | 资产实体模型、镜像存储、查询语言、覆盖度 |
+
+推荐的目录布局：
+
+```text
+work/
+├── 4zrcin/
+├── cyber-harness/     # git clone --branch tianwu/fixes
+├── 4zops/
+├── 4zwebshell/
+├── 4znotify/
+├── 4zcontrol/
+├── 4zreport/
+└── 4zassets/
+```
+
+harness 源码也可以单独放在任意目录，构建时用 `HARNESS_DIR` 指过去；不要把 harness 源码或二进制复制进本仓库。编译控制面本身仍然需要上面的同级检出。
+
+## 6. 构建与启动
+
+### 6.1 环境要求
 
 | 用途 | 依赖 |
 | --- | --- |
-| 构建或从源码运行 Go 控制面 | Go 1.26 或更高版本、Git |
-| 修改并重建 Web 控制台 | Node.js 24 或更高版本、pnpm |
+| 构建或从源码运行控制面 | Go 1.26+、Git |
+| 修改并重建 Web 控制台 | Node.js 24+、pnpm |
+| 数据竞争检测 | C 工具链（`CGO_ENABLED=1` 与 gcc） |
+| Windows 执行宿主 | Git for Windows 的 Bash 与 POSIX 工具 |
 | 浏览控制台 | 现代浏览器 |
 
-仓库已包含 Go 构建所需的前端产物。控制面在编译时链接引擎与两个伴生模块，`go.mod` 的 `replace` 指向与本仓库同级的三个检出：`../cyber-harness`（`c1ayooo/cyber-harness` 的 `tianwu/fixes` 分支）、`../4zops`、`../4zwebshell`，缺任何一个 `go build` 都无法解析依赖。完整实例还需要 harness 的 Hub（`cyber-harness`）与 scan（`cyber-scan`）二进制，默认从 zrcin 同目录及 PATH 查找，也可用 `--harness`、`--scan` 指定。`make harness` 一并构建源码审计执行器 `cyber-audit`（在 `nodes.json` 里登记 `"audit": true` 节点后即可派发审计意图，见[架构文档](docs/01-architecture.md)）。部署边界见[安全策略](SECURITY.md)。
+仓库已包含 Go 构建所需的前端产物；只构建或运行控制面时不需要 Node。
 
-世界知识条目不在本仓库，发布二进制前先运行 `make kb-fetch KB_COMMIT=1` 拉到构建暂存；未拉取时仍可编译和启动，内置层为空，运行期可通过知识源同步远端条目。见[世界知识](docs/kb.md)。
+### 6.2 构建
 
-## Windows 用法
+```bash
+go build -o bin/zrcin ./cmd/zrcin
+go build -o bin/zrcin-repair ./cmd/zrcin-repair   # 可选：离线修复
+```
 
-在仓库根目录打开 PowerShell，构建控制面并检查命令行参数。
+Windows PowerShell：
 
 ```powershell
-go build -o .\bin\zrcin.exe ./cmd/zrcin
+go build -o .\bin\zrcin.exe .\cmd\zrcin
 .\bin\zrcin.exe --version
 .\bin\zrcin.exe --help
 ```
 
-也可以用 `.\run.ps1` 直接从源码启动（内部是 `go run`），参数 `-Addr`、`-Data`、`-Project`、`-Harness`、`-Scan`。
+### 6.3 启动
 
-启动后实例默认监听 `http://127.0.0.1:8080`。首次启动在浏览器打开 `/setup` 创建账号，之后经 `/login` 登录；脚本可用 `POST /api/auth/login` 换取 bearer token。可在 PowerShell 检查健康端点的 HTTP 状态。
+```bash
+./bin/zrcin --addr 127.0.0.1:8080 --data ./data \
+  --harness ./bin/cyber-harness --scan ./bin/cyber-scan
+```
+
+或从源码启动：
+
+```bash
+make run                    # 等价于 go run ./cmd/zrcin --addr 127.0.0.1:8080 --data ./data ...
+./run.sh                    # 环境变量 ADDR / DATA / PROJECT / HARNESS / SCAN
+```
 
 ```powershell
-(Invoke-WebRequest -Uri 'http://127.0.0.1:8080/healthz').StatusCode
+.\run.ps1                   # 参数 -Addr / -Data / -Project / -Harness / -Scan
 ```
 
-## Linux 用法
-
-在仓库根目录打开终端。WSL 中也使用这组命令，并构建 Linux 可执行文件。
+构建完整的宿主二进制：
 
 ```bash
-go build -o bin/zrcin ./cmd/zrcin
-./bin/zrcin --version
-./bin/zrcin --help
+# 方式一：从源码构建 Hub、scan 与 cyber-audit
+git clone --branch tianwu/fixes https://github.com/c1ayooo/cyber-harness.git .build/harness-src
+make harness HARNESS_DIR=.build/harness-src
+
+# 方式二：下载已构建的 Hub / scan 压缩包（可附 sha256）
+scripts/fetch-harness.sh <hub-zip-url> <scan-zip-url> [hub-sha256] [scan-sha256]
 ```
 
-也可以用 `./run.sh` 直接从源码启动，环境变量 `ADDR`、`DATA`、`PROJECT`、`HARNESS`、`SCAN` 对应启动参数。登录方式与 Windows 相同，健康端点：
+`make harness` 产出 `bin/cyber-harness`、`bin/cyber-scan` 与 `bin/cyber-audit`。`cyber-audit` 的审计工具包在首次生成时从 GitHub 发布页下载约 31 MB，之后读 harness 检出内的缓存；需要外网时按本机惯例设置 `https_proxy` / `http_proxy`。在 `nodes.json` 里把节点登记为 `"audit": true` 后即可派发审计意图。
+
+### 6.4 命令行参数
+
+| 参数 | 默认 | 说明 |
+| --- | --- | --- |
+| `-addr` | `127.0.0.1:8080` | HTTP 监听地址 |
+| `-data` | `./data` | 实例根目录：项目、工具、模板 |
+| `-project` | 第一个项目 | 启动时打开哪个项目 |
+| `-harness` | zrcin 同目录及 `PATH` | `cyber-harness` Hub 路径 |
+| `-scan` | Hub 同目录及 `PATH` | `cyber-scan` 节点路径 |
+| `-harness-config` | `~/.cyber/cyber.yaml` | harness 用户配置；控制台「设置」直接读写它 |
+| `-host-addr` | `127.0.0.1:18766` | 本机 Hub 监听地址，被占用时自动换空闲端口 |
+| `-agent-api-base` | 由 `--addr` 推导 | scan 节点可达的控制面 URL；多机部署时显式设置 |
+| `-model` | `CYBER_MODEL` | 模型名 |
+| `-model-key` | `CYBER_API_KEY` | API key |
+| `-model-url` | `CYBER_BASE_URL` | OpenAI 兼容端点 |
+| `-max-runs` | `3` | 单项目并发意图运行数，0 为不限；项目可覆盖 |
+| `-max-workers` | `0` | 实例级并发运行上限，0 为不限；`purpose` 运行不计 |
+| `-max-evidence` | `200` | 每次运行自动登记的证据文件数上限；交接声明的证据不受限 |
+| `-timeout` | `0` | 单次运行墙钟上限，0 为不限 |
+| `-idle-timeout` | `30m` | 无事件多久取消运行，0 关闭 |
+| `-round-timeout` | `15m` | 指挥官单轮墙钟上限，超时按 canceled 截断 |
+| `-heartbeat` | `5m` | 空闲心跳间隔 |
+| `-debounce` | `3s` | 唤醒去抖窗口 |
+| `-no-decider` | `false` | 只做账本与派发，不启动决策者 |
+| `-require-host-ready` | `false` | 宿主未就绪就退出；默认降级启动控制台 |
+| `-scope` | 空 | 新项目的授权范围，注入每份派发简报 |
+| `-skills` | 空 | 额外 harness skills，逗号分隔（名字或 `SKILL.md` 路径） |
+| `-allow-native-subagent` | `true` | 允许 harness 原生 subagent |
+| `-report-eval` | `false` | 挂报告评测的灌入与触发接口，只用于隔离实例 |
+| `-version` | — | 打印版本后退出 |
+
+宿主没就绪时，控制面默认降级启动：API 与设置可用，但不派发新运行；在「设置 → 模型连接」修好后宿主自动重启。需要严格启动时加 `-require-host-ready`。
+
+### 6.5 首次登录与健康检查
+
+实例首次启动时在浏览器打开 `/setup` 创建操作员账号，之后经 `/login` 登录。脚本可用 `POST /api/auth/login` 换取 bearer token：
 
 ```bash
+curl --fail --silent --show-error -X POST http://127.0.0.1:8080/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"…"}'
 curl --fail --silent --show-error http://127.0.0.1:8080/healthz
 ```
 
-两种平台的实例目录默认均为 `./data`，位置相对于实例的启动工作目录，也可通过 `--data` 指定。若实例更改了监听地址或端口，使用该实例的配置值。本机宿主没就绪时，控制面默认降级启动（接口与设置可用，不派发新运行；在「设置 → 模型连接」修好后宿主自动重启），加 `--require-host-ready` 则直接退出。
+登录模型是单操作员账号：会话为 12 小时 JWT，cookie 带 `HttpOnly` 与 `SameSite=Lax`；改密码让全部旧会话失效；登录失败按来源 IP 限速。实例默认只监听 loopback，监听非 loopback 地址时启动日志会告警。
 
-## 跑一次渗透测试
+## 7. 控制台
 
-1. **建立授权边界**。新建项目，写清起点、终点与内置约束；授权范围、禁止动作和时间窗口都放在内置约束里。
-2. **让指挥官规划**。指挥官读取项目文档与账本，登记意图并派发；执行者开始第一轮。也可以在会话页直接对指挥官说明要做什么，由它给出意图建议，确认后下发。
-3. **在控制台监督**。沿图谱查看意图、事实与证据；在会话页看每次执行的事件流；在访问与交接页处理人工请求；必要时暂停项目、停止运行或处理工具审批。
-4. **复核与交付**。需要独立核验时由操作员发起并留下记录；在报告页预检、发起报告并下载；项目可导出为 `.twproj`。
+控制台是 React SPA，两个壳：
 
-## 开发检查
+- 项目壳 `/p/<project-id>/`：一次渗透测试的全部页面；
+- 实例壳 `/g/`：跨项目页面，没有项目选择器。
 
-修改前端后，在仓库根目录执行以下命令，再重新构建 Go 控制面。
+页面用 `?view=<id>` 选中，合并页的内层 tab 用 `?tab=<id>`。例如：
 
-```bash
-pnpm install --frozen-lockfile
-pnpm typecheck
-pnpm test
-pnpm build
+```text
+/p/<project-id>/?view=evidence&tab=traffic
+/g/?view=github&tab=rules
 ```
 
-仅修改 Markdown 时，可在仓库根目录运行 `node scripts/check-docs.mjs` 检查本地链接和标题锚点。完整开发检查见[贡献指南](CONTRIBUTING.md#开发环境与检查)。
+### 7.1 项目导航（13 项，3 组）
 
-## 仓库结构
+| 分组 | 页面 | 内容 |
+| --- | --- | --- |
+| 项目现场 | 概览 | 关键指标、意图链路树、模型用量、底部统一下发框 |
+| 项目现场 | 图谱 | 意图、事实、证据的关系图；筛选、冷节点折叠、节点详情 |
+| 项目现场 | 运行态势 | 5 秒轮询 `board` / `changes` / `usage` 的全屏大屏 |
+| 项目现场 | 项目文档 | 起点、终点、内置约束三份文档的整篇编辑与修订历史 |
+| 项目现场 | 会话 | 指挥官助手对话（意图建议与确认、图片附件）、每个意图的执行会话与事件流、旁路提问 |
+| 项目现场 | 访问与交接 | 登录材料与浏览器接管；操作员人工请求处理 |
+| 发现与证据 | 证据 | 证据 / HTTP 流量 / 资产三个 tab；流量带范围判定与蜜罐标记 |
+| 发现与证据 | 漏洞 | 本项目漏洞事实，可整批排入核验 |
+| 发现与证据 | 战场知识 | 打法条目按状态与标签筛选、退役、归档；节点 JEV 经验库只读视图 |
+| 发现与证据 | 报告 | 预检、生成、下载；复现包与过期明细 |
+| 指挥与运行 | 决策 | 决策记录 / 记忆 / 审批记录三个 tab |
+| 指挥与运行 | 执行环境 | 节点 / 会话 / 终端 / REPL / 工具与能力 / 扫描作业六个 tab |
+| 指挥与运行 | 项目设置 | 项目概览与任务定义；范围规则、出口代理、运行窗口、WAF 识别与派发默认值 |
+
+### 7.2 实例导航（8 项）
+
+| 页面 | 内容 |
+| --- | --- |
+| 态势 | 所有项目的运行与指挥官进度 |
+| 项目 | 新建、导入、导出（`.twproj`）与删除项目 |
+| 世界知识 | 实例共享知识条目、晋升候选与 GitHub 知识源同步 |
+| 漏洞库 | 实例级漏洞库，项目删除后保留 |
+| 规则库 | 指纹 / POC / 字典与规则源同步 |
+| GitHub 情报 | 公开代码与仓库巡检，见下 |
+| 通知中心 | 通知通道与投递历史 |
+| 设置 | 模型连接 / 工具与扩展 / 测绘源 / 出口与流量 / 运行与围栏 / 账号六个 tab |
+
+### 7.3 GitHub 情报
+
+`/g/?view=github`，三个 tab：
+
+| tab | 内容 |
+| --- | --- |
+| 情报 | 巡检开关与周期、查询列表、线索列表、立即巡检 / 取消、重置基线、线索状态与审计 |
+| 规则 | 检测规则表：逐条启停、改正则 / 名称 / 类别 / 级别 / 熵阈值、新增、删除、试跑、同步内置新增、恢复内置 |
+| 设置 | 令牌池（掩码列表、增量增删）、查询与巡检参数 |
+
+GitHub 情报是**实例级**监控：命中保存为**线索**，不进任何项目账本、不生成证据、不参与指挥官决策。操作员看过并接受之后，才由人决定是否带进某个项目。取回的第三方文件先按内容 SHA-256 进隔离区，再经 `cyber-audit` 审计；进程失败、超时、报告缺失或不可读一律按 `dangerous`（fail closed）。令牌原值只在 `tokens.json` 里，接口只返回掩码。详见 [GitHub 情报](docs/gh.md)。
+
+## 8. 关键机制
+
+### 8.1 账本与证据
+
+每个项目的 SQLite 账本保存意图、运行、事实断言、证据、回执、笔记、目标、持续指令、外部动作、操作员请求、打法、受管 webshell 与项目文档修订；消息以 IOA 为准。工作区保存原件与会话材料。
+
+- 意图按可独立验收的结果划分，同一意图同一时刻只有一个认领；认领与创建运行在同一事务完成。
+- 事实有稳定 ID 与断言版本；更正产生新版本，撤回保留原记录与理由。
+- 核验是绑定断言版本的追加记录：不改变事实、不改变断言版本，也不设事实状态。
+- 账本 WAL + FULL 同步，同项目提交串行；当前事实可用全文索引筛选，历史分页读固定版本。
+- 离线维护：`go run ./cmd/ledger --source <ledger.sqlite> --reindex` 重建派生索引，不改事实。
+
+### 8.2 运行、恢复与停手线
+
+- 派发检查项目状态、宿主与并发；启动对账收敛上个进程遗留的运行，因重启暂停的项目在对账成功后自动继续；操作员暂停、指挥官请求停止、目标完成待命保持暂停。
+- 自动续跑只认传输层失败：按 10s / 30s / 90s 退避，每个意图最多 3 次；网关与节点这类共享依赖另有 30 秒 / 10 分钟 12 次的恢复频率上限。
+- 意外中断的意图自动重派后继运行，每个意图最多 3 次；进程重启造成的中断仍重派，但不占预算。
+- 连续六个计入的决策轮没有新增事实、有效核验或意图完成时，决策日志提示一次；超时轮和交接轮不计入。
+- 指挥官单轮失败按 30 秒起、逐次翻倍、不超过心跳间隔退避重试；宿主未就绪就交回心跳节奏。
+
+### 8.3 通信、收件箱与交接
+
+消息只存在 IOA：回复、引用与投递位置来自 IOA，不设已读回执、撤回或 ack。目标有活跃运行就直接投递，否则写项目作用域的哨兵地址，由目标下一次运行按参与者游标注入。操作员请求只登记为收件箱待办，不暂停项目；处理后决议以 IOA 消息回到指挥官。交接沿用原意图与已归档的进展，因暂停或重启中断时优先续接原会话，没有可续会话时拒绝续接并提供重试。
+
+### 8.4 范围围栏与审批
+
+- 项目范围规则表与实例红线由操作员逐条编写；每条判定可选记录、转人工或拦截，平台不预置拦截规则，未配置的项目不带围栏。
+- 影子模式的规则只打「范围内外」的标，不拦截；规则表没覆盖的越界仍在事后只读核对中逐条比对原文，只报不拦。
+- 每会话出口代理随每一轮下发给节点；出口 URL 可能内嵌凭据，按敏感字段对待。
+- 工具审批、JEV 与 LLM 裁判只放行被拦的单次调用，不改写授权边界；审批记录可在决策页查看。
+
+### 8.5 资产、规则与世界知识
+
+- **资产库**是项目所属的实体索引，事实只在项目账本；host 与 service 事实写入时单向镜像进本项目库。扫描结果（gogo / neutron）与 HAR 可导入，服务资产可导出为 gogo 形工件与 Hub 资产面板互通。候选入库前按范围规则表与红线复核。
+- **规则库**按种类目录保存指纹、POC、字典、spray、extract、workflow 等十余种规则文件，来源分内置、本实例与执行者生成；可从 Git 仓库按分支同步，保存后节点热重载，是否生效以节点报告为准，并可镜像到远端节点。
+- **世界知识**按 id 三层合并：内置（构建期从 `templates@4z/kb` 拉取）< 远端（知识源同步）< 本实例（操作员与模型发布）。每次派发把合并快照复制进案例目录的 `.zrcin/kb`，执行者读副本，指挥官经项目面 `GET /api/kb` 检索。
+
+### 8.6 通知、报告与评测
+
+通知按通道配置事件与内容字段，凭据掩码；GitHub 线索的 `github_finding` 是实例级事件。报告以账本快照、项目文档和原件生成，只有漏洞与凭据两类结论入报告；带结构化剖面的漏洞按十段骨架出稿，引用的事实、断言版本与证据文件是硬校验，另外三条确定性检查只提示不判负。报告可因证据变化标记 `stale` 并列出变化明细。报告评测（`zrcin-report-eval`）对固定合成样本跑真实生成，不属于本地 gate。
+
+## 9. 实例目录、备份与安全
+
+默认实例目录是启动工作目录下的 `./data`，可用 `--data` 指定。典型内容：
 
 | 路径 | 内容 |
 | --- | --- |
-| `cmd/` | 控制面与维护工具入口 |
-| `internal/` | 服务端实现，包括 API、项目、账本、宿主、核验与报告 |
-| `web/` | 控制台源码及共享 UI 与主题包 |
-| `scripts/` | 构建、检查和维护脚本 |
-| `docs/` | 架构、关键机制、会话页、规则库、通知中心、远程操作与 WebShell 契约 |
+| `projects/<id>/` | 单项目：`ledger.sqlite`（含 `-wal` / `-shm`）、`project.json`、`cases/`、`runs/`、`commander/`、`decisions.jsonl`、`assets/assets.db`、`metrics/`、`state.md` |
+| `account.db` | 操作员账号库（单账号） |
+| `jwt.key` | 会话签名密钥，权限 `0600` |
+| `console.epoch` | 会话代次；改密码 / 吊销时递增 |
+| `settings.json` | 模型连接与 Key 链、模型参数、实例红线、知识源设置等；含明文凭据 |
+| `notify.json` | 通知通道与凭据（明文） |
+| `nodes.json` | 节点与 token |
+| `github-monitor.json`、`github/` | GitHub 情报配置、令牌池、规则副本、状态、线索账、隔离区与审计缓存 |
+| `rules/`、`rules-source/` | 实例规则库与规则源同步清单 |
+| `kb/`、`kb-source/` | 世界知识三层与本实例同步清单 |
+| `skills/` | 实例技能库 |
+| `host/`、`harness/`、`ioa/` | 宿主运行时配置、harness 材料与 IOA 状态 |
+| `assets/`、`vulns/` | 实例级资产与漏洞库 |
+| `operator-actions.jsonl` | 操作员动作审计（含知识源同步等） |
 
-默认实例目录 `data/` 保存项目账本、证据、运行材料、账号库、实例签名密钥、设置与通知配置。备份与目录权限要求见[安全策略](SECURITY.md)。
+**备份**：停止控制面后整目录复制，或用 SQLite 的在线备份方式复制各 `ledger.sqlite`；运行中直接拷贝 `-wal` 不完整的账本可能拿到不一致版本。项目也可导出为 `.twproj`，导出会带走账本，其中可能包含范围规则、出口代理 URL 与封存凭据，交接归档时按敏感件处理。
 
-## 构建清单
+**安全**：控制台账号等于本机 shell（提供宿主终端、REPL 与执行能力），默认只监听 loopback；对外部署必须置于 TLS 反向代理、强认证与来源限制之后。`data/` 默认被 gitignore，不要提交、打包上传或放进公开仓库；怀疑凭据泄露时立即轮换。细节见[安全策略](SECURITY.md)。
 
-本地门禁生成 `.build/build-manifest.json`，记录源码及依赖版本、协议指纹、工具链和二进制摘要。清单可用于核对产物来源，且不会写入 API key。门禁与清单生成方式见[贡献指南](CONTRIBUTING.md#开发环境与检查)。
+## 10. 开发与检查
 
-## 离线修复交接游标
+### 10.1 前端
 
-执行者运行结束时，事实与证据的入账结果和运行结束是两个状态。控制面停止、项目已暂停时，可用 `zrcin-repair` 离线核对并补写未完成的入账：
+```bash
+pnpm install
+pnpm typecheck
+pnpm test
+pnpm build          # 输出到 internal/web/static
+```
+
+`pnpm build` 的结果入库；改了 `web/` 就必须重建并一并提交，否则 Go 二进制里的界面不是最新的。前端测试直接执行 `.ts`，需要 Node 运行时启用 TypeScript 支持（`node -p "process.config.variables.node_use_amaro"` 应为 `true`）。组件库在 `web/packages/ui` 与 `web/packages/theme`，源码包，不需要单独发布。
+
+### 10.2 本地 gate
+
+项目没有持续集成，用本地 gate 替代。检查只有一份实现（`cmd/zrcin-gate`），`scripts/gate.ps1`、`scripts/gate.sh` 与 `make gate` 只是入口。
+
+```bash
+make gate
+# 或
+./scripts/gate.sh
+```
+
+```powershell
+pwsh -File scripts/gate.ps1
+```
+
+gate 串行执行并逐步打印耗时，第一个失败即停：
+
+1. `go build ./cmd/... ./internal/...`
+2. `go vet ./cmd/... ./internal/...`
+3. `go test ./cmd/... ./internal/... -count=1`（默认 `-timeout 20m`）
+4. 前端 `pnpm --dir web typecheck`、`test`、`build`，并比较嵌入产物
+5. `node scripts/check-docs.mjs`
+6. 从独立检出构建 `cyber-harness`、`cyber-scan` 与 `cyber-audit`
+7. 构建 `bin/zrcin` 与 `bin/zrcin-repair`
+8. 写构建清单 `.build/build-manifest.json`
+
+Go 命令不使用 `./...`：默认数据目录 `./data` 在模块内，真实测试会把目标源码落到 `data/projects/<id>/cases/…`，`./...` 于是在跑过项目的机器上必红。
+
+需要部分检查时用显式开关：`-skip-web`、`-skip-harness`、`-manifest-only`、`-no-model-probe`，全部选项见 `go run ./cmd/zrcin-gate -h`。gate 默认对 active provider 发一次 `max_tokens=1` 的模型请求记录真实 model id；无配置或探测失败只记录原因，不使 gate 失败。清单只记录是否设置了 API key，不写入 key 本身。
+
+### 10.3 数据竞争与文档
+
+```bash
+make race                                   # ./internal/api、lifecycle、verifier、store、decider、board、collab
+node scripts/check-docs.mjs                 # 本地链接与标题锚点
+```
+
+`-race` 需要 cgo 与 gcc；Windows 无 gcc 时用 WSL / Docker，或安装 MinGW-w64。
+
+### 10.4 构建清单
+
+`.build/build-manifest.json` 记录源码与依赖版本、协议指纹、工具链与二进制摘要，用于核对产物来源；不包含 API key，记录本机路径，不提交。
+
+### 10.5 世界知识内置层
+
+```bash
+make kb-fetch                  # 预览：打印提交、条目数与将被删除的过期 JSON
+make kb-fetch KB_COMMIT=1      # 写入 internal/kb/assets/entries，并删除远端已不存在的条目
+```
+
+条目数据在 `c1ayooo/templates` 的 `4z/kb` 分支（`entries/<id>.json`），本仓只保留构建暂存，JSON 被 gitignore。写入后重新 `go build` 才会打进二进制；运行期同步走控制台 `/api/kb/source`，写实例数据目录的远端层，不动构建暂存。
+
+### 10.6 与 harness 的集成测试
+
+需要宿主集成测试时显式设置：
+
+```bash
+export ZRCIN_HARNESS_BIN=/path/to/cyber-harness
+export ZRCIN_SCAN_BIN=/path/to/cyber-scan
+export ZRCIN_AUDIT_BIN=/path/to/cyber-audit   # 可选：用严格解析器校验审计运行文档
+```
+
+未设置时相关测试跳过。它们不替代 gate 的 harness 重建与清单记录。隔离验证与浏览器脚本见 [scripts/acceptance/README.md](scripts/acceptance/README.md)。
+
+## 11. 维护命令
+
+| 命令 | 用途 |
+| --- | --- |
+| `make gate` | 完整本地门禁 |
+| `make manifest` | 只写 `.build/build-manifest.json` |
+| `make harness` | 从 `HARNESS_DIR` 构建 Hub、scan 与 audit |
+| `make repair` | 构建 `bin/zrcin-repair` |
+| `make web` | 安装依赖并重建前端 → `internal/web/static` |
+| `make kb-fetch` | 拉取世界知识构建暂存 |
+| `make run` | 从源码启动控制台 |
+| `make test` | `go test ./cmd/... ./internal/...` |
+| `make race` | 数据竞争检测 |
+| `make fmt` | `gofmt -w cmd internal` |
+| `make clean` | 删除 `bin/` |
+
+离线修复交接游标（控制面停止、项目暂停时）：
 
 ```bash
 go build -o bin/zrcin-repair ./cmd/zrcin-repair
-./bin/zrcin-repair --project <项目绝对目录> --intent <意图ID>
-./bin/zrcin-repair --project <项目绝对目录> --intent <意图ID> --ingest
+./bin/zrcin-repair --project <项目绝对目录> --intent <意图ID>            # 预览
+./bin/zrcin-repair --project <项目绝对目录> --intent <意图ID> --ingest   # 补写入账
 ```
 
-不带 `--commit` 时只预览，不写回。参数含义与输出字段见[关键机制详解](docs/02-key-mechanisms.md#5-离线核对与修复)。
+不带 `--commit` 时只预览不写回；参数与输出字段见[关键机制详解](docs/02-key-mechanisms.md#5-离线核对与修复)。
 
-## 授权与安全
+其他脚本：
 
-4zrcin 只用于你自己拥有或已取得明确书面授权的渗透测试目标。未授权访问、越权测试和由此产生的后果不在本项目支持范围内。漏洞报告、部署要求与凭据处理见[安全策略](SECURITY.md)；开发环境、检查命令与提交约定见[贡献指南](CONTRIBUTING.md)和[协作约定](AGENTS.md)。
+| 脚本 | 用途 |
+| --- | --- |
+| `scripts/gate.sh` / `scripts/gate.ps1` | gate 的薄入口 |
+| `scripts/build-harness.sh` / `.ps1` | 从源码构建宿主 |
+| `scripts/fetch-harness.sh` / `.ps1` | 下载已构建的 Hub / scan 并校验 sha256 |
+| `scripts/race.sh` / `.ps1` | race 检测入口 |
+| `scripts/install-local.sh` / `.ps1` | 把候选目录里的四个程序原子替换进 `bin/`，不启动服务、不碰运行数据 |
+| `scripts/check-docs.mjs` | 文档链接与锚点检查 |
+| `scripts/check-commander-failures.py` | 指挥官失败记录检查 |
+| `scripts/collect-run.ps1` | 收集运行材料 |
+| `scripts/watchdog.ps1` | 外部看护：只读项目状态并记录观察 |
+| `scripts/rotate-key-runbook.ps1` | 轮换密钥的操作手册 |
 
-项目以 [AGPL-3.0](LICENSE) 发布。第三方内容的来源与许可见 [NOTICE](NOTICE)。
+## 12. 文档索引
+
+| 文档 | 内容 |
+| --- | --- |
+| [核心架构](docs/01-architecture.md) | 系统边界、运行模型、账本与证据、恢复、会话交接、宿主与模型、核验与报告、工具审批、节点、协议接触面、流量与资产 |
+| [关键机制详解](docs/02-key-mechanisms.md) | 账本事务、证据核验、通信与观测、交接恢复、离线修复 |
+| [能力模块](docs/03-capability-modules.md) | 各仓分工、逐项现状、边界与未做的能力 |
+| [会话页](docs/04-unified-console.md) | 助手回合、意图建议与确认、事件流、附件、旁路提问、导航 |
+| [工具契约与提示词](docs/prompt-and-tool-contract.md) | 工具定义与提示词的职责划分、输入输出规范、验收与反模式 |
+| [GitHub 情报](docs/gh.md) | 数据目录、查询与基线、线索账、检测规则、令牌池、审计门、通知与接口 |
+| [规则库](docs/rules.md) | 目录与种类、三层来源、热重载、远程规则源、镜像与接口 |
+| [世界知识](docs/kb.md) | 三层归属、运行期同步、构建期拉取、上限与边界 |
+| [通知中心](docs/notify.md) | 通道配置、事件、内容选择、自动报告、投递引擎与出网守卫 |
+| [资产库](docs/assets.md) | 与账本的关系、存储、覆盖度、单位归属、范围复核与接口 |
+| [远程操作](docs/ops.md) | 连接台账、HTTP / WS 面、执行通道与已知限制 |
+| [WebShell](docs/webshell.md) | 台账、凭据封存、HTTP 面与命令通道 |
+| [报告评测](docs/report-eval.md) | 隔离实例、样本灌入、触发、记录与比较 |
+| [4zreport 接入](docs/4zreport.md) | 评分、复现包、过期明细、引用核验、复测、按证据补写 |
+| [4zcontrol](docs/4zcontrol.md) | 模型异常暂停、运行窗口、WAF 出站减速 |
+| [贡献指南](CONTRIBUTING.md) | 环境、构建前提、gate、race、harness、协议与变更要求 |
+| [协作约定](AGENTS.md) | 设计取向与协作底线 |
+| [界面规范](UI%20DESIGN.md) | 令牌、组件边界、状态规则与验收清单 |
+| [安全策略](SECURITY.md) | 部署边界、登录模型、数据目录敏感内容与漏洞报告渠道 |
+
+## 13. 许可与第三方
+
+项目以 [AGPL-3.0](LICENSE) 发布。第三方内容与许可见 [NOTICE](NOTICE)；世界知识条目来源为 `c1ayooo/templates` 的 `4z/kb` 分支；内置 GitHub 检测规则摘自 gitleaks（MIT）并改写；运行态势的设计来源 `web/public/agent-display/` 按 PolyForm Noncommercial 1.0.0 保留。
+
+4zrcin 只用于你自己拥有或已取得明确书面授权的渗透测试目标。未授权访问、越权测试与由此产生的后果不在本项目支持范围内。

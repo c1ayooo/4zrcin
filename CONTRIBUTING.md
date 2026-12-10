@@ -57,7 +57,7 @@ gate 串行执行并逐步打印耗时，在第一个失败的步骤停下：
 5. `node scripts/check-docs.mjs`
 6. 从独立检出构建 `cyber-harness`、`cyber-scan` 与 `cyber-audit`（cyber-audit 的工具包首次生成会从 GitHub 下载约 31 MB，之后读检出内的缓存；需要外网时代理走标准 `https_proxy`）
 7. 构建 `bin/zrcin` 与 `bin/zrcin-repair`
-8. 写构建清单 `.build/build-manifest.json`（字段说明见 [README](README.md#构建清单)）
+8. 写构建清单 `.build/build-manifest.json`（字段说明见 [README](README.md#104-构建清单)）
 
 Go 命令不用 `./...`：默认数据目录 `./data` 在模块内，一次真实测试会把目标源码落到 `data/projects/<id>/cases/…`，Go 会把它们当包，`./...` 于是在跑过项目的机器上必红。仓库自己的包都在 `cmd/` 与 `internal/` 下，搬到别处时 `cmd/zrcin-gate` 的覆盖率测试会失败。
 
