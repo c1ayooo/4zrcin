@@ -209,3 +209,43 @@ test('project-scoped health and bundle download stay under the project base', as
     else Reflect.deleteProperty(globalThis, 'window')
   }
 })
+
+test('a GitHub candidate is parsed at instance level and registered on the chosen project face', async () => {
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  const originalFetch = globalThis.fetch
+  const calls: { url: string; method: string; body: unknown }[] = []
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { location: { pathname: '/g/' } } })
+  globalThis.fetch = async (url, init) => {
+    calls.push({
+      url: String(url),
+      method: init?.method ?? 'GET',
+      body: init?.body ? JSON.parse(String(init.body)) : null,
+    })
+    return new Response(String(url).includes('connection-candidates')
+      ? '{"candidates":[]}'
+      : '{"connection":{"id":"oc_1"}}')
+  }
+  const candidate = {
+    finding_id: 'f_1', rule_id: 'mysql-dsn', repo: 'org/repo', path: 'a.yml', line: 4,
+    kind: 'mysql', host: 'db.internal', port: 3306, username: 'reader', auth: 'password',
+    database: 'app', fingerprint: '', allow_write: false, tls: 'off',
+    credential: { password: 'dbpass' },
+  }
+  try {
+    await api.githubConnectionCandidates('f_1')
+    const saved = await api.githubRegisterConnection('p_2', candidate)
+    assert.deepEqual(calls, [
+      { url: '/api/github/findings/f_1/connection-candidates', method: 'GET', body: null },
+      { url: '/p/p_2/api/ops/connections', method: 'POST', body: {
+        kind: 'mysql', host: 'db.internal', port: 3306, username: 'reader', auth: 'password',
+        database: 'app', fingerprint: '', allow_write: false, tls: 'off',
+        credential: { password: 'dbpass' },
+      } },
+    ])
+    assert.equal(saved.connection.id, 'oc_1')
+  } finally {
+    globalThis.fetch = originalFetch
+    if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow)
+    else Reflect.deleteProperty(globalThis, 'window')
+  }
+})

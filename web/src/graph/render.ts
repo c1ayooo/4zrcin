@@ -869,6 +869,28 @@ function hashString(s: string): number {
   return (h >>> 0) / 4294967295
 }
 
+/** A light theme paints on paper: additive light washes out on it, so the flow
+ *  light switches to multiply and takes a semantic-colour core instead of the
+ *  near-white one that reads on the dark canvas. */
+export function isPaperCanvas(background: string): boolean {
+  const hex = background.trim()
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) return false
+  const v = Number.parseInt(hex.slice(1), 16)
+  const luminance =
+    0.2126 * ((v >> 16) & 255) + 0.7152 * ((v >> 8) & 255) + 0.0722 * (v & 255)
+  return luminance > 140
+}
+
+/** The board heads every intent card with one of eight colours. The map borrows
+ *  that palette as decoration only: the slot is fixed by node id so a card keeps
+ *  its colour across frames and reloads, and it never claims to be the executor
+ *  identity those tokens mean on the board. */
+export function nodeHeaderColor(id: string, palette = DEFAULT_GRAPH_PALETTE): string {
+  const actors = palette.actors
+  const slot = Math.min(actors.length - 1, Math.floor(hashString(id) * actors.length))
+  return actors[slot]
+}
+
 /** Fraction of quiet edges that get travelling light; the big screen also
  *  streams a subset, not one comet per drawn line. */
 export const EDGE_FLOW_BG_CHANCE = 0.18
@@ -1070,6 +1092,9 @@ function edgesInDrawOrder(edges: readonly GraphEdge[]): GraphEdge[] {
 export function paint(o: PaintOptions) {
   const { ctx, width, height, dpr, cam, nodes, edges, byId, palette = DEFAULT_GRAPH_PALETTE } = o
   const { colors, rings } = palette
+  // Light theme is paper: thin lines need a touch more weight to read, and the
+  // flow light composites by multiply instead of addition (see `drawEdgeFlow`).
+  const inkScale = isPaperCanvas(colors.background) ? 1.2 : 1
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
   ctx.globalAlpha = 1
   paintBackground(ctx, width, height, cam, palette)
@@ -1298,7 +1323,7 @@ export function paint(o: PaintOptions) {
       // Dot-level zoom: one straight line, no curve, dashes, arrows or comets.
       ctx.globalAlpha = alpha
       ctx.strokeStyle = style.color
-      ctx.lineWidth = (isSel || isHover ? 2.4 : 1.3) / Math.max(cam.k, 0.5)
+      ctx.lineWidth = (isSel || isHover ? 2.2 : 1) * inkScale / Math.max(cam.k, 0.5)
       ctx.setLineDash([])
       ctx.lineDashOffset = 0
       ctx.beginPath()
@@ -1322,22 +1347,25 @@ export function paint(o: PaintOptions) {
     }
     ctx.globalAlpha = alpha * (!emphasized && kind === 'delegation' ? 0.58 : fan && !emphasized ? 0.85 : 1)
     ctx.strokeStyle = style.color
+    // The board draws its beams as thin 0.6px filaments and lets the moving
+    // light carry the emphasis; the map keeps the same weight so the picture
+    // reads as one instrument instead of a diagram with cables.
     ctx.lineWidth =
       (intentEdge
-        ? (isSel ? 3.4 : fan ? 1.6 : 2.2)
+        ? (isSel ? 2.8 : fan ? 1.05 : 1.35)
         : kind === 'premise'
-          ? (isSel ? 3 : 1.55)
+          ? (isSel ? 2.6 : 1.05)
           : kind === 'brief'
-                ? 1.5
+                ? 1
                 : kind === 'reference'
-                  ? (isSel ? 2.5 : 1.65)
+                  ? (isSel ? 2.1 : 1.05)
                   : kind === 'pin'
-                    ? (isSel ? 2.7 : 1.7)
+                    ? (isSel ? 2.2 : 1.05)
                     : kind === 'supports'
-                      ? (isSel ? 2.3 : 1.4)
+                      ? (isSel ? 2 : 0.95)
                       : kind === 'goal'
-                        ? (isSel ? 2.3 : 1.4)
-                        : 1.2) / Math.max(cam.k, 0.5)
+                        ? (isSel ? 2 : 0.95)
+                        : 0.8) * inkScale / Math.max(cam.k, 0.5)
     if (chainEdge) {
       // 主干边：比同层最粗的一档再粗一点，但保持整条链一样粗，读的是顺序不是
       // 粗细变化。叠在主干的暗色分离线上，交叉处也分得开。
@@ -1707,6 +1735,16 @@ export function paint(o: PaintOptions) {
         ctx.stroke()
         ctx.globalAlpha = alpha
       }
+
+      // 卡片的头部：矩形上方一道 2px 横线，取大屏意图卡的八色之一，按节点 id
+      // 固定分槽——同一张卡每帧、每次重载都是同一色。贴着卡片上沿画，读的是
+      // 卡片自己的标题条，不是飘在旁边的一道装饰；两端各收进一个圆角，线条只
+      // 覆盖卡片平直的那段上沿。纯装饰：不参与命中、不进读屏，也不表示执行者身份。
+      const headH = 2 / Math.max(cam.k, 0.5)
+      ctx.fillStyle = nodeHeaderColor(n.id, palette)
+      ctx.globalAlpha = alpha * fadeIn(n.id) * (isSel || isHover ? 1 : 0.78)
+      ctx.fillRect(x + r, y - headH * 1.7, Math.max(0, w - r * 2), headH)
+      ctx.globalAlpha = alpha * fadeIn(n.id)
 
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'
@@ -2163,31 +2201,13 @@ function drawHelperSatellites(
   ctx.restore()
 }
 
-/** Short trail behind a moving particle, in curve parameter space. */
-function traceEdgeTrail(
-  ctx: CanvasRenderingContext2D,
-  curve: EdgeCurve,
-  phase: number,
-  span: number,
-): boolean {
-  let started = false
-  for (let i = 3; i >= 0; i -= 1) {
-    const t = phase - (i * span) / 3
-    if (t < 0) continue
-    const p = pointOnCurve(curve, t)
-    if (started) ctx.lineTo(p.x, p.y)
-    else {
-      ctx.moveTo(p.x, p.y)
-      started = true
-    }
-  }
-  return started
-}
-
 /**
- * The map's version of the big screen's line light: a white head over a short
- * coloured tail, composited additively. It reads on both dark and translucent
- * lines without adding a second canvas, focus stop or hit surface.
+ * The map's version of the big screen's line light: a short tail of coloured
+ * dots under a bright head, riding the same curve the hit test uses. On the dark
+ * canvas the layer is additive and the head is the ink colour; on paper the
+ * layer multiplies and the head takes the edge's own colour, because white light
+ * leaves no mark on a light ground. Either way it is decoration: no second
+ * canvas, focus stop or hit surface.
  */
 function drawEdgeFlow(
   ctx: CanvasRenderingContext2D,
@@ -2196,29 +2216,43 @@ function drawEdgeFlow(
   coreColor: string,
 ) {
   if (particles.length === 0) return
+  const paper = isPaperCanvas((o.palette ?? DEFAULT_GRAPH_PALETTE).colors.background)
+  const k = Math.max(o.cam.k, 0.5)
   ctx.save()
-  ctx.globalCompositeOperation = 'lighter'
-  ctx.lineCap = 'round'
+  ctx.globalCompositeOperation = paper ? 'multiply' : 'lighter'
   for (const p of particles) {
     const fade = Math.min(1, p.phase * 8, (1 - p.phase) * 10) * p.alpha
     if (fade < 0.02) continue
-    ctx.strokeStyle = p.color
-
-    ctx.globalAlpha = fade * (p.hot ? 0.22 : 0.14)
-    ctx.lineWidth = p.size * (p.hot ? 3.4 : 2.6)
-    ctx.beginPath()
-    if (traceEdgeTrail(ctx, p.curve, p.phase, 0.06)) ctx.stroke()
-
-    ctx.globalAlpha = fade * 0.75
-    ctx.lineWidth = Math.max(0.6 / Math.max(o.cam.k, 0.5), p.size * 0.55)
-    ctx.beginPath()
-    if (traceEdgeTrail(ctx, p.curve, p.phase, 0.035)) ctx.stroke()
-
+    const r = Math.max(0.7 / k, p.size * 0.5)
+    // Tail: four dots that shrink and dim behind the head, the way the board's
+    // comets dissolve into the beam instead of dragging a ribbon. The spacing is
+    // measured in screen pixels, not curve fraction, so a long edge does not
+    // turn the comet into a dotted line when zoomed in.
+    const screenLen = Math.hypot(p.curve.tx - p.curve.sx, p.curve.ty - p.curve.sy) * k
+    const step = Math.min(0.03, 4 / Math.max(screenLen, 12))
+    for (let i = 4; i >= 1; i -= 1) {
+      const t = p.phase - i * step
+      if (t < 0) continue
+      const q = pointOnCurve(p.curve, t)
+      ctx.globalAlpha = fade * (0.12 + (4 - i) * 0.07)
+      ctx.fillStyle = p.color
+      ctx.beginPath()
+      ctx.arc(q.x, q.y, r * (0.22 + (4 - i) * 0.11), 0, TAU)
+      ctx.fill()
+    }
     const head = pointOnCurve(p.curve, p.phase)
-    const r = Math.max(0.8 / Math.max(o.cam.k, 0.5), p.size * 0.5)
+    if (!paper) {
+      ctx.globalAlpha = fade * (p.hot ? 0.3 : 0.18)
+      ctx.fillStyle = p.color
+      ctx.beginPath()
+      ctx.arc(head.x, head.y, r * 2.6, 0, TAU)
+      ctx.fill()
+    }
     ctx.globalAlpha = fade * (p.hot ? 1 : 0.9)
-    ctx.fillStyle = coreColor
-    ctx.fillRect(head.x - r, head.y - r, r * 2, r * 2)
+    ctx.fillStyle = paper ? p.color : coreColor
+    ctx.beginPath()
+    ctx.arc(head.x, head.y, r, 0, TAU)
+    ctx.fill()
   }
   ctx.restore()
 }

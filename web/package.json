@@ -13,7 +13,9 @@
   "dependencies": {
     "@cyber/theme": "workspace:*",
     "@cyber/ui": "workspace:*",
-    "@fontsource/jetbrains-mono": "^5.3.1",
+    "@fontsource-variable/noto-sans-sc": "5.3.2",
+    "@fontsource/jetbrains-mono": "5.3.1",
+    "@fontsource/syncopate": "5.3.1",
     "@radix-ui/react-dialog": "^1.1.0",
     "@radix-ui/react-dropdown-menu": "^2.1.0",
     "@radix-ui/react-scroll-area": "^1.2.0",

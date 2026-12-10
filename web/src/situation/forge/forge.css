@@ -11,9 +11,9 @@
   --line:var(--forge-line); --line-2:var(--forge-line-2);
   --fg:var(--ink-1); --fg-2:var(--ink-2); --fg-3:var(--forge-ink-3);
   --ice:var(--primary); --hot:var(--signal-attention); --ok:var(--signal-live); --ink:var(--forge-on-accent);
-  --display:"Syncopate","Noto Sans SC",system-ui,sans-serif;
-  --mono:"JetBrains Mono","Noto Sans SC","PingFang SC",ui-monospace,Menlo,monospace;
-  --cjk:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
+  --display:"Syncopate","Noto Sans SC Variable","Noto Sans SC",system-ui,sans-serif;
+  --mono:"JetBrains Mono","Noto Sans SC Variable","Noto Sans SC","PingFang SC",ui-monospace,Menlo,monospace;
+  --cjk:"Noto Sans SC Variable","Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;
 }
 .forge-screen{display:block;height:100%;position:relative;overflow:hidden;background:var(--bg);color:var(--fg);font-family:var(--mono);font-size:14px;line-height:normal;-webkit-font-smoothing:antialiased}
 [hidden]{display:none!important}

@@ -119,6 +119,89 @@ func TestNotifyChannelUpdateRejectsDestinationSwapWithoutSecrets(t *testing.T) {
 	}
 }
 
+func TestNotifyMetaEventDetails(t *testing.T) {
+	h := notifyHubFixture(t)
+	rec := notifyRequest(t, h, http.MethodGet, "/api/notify/meta", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("meta 应 200，得到 %d", rec.Code)
+	}
+	var meta struct {
+		EventKinds   []map[string]string `json:"event_kinds"`
+		EventDetails map[string][]struct {
+			Key   string `json:"key"`
+			Label string `json:"label"`
+		} `json:"event_details"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &meta); err != nil {
+		t.Fatal(err)
+	}
+	list, ok := meta.EventDetails["github_finding"]
+	if !ok || len(list) == 0 {
+		t.Fatalf("event_details 应声明 github_finding，得到 %v", meta.EventDetails)
+	}
+	if list[0].Key != "category" || list[0].Label != "类别" {
+		t.Fatalf("目录首项应为 category/类别，得到 %+v", list[0])
+	}
+	found := false
+	for _, k := range meta.EventKinds {
+		if k["id"] == "github_finding" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatal("event_kinds 应包含 github_finding")
+	}
+}
+
+func TestNotifyChannelDetailsValidation(t *testing.T) {
+	h := notifyHubFixture(t)
+	base := map[string]any{
+		"name": "x", "kind": "dingtalk", "enabled": true,
+		"config": map[string]any{"webhook": "https://oapi.dingtalk.com/robot/send?access_token=x", "secret": "SEC1"},
+	}
+	// 非法 key：400，且错误里要列出可选值。
+	bad := map[string]any{"details": []string{"repo", "bogus"}}
+	for k, v := range base {
+		bad[k] = v
+	}
+	rec := notifyRequest(t, h, http.MethodPost, "/api/notify/channels", bad)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("未知 details key 应 400，得到 %d：%s", rec.Code, rec.Body.String())
+	}
+	if !bytes.Contains(rec.Body.Bytes(), []byte("repo")) {
+		t.Fatalf("错误里应列出可选值，得到 %s", rec.Body.String())
+	}
+
+	// 空数组合法。
+	empty := map[string]any{"details": []string{}}
+	for k, v := range base {
+		empty[k] = v
+	}
+	if rec := notifyRequest(t, h, http.MethodPost, "/api/notify/channels", empty); rec.Code != http.StatusOK {
+		t.Fatalf("空 details 应 200，得到 %d：%s", rec.Code, rec.Body.String())
+	}
+
+	// 合法子集：保存并回显。
+	good := map[string]any{"details": []string{"repo", "path"}}
+	for k, v := range base {
+		good[k] = v
+	}
+	rec = notifyRequest(t, h, http.MethodPost, "/api/notify/channels", good)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("合法 details 应 200，得到 %d：%s", rec.Code, rec.Body.String())
+	}
+	var dto struct {
+		Details []string `json:"details"`
+	}
+	_ = json.Unmarshal(rec.Body.Bytes(), &dto)
+	if len(dto.Details) != 2 || dto.Details[0] != "repo" {
+		t.Fatalf("回显 details 应原样，得到 %v", dto.Details)
+	}
+	if got := h.notifyStore.View().Channels[len(h.notifyStore.View().Channels)-1].Details; len(got) != 2 {
+		t.Fatalf("库内应保存 details，得到 %v", got)
+	}
+}
+
 func TestNotifyMetaAndDeliveries(t *testing.T) {
 	h := notifyHubFixture(t)
 	rec := notifyRequest(t, h, http.MethodGet, "/api/notify/meta", nil)

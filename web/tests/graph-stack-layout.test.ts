@@ -44,6 +44,28 @@ test('a narrow map hides the stack under an open node panel, like the filter car
   )
 })
 
+test('the FORGE skin repaints the dock cards without re-positioning them', () => {
+  // A dock card is placed by `absolute` plus its corner offsets. The skin once
+  // added `position: relative` to the whole list; the node panel then left the
+  // corner, rendered 2310px tall below the fold, and made the map body a scroll
+  // container — the search's scrollIntoView slid the entire map by 428px.
+  const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((match) => ({
+    selector: match[1],
+    body: match[2],
+  }))
+  const repositioned = rules
+    .filter((rule) => /\.zrcin-graph-(panel|filter|toolbar|timeline)\b/.test(rule.selector))
+    .filter((rule) => /position:\s*(relative|static)\b/.test(rule.body))
+  assert.deepEqual(
+    repositioned.map((rule) => rule.selector.trim()),
+    [],
+    'the skin never turns an absolutely placed card into a flow element',
+  )
+  // The stack cards are the exception: they sit in the scroller's flow and need
+  // a containing block for the corner brackets.
+  assert.match(css, /\.zrcin-graph-stage \.zrcin-graph-stack > \.zrcin-scroll > \* \{\s*position: relative;/)
+})
+
 test('an expanded legend takes the column remainder and scrolls its own body', () => {
   assert.match(legend, /zrcin-graph-dock flex min-h-10 w-full flex-col/)
   assert.match(legend, /open \? 'min-h-40 flex-1' : 'shrink-0'/)

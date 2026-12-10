@@ -390,17 +390,44 @@ test('graph overlays reuse the big screen panel recipe', () => {
   assert.match(css, /width:\s*9px;\s*height:\s*9px;/)
 })
 
-test('the console sets the same type as the situation board', () => {
-  // Failure mode: the console body drifts back to a proportional system stack
-  // while the FORGE board renders JetBrains Mono + Noto Sans SC, so the two
-  // surfaces look like different products and the sharper board never reaches
-  // the other pages. Boundary: only the leading families are pinned; the rest
-  // of each fallback chain is free.
+test('the console and the situation board paint the same bundled faces', () => {
+  // Failure mode: the console drifts back to a system stack while the FORGE
+  // board keeps its own faces, so the two surfaces look like different products
+  // and Chinese renders in whatever static "Noto Sans SC" the OS installed —
+  // the board's webfont had the full weight axis, every other page did not.
+  // The CJK face is bundled for the same reason JetBrains Mono is: the glyphs
+  // must not depend on the viewer's machine.
+  // Boundary: only the leading families and the bundled imports are pinned; the
+  // rest of each fallback chain is free.
   const forge = readFileSync(
     fileURLToPath(new URL('../src/situation/forge/forge.css', import.meta.url)),
     'utf8',
   )
-  const board = /--mono:\s*"JetBrains Mono",\s*"Noto Sans SC"/.exec(forge)
-  assert.ok(board, 'the board leads with JetBrains Mono, CJK falls to Noto Sans SC')
-  assert.match(css, /--font-sans:\s*"JetBrains Mono",\s*"Noto Sans SC"/)
+  const bundled = [
+    '@fontsource/jetbrains-mono/latin-400.css',
+    '@fontsource/jetbrains-mono/latin-500.css',
+    '@fontsource/jetbrains-mono/latin-700.css',
+    '@fontsource/jetbrains-mono/latin-800.css',
+    '@fontsource-variable/noto-sans-sc/wght.css',
+    '@fontsource/syncopate/latin-400.css',
+    '@fontsource/syncopate/latin-700.css',
+  ]
+  for (const face of bundled) {
+    assert.ok(css.includes(`"${face}"`), `${face} is imported by app.css`)
+  }
+  assert.match(css, /--font-sans:\s*"JetBrains Mono",\s*"Noto Sans SC Variable",\s*"Noto Sans SC"/)
+  assert.match(css, /--font-mono:\s*"JetBrains Mono",\s*"Noto Sans SC Variable"/)
+  for (const token of ['--mono', '--cjk', '--display']) {
+    const board = new RegExp(`${token}:([^;]*);`).exec(forge)
+    assert.ok(board, `${token} is declared on the board`)
+    assert.match(board![1], /"Noto Sans SC Variable"/, `${token} names the bundled CJK face`)
+  }
+  assert.match(/--mono:([^;]*);/.exec(forge)![1], /"JetBrains Mono"/, 'the board leads with JetBrains Mono')
+  // A CDN request would make the board's glyphs depend on network reachability.
+  assert.equal(/fonts\.googleapis\.com|fonts\.gstatic\.com/.test(css), false)
+  const boardSource = readFileSync(
+    fileURLToPath(new URL('../src/situation/forge/ForgeSituation.tsx', import.meta.url)),
+    'utf8',
+  )
+  assert.equal(/fonts\.googleapis\.com|fonts\.gstatic\.com/.test(boardSource), false, 'the board loads no remote font')
 })

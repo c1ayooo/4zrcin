@@ -39,6 +39,7 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/bundle"
 	"github.com/c1ayooo/4zrcin/internal/collab"
 	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/ghmonitor"
 	"github.com/c1ayooo/4zrcin/internal/host"
 	"github.com/c1ayooo/4zrcin/internal/ioa"
 	"github.com/c1ayooo/4zrcin/internal/kb"
@@ -254,6 +255,9 @@ func main() {
 	if err != nil {
 		log.Fatalf("准备宿主运行配置：%v", err)
 	}
+	// GitHub 情报的审计门用同一个审计程序与模型参数；找不到程序不是启动错误，
+	// audit.Runner 会把每次审计按 fail closed 处理。
+	auditBin := executor.ResolveBin("cyber-audit")
 	// The harness reads the same values from its own env/flags; the local host
 	// gets them at start, and audit runs get them per run.
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -335,6 +339,9 @@ func main() {
 	} else {
 		log.Printf("harness: 排除原生工具 CYBER_EXCLUDE_TOOLS=%s（--allow-native-subagent 可恢复）", excludeTools)
 	}
+	// GitHub 工具的契约走宿主环境：这里只有数据目录路径、审计程序路径与 argv，
+	// 令牌仍在 0600 的令牌文件里。整个 env 不写日志。
+	hostEnvGitHub := githubHostEnv(hostEnv(eff.Env(), sessionEnv, st.OtelEnvList()), data, auditBin, auditArgs)
 	localHost, err = host.Start(ctx, host.Config{
 		Bin:      bin,
 		NodeBin:  nodeBin,
@@ -347,7 +354,7 @@ func main() {
 		// the settings page's OTLP export pairs, never a token (D109). An
 		// inherited ZRCIN_CONSOLE_TOKEN is dropped below even when zrcin itself
 		// was started with it.
-		Env:             hostEnv(eff.Env(), sessionEnv, st.OtelEnvList()),
+		Env:             hostEnvGitHub,
 		DropEnvPrefixes: []string{"ZRCIN_CONSOLE_TOKEN"},
 		ExcludeTools:    excludeTools,
 		Args:            harnessArgs,
@@ -478,8 +485,11 @@ func main() {
 		SkillsDir:      skillDir,
 		KB:             kbLib,
 		KBDir:          kbDir,
-		MaxRuns:        *maxRuns,
-		MaxWorkers:     *maxWorkers,
+		GitHub: ghmonitor.Options{
+			Bin: auditBin, Args: append([]string(nil), auditArgs...), Timeout: githubAuditTimeout,
+		},
+		MaxRuns:    *maxRuns,
+		MaxWorkers: *maxWorkers,
 		// Optional token gate: observation is always on, the refusal is opt-in.
 		Debounce:       *debounce,
 		Heartbeat:      *heartbeat,
@@ -520,6 +530,10 @@ func main() {
 	// next to skipped_projects instead of only in this log.
 	h.vulnQuarantine = vulnQuarantine
 	h.start()
+	// GitHub 情报巡检只跟着最终采用的 hub 启动；停止随实例 ctx 退出。
+	if h.gh != nil {
+		go h.gh.Start(ctx)
+	}
 	if observer != nil {
 		observer.OnRecord = h.onNativeIOA
 		// Run 按变化回调：失败首次出现或内容变化时 err 非空，恢复时 err 为 nil。

@@ -18,8 +18,6 @@ import './forge.css'
 
 const pad = (n: number) => String(n).padStart(2, '0')
 const fmt = (n: number) => Math.round(n).toLocaleString('en-US')
-// 字体只插一次；实例重建（全屏切换、路由回到本页）时复用同一个 <link>。
-let fontsRequested = false
 
 export type Stage = { x: number; y: number; w: number; h: number }
 export type Ports = { x: number; ys: number[]; hs?: number[] }
@@ -137,18 +135,6 @@ export function ForgeSituation({ payload, immersive, onToggleImmersive }: ForgeS
     })
     return () => cancelAnimationFrame(id)
   }, [payload, narrow])
-
-  // 版式复刻依赖 vendored 页的字体（Syncopate / JetBrains Mono / Noto Sans SC）。
-  // 只在态势页按需加载，其他页面仍走系统字体；离线时和原页一样回退。
-  useEffect(() => {
-    if (fontsRequested || typeof document === 'undefined' || !document.head) return
-    fontsRequested = true
-    const link = document.createElement('link')
-    link.rel = 'stylesheet'
-    link.href =
-      'https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700;800&family=Noto+Sans+SC:wght@400;500;700;900&family=Syncopate:wght@400;700&display=swap'
-    document.head.appendChild(link)
-  }, [])
 
   const reduced =
     typeof window !== 'undefined' && window.matchMedia

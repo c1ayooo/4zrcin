@@ -175,6 +175,18 @@ test('the selected node is reflected in the canvas name', async () => {
   assert.match(canvasProps()['aria-label'], /当前选中：验证边界/)
 })
 
+test('the canvas box follows its wrapper, not its own bitmap', async () => {
+  await mountCanvas()
+  const props = canvasProps()
+  // A canvas is a replaced element: `absolute inset-0` alone leaves its CSS box
+  // at the width/height attributes, which syncSize writes as css×dpr. Before the
+  // explicit size the map painted at dpr scale (1.75× on the operator's screen),
+  // was clipped by the panel, and the resulting overflow let the search box's
+  // scrollIntoView slide the whole picture up by 428px.
+  assert.match(props.className, /\bh-full\b/)
+  assert.match(props.className, /\bw-full\b/)
+})
+
 test('the ambient particle canvas never becomes a graph surface', async () => {
   await act(async () => {
     renderer = create(React.createElement(GraphFx, { palette: {} }))

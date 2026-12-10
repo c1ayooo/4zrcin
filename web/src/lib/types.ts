@@ -3398,6 +3398,12 @@ export interface NotifyChannelKind {
   label: string
 }
 
+/** 某个通知内容类型下的细分内容项（如 GitHub 情报的命中详情）。 */
+export interface NotifyEventDetail {
+  key: string
+  label: string
+}
+
 /** 一个通知通道。config 里的凭据回显为掩码值；原样回传=保留服务端原值。 */
 export interface NotifyChannel {
   id: string
@@ -3410,6 +3416,9 @@ export interface NotifyChannel {
   destination_keys?: string[]
   /** 本通道勾选接收的通知内容类型；空数组=全部接收。 */
   events: string[]
+  /** 单个通知内容类型下进一步勾选的内容项（如 GitHub 情报的命中详情）；
+   *  空数组=该类型全部带上。 */
+  details?: string[]
   min_severity?: string
   mode: 'realtime' | 'digest'
   rate_per_min: number
@@ -3423,6 +3432,8 @@ export interface NotifyMeta {
   digest_minutes: number
   event_kinds: NotifyEventKind[]
   channel_kinds: NotifyChannelKind[]
+  /** 每个通知内容类型可选的详情项；缺省表示该类型没有细分。 */
+  event_details?: Record<string, NotifyEventDetail[]>
   stats: { pending: number; sent: number; failed: number; dropped: number }
 }
 
@@ -3535,4 +3546,130 @@ export interface JevLibraryView {
   checked_at: string
   attempts?: number
   library?: JevLibrary
+}
+
+// ---- GitHub 情报（全局页 ?view=github）----
+// 后端契约见任务单：meta 汇总 + 查询/线索/令牌/设置四组端点。字段按契约原样
+// 建模，缺省字段（如 last_error）表示「没有」而不是空字符串。
+
+export type GithubQueryKind = 'code' | 'repositories' | 'commits' | 'issues' | 'users'
+
+export interface GithubQuery {
+  id: string
+  name: string
+  syntax: string
+  kind: GithubQueryKind | string
+  limit: number
+  notify: boolean
+  /** 基线时间戳；true 兼容只回布尔的实现。 */
+  baseline?: string | boolean
+  last_run?: string
+  last_error?: string
+  hits?: number
+}
+
+export interface GithubQueryInput {
+  name: string
+  syntax: string
+  kind: string
+  limit: number
+  notify: boolean
+}
+
+export interface GithubTokenItem {
+  label: string
+  /** 掩码值，形如 ghp_…abcd；接口从不回原值。 */
+  masked: string
+  state: 'active' | 'invalid' | 'cooling' | string
+  last_used?: string
+}
+
+export interface GithubTokens {
+  count: number
+  items: GithubTokenItem[]
+}
+
+export interface GithubMeta {
+  enabled: boolean
+  interval_minutes: number
+  running: boolean
+  last_run?: string
+  last_error?: string
+  stats: { findings: number; new: number; accepted: number; false_positive: number; queries: number }
+  categories: { id: string; label: string }[]
+  states: { id: string; label: string }[]
+  queries: GithubQuery[]
+  tokens: GithubTokens
+}
+
+export type GithubFindingStatus = 'new' | 'accepted' | 'false_positive'
+
+export interface GithubFinding {
+  id: string
+  query_id: string
+  kind: string
+  category: string
+  rule_id: string
+  rule_name: string
+  severity: string
+  repo: string
+  path: string
+  ref?: string
+  sha?: string
+  url?: string
+  /** 命中的原值（凭据等）；只在复制时读取，列表不渲染。 */
+  secret?: string
+  context?: string
+  line?: number
+  first_seen: string
+  last_seen?: string
+  status: GithubFindingStatus
+}
+
+export interface GithubFindingPage {
+  findings: GithubFinding[]
+  total: number
+}
+
+/** One DSN parsed out of a GitHub lead. The credential stays out of rendered
+ *  text; it is sent only when the operator confirms a project and registers. */
+export interface GithubConnectionCredential {
+  password?: string
+  private_key?: string
+  passphrase?: string
+}
+
+export interface GithubConnectionCandidate {
+  finding_id: string
+  rule_id: string
+  repo: string
+  path: string
+  line: number
+  kind: string
+  host: string
+  port: number
+  username?: string
+  auth: string
+  database?: string
+  fingerprint?: string
+  allow_write: boolean
+  tls: string
+  credential: GithubConnectionCredential
+}
+
+export interface GithubConnectionCandidatePage {
+  candidates: GithubConnectionCandidate[]
+}
+
+export type GithubAuditLevel = 'safe' | 'suspicious' | 'dangerous' | 'pending'
+
+export interface GithubAuditResult {
+  level: GithubAuditLevel
+  summary: string
+  report: string
+}
+
+export interface GithubSettings {
+  enabled: boolean
+  interval_minutes: number
 }

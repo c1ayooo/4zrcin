@@ -7,14 +7,14 @@ package kbsource
 import (
 	"context"
 
-	"github.com/c1ayooo/4zrcin/internal/githubapi"
+	"github.com/c1ayooo/4zops/github"
 )
 
 // Fetch downloads the newest commit of repo@ref and returns its tarball and
-// commit SHA. apiBase is normally empty (githubapi.DefaultBase); tests point it
+// commit SHA. apiBase is normally empty (github.DefaultBase); tests point it
 // at a local server.
 func Fetch(ctx context.Context, apiBase, repo, ref, token, proxy string) (archive []byte, commit string, err error) {
-	client, err := githubapi.New(githubapi.Config{Base: apiBase, Token: token, Proxy: proxy})
+	client, err := github.New(github.Config{Base: apiBase, Token: token, Proxy: proxy})
 	if err != nil {
 		return nil, "", err
 	}

@@ -3,6 +3,7 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"github.com/c1ayooo/4zops/ops"
+	"github.com/c1ayooo/4zrcin/internal/collab"
 	"github.com/c1ayooo/4zrcin/internal/opsledger"
 )
 
@@ -69,6 +71,7 @@ type opsJSONSource struct {
 	Kind     string `json:"kind"`
 	FactID   string `json:"fact_id"`
 	Operator string `json:"operator"`
+	RunID    string `json:"run_id"`
 }
 
 type opsJSONEnvelope struct {
@@ -514,5 +517,122 @@ func TestOpsConnectionDeleteOnlyRemovesTheLedgerRow(t *testing.T) {
 	}
 	if rec := call(t, s, http.MethodDelete, "/api/ops/connections/oc_missing", nil); rec.Code != http.StatusNotFound {
 		t.Fatalf("delete unknown = %d %s", rec.Code, rec.Body)
+	}
+}
+
+// A session lands a discovered connection under the closed model source. The
+// source kind and run id come from the authenticated collab identity, even if
+// the body names something else; the credential is sealed in the case ledger
+// and never returns on the participant create/list face.
+func TestOpsConnectionsFromSessionUseIdentityAndHideCredentials(t *testing.T) {
+	s := opsConnectionServer(t)
+	operator := createOpsConnection(t, s, map[string]any{
+		"kind": "mysql", "host": "10.0.0.8", "port": 3306, "username": "app", "auth": "password",
+		"database": "app", "credential": map[string]any{"password": "operator-secret"},
+	})
+	id := collab.Identity{ParticipantID: "pt_model", RunID: "run-77"}
+	created := participantCall(t, s, id, http.MethodPost, "/api/ops/connections", map[string]any{
+		"kind": "mysql", "host": "10.0.0.9", "port": 3306, "username": "reader", "auth": "password",
+		"database":      "app",
+		"source":        map[string]any{"kind": "manual", "operator": "operator", "run_id": "body-run"},
+		"source_run_id": "body-run",
+		"credential":    map[string]any{"password": "model-secret"},
+	})
+	if created.Code != http.StatusCreated {
+		t.Fatalf("session create = %d %s", created.Code, created.Body)
+	}
+	if created.Header().Get("Cache-Control") != "no-store" || created.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("session create headers = %v", created.Header())
+	}
+	if body := created.Body.String(); strings.Contains(body, "model-secret") || strings.Contains(body, `"credential"`) {
+		t.Fatalf("session create returned a credential: %s", body)
+	}
+	var out opsJSONEnvelope
+	if err := json.Unmarshal(created.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	row := out.Connection
+	if row.Source.Kind != "model" || row.Source.RunID != "run-77" || row.SourceRunID != "run-77" ||
+		row.Source.FactID != "" || row.Source.Operator != "" {
+		t.Fatalf("session source did not come from identity: %+v", row)
+	}
+	if row.CreatedBy != id.ParticipantID || row.UpdatedBy != id.ParticipantID {
+		t.Fatalf("session provenance = %+v", row)
+	}
+
+	raw, err := os.ReadFile(opsLedgerFile(s, row.ID))
+	if err != nil {
+		t.Fatalf("session ledger file: %v", err)
+	}
+	if strings.Contains(string(raw), "model-secret") {
+		t.Fatal("session ledger file holds the plaintext credential")
+	}
+	entry, err := opsledger.Get(s.CaseRoot, row.ID)
+	if err != nil {
+		t.Fatalf("read session ledger row: %v", err)
+	}
+	if entry.SourceRunID != "run-77" || entry.Connection.Source().RunID != "run-77" {
+		t.Fatalf("ledger source run = %q / %+v", entry.SourceRunID, entry.Connection.Source())
+	}
+	credential, err := s.OpsSealer.Open(entry.ID, entry.Sealed)
+	if err != nil {
+		t.Fatalf("open session credential: %v", err)
+	}
+	if credential.Password != "model-secret" {
+		t.Fatalf("sealed session credential = %+v", credential)
+	}
+
+	listed := participantCall(t, s, id, http.MethodGet, "/api/ops/connections", nil)
+	if listed.Code != http.StatusOK {
+		t.Fatalf("session list = %d %s", listed.Code, listed.Body)
+	}
+	if listed.Header().Get("Cache-Control") != "no-store" || listed.Header().Get("X-Content-Type-Options") != "nosniff" {
+		t.Fatalf("session list headers = %v", listed.Header())
+	}
+	if body := listed.Body.String(); strings.Contains(body, "model-secret") || strings.Contains(body, "operator-secret") ||
+		strings.Contains(body, `"credential"`) {
+		t.Fatalf("session list returned a credential: %s", body)
+	}
+	var rows opsJSONList
+	if err := json.Unmarshal(listed.Body.Bytes(), &rows); err != nil {
+		t.Fatal(err)
+	}
+	if len(rows.Connections) != 2 {
+		t.Fatalf("session list = %+v", rows.Connections)
+	}
+	seen := map[string]opsJSONConnection{}
+	for _, got := range rows.Connections {
+		seen[got.ID] = got
+		if got.Credential != nil {
+			t.Fatalf("session list carried a credential for %s: %+v", got.ID, got.Credential)
+		}
+	}
+	if seen[row.ID].SourceRunID != "run-77" || seen[operator.ID].ID == "" {
+		t.Fatalf("session list rows = %+v", rows.Connections)
+	}
+}
+
+// The participant face resolves identity from the collab token. A request
+// without one, or a create whose run id is blank, cannot pick a source/run by
+// itself; it fails before touching the ledger.
+func TestOpsConnectionsFromSessionRequireRunIdentity(t *testing.T) {
+	s := opsConnectionServer(t)
+	for _, method := range []string{http.MethodGet, http.MethodPost} {
+		req := httptest.NewRequest(method, "/api/ops/connections", nil)
+		rec := httptest.NewRecorder()
+		s.AgentHandler().ServeHTTP(rec, req)
+		if rec.Code != http.StatusUnauthorized {
+			t.Fatalf("%s without identity = %d %s", method, rec.Code, rec.Body)
+		}
+	}
+	blankRun := participantCall(t, s, collab.Identity{ParticipantID: "pt_model"}, http.MethodPost, "/api/ops/connections", map[string]any{
+		"kind": "ssh", "host": "10.0.0.8", "port": 22, "username": "root", "auth": "password",
+		"credential": map[string]any{"password": "hunter2"},
+	})
+	if blankRun.Code != http.StatusUnauthorized || !strings.Contains(blankRun.Body.String(), "run id") {
+		t.Fatalf("create without run id = %d %s", blankRun.Code, blankRun.Body)
+	}
+	if list, _ := listOpsConnections(t, s); len(list.Connections) != 0 {
+		t.Fatalf("rejected session calls reached the ledger: %+v", list.Connections)
 	}
 }

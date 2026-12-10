@@ -604,10 +604,13 @@ export const GraphCanvas = forwardRef<GraphControls, Props>(function GraphCanvas
    * centred when the geometry changes (browser zoom), so the picture grows with
    * the page instead of drifting off the canvas.
    *
-   * The CSS box comes from the layout (`absolute inset-0`), so only the backing
-   * store is written here — and only when its pixel size actually changed. A
-   * redundant `canvas.width` write reallocates the bitmap and clears it, which
-   * is a full repaint for nothing.
+   * The CSS box comes from the layout (`absolute inset-0 h-full w-full` — the
+   * explicit size is required: a canvas is a replaced element, so `inset-0`
+   * alone leaves its box at the width/height attributes set below, i.e. css×dpr,
+   * which paints the map at dpr scale and lets it overflow the panel), so only
+   * the backing store is written here — and only when its pixel size actually
+   * changed. A redundant `canvas.width` write reallocates the bitmap and clears
+   * it, which is a full repaint for nothing.
    */
   function syncSize() {
     const el = wrapRef.current
@@ -1686,7 +1689,7 @@ export const GraphCanvas = forwardRef<GraphControls, Props>(function GraphCanvas
         aria-label={ariaLabel}
         aria-describedby={helpID}
         aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight Home End Enter Escape"
-        className="absolute inset-0 touch-none outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring/70 focus-visible:outline-offset-2"
+        className="absolute inset-0 h-full w-full touch-none outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-ring/70 focus-visible:outline-offset-2"
         onWheel={onWheel}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}

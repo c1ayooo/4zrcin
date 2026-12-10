@@ -36,6 +36,7 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/evidence"
 	"github.com/c1ayooo/4zrcin/internal/executor"
 	"github.com/c1ayooo/4zrcin/internal/fleet"
+	"github.com/c1ayooo/4zrcin/internal/ghmonitor"
 	"github.com/c1ayooo/4zrcin/internal/host"
 	"github.com/c1ayooo/4zrcin/internal/ioa"
 	"github.com/c1ayooo/4zrcin/internal/kb"
@@ -91,7 +92,10 @@ type hubConfig struct {
 
 	// IOA tails the local host's IOA space and stores v1 application records
 	// for the console. It is read-only and optional (nil when not started).
-	IOA         *ioa.Observer
+	IOA *ioa.Observer
+	// GitHub carries the audit gate settings from main into the instance-level
+	// monitor. No token or credential is part of this struct.
+	GitHub      ghmonitor.Options
 	Timeout     time.Duration
 	MaxEvidence int
 	Scope       string
@@ -198,6 +202,10 @@ type hub struct {
 	notifyStore *notify.Store
 	deliveryLog *deliveryLog
 	notifier    *notify.Engine
+	// gh 是实例级 GitHub 情报监控；ghErr 说明为什么这次启动没有它，接口据此
+	// 回 503 而不是把一个未初始化的服务当成空数据。
+	gh    *ghmonitor.Service
+	ghErr string
 }
 
 func newHub(ctx context.Context, cfg hubConfig, mgr *project.Manager,
@@ -297,6 +305,21 @@ func newHub(ctx context.Context, cfg hubConfig, mgr *project.Manager,
 			h.kbSource = m
 			go m.Run(ctx, h.kbSourceConfig)
 		}
+	}
+	// GitHub 情报（docs/gh.md）：实例级巡检、线索账与审计门。打不开配置只让
+	// 这组接口回 503，不阻断控制台和项目启动；巡检循环由 main 在实例启动后拉起。
+	if cfg.DataDir != "" && st != nil {
+		opts := cfg.GitHub
+		opts.Notifier = notifier
+		m, err := ghmonitor.New(cfg.DataDir, opts)
+		if err != nil {
+			h.ghErr = err.Error()
+			log.Printf("github: 监控不可用：%v", err)
+		} else {
+			h.gh = m
+		}
+	} else {
+		h.ghErr = "GitHub 监控不可用：实例数据目录或设置存储未初始化"
 	}
 	// The account-chain switch manager. Its precondition and dormancy live in
 	// llm_route.go; here it only gets the pieces the hub already owns: the
@@ -1245,6 +1268,8 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.serveSideQuestionSettings(w, r)
 	case r.URL.Path == "/api/notify" || strings.HasPrefix(r.URL.Path, "/api/notify/"):
 		h.serveNotify(w, r)
+	case r.URL.Path == "/api/github" || strings.HasPrefix(r.URL.Path, "/api/github/"):
+		h.serveGitHub(w, r)
 	case r.URL.Path == "/api/egress":
 		h.serveEgress(w, r)
 	case r.URL.Path == "/api/runtime-settings":
@@ -1782,7 +1807,7 @@ func (h *hub) applyModelPath(m settings.Model, onlineFirst bool, restartReason s
 		// scoped agent token (never the operator's login token) rides along so
 		// harness sessions keep their battlefield API access after a settings
 		// save restarts the host (D109).
-		env := hostEnv(m.Env(), h.cfg.SessionEnv, h.otelEnv())
+		env := h.githubHostEnv(hostEnv(m.Env(), h.cfg.SessionEnv, h.otelEnv()))
 		restarting = h.cfg.LocalHost.Update(env, hubArgs, args)
 	}
 	h.applyModelState(m)
@@ -1860,7 +1885,7 @@ func (h *hub) applyModelOnline(m settings.Model, hubArgs, args, auditArgs []stri
 	if err := host.PushRuntimeConfig(ctx, local.Endpoint(), local.Token(), m.ConnectConfig(), local.Agent(), m.Provider, m.Model, host.HotApplyTimeout, ""); err != nil {
 		return false, err.Error()
 	}
-	local.StageConfig(hostEnv(m.Env(), h.cfg.SessionEnv, h.otelEnv()), hubArgs, args)
+	local.StageConfig(h.githubHostEnv(hostEnv(m.Env(), h.cfg.SessionEnv, h.otelEnv())), hubArgs, args)
 	if h.cfg.Nodes != nil {
 		h.cfg.Nodes.SetLLM(m.Env(), auditArgs)
 	}

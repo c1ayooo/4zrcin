@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 	"time"
 
@@ -30,6 +31,66 @@ var channelKindLabels = map[string]string{
 	notify.KindWebhook:  "通用 Webhook",
 	notify.KindTelegram: "Telegram",
 	notify.KindEmail:    "邮件 (SMTP)",
+}
+
+// notifyEventDetail 是事件可携带结构化字段的目录项，经 /api/notify/meta 的
+// event_details 下发，前端据此渲染通道的 details 勾选项。
+type notifyEventDetail struct {
+	Key   string `json:"key"`
+	Label string `json:"label"`
+}
+
+// notifyEventDetails 返回各事件可携带的结构化字段目录。目前只有 github_finding。
+// 刻意做成函数而不是包级变量：后续宿主若要扩展或替换目录，只改这一处。
+func notifyEventDetails() map[string][]notifyEventDetail {
+	return map[string][]notifyEventDetail{
+		notify.EventGitHubFinding: {
+			{Key: "category", Label: "类别"},
+			{Key: "rule", Label: "规则"},
+			{Key: "severity", Label: "级别"},
+			{Key: "repo", Label: "仓库"},
+			{Key: "path", Label: "路径"},
+			{Key: "commit", Label: "提交"},
+			{Key: "url", Label: "链接"},
+			{Key: "snippet", Label: "命中片段"},
+			{Key: "secret", Label: "原值"},
+			{Key: "audit", Label: "审计结论"},
+		},
+	}
+}
+
+// notifyDetailKeys 返回目录里出现过的全部 key（去重、排序），供保存校验与
+// 错误信息里的可选值列表使用。
+func notifyDetailKeys() []string {
+	seen := map[string]struct{}{}
+	var keys []string
+	for _, list := range notifyEventDetails() {
+		for _, d := range list {
+			if _, ok := seen[d.Key]; ok {
+				continue
+			}
+			seen[d.Key] = struct{}{}
+			keys = append(keys, d.Key)
+		}
+	}
+	sort.Strings(keys)
+	return keys
+}
+
+// validateChannelDetails 校验通道勾选的结构化字段 key 都在目录内。
+// 空数组合法（表示全部带上）；未知 key 在投递时会被跳过，但保存时仍拒绝——
+// 拼错一个 key 会让字段静默消失，入口处报错比事后排查便宜。
+func validateChannelDetails(details []string) error {
+	allowed := make(map[string]struct{})
+	for _, k := range notifyDetailKeys() {
+		allowed[k] = struct{}{}
+	}
+	for _, k := range details {
+		if _, ok := allowed[k]; !ok {
+			return fmt.Errorf("details 含未知字段 %q，可选：%s", k, strings.Join(notifyDetailKeys(), " / "))
+		}
+	}
+	return nil
 }
 
 // notifyLink 把事件翻译成控制台详情回链。base 为空（未配公网地址）时返回
@@ -84,6 +145,7 @@ type notifyChannelDTO struct {
 	SecretKeys      []string       `json:"secret_keys"`
 	DestinationKeys []string       `json:"destination_keys"`
 	Events          []string       `json:"events"`
+	Details         []string       `json:"details,omitempty"`
 	MinSeverity     string         `json:"min_severity,omitempty"`
 	Mode            string         `json:"mode"`
 	RatePerMin      int            `json:"rate_per_min"`
@@ -96,7 +158,7 @@ func toChannelDTO(c notify.ChannelConfig) notifyChannelDTO {
 	dto := notifyChannelDTO{
 		ID: c.ID, Name: c.Name, Kind: c.Kind, Enabled: c.Enabled,
 		Config: notify.MaskConfig(c.Kind, c.Config),
-		Events: c.Events, MinSeverity: c.MinSeverity,
+		Events: c.Events, Details: c.Details, MinSeverity: c.MinSeverity,
 		Mode: c.Mode, RatePerMin: c.RatePerMin,
 		CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
 	}
@@ -128,6 +190,7 @@ func (h *hub) notifyMeta(w http.ResponseWriter, r *http.Request) {
 		"base_url":       cfg.BaseURL,
 		"digest_minutes": cfg.DigestMinutes,
 		"event_kinds":    kinds,
+		"event_details":  notifyEventDetails(),
 		"channel_kinds":  ckinds,
 		"stats":          h.notifier.Stats(),
 	})
@@ -182,6 +245,9 @@ func (h *hub) validateChannel(ctx context.Context, c *notify.ChannelConfig) erro
 	}
 	if !notify.ValidEvents(c.Events) {
 		return errString("勾选的通知内容类型无效")
+	}
+	if err := validateChannelDetails(c.Details); err != nil {
+		return err
 	}
 	if !notify.ValidMode(c.Mode) {
 		return errString("mode 必须是 realtime 或 digest")
@@ -296,6 +362,9 @@ func (h *hub) notifyUpdateChannel(w http.ResponseWriter, r *http.Request, id str
 	next.Enabled = in.Enabled
 	if in.Events != nil {
 		next.Events = in.Events
+	}
+	if in.Details != nil {
+		next.Details = in.Details
 	}
 	next.MinSeverity = in.MinSeverity
 	if in.Mode != "" {

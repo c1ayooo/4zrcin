@@ -3,6 +3,7 @@ import {
   ArrowUpRight,
   BookOpen,
   FolderKanban,
+  Github,
   Radar,
   Bell,
   Settings as SettingsIcon,
@@ -33,6 +34,7 @@ const GLOBAL_NAV = [
   { id: 'kb', label: '世界知识', icon: BookOpen },
   { id: 'vulns', label: '漏洞库', icon: ShieldAlert },
   { id: 'rules', label: '规则库', icon: SquareTerminal },
+  { id: 'github', label: 'GitHub 情报', icon: Github },
   { id: 'notifications', label: '通知中心', icon: Bell },
   { id: 'settings', label: '设置', icon: SettingsIcon },
 ] as const
@@ -48,6 +50,7 @@ const PAGE_LOADERS = {
   kb: () => import('@/views/Knowledge').then((m) => ({ default: m.Knowledge })),
   vulns: () => import('@/views/Vulns').then((m) => ({ default: m.Vulns })),
   rules: () => import('@/views/Rules').then((m) => ({ default: m.Rules })),
+  github: () => import('@/views/GitHub').then((m) => ({ default: m.GitHub })),
   notifications: () => import('@/views/Notifications').then((m) => ({ default: m.Notifications })),
   settings: () => import('@/views/Settings').then((m) => ({ default: m.SettingsPage })),
 } satisfies Record<GlobalView, () => Promise<{ default: ComponentType<any> }>>
@@ -65,6 +68,7 @@ const Rules = lazy(PAGE_LOADERS.rules)
 const Projects = lazy(PAGE_LOADERS.projects)
 const SettingsPage = lazy(PAGE_LOADERS.settings)
 const Vulns = lazy(PAGE_LOADERS.vulns)
+const GithubView = lazy(PAGE_LOADERS.github)
 const Notifications = lazy(PAGE_LOADERS.notifications)
 
 export function GlobalShell() {
@@ -182,6 +186,8 @@ export function GlobalShell() {
               <Vulns projects={list} />
             ) : view === 'rules' ? (
               <Rules />
+            ) : view === 'github' ? (
+              <GithubView />
             ) : view === 'notifications' ? (
               <Notifications />
             ) : (

@@ -20,7 +20,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/c1ayooo/4zrcin/internal/githubapi"
+	"github.com/c1ayooo/4zops/github"
 	"github.com/c1ayooo/4zrcin/internal/kb"
 )
 
@@ -309,7 +309,7 @@ func (m *Manager) syncOnce(ctx context.Context, cfg Config, rollback string) (*R
 		return res, state
 	}
 
-	client, err := githubapi.New(githubapi.Config{Base: m.APIBase, Token: cfg.Token, Proxy: cfg.Proxy})
+	client, err := github.New(github.Config{Base: m.APIBase, Token: cfg.Token, Proxy: cfg.Proxy})
 	if err != nil {
 		res.Error = err.Error()
 		return res, state

@@ -44,4 +44,5 @@
 - 改 webshell 或远程操作前读 `docs/webshell.md`、`docs/ops.md`：外壳这一侧的台账、接口面与执行通道。
 - 搭建环境、提交前跑 gate、改前端后重建嵌入产物时读 `CONTRIBUTING.md` 的「开发环境与检查」：那里有检查清单与 harness 检出的取得方式。
 - 写工具、改工具定义或提示词前读 `docs/prompt-and-tool-contract.md`：工具契约写在 Go 类型里，提示词只写判断规则；守卫测试与验收顺序也在里面。
+- 改 GitHub 情报、审计门或通知规则前读 `docs/gh.md`：实例级线索的范围、数据目录、查询与基线语义、审计 fail-closed 与接口形状都在那里。
 - 给 harness 加能力或动两仓之间的契约前读 `../cyber-harness/` 的 `FORK.md` 与 `AGENTS.md`：上游文件只带登记过的 hook、协议只加不改、4z 行为只在产品根组合。

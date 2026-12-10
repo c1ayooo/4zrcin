@@ -127,6 +127,17 @@ import type {
   ScanJobArtifact,
   ScanAssetImportResult,
   JevLibraryView,
+  GithubAuditResult,
+  GithubConnectionCandidate,
+  GithubConnectionCandidatePage,
+  GithubFinding,
+  GithubFindingPage,
+  GithubFindingStatus,
+  GithubMeta,
+  GithubQuery,
+  GithubQueryInput,
+  GithubSettings,
+  GithubTokens,
 } from './types'
 
 export interface ReadPage { next_cursor?: string; has_more: boolean; total: number; snapshot_version: {epoch: string; seq: number} }
@@ -1195,6 +1206,58 @@ export const api = {
     post<{ ok: boolean }>(`/api/notify/deliveries/${encodeURIComponent(id)}/retry`),
   notifySaveSettings: (body: { enabled?: boolean; base_url?: string; digest_minutes?: number }) =>
     put<{ ok: boolean }>('/api/notify/settings', body),
+
+  // ---- GitHub 情报（全局页 ?view=github）。令牌只回掩码，保存是 add/remove
+  // 增量而不是整表覆盖，删掉的令牌不会因为漏传而被静默保留。----
+  githubMeta: (options?: RequestOptions) => get<GithubMeta>('/api/github/meta', options),
+  githubSaveSettings: (body: GithubSettings) => put<{ ok: boolean }>('/api/github/settings', body),
+  githubQueries: (options?: RequestOptions) =>
+    get<{ queries: GithubQuery[] }>('/api/github/queries', options).then((r) => r.queries ?? []),
+  githubCreateQuery: (body: GithubQueryInput) => post<GithubQuery>('/api/github/queries', body),
+  githubUpdateQuery: (id: string, body: GithubQueryInput) =>
+    put<GithubQuery>(`/api/github/queries/${encodeURIComponent(id)}`, body),
+  githubDeleteQuery: (id: string) => del<{ ok: boolean }>(`/api/github/queries/${encodeURIComponent(id)}`),
+  githubRun: () => post<{ running: true }>('/api/github/run', {}),
+  githubCancel: () => post<{ running: boolean }>('/api/github/run/cancel', {}),
+  githubFindings: (
+    filters: { category?: string; state?: string; query?: string; q?: string; limit?: number } = {},
+    options?: RequestOptions,
+  ) =>
+    get<GithubFindingPage>(
+      `/api/github/findings${queryString({ ...filters, limit: filters.limit ?? 100 })}`,
+      options,
+    ),
+  githubSetFindingStatus: (id: string, status: GithubFindingStatus) =>
+    post<GithubFinding>(`/api/github/findings/${encodeURIComponent(id)}`, { status }),
+  githubAuditFinding: (id: string) =>
+    post<GithubAuditResult>(`/api/github/findings/${encodeURIComponent(id)}/audit`, {}),
+  githubConnectionCandidates: (id: string) =>
+    get<GithubConnectionCandidatePage>(
+      `/api/github/findings/${encodeURIComponent(id)}/connection-candidates`,
+    ),
+  /** Confirmation is the operator's act: the global page calls the selected
+   *  project's operator-face ledger, not a separate model-facing endpoint. */
+  githubRegisterConnection: (projectID: string, candidate: GithubConnectionCandidate) =>
+    post<{ connection: { id: string } }>(
+      `/p/${encodeURIComponent(projectID)}/api/ops/connections`,
+      {
+        kind: candidate.kind,
+        host: candidate.host,
+        port: candidate.port,
+        username: candidate.username,
+        auth: candidate.auth,
+        database: candidate.database,
+        fingerprint: candidate.fingerprint,
+        allow_write: candidate.allow_write,
+        tls: candidate.tls,
+        credential: candidate.credential,
+      },
+    ),
+  githubResetBaseline: (queryID?: string) =>
+    post<{ ok: boolean }>('/api/github/baseline/reset', queryID ? { query_id: queryID } : {}),
+  githubTokens: (options?: RequestOptions) => get<GithubTokens>('/api/github/tokens', options),
+  githubSaveTokens: (body: { add?: { label: string; token: string }[]; remove?: string[] }) =>
+    put<GithubTokens>('/api/github/tokens', body),
 }
 
 /** Switch the page to another project. A full navigation keeps one source of

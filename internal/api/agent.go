@@ -254,6 +254,11 @@ func (s *Server) registerAgent(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/shells/{id}/credential", s.shellCredential)
 	mux.HandleFunc("POST /api/shells", s.registerShellFromSession)
 	mux.HandleFunc("POST /api/shells/{id}/outcome", s.recordShellObserved)
+	// Remote-connection ledger (docs/ops.md): a session lists metadata and
+	// registers what it discovered; the credential is sealed here and the
+	// source/run are taken from the authenticated identity, never the body.
+	mux.HandleFunc("GET /api/ops/connections", s.listOpsConnectionsFromSession)
+	mux.HandleFunc("POST /api/ops/connections", s.createOpsConnectionFromSession)
 	mux.HandleFunc("GET /api/participants", s.agentParticipants)
 	mux.HandleFunc("GET /api/participants/self", s.agentSelf)
 	// Model discovery: the same sanitized view the console has, so a run can

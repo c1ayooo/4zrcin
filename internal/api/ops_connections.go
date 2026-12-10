@@ -17,6 +17,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/c1ayooo/4zops/ops"
@@ -277,6 +278,86 @@ func (s *Server) createOpsConnection(w http.ResponseWriter, r *http.Request) {
 	}
 	view := newOpsConnectionView(entry, nil)
 	w.Header().Set("Cache-Control", "no-store")
+	writeJSON(w, http.StatusCreated, map[string]any{"connection": view})
+}
+
+// listOpsConnectionsFromSession is the model's read face: addresses and
+// provenance are useful for reuse, but the plaintext credential is an operator
+// view and never appears here.
+func (s *Server) listOpsConnectionsFromSession(w http.ResponseWriter, r *http.Request) {
+	if _, ok := identityOf(r); !ok {
+		writeErr(w, http.StatusUnauthorized, "缺少本轮协作身份")
+		return
+	}
+	s.opsMu.Lock()
+	defer s.opsMu.Unlock()
+	rows, err := opsledger.List(s.CaseRoot)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "读取连接台账失败："+err.Error())
+		return
+	}
+	views := make([]opsConnectionView, 0, len(rows))
+	for _, row := range rows {
+		views = append(views, newOpsConnectionView(row, nil))
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	writeJSON(w, http.StatusOK, map[string]any{"connections": views})
+}
+
+// createOpsConnectionFromSession is the model's ledger landing path. The run
+// identity supplies both the closed source kind and its run id; a body field
+// cannot override either. The credential is sealed with the same instance key
+// as an operator entry, and the response carries no plaintext.
+func (s *Server) createOpsConnectionFromSession(w http.ResponseWriter, r *http.Request) {
+	id, ok := identityOf(r)
+	if !ok {
+		writeErr(w, http.StatusUnauthorized, "缺少本轮协作身份")
+		return
+	}
+	if strings.TrimSpace(id.RunID) == "" {
+		writeErr(w, http.StatusUnauthorized, "本轮协作身份没有 run id")
+		return
+	}
+	s.opsMu.Lock()
+	defer s.opsMu.Unlock()
+	if !s.requireOpsSealer(w, "登记") {
+		return
+	}
+	in, ok := s.decodeOpsConnection(w, r)
+	if !ok {
+		return
+	}
+	source := ops.Source{Kind: ops.SourceModel, RunID: strings.TrimSpace(id.RunID)}
+	spec := in.spec(source)
+	credential := in.credential()
+	if err := ops.Validate(spec, credential); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	connection, err := ops.NewConnection(spec)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	entryID := opsledger.NewID()
+	sealed, err := s.OpsSealer.Seal(entryID, credential)
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "封存连接凭据失败："+err.Error())
+		return
+	}
+	entry, err := opsledger.CreateWithOrigin(s.CaseRoot, entryID, connection, sealed, id.ParticipantID, opsledger.Origin{SourceRunID: source.RunID})
+	if err != nil {
+		writeErr(w, http.StatusInternalServerError, "保存连接台账失败："+err.Error())
+		return
+	}
+	s.recordAction("ops_connection_create", entry.ID, opsConnectionLabel(entry))
+	if entry.Connection.AllowWrite() {
+		s.recordAction("ops_write_enabled", entry.ID, opsConnectionLabel(entry))
+	}
+	view := newOpsConnectionView(entry, nil)
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
 	writeJSON(w, http.StatusCreated, map[string]any{"connection": view})
 }
 

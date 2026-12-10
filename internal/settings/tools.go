@@ -9,6 +9,8 @@ package settings
 // 名单是上游 pkg/assembly 的 optionalToolEnabled 调用点：search（extensions.go）、
 // browser（browser.go）。record（record_linked.go）不提供：扩展要 record 构建
 // 标签并链接原生库 librecord，当前构建里永远不生效，提供它只会误导操作员。
+// github 是 4zops 的 GitHub 情报扩展（检索与文件审计门），ops 是同一模块的
+// 连接登记工具（参与者面封存凭据），与上两组一样按名装配。
 // 上游加组时同步这里。
 
 import (
@@ -65,6 +67,8 @@ type OptionalToolInfo struct {
 var OptionalToolsRegistry = []OptionalToolInfo{
 	{Name: "search", Label: "搜索（Tavily / DuckDuckGo 网页检索）"},
 	{Name: "browser", Label: "浏览器（Playwright 会话）"},
+	{Name: "github", Label: "GitHub 情报（检索与文件审计）"},
+	{Name: "ops", Label: "连接登记（SSH / 数据库连接台账）"},
 }
 
 // ValidateOptionalTools rejects names the harness would silently ignore, plus
@@ -87,7 +91,7 @@ func ValidateOptionalTools(groups []string) error {
 			}
 		}
 		if !known {
-			return fmt.Errorf("未知的工具组 %q；可选组只有 search、browser", group)
+			return fmt.Errorf("未知的工具组 %q；可选组只有 search、browser、github、ops", group)
 		}
 		if seen[group] {
 			return fmt.Errorf("工具组 %q 重复", group)

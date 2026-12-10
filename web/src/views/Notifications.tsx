@@ -45,6 +45,8 @@ interface Draft {
   mode: 'realtime' | 'digest'
   rate_per_min: number
   events: string[]
+  /** 通知内容类型下的细分勾选；空数组=该类型全部带上。 */
+  details: string[]
   min_severity: string
   config: Record<string, string>
 }
@@ -56,7 +58,7 @@ const STATE_BADGE: Record<NotifyDelivery['state'], { label: string; variant: 'su
 }
 
 function emptyDraft(kind: string): Draft {
-  return { name: '', kind, enabled: true, mode: 'realtime', rate_per_min: 0, events: [], min_severity: '', config: {} }
+  return { name: '', kind, enabled: true, mode: 'realtime', rate_per_min: 0, events: [], details: [], min_severity: '', config: {} }
 }
 
 export function Notifications() {
@@ -99,6 +101,7 @@ export function Notifications() {
       mode: ch.mode,
       rate_per_min: ch.rate_per_min,
       events: ch.events ?? [],
+      details: ch.details ?? [],
       min_severity: ch.min_severity ?? '',
       config,
     })
@@ -114,10 +117,12 @@ export function Notifications() {
     setNote(null)
     try {
       const config = buildChannelConfig(draft.kind, draft.config)
+      // 未勾选「GitHub 情报」时不带细分项，避免停用该类型后残留上次的选择。
+      const body = { ...draft, details: draft.events.includes('github_finding') ? draft.details : [], config }
       if (draft.id) {
-        await api.notifyUpdateChannel(draft.id, { ...draft, config })
+        await api.notifyUpdateChannel(draft.id, body)
       } else {
-        await api.notifyCreateChannel({ ...draft, config })
+        await api.notifyCreateChannel(body)
       }
       setDraft(null)
       setNote({ tone: 'success', text: '通道已保存', scope: 'channels' })
@@ -333,6 +338,7 @@ export function Notifications() {
 
       {draft && (
         <ChannelDialog draft={draft} setDraft={setDraft} eventKinds={eventKinds} kindLabel={kindLabel}
+          eventDetails={meta.data?.event_details ?? {}}
           busy={busy} onSave={saveDraft} onClose={() => setDraft(null)} />
       )}
       </div>
@@ -354,21 +360,29 @@ interface DialogProps {
   setDraft: (d: Draft) => void
   eventKinds: { id: string; label: string }[]
   kindLabel: (id: string) => string
+  /** 每个通知内容类型的细分项；空表示该类型没有可选项。 */
+  eventDetails: Record<string, { key: string; label: string }[]>
   busy: boolean
   onSave: () => void
   onClose: () => void
 }
 
-function ChannelDialog({ draft, setDraft, eventKinds, kindLabel, busy, onSave, onClose }: DialogProps) {
+function ChannelDialog({ draft, setDraft, eventKinds, kindLabel, eventDetails, busy, onSave, onClose }: DialogProps) {
   // 只渲染当前接入方式（或其他条件）命中的字段。
   const defs = (CHANNEL_FIELDS[draft.kind] ?? []).filter((def) => !def.when || def.when(draft.config))
   const kindsById = useMemo(() => new Map(eventKinds.map((k) => [k.id, k.label])), [eventKinds])
   const patch = (p: Partial<Draft>) => setDraft({ ...draft, ...p })
   const setConfig = (key: string, value: string) => patch({ config: { ...draft.config, [key]: value } })
+  const githubDetails = eventDetails.github_finding ?? []
 
   function toggleEvent(id: string, on: boolean) {
     const next = on ? [...draft.events, id] : draft.events.filter((e) => e !== id)
-    patch({ events: next })
+    // 取消勾选「GitHub 情报」时一并清掉它自己的细分项。
+    patch({ events: next, details: id === 'github_finding' && !on ? [] : draft.details })
+  }
+
+  function toggleDetail(key: string, on: boolean) {
+    patch({ details: on ? [...draft.details, key] : draft.details.filter((d) => d !== key) })
   }
 
   return (
@@ -413,6 +427,23 @@ function ChannelDialog({ draft, setDraft, eventKinds, kindLabel, busy, onSave, o
               ))}
             </div>
           </Field>
+
+          {draft.events.includes('github_finding') && githubDetails.length > 0 && (
+            <Field label="通知内容" hint="全部不勾 = 带上全部内容">
+              <div className="grid gap-2 rounded-md border p-3 sm:grid-cols-2">
+                {githubDetails.map((item) => (
+                  <label key={item.key} className="flex items-center gap-2 text-ui">
+                    <Checkbox
+                      checked={draft.details.includes(item.key)}
+                      onCheckedChange={(v) => toggleDetail(item.key, v === true)}
+                      aria-label={`通知内容 ${item.label}`}
+                    />
+                    {item.label}
+                  </label>
+                ))}
+              </div>
+            </Field>
+          )}
 
           {draft.events.includes('vuln_recorded') && (
             <Field label="漏洞级别门槛" hint="仅对「漏洞入库」生效">
