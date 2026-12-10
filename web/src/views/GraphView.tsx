@@ -161,7 +161,7 @@ type TabID = RuntimeTab | CommanderTab | EvidenceTab
 
 const RUNTIME_TABS = ['nodes', 'sessions', 'terminal', 'repl', 'toolbox', 'scans'] as const satisfies readonly RuntimeTab[]
 const COMMANDER_TABS = ['decisions', 'memory', 'approvals'] as const satisfies readonly CommanderTab[]
-const EVIDENCE_TABS = ['evidence', 'traffic', 'assets'] as const satisfies readonly EvidenceTab[]
+const EVIDENCE_TABS = ['evidence', 'facts', 'traffic', 'assets'] as const satisfies readonly EvidenceTab[]
 
 const GROUP_TABS: Record<GroupID, { tabs: readonly TabID[]; default: TabID }> = {
   runtime: { tabs: RUNTIME_TABS, default: 'nodes' },
@@ -186,6 +186,7 @@ const VIEW_ALIASES: Record<string, { view: ViewID; tab?: TabID }> = {
   actions: { view: 'runs' },
   access: { view: 'access' },
   evidence: { view: 'evidence' },
+  facts: { view: 'evidence', tab: 'facts' },
   traffic: { view: 'evidence', tab: 'traffic' },
   assets: { view: 'evidence', tab: 'assets' },
   vulns: { view: 'vulns' },
