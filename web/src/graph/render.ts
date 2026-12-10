@@ -881,16 +881,6 @@ export function isPaperCanvas(background: string): boolean {
   return luminance > 140
 }
 
-/** The board heads every intent card with one of eight colours. The map borrows
- *  that palette as decoration only: the slot is fixed by node id so a card keeps
- *  its colour across frames and reloads, and it never claims to be the executor
- *  identity those tokens mean on the board. */
-export function nodeHeaderColor(id: string, palette = DEFAULT_GRAPH_PALETTE): string {
-  const actors = palette.actors
-  const slot = Math.min(actors.length - 1, Math.floor(hashString(id) * actors.length))
-  return actors[slot]
-}
-
 /** Fraction of quiet edges that get travelling light; the big screen also
  *  streams a subset, not one comet per drawn line. */
 export const EDGE_FLOW_BG_CHANCE = 0.18
@@ -1735,16 +1725,6 @@ export function paint(o: PaintOptions) {
         ctx.stroke()
         ctx.globalAlpha = alpha
       }
-
-      // 卡片的头部：矩形上方一道 2px 横线，取大屏意图卡的八色之一，按节点 id
-      // 固定分槽——同一张卡每帧、每次重载都是同一色。贴着卡片上沿画，读的是
-      // 卡片自己的标题条，不是飘在旁边的一道装饰；两端各收进一个圆角，线条只
-      // 覆盖卡片平直的那段上沿。纯装饰：不参与命中、不进读屏，也不表示执行者身份。
-      const headH = 2 / Math.max(cam.k, 0.5)
-      ctx.fillStyle = nodeHeaderColor(n.id, palette)
-      ctx.globalAlpha = alpha * fadeIn(n.id) * (isSel || isHover ? 1 : 0.78)
-      ctx.fillRect(x + r, y - headH * 1.7, Math.max(0, w - r * 2), headH)
-      ctx.globalAlpha = alpha * fadeIn(n.id)
 
       ctx.textAlign = 'center'
       ctx.textBaseline = 'middle'

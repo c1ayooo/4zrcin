@@ -268,6 +268,8 @@ harness 还提供少量控制面没有接线的载荷与服务：节点路由、
 - scan 节点以 `--observe http` 观察到的请求与响应，作为 `traffic.Flow` 事件进入 run 事件流。执行器按事件自带的 session 与 turn 归属，不按当前观察的会话重绑背景流量。写 run 事件时把 Flow 保全为捕获原件：`<案例目录>/.http/<sha256>.pb` 加同名 `.json` 索引，带载荷摘要校验；同一引用重复到达必须逐字节相等，否则报身份冲突。
 - `POST /api/traffic/import` 导入 HAR（HTTP Archive 1.2 子集）：上限 5000 个条目、200 个主机、128 MiB。导入同步建一条合成意图「流量导入」，HAR 文件复制进案例目录并保全为证据，每个新的 host:port 派一条 service 事实。
 
+**平台自身的调用不算目标流量**：会话里的 `curl "$ZRCIN_API/..."`（读 facts、run 事件尾、experience 等）打的是本实例控制面，不是项目目标，捕获它们还会把 run 的 `Authorization` 头写进流量原件。本机宿主把控制面地址（`ZRCIN_CONTROL_PLANE_URL`）随子进程环境交给 scan，harness 的捕获豁免按端点同时认 Hub 与这个地址，命中即转发、不判定、不捕获；旧实例已经存下的控制面自调用仍在 `.http` 原件里，但列表与详情按端点把它们排除，不伪装成目标流量。换端口不是修法：Hub（默认 `127.0.0.1:18766`）与控制面（`127.0.0.1:8090`）本来就是两个端口，豁免缺的是控制面这一项。
+
 **请求体保留**是 scan 节点级设置，在 `cyber.yaml` 的 `traffic` 段：4zrcin 给本机节点写 `disk`、单体 8 MiB、保留 2 GiB，harness 自身的默认是不保留原始字节（只有有界预览）。一个 scan 进程的捕获目录被该节点上所有项目共享；设置在 scan 启动时读取，改动后重启宿主生效。控制台校验：0 表示回默认，至少 2 倍单体上限，至多 1 TiB；两份正文加信封不得超过单帧预算，超了在保存时拒绝。
 
 **范围围栏的流量判定**随捕获流量回传：每条捕获可带 `4zrcin.TrafficVerdict` 边车（`{action, rule_id?, reason?, shadow?, default_missed?, passive?}`，无边车即无判定）。`action` 是节点按规则表给出的动作（record 记录、review 转人工、block 拦截）；`shadow` 表示这是一次影子判定——规则表以影子模式启用时照常放行，只给请求打「范围内还是范围外」的标，从不生效。流量列表（`GET /api/traffic/flows`）支持按判定筛选：`verdict=block|review|record` 各自筛（影子行除外），`verdict=shadow` 单独筛影子判定。HAR 导入的流量没有判定（上游判定不覆盖导入件）。

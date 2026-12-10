@@ -275,6 +275,40 @@ func TestConsoleMessageDropsUnstructuredDraftsButKeepsReply(t *testing.T) {
 	}
 }
 
+func TestConsoleMessageKeepsReplyAndDraftsAfterFullWidthSeparator(t *testing.T) {
+	// The model put U+FF0C between "reply" and "drafts". The round must keep
+	// the assistant's words, register the draft it wrote, and leave a warning
+	// that says the JSON was repaired — not show the raw JSON as the reply.
+	reply := `{"reply":"先看 80/443，再定。"，"drafts":[{"title":"补一条最小验证","goal":"验证 443","acceptance":["带原始报文"],"sources":[{"kind":"doc","ref":"约束"}]}]}`
+	s, ts, _ := consoleTestServer(t, reply)
+	runID := postConsoleMessage(t, ts, `{"text":"下一步做什么"}`)
+	waitRoundSettled(t, s, runID)
+
+	var replyText, warning string
+	created := 0
+	for _, ev := range journalKinds(t, s, runID) {
+		switch ev["kind"] {
+		case "message":
+			replyText, _ = ev["text"].(string)
+		case "warning":
+			warning, _ = ev["text"].(string)
+		case "console_drafts":
+			if ids, ok := ev["intent_ids"].([]any); ok {
+				created = len(ids)
+			}
+		}
+	}
+	if replyText != "先看 80/443，再定。" {
+		t.Fatalf("reply = %q; the raw JSON must not replace the reply", replyText)
+	}
+	if !strings.Contains(warning, "全角结构标点") {
+		t.Fatalf("warning = %q; the repair must stay visible", warning)
+	}
+	if created != 1 {
+		t.Fatalf("created drafts = %d, want 1", created)
+	}
+}
+
 func TestConsoleMessageRefusesAttachmentOutsideCaseRoot(t *testing.T) {
 	_, ts, _ := consoleTestServer(t, `{"reply":"ok"}`)
 	req, _ := http.NewRequest("POST", ts.URL+"/api/console/messages", strings.NewReader(

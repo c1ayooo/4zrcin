@@ -195,8 +195,11 @@ func ReadCapture(cases, ref string) (Capture, *native.Flow, error) {
 
 // ListCaptures rows can be narrowed by verdict: "block" and "review" name the
 // enforced actions, "record" the forwarded ones, "shadow" the shadow-rollout
-// judgments whatever their action. An empty verdict lists everything.
-func ListCaptures(cases, query, run, verdict string, offset, limit int) ([]Capture, int, error) {
+// judgments whatever their action. An empty verdict lists everything. An
+// optional exclude predicate drops rows before pagination, so a caller that
+// hides its own plumbing still reports the visible total instead of a count
+// that includes invisible rows.
+func ListCaptures(cases, query, run, verdict string, offset, limit int, exclude ...func(Capture) bool) ([]Capture, int, error) {
 	if offset < 0 {
 		offset = 0
 	}
@@ -227,6 +230,9 @@ func ListCaptures(cases, query, run, verdict string, offset, limit int) ([]Captu
 		// Legacy index rows carry no flags; the preserved Error text still says
 		// whether the body was a preview or truncated, so derive them here too.
 		r.deriveBodyFlags()
+		if len(exclude) > 0 && exclude[0](r) {
+			continue
+		}
 		if run != "" && r.RunID != run {
 			continue
 		}

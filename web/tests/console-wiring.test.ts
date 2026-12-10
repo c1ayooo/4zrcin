@@ -132,7 +132,7 @@ test('没有执行会话的意图：左栏卡片走选中态，右栏有意图�
   // 视图，不再判断状态。
   assert.match(
     source,
-    /else if \(g\) setSelected\(\{ kind: 'intent', intentID \}\)/,
+    /if \(g\.runs\.length\) setSelected\(\{ kind: 'exec', runID: g\.runs\[0\]\.id \}\)\n\s*else setSelected\(\{ kind: 'intent', intentID \}\)/,
     '深链没有执行会话时选中意图视图',
   )
   assert.doesNotMatch(source, /g\.intent\.status === 'dropped'/, '深链不再判断状态')
@@ -156,4 +156,35 @@ test('事实摘要跟随选中的意图：键随结果返回、键进轮询依�
   // 加载函数把意图 ID 随结果一起返回，视图只采用键与当前选中意图一致的
   // 数据：旧会话晚到的返回不给新会话当事实。
   assert.match(source, /intentID !== selectedIntentID/, '键不一致的轮询返回不采用')
+})
+
+test('深链只应用一次：轮询换来新快照也不重选，手动选择接管地址', async () => {
+  const source = await read('console/ConsoleView.tsx')
+
+  // 复现（2026-12-10）：?run= 直达某个执行会话 → 点开指挥官读记录 →
+  // runs 5 秒轮询换来新快照（事件数、运行状态变了），旧实现每次都按地址
+  // 重放一遍深链，选中态被拽回地址里那个执行会话。深链是进入页面的定位，
+  // 不是持续规则：同一个地址只应用一次。
+  const effect = /const deepLinkKey = ([^\n]+)\n  const appliedDeepLink = useRef\(''\)\n  useEffect\(\(\) => \{\n    if \(appliedDeepLink\.current === deepLinkKey\) return\n([\s\S]*?)\n  \}, \[([^\]]*)\]\)/.exec(
+    source,
+  )
+  assert.ok(effect, '深链副作用可定位')
+  assert.match(effect![1], /params\.toString\(\)/, '深链键取地址查询串')
+  assert.match(effect![1], /participantID/, '深链键含参与者参数')
+  assert.match(effect![3], /deepLinkKey/, '深链键进副作用依赖')
+  assert.doesNotMatch(effect![3], /params\.toString\(\)/, '依赖不再直接用查询串')
+  // 每个完成定位的分支都要把该键记为已应用；找不到目标（数据还没到）不记，
+  // 留待下一次数据更新重试一次。
+  const marks = effect![2].match(/appliedDeepLink\.current = deepLinkKey/g) ?? []
+  assert.ok(marks.length >= 5, `每个分支都记录已应用（run/session/intent/participant/无参数），实际 ${marks.length}`)
+
+  // 手动选中会话：清掉地址里的四个深链参数（保留 view 等其余参数），并把
+  // 去参后的键记为已应用；否则刷新、前进后退或被下一次数据变化再拽回去。
+  const takeover = /const selectSession = \(next: Selection\) => \{([\s\S]*?)\n  \}/.exec(source)
+  assert.ok(takeover, '选中会话的入口可定位')
+  for (const key of ['run', 'session', 'intent', 'participant']) {
+    assert.match(takeover![1], new RegExp(`'${key}'`), `手动选择清掉 ${key} 参数`)
+  }
+  assert.match(takeover![1], /appliedDeepLink\.current =/, '手动选择把去参后的键记为已应用')
+  assert.match(takeover![1], /navigate\([\s\S]*?, true\)/, '写地址用 replace，不新增历史条目')
 })

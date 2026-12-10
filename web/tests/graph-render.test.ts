@@ -36,7 +36,6 @@ import {
   isPaperCanvas,
   lod,
   nodeColor,
-  nodeHeaderColor,
   paint,
   pointOnCurve,
   straightEdgeCurve,
@@ -577,19 +576,6 @@ test('the flow light turns ink on paper and stays additive on the dark canvas', 
   assert.equal(isPaperCanvas('#f2f5f9'), true)
   assert.equal(isPaperCanvas('#05070a'), false)
   assert.equal(isPaperCanvas('rgb(1,2,3)'), false)
-})
-
-test('node header colours come from the board palette and never shift', () => {
-  // Failure mode: a decorative header that changes colour between frames or
-  // reloads. The slot is hashed from the node id, so it is stable, and it is
-  // only decoration — the same tokens mean executor identity on the board.
-  const palette = readGraphPalette({ getPropertyValue: () => '' })
-  const once = nodeHeaderColor('in_abc', palette)
-  assert.equal(once, nodeHeaderColor('in_abc', palette))
-  assert.ok(palette.actors.includes(once))
-  const slots = new Set<string>()
-  for (let i = 0; i < 64; i += 1) slots.add(nodeHeaderColor(`in_${i}`, palette))
-  assert.ok(slots.size >= 4, 'ids spread across the eight slots')
 })
 
 test('edge flow phase is deterministic, bounded, and thins out at dot zoom', () => {

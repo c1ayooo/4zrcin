@@ -342,6 +342,13 @@ func main() {
 	// GitHub 工具的契约走宿主环境：这里只有数据目录路径、审计程序路径与 argv，
 	// 令牌仍在 0600 的令牌文件里。整个 env 不写日志。
 	hostEnvGitHub := githubHostEnv(hostEnv(eff.Env(), sessionEnv, st.OtelEnvList()), data, auditBin, auditArgs)
+	// The Hub and the console API are different loopback endpoints on one
+	// instance. The harness exempts its Hub from judging/capture by itself; the
+	// console base has to travel to it, or every session call to $ZRCIN_API
+	// (facts, events/tail, experience) is captured as if it were target traffic
+	// and its Authorization header lands in the evidence store.
+	apiBase := resolvedAPIBase(*addr, *agentAPIBase)
+	hostEnvGitHub = append(hostEnvGitHub, "ZRCIN_CONTROL_PLANE_URL="+apiBase)
 	localHost, err = host.Start(ctx, host.Config{
 		Bin:      bin,
 		NodeBin:  nodeBin,
@@ -472,7 +479,7 @@ func main() {
 		Nodes:          nodes,
 		LocalHost:      localHost,
 		IOA:            observer,
-		APIBase:        resolvedAPIBase(*addr, *agentAPIBase),
+		APIBase:        apiBase,
 		InstanceSecret: secret,
 		SessionEnv:     sessionEnv,
 		Collab:         collab.NewRegistry(24 * time.Hour),

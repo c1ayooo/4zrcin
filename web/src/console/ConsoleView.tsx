@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, typ
 import { Check, ChevronDown, ChevronRight, MessageCircleQuestion, Paperclip, X } from 'lucide-react'
 import { api, ApiError } from '@/lib/api'
 import { useConsoleLocation, usePoll } from '@/lib/hooks'
+import { navigate } from '@/lib/navigation'
 import { useSessionState } from '@/lib/session-state'
 import { MiniMarkdown } from '@/components/MiniMarkdown'
 import { Page } from '@/components/Page'
@@ -76,22 +77,38 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
   const shownDrafts = drafts
 
   // ---- deep links: run / session / intent / participant → selection ----
+  // 深链是进入页面时的定位，不是持续规则：runs 与 intents 每 5 秒换一次快照，
+  // 每次都按地址重选会把操作员从手动点开的会话里拽走——?run= 直达某个执行会话，
+  // 点开指挥官读记录，下一次数据变化（事件数、运行状态）就跳回那个执行会话。
+  // 所以同一个地址只应用一次；数据还没到、解析不出目标时才留待下一次数据。
   const params = new URLSearchParams(location.search)
+  const deepLinkKey = `${params.toString()}|${participantID ?? ''}`
+  const appliedDeepLink = useRef('')
   useEffect(() => {
+    if (appliedDeepLink.current === deepLinkKey) return
     const runID = params.get('run')
     const sessionID = params.get('session')
     const intentID = params.get('intent')
     const participant = participantID ?? params.get('participant')
     if (runID) {
-      if (findRun(allRuns, runID)) setSelected({ kind: 'exec', runID })
+      if (findRun(allRuns, runID)) {
+        setSelected({ kind: 'exec', runID })
+        appliedDeepLink.current = deepLinkKey
+      }
     } else if (sessionID) {
       const r = runForSession(allRuns, sessionID)
-      if (r) setSelected({ kind: 'exec', runID: r.id })
+      if (r) {
+        setSelected({ kind: 'exec', runID: r.id })
+        appliedDeepLink.current = deepLinkKey
+      }
     } else if (intentID) {
       const g = groups.find((x) => x.intent.id === intentID)
-      if (g?.runs.length) setSelected({ kind: 'exec', runID: g.runs[0].id })
-      // 没有执行会话的意图：选中意图视图（右栏只读卡片）。
-      else if (g) setSelected({ kind: 'intent', intentID })
+      if (g) {
+        // 没有执行会话的意图：选中意图视图（右栏只读卡片）。
+        if (g.runs.length) setSelected({ kind: 'exec', runID: g.runs[0].id })
+        else setSelected({ kind: 'intent', intentID })
+        appliedDeepLink.current = deepLinkKey
+      }
     } else if (participant) {
       // The IOA participant map is the only id space ?participant speaks; a
       // commander participant opens the assistant session, an intent
@@ -104,9 +121,12 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
       } else {
         setSelected({ kind: 'commander' })
       }
+      appliedDeepLink.current = deepLinkKey
+    } else {
+      appliedDeepLink.current = deepLinkKey
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [params.toString(), runs.data, intents.data])
+  }, [deepLinkKey, runs.data, intents.data])
 
   const selectedRun = selected.kind === 'exec' ? findRun(allRuns, selected.runID) : undefined
   const selectedIntent =
@@ -396,9 +416,24 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
 
   // ---- left column ----
   // 列表里选中会话：窄容器下同时收起 disclosure；桌面无感。
+  // 手动选择接管地址：深链参数不再代表当前视图，去掉它们，刷新与前进后退
+  // 才不会把操作员送回地址里那个执行会话。
   const selectSession = (next: Selection) => {
     setSelected(next)
     setListOpen(false)
+    const rest = new URLSearchParams(location.search)
+    let dropped = false
+    for (const key of ['run', 'session', 'intent', 'participant']) {
+      if (rest.has(key)) {
+        rest.delete(key)
+        dropped = true
+      }
+    }
+    appliedDeepLink.current = `${rest.toString()}|${participantID ?? ''}`
+    if (dropped) {
+      const query = rest.toString()
+      navigate(`${location.pathname}${query ? `?${query}` : ''}${location.hash}`, true)
+    }
   }
   function filterGroups(list: typeof groups) {
     const q = sessionFilter.trim().toLowerCase()

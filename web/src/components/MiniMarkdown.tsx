@@ -1,9 +1,24 @@
 import { Fragment } from 'react'
 
+/** Split one pipe-table row into trimmed cells; leading and trailing pipes are
+ *  optional (GFM allows `a | b`). */
+function tableCells(line: string): string[] {
+  const trimmed = line.trim()
+  if (!trimmed.includes('|')) return []
+  return trimmed.replace(/^\|/, '').replace(/\|$/, '').split('|').map((cell) => cell.trim())
+}
+
+/** A delimiter row is made only of `---` cells, optionally with alignment
+ *  colons. Anything else keeps the line as paragraph text. */
+function isTableDelimiter(cells: string[]): boolean {
+  return cells.length > 0 && cells.every((cell) => /^:?-{3,}:?$/.test(cell))
+}
+
 /**
  * A deliberately small markdown reader for report files: headings, list items,
- * fenced code (with the fence language shown as a corner label), quotes and
- * paragraphs, plus the three inline markers (**bold**, `code`, [links](…)).
+ * fenced code (with the fence language shown as a corner label), quotes,
+ * pipe tables and paragraphs, plus the three inline markers (**bold**, `code`,
+ * [links](…)).
  * Output is React text nodes and elements only — never raw HTML — so a report
  * written by a model cannot inject markup into the console.
  *
@@ -163,6 +178,55 @@ export function MiniMarkdown({ text, onLink }: { text: string; onLink?: (href: s
       flushAll(idx)
       out.push(<hr key={`hr${idx}`} className="my-3 border-hairline" />)
       continue
+    }
+
+    // Pipe table: a header row followed by a delimiter row of the same width.
+    // Cells keep the inline pass, and the whole table scrolls on its own
+    // instead of widening the report column.
+    const delimiter = tableCells(src[idx + 1] ?? '')
+    if (line.includes('|') && delimiter.length > 0 && isTableDelimiter(delimiter)) {
+      const header = tableCells(line)
+      if (header.length === delimiter.length) {
+        flushAll(idx)
+        const rows: string[][] = []
+        let end = idx + 2
+        while (end < src.length && src[end].trim() !== '' && src[end].includes('|')) {
+          rows.push(tableCells(src[end]))
+          end += 1
+        }
+        out.push(
+          <div key={`t${idx}`} className="my-3 overflow-x-auto overscroll-x-contain">
+            <table className="w-full min-w-[26rem] border-collapse text-ui">
+              <thead>
+                <tr>
+                  {header.map((cell, c) => (
+                    <th
+                      key={c}
+                      scope="col"
+                      className="border-b border-hairline px-2 py-1.5 text-left font-medium text-ink-2"
+                    >
+                      {inlineMarkdown(cell, onLink)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((row, r) => (
+                  <tr key={r} className="border-t border-hairline/60">
+                    {header.map((_, c) => (
+                      <td key={c} className="zrcin-break px-2 py-1.5 align-top text-ink-2">
+                        {inlineMarkdown(row[c] ?? '', onLink)}
+                      </td>
+                    ))}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>,
+        )
+        idx = end - 1
+        continue
+      }
     }
 
     if (line.trim() === '') {

@@ -217,3 +217,46 @@ test('安全的 http 链接渲染为锚点，报告相对路径交给 onLink，�
     assert.ok(flattenText(evil).includes('[点我](javascript:alert(1))'), '危险协议保持字面')
   }
 })
+
+test('管道表格渲染为 table，单元格里的行内标记照常生效', async () => {
+  // 失败模式：助手用 `| 端口 | Host | 结果 |` 汇报时，整张表被当段落逐行
+  // 显示，操作员看到的是原始管道符。表头、分隔行与数据行必须一起消费，
+  // 不能把表体再当段落渲染。
+  const tree = await render(
+    '| **端口** | Host | 结果 |\n| --- | --- | --- |\n| `80` | kf.example | 301 |\n| 443 | kf.example | 403 |',
+  )
+  assert.equal(collect(tree, 'table').length, 1)
+  assert.equal(collect(tree, 'thead').length, 1)
+  assert.equal(collect(tree, 'tbody').length, 1)
+  assert.equal(collect(tree, 'tr').length, 3, '表头一行 + 两行数据')
+  assert.deepEqual(collect(tree, 'th').map(flattenText), ['端口', 'Host', '结果'])
+  assert.deepEqual(
+    collect(tree, 'td').map(flattenText),
+    ['80', 'kf.example', '301', '443', 'kf.example', '403'],
+  )
+  assert.equal(collect(tree, 'strong').length, 1)
+  assert.equal(collect(tree, 'code').length, 1)
+  assert.ok(!flattenText(tree).includes('|'), '表格的管道符不残留为字面文本')
+  assert.equal(collect(tree, 'p').length, 0, '表格行不再落进段落')
+})
+
+test('只有表头、分隔行列数不一致时不误判为表格', async () => {
+  const headerOnly = await render('| 端口 | Host | 结果 |')
+  assert.equal(collect(headerOnly, 'table').length, 0)
+  assert.deepEqual(collect(headerOnly, 'p').map(flattenText), ['| 端口 | Host | 结果 |'])
+
+  const mismatch = await render('| 端口 | Host |\n| --- | --- | --- |')
+  assert.equal(collect(mismatch, 'table').length, 0)
+  assert.equal(collect(mismatch, 'hr').length, 0)
+
+  const separatorOnly = await render('|----|----|----|')
+  assert.equal(collect(separatorOnly, 'table').length, 0)
+  assert.equal(collect(separatorOnly, 'hr').length, 0)
+  assert.deepEqual(collect(separatorOnly, 'p').map(flattenText), ['|----|----|----|'])
+})
+
+test('围栏代码里的表格语法保持代码原文', async () => {
+  const tree = await render('```\n| a | b |\n| --- | --- |\n```')
+  assert.equal(collect(tree, 'table').length, 0)
+  assert.equal(flattenText(collect(tree, 'pre')[0]), '| a | b |\n| --- | --- |')
+})

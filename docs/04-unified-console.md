@@ -38,7 +38,7 @@
 
 `image/` 附件读进内存作为回合消息的**图像段**随请求发出（OpenAI 的 data URL / Anthropic 的 base64 source，`internal/modelclient/content.go`）；同一附件路径引用两次只带一份图像段，附件块里注明「图像只附带一次」。非图片二进制维持「未读取，只能按路径引用」。
 
-**回复**是 JSON：`{"reply": string, "drafts": [{title, goal, acceptance[], sources:[{kind, ref}]}]}`，来源的 `kind` 取 `fact` / `evidence` / `doc` / `thread`。解析规则（`parseConsoleReply`）：剥掉 ```` ```json ```` 围栏后解析；不是 JSON 时把原文当作回复、不带草案；回复与草案都为空报错；任一草案缺标题、验收标准或来源时**整包草案作废、回复保留**，journal 记一条 `warning`。草案条数不设上限。
+**回复**是 JSON：`{"reply": string, "drafts": [{title, goal, acceptance[], sources:[{kind, ref}]}]}`，来源的 `kind` 取 `fact` / `evidence` / `doc` / `thread`。解析规则（`parseConsoleReply`）：剥掉 ```` ```json ```` 围栏后解析；解析前只把 JSON 字符串字面量之外的全角逗号、全角冒号换回半角（中文输入法常把字段分隔符写成 `，`/`：`），字符串里的原文一个字节都不改，发生替换时 journal 另记一条 `warning`；不是 JSON 时把原文当作回复、不带草案；回复与草案都为空报错；任一草案缺标题、验收标准或来源时**整包草案作废、回复保留**，journal 记一条 `warning`。草案条数不设上限。
 
 **回合是一次普通的 run**：`purpose` 为 `console`、节点为 `local`，接口立即返回 202 `{run_id}`，回合在后台 goroutine 里跑（上限 3 分钟），模型未配置时返回 503 `model_not_configured`。模型失败是 journal 里的 `error` 事件加 run 失败，不是 HTTP 错误码。
 
@@ -122,7 +122,7 @@ web/src/console/
 项目内导航是 13 项。原「状态」与「通信」两页并入本页；运行态势（`?view=situation`）是并列的第十三项，不占用会话页的任何别名。当前实现是 agent-display「FORGE 视界熔炉」的 React 复刻：`web/src/views/Situation.tsx` 外包 `<Page title="运行态势">` 提供全站统一页头；大屏版式为 1920×1080 设计画布按容器等比缩放的中央星核 + 左右侧卡片 + 底部四块遥测 + 状态条，原大屏顶部标题/统计行与星核标注卡已移除，顶部只留全屏按钮；面板由 `web/src/situation/forge/ForgeSituation.tsx` 直接渲染，星核由 `ForgeCore.tsx` 画 2D 画布（左右卡片端口驱动线束），样式在 `forge.css`。数据每 5 秒从 `board`、`changes`、`usage` 经 `situation/forge-data.ts` 映射成 `ForgePayload`，不再走 iframe 与 `postMessage`。`web/public/agent-display/` 保留为设计来源与许可说明（PolyForm Noncommercial 1.0.0），页面不再加载它。旧账本 HUD 实现保留在 `web/src/views/SituationLedger.tsx` 与 `web/src/situation/`，不是当前界面：
 
 - 旧别名 `state`、`focus`、`messages`、`inbox`、`workers`、`actions` 都指向 `runs`；`?run`、`?session`、`?intent`、`?participant` 可直达对应会话。`?run_group`、`?call`、`?goal` 在外壳层也归到会话页，但不会改变页面选中的会话。
-- 本页只消费 run / session / intent / participant 四个参数；参与者 id 是指挥官时打开助手会话，否则打开该意图最近一次执行。
+- 本页只消费 run / session / intent / participant 四个参数；参与者 id 是指挥官时打开助手会话，否则打开该意图最近一次执行。深链只在进入该地址时应用一次：数据未到、找不到目标时留待下一次轮询重试；操作员在左栏手动选中会话后，地址里这四个参数被去掉（`replace`，不新增历史条目），之后轮询换来新快照也不会把选中态拽回地址里的会话。
 
 （运行态势的数据口径：`recent_facts` 结果零件落在右侧结果卡片，星核上不再叠加标注卡；底部四块分别是 `changes` 事件流、`usage` 的 Token 分项、`facts.by_kind` 事实构成与 Token/漏洞/事实/完成意图遥测；未上报的 Token 行显示「—」，不补零。）
 

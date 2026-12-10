@@ -67,3 +67,46 @@ func TestHTTPObservationPersistsAndReadsThroughProjectAPIWithoutCreatingFacts(t 
 		t.Fatal("flow crossed project boundary")
 	}
 }
+
+func TestHTTPFlowsHideTheInstancesOwnAPICalls(t *testing.T) {
+	// Failure mode: the session's curl calls to $ZRCIN_API were stored as
+	// target observations, so the traffic page filled with
+	// 127.0.0.1:8090/agent/... rows carrying the run's bearer token. New
+	// rounds are exempted before capture; rows an older instance already
+	// stored stay on disk but must not show up as target traffic.
+	s, _ := newBindingServer(t)
+	s.APIBase = "http://127.0.0.1:8090"
+	run, _ := s.Store.AddRun(model.Run{Purpose: "commander"})
+	openTestJournal(t, s, run.ID)
+	defer s.closeJournal(run.ID)
+	for _, flow := range []*traffic.Flow{
+		{Id: "self", Complete: true, Request: &traffic.HttpRequest{Method: "GET", Url: "http://127.0.0.1:8090/agent/p-1/api/facts?intent=in_1"}, Response: &traffic.HttpResponse{StatusCode: 200}},
+		{Id: "target", Complete: true, Request: &traffic.HttpRequest{Method: "GET", Url: "https://example.test/path"}, Response: &traffic.HttpResponse{StatusCode: 200}},
+	} {
+		if err := s.appendRunEvent(run.ID, executor.Event{Kind: "http", SessionID: "s1", NativeEventID: flow.Id, NativeFlow: flow}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows := call(t, s, http.MethodGet, "/api/traffic/flows", nil)
+	if rows.Code != 200 {
+		t.Fatal(rows.Body.String())
+	}
+	var list struct {
+		Flows []struct {
+			Ref string `json:"ref"`
+			URL string `json:"url"`
+		} `json:"flows"`
+		Total int `json:"total"`
+	}
+	if err := json.Unmarshal(rows.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	if list.Total != 1 || len(list.Flows) != 1 || list.Flows[0].URL != "https://example.test/path" {
+		t.Fatalf("list = %+v; the instance's own API call must not count as target traffic", list)
+	}
+	selfRef := run.ID + "/self"
+	detail := call(t, s, http.MethodGet, "/api/traffic/flow?ref="+url.QueryEscape(selfRef), nil)
+	if detail.Code != 404 {
+		t.Fatalf("self-call detail status = %d, want 404", detail.Code)
+	}
+}

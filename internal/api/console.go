@@ -188,10 +188,16 @@ func (s *Server) runConsoleRound(runID string, j *runJournal, client *modelclien
 		return
 	}
 
-	reply, drafts, draftErr := parseConsoleReply(result.Content)
+	reply, drafts, normalized, draftErr := parseConsoleReply(result.Content)
 	// The final message consolidates what the deltas streamed; parseConsoleReply
 	// is the authority for what the assistant said.
 	appendLine(map[string]any{"kind": "message", "role": "assistant", "at": nowStamp(), "text": reply})
+	if normalized {
+		// Only JSON syntax outside string values was rewritten; the words the
+		// assistant wrote are untouched. Say so instead of letting the repair
+		// hide that the model broke the contract.
+		appendLine(map[string]any{"kind": "warning", "text": "助手输出使用了全角结构标点，已按 JSON 语法解析；回复与草案文本未改动"})
+	}
 	if draftErr != nil {
 		appendLine(map[string]any{"kind": "warning", "text": "意图建议未采纳：助手输出不符合草案结构（" + draftErr.Error() + "）"})
 	}
@@ -360,25 +366,74 @@ func mimeOrUnknown(m string) string {
 // JSON in prose or fences; a payload that cannot be parsed, or whose drafts
 // lack acceptance/sources, degrades to a plain reply with no suggestions —
 // the operator still sees what the assistant said, nothing is invented.
-func parseConsoleReply(content string) (string, []consoleDraftSchema, error) {
+//
+// A Chinese IME sometimes puts a full-width comma or colon between JSON
+// fields. That is a syntax slip, not content, so normalizeJSONStructure
+// rewrites only punctuation outside string literals; every character the
+// assistant wrote inside a string stays byte-for-byte. The bool reports that
+// rewrite so the round can leave a visible warning.
+func parseConsoleReply(content string) (string, []consoleDraftSchema, bool, error) {
 	text := strings.TrimSpace(content)
 	text = strings.TrimPrefix(text, "```json")
 	text = strings.TrimPrefix(text, "```")
 	text = strings.TrimSuffix(text, "```")
 	text = strings.TrimSpace(text)
+	text, normalized := normalizeJSONStructure(text)
 	var parsed consoleReplySchema
 	if err := json.Unmarshal([]byte(text), &parsed); err != nil {
-		return strings.TrimSpace(content), nil, fmt.Errorf("输出不是 JSON：%v", err)
+		return strings.TrimSpace(content), nil, normalized, fmt.Errorf("输出不是 JSON：%v", err)
 	}
 	if parsed.Reply == "" && len(parsed.Drafts) == 0 {
-		return strings.TrimSpace(content), nil, fmt.Errorf("JSON 里没有 reply 与 drafts")
+		return strings.TrimSpace(content), nil, normalized, fmt.Errorf("JSON 里没有 reply 与 drafts")
 	}
 	for _, d := range parsed.Drafts {
 		if strings.TrimSpace(d.Title) == "" || len(d.Acceptance) == 0 || len(d.Sources) == 0 {
-			return parsed.Reply, nil, fmt.Errorf("草案 %q 缺少验收标准或来源引用", d.Title)
+			return parsed.Reply, nil, normalized, fmt.Errorf("草案 %q 缺少验收标准或来源引用", d.Title)
 		}
 	}
-	return parsed.Reply, parsed.Drafts, nil
+	return parsed.Reply, parsed.Drafts, normalized, nil
+}
+
+// normalizeJSONStructure maps the two full-width punctuation marks a Chinese
+// IME substitutes at JSON structural positions (U+FF0C comma, U+FF1A colon)
+// back to ASCII. It tracks string literals and escapes, so a full-width comma
+// inside a reply, title or acceptance item is never touched; an unmatched
+// quote leaves the rest of the text looking like string content, which makes
+// the function conservative rather than a repair for arbitrary corruption.
+func normalizeJSONStructure(text string) (string, bool) {
+	var b strings.Builder
+	b.Grow(len(text))
+	inString := false
+	escaped := false
+	changed := false
+	for _, r := range text {
+		if inString {
+			switch {
+			case escaped:
+				escaped = false
+			case r == '\\':
+				escaped = true
+			case r == '"':
+				inString = false
+			}
+			b.WriteRune(r)
+			continue
+		}
+		switch r {
+		case '"':
+			inString = true
+			b.WriteRune(r)
+		case '，':
+			b.WriteByte(',')
+			changed = true
+		case '：':
+			b.WriteByte(':')
+			changed = true
+		default:
+			b.WriteRune(r)
+		}
+	}
+	return b.String(), changed
 }
 
 // consoleRoundPrompt assembles the round input: the three project documents
