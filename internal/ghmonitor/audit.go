@@ -36,34 +36,41 @@ func (s *Service) AuditFinding(ctx context.Context, id string) (audit.Verdict, e
 	if !ok {
 		return audit.Verdict{}, ErrFindingNotFound
 	}
+	verdict := s.auditLead(ctx, f.Finding)
+	// Even a fetch failure or a dead auditor is a verdict on the lead. An early
+	// return here used to leave fail-closed results only in the HTTP response.
+	if err := s.SetAudit(id, string(verdict.Level), verdict.Summary, verdict.ReportDir); err != nil {
+		return verdict, fmt.Errorf("审计结论写入线索失败：%w", err)
+	}
+	return verdict, nil
+}
+
+// auditLead always returns a verdict; a failure is dangerous by construction.
+func (s *Service) auditLead(ctx context.Context, f github.Finding) audit.Verdict {
 	tokens, err := LoadTokens(s.dataDir)
 	if err != nil {
-		return failClosed(err.Error()), nil
+		return failClosed(err.Error())
 	}
 	if len(tokens) == 0 {
-		return failClosed("未配置 GitHub 令牌，无法取回审计文件"), nil
+		return failClosed("未配置 GitHub 令牌，无法取回审计文件")
 	}
 	client, err := github.New(github.Config{Base: s.opts.Base, Pool: github.NewPool(tokens)})
 	if err != nil {
-		return failClosed(redactTokens(err.Error(), tokens)), nil
+		return failClosed(redactTokens(err.Error(), tokens))
 	}
-	ref := strings.TrimSpace(f.Ref)
-	if ref == "" {
-		ref = strings.TrimSpace(f.SHA)
-	}
-	body, err := client.File(ctx, f.Repo, f.Path, ref)
+	body, ref, err := fetchAuditFile(ctx, client, f)
 	if err != nil {
 		if ctx.Err() != nil {
-			return failClosed("审计超时或被取消，按 fail closed 处理"), nil
+			return failClosed("审计超时或被取消，按 fail closed 处理")
 		}
-		return failClosed("GitHub 文件读取失败：" + redactTokens(err.Error(), tokens)), nil
+		return failClosed("GitHub 文件读取失败：" + redactTokens(err.Error(), tokens))
 	}
 	store := quarantine.New(filepath.Join(s.dataDir, GitHubDir, "quarantine"))
 	entry, err := store.Put(body, quarantine.Meta{
 		Repo: f.Repo, Path: f.Path, Ref: ref, URL: f.URL,
 	})
 	if err != nil {
-		return failClosed("第三方文件隔离失败：" + redactTokens(err.Error(), tokens)), nil
+		return failClosed("第三方文件隔离失败：" + redactTokens(err.Error(), tokens))
 	}
 
 	auditDir := filepath.Join(s.dataDir, GitHubDir, "audit")
@@ -81,10 +88,29 @@ func (s *Service) AuditFinding(ctx context.Context, id string) (audit.Verdict, e
 			_ = saveAuditCache(cachePath, verdict)
 		}
 	}
-	if err := s.SetAudit(id, string(verdict.Level), verdict.Summary, verdict.ReportDir); err != nil {
-		return verdict, fmt.Errorf("审计结论写入线索失败：%w", err)
+	return verdict
+}
+
+// fetchAuditFile tries the recorded ref first and then the default branch.
+// Code search items carry a blob SHA, which GitHub does not accept as ref;
+// without the fallback every code lead fails closed before reaching the
+// auditor. The ref actually used is recorded in the quarantine metadata.
+func fetchAuditFile(ctx context.Context, client *github.Client, f github.Finding) ([]byte, string, error) {
+	ref := strings.TrimSpace(f.Ref)
+	if ref == "" {
+		ref = strings.TrimSpace(f.SHA)
 	}
-	return verdict, nil
+	if ref != "" {
+		body, err := client.File(ctx, f.Repo, f.Path, ref)
+		if err == nil {
+			return body, ref, nil
+		}
+		if ctx.Err() != nil {
+			return nil, "", err
+		}
+	}
+	body, err := client.File(ctx, f.Repo, f.Path, "")
+	return body, "", err
 }
 
 func (s *Service) auditTimeout(ctx context.Context) time.Duration {
