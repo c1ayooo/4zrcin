@@ -315,3 +315,93 @@ func TestGitHubHostEnvCarriesPathsNotTokens(t *testing.T) {
 		t.Fatal("host env must not carry a credential")
 	}
 }
+
+func TestGitHubRuleRoutesEditAndTestWithoutSaving(t *testing.T) {
+	h := githubHubFixture(t)
+	rec := githubAPIRequest(t, h, http.MethodGet, "/api/github/rules", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("list status = %d: %s", rec.Code, rec.Body.String())
+	}
+	var page githubRulesDTO
+	if err := json.Unmarshal(rec.Body.Bytes(), &page); err != nil {
+		t.Fatal(err)
+	}
+	if len(page.Rules) != len(github.BuiltinRules()) || page.BuiltinChanged {
+		t.Fatalf("seeded page = %d rules, changed=%v", len(page.Rules), page.BuiltinChanged)
+	}
+	if !page.Rules[0].Builtin || !page.Rules[0].Enabled || page.Rules[0].Pattern == "" {
+		t.Fatalf("seeded rule DTO = %+v", page.Rules[0])
+	}
+
+	// A draft test compiles the pattern and reports hits without saving it.
+	rec = githubAPIRequest(t, h, http.MethodPost, "/api/github/rules/test", map[string]any{
+		"pattern": `\bacme_[a-z0-9]{8}\b`, "text": "token = acme_abcd1234",
+	})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "acme_abcd1234") {
+		t.Fatalf("draft test = %d %s", rec.Code, rec.Body.String())
+	}
+	rec = githubAPIRequest(t, h, http.MethodPost, "/api/github/rules/test", map[string]any{
+		"pattern": `(`, "text": "x",
+	})
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("broken draft = %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = githubAPIRequest(t, h, http.MethodPost, "/api/github/rules", map[string]any{
+		"id": "acme-token", "name": "Acme 令牌", "category": "credential",
+		"severity": "high", "pattern": `\bacme_[a-z0-9]{32}\b`, "entropy": 0,
+	})
+	if rec.Code != http.StatusCreated || !strings.Contains(rec.Body.String(), `"id":"acme-token"`) {
+		t.Fatalf("create = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := githubAPIRequest(t, h, http.MethodPost, "/api/github/rules", map[string]any{
+		"id": "acme-token", "name": "dup", "category": "credential", "severity": "high", "pattern": "x",
+	}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("duplicate create = %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = githubAPIRequest(t, h, http.MethodPut, "/api/github/rules/acme-token", map[string]any{
+		"name": "Acme 令牌（改）", "category": "credential", "severity": "critical",
+		"pattern": `\bacme_[a-z0-9]{40}\b`,
+	})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"severity":"critical"`) {
+		t.Fatalf("update = %d %s", rec.Code, rec.Body.String())
+	}
+	// The URL id wins; a mismatched body id cannot split the rule in two.
+	rec = githubAPIRequest(t, h, http.MethodPut, "/api/github/rules/acme-token", map[string]any{
+		"id": "other-id", "name": "Acme 令牌（改）", "category": "credential",
+		"severity": "critical", "pattern": `\bacme_[a-z0-9]{40}\b`,
+	})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"id":"acme-token"`) {
+		t.Fatalf("id drift = %d %s", rec.Code, rec.Body.String())
+	}
+
+	rec = githubAPIRequest(t, h, http.MethodPut, "/api/github/rules/acme-token/enabled", map[string]any{"enabled": false})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"enabled":false`) {
+		t.Fatalf("disable = %d %s", rec.Code, rec.Body.String())
+	}
+	// A full update without enabled keeps the switch off.
+	rec = githubAPIRequest(t, h, http.MethodPut, "/api/github/rules/acme-token", map[string]any{
+		"name": "Acme 令牌（改）", "category": "credential", "severity": "critical",
+		"pattern": `\bacme_[a-z0-9]{40}\b`,
+	})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"enabled":false`) {
+		t.Fatalf("update re-enabled the rule = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := githubAPIRequest(t, h, http.MethodPut, "/api/github/rules/missing/enabled", map[string]any{"enabled": true}); rec.Code != http.StatusNotFound {
+		t.Fatalf("toggle unknown = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := githubAPIRequest(t, h, http.MethodPut, "/api/github/rules/acme-token/enabled", map[string]any{}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("missing enabled = %d %s", rec.Code, rec.Body.String())
+	}
+
+	if rec := githubAPIRequest(t, h, http.MethodDelete, "/api/github/rules/acme-token", nil); rec.Code != http.StatusOK {
+		t.Fatalf("delete = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := githubAPIRequest(t, h, http.MethodDelete, "/api/github/rules/acme-token", nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("delete twice = %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := githubAPIRequest(t, h, http.MethodGet, "/api/github/rules/acme-token", nil); rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("unknown method = %d %s", rec.Code, rec.Body.String())
+	}
+}

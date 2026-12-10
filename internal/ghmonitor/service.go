@@ -66,6 +66,10 @@ type Service struct {
 	state    *github.State
 	stateErr error
 
+	rulesMu  sync.Mutex
+	rules    *RuleSet
+	rulesErr error
+
 	storeMu sync.Mutex
 }
 
@@ -91,6 +95,7 @@ func New(dataDir string, opts Options) (*Service, error) {
 		state = &github.State{Version: github.StateVersion, Queries: map[string]github.QueryState{}}
 	}
 	tokens, _ := LoadTokens(dataDir)
+	rules, rulesErr := LoadRules(dataDir)
 	s := &Service{
 		dataDir:      dataDir,
 		opts:         opts,
@@ -99,6 +104,8 @@ func New(dataDir string, opts Options) (*Service, error) {
 		pool:         github.NewPool(tokens),
 		state:        state,
 		stateErr:     stateErr,
+		rules:        rules,
+		rulesErr:     rulesErr,
 		notifier:     opts.Notifier,
 		baseCtx:      context.Background(),
 		initialDelay: initialDelay,
@@ -243,6 +250,7 @@ type StatusView struct {
 	LastRun    time.Time     `json:"last_run,omitempty"`
 	LastError  string        `json:"last_error,omitempty"`
 	StateError string        `json:"state_error,omitempty"`
+	RulesError string        `json:"rules_error,omitempty"`
 	Queries    []QueryStatus `json:"queries"`
 }
 
@@ -277,6 +285,7 @@ func (s *Service) Status() StatusView {
 	if stateErr != nil {
 		view.StateError = stateErr.Error()
 	}
+	view.RulesError = s.RulesError()
 	for _, q := range queries {
 		qs := states[q.ID]
 		view.Queries = append(view.Queries, QueryStatus{
@@ -417,9 +426,16 @@ func (s *Service) runPass(ctx context.Context, cfg Config) error {
 	s.tokens, s.pool = tokens, pool
 	s.mu.Unlock()
 
+	// The console edits rules while a pass may be in flight; take the enabled
+	// set once per pass so a save never tears the run mid-query.
+	rules, err := s.EffectiveRules()
+	if err != nil {
+		return err
+	}
+
 	mon := &github.Monitor{
 		Client: client,
-		Rules:  github.BuiltinRules(),
+		Rules:  rules,
 		State:  &working,
 	}
 	var errs []string

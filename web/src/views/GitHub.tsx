@@ -10,6 +10,8 @@ import {
   Play,
   Plus,
   RefreshCw,
+  Regex,
+  RotateCcw,
   ScanSearch,
   ShieldCheck,
   Square,
@@ -52,6 +54,9 @@ import type {
   GithubFindingStatus,
   GithubQuery,
   GithubQueryInput,
+  GithubRule,
+  GithubRuleHit,
+  GithubRuleInput,
   GithubTokenItem,
   ProjectInfo,
 } from '@/lib/types'
@@ -87,9 +92,29 @@ const QUERY_GRID =
   'grid grid-cols-[minmax(120px,1fr)_minmax(180px,1.6fr)_72px_44px_96px_104px_minmax(120px,1fr)_52px_108px] items-center gap-3'
 const FINDING_GRID =
   'grid grid-cols-[64px_88px_minmax(120px,1fr)_minmax(160px,1.4fr)_minmax(160px,1.6fr)_100px_80px_176px] items-center gap-3'
+const RULE_GRID =
+  'grid grid-cols-[44px_minmax(170px,1.1fr)_72px_76px_minmax(200px,2fr)_96px] items-center gap-3'
+
+const RULE_CATEGORIES: { value: string; label: string }[] = [
+  { value: 'credential', label: '凭据' },
+  { value: 'asset', label: '资产' },
+  { value: 'keyword', label: '关键词' },
+]
+
+const RULE_SEVERITIES: { value: string; label: string }[] = [
+  { value: 'critical', label: '严重' },
+  { value: 'high', label: '高' },
+  { value: 'medium', label: '中' },
+  { value: 'low', label: '低' },
+]
 
 interface QueryDraft extends GithubQueryInput {
   id?: string
+}
+
+interface RuleDraft extends GithubRuleInput {
+  editing: boolean
+  builtin: boolean
 }
 
 interface Note {
@@ -123,6 +148,7 @@ export function GitHub() {
   const meta = usePoll(api.githubMeta, 5000)
   const queries = useLoad(api.githubQueries, [])
   const tokens = useLoad(api.githubTokens, [])
+  const rules = useLoad(api.githubRules, [])
   const confirm = useConfirm()
   const { feedback: copyFeedback, copy } = useCopyFeedback()
 
@@ -163,12 +189,25 @@ export function GitHub() {
   const [projectID, setProjectID] = useState('')
   const [candidateIndex, setCandidateIndex] = useState(0)
   const [registering, setRegistering] = useState(false)
+  const [ruleText, setRuleText] = useState('')
+  const [ruleDraft, setRuleDraft] = useState<RuleDraft | null>(null)
+  const [ruleBusy, setRuleBusy] = useState(false)
 
   const stats = meta.data?.stats
   const categories = meta.data?.categories ?? []
   const states = meta.data?.states ?? []
   const queryList = queries.data ?? []
   const tokenItems = tokens.data?.items ?? []
+  const ruleList = rules.data?.rules ?? []
+  const visibleRules = ruleText.trim()
+    ? ruleList.filter((rule) => {
+        const needle = ruleText.trim().toLowerCase()
+        return rule.id.includes(needle)
+          || rule.name.toLowerCase().includes(needle)
+          || rule.pattern.toLowerCase().includes(needle)
+      })
+    : ruleList
+  const enabledRuleCount = ruleList.filter((rule) => rule.enabled).length
   // 过滤条件命中过任何一处时，「没有线索」要能区分「本来就没有」与「筛没了」。
   const filtering = category !== 'all' || state !== 'all' || queryID !== 'all' || q.trim() !== ''
 
@@ -447,6 +486,121 @@ export function GitHub() {
       fail(err, '删除令牌失败')
     } finally {
       setBusy(false)
+    }
+  }
+
+  function openRuleCreate() {
+    setRuleDraft({
+      id: '', name: '', category: 'credential', severity: 'high',
+      pattern: '', entropy: 0, enabled: true, editing: false, builtin: false,
+    })
+    setNote(null)
+  }
+
+  function openRuleEdit(rule: GithubRule) {
+    setRuleDraft({
+      id: rule.id, name: rule.name, category: rule.category, severity: rule.severity,
+      pattern: rule.pattern, entropy: rule.entropy, enabled: rule.enabled,
+      editing: true, builtin: rule.builtin,
+    })
+    setNote(null)
+  }
+
+  async function saveRule() {
+    if (!ruleDraft) return
+    if (!ruleDraft.id.trim() || !ruleDraft.name.trim() || !ruleDraft.pattern.trim()) {
+      setNote({ tone: 'destructive', text: '规则 ID、名称与正则都不能为空' })
+      return
+    }
+    setRuleBusy(true); setNote(null)
+    try {
+      const body: GithubRuleInput = {
+        id: ruleDraft.id.trim(),
+        name: ruleDraft.name.trim(),
+        category: ruleDraft.category,
+        severity: ruleDraft.severity,
+        pattern: ruleDraft.pattern,
+        entropy: ruleDraft.entropy,
+        enabled: ruleDraft.enabled,
+      }
+      if (ruleDraft.editing) await api.githubUpdateRule(ruleDraft.id, body)
+      else await api.githubCreateRule(body)
+      setRuleDraft(null)
+      rules.reload()
+      meta.reload()
+      setNote({ tone: 'success', text: ruleDraft.editing ? '规则已保存' : '规则已创建' })
+    } catch (err) {
+      fail(err, '保存规则失败')
+    } finally {
+      setRuleBusy(false)
+    }
+  }
+
+  async function toggleRule(rule: GithubRule, enabled: boolean) {
+    setRuleBusy(true); setNote(null)
+    try {
+      await api.githubSetRuleEnabled(rule.id, enabled)
+      rules.reload()
+    } catch (err) {
+      fail(err, enabled ? '启用规则失败' : '停用规则失败')
+    } finally {
+      setRuleBusy(false)
+    }
+  }
+
+  async function removeRule(rule: GithubRule) {
+    const ok = await confirm({
+      title: `删除规则「${rule.name}」？`,
+      description: rule.builtin
+        ? '这是内置规则；删除后可用「恢复内置」找回，或用「同步内置」补回缺失的条目。'
+        : '删除后该规则不再参与检测，已记录的线索保留。',
+      confirmLabel: '删除',
+      destructive: true,
+    })
+    if (!ok) return
+    setRuleBusy(true); setNote(null)
+    try {
+      await api.githubDeleteRule(rule.id)
+      rules.reload()
+      setNote({ tone: 'success', text: '规则已删除' })
+    } catch (err) {
+      fail(err, '删除规则失败')
+    } finally {
+      setRuleBusy(false)
+    }
+  }
+
+  async function restoreRules() {
+    const ok = await confirm({
+      title: '恢复内置规则？',
+      description: '整份规则表会被内置规则覆盖，现有的新增、修改与停用全部丢弃。',
+      confirmLabel: '恢复',
+      destructive: true,
+    })
+    if (!ok) return
+    setRuleBusy(true); setNote(null)
+    try {
+      await api.githubRestoreRules()
+      rules.reload()
+      meta.reload()
+      setNote({ tone: 'success', text: '已恢复内置规则' })
+    } catch (err) {
+      fail(err, '恢复内置规则失败')
+    } finally {
+      setRuleBusy(false)
+    }
+  }
+
+  async function syncRules() {
+    setRuleBusy(true); setNote(null)
+    try {
+      const result = await api.githubSyncRules()
+      rules.reload()
+      setNote({ tone: 'success', text: `已同步内置规则，新增 ${result.added} 条` })
+    } catch (err) {
+      fail(err, '同步内置规则失败')
+    } finally {
+      setRuleBusy(false)
     }
   }
 
@@ -767,7 +921,110 @@ export function GitHub() {
         )}
       </Panel>
 
-      {/* D. 设置 */}
+      {/* D. 检测规则 */}
+      <Panel
+        title="检测规则"
+        extra={(
+          <span className="flex items-center gap-2">
+            <span className="text-caption text-ink-3">{enabledRuleCount} / {ruleList.length} 启用</span>
+            <Button size="xs" variant="outline" disabled={ruleBusy} onClick={openRuleCreate}>
+              <Plus aria-hidden="true" className="size-3.5" /> 新建规则
+            </Button>
+            <Button size="xs" variant="ghost" className="text-ink-2" disabled={ruleBusy} onClick={restoreRules}>
+              <RotateCcw aria-hidden="true" className="size-3.5" /> 恢复内置
+            </Button>
+          </span>
+        )}
+        bodyClassName="p-0"
+      >
+        {rules.data?.builtin_changed && (
+          <div className="border-b border-hairline px-4 py-3">
+            <Callout tone="warning" className="flex flex-wrap items-center gap-2">
+              <span className="flex-1">二进制的内置规则更新过，当前副本还没有这些新条目。</span>
+              <Button size="xs" variant="outline" disabled={ruleBusy} onClick={syncRules}>
+                同步内置新增
+              </Button>
+            </Callout>
+          </div>
+        )}
+        <div className="flex flex-wrap items-center gap-2 border-b border-hairline px-4 py-3">
+          <SearchField
+            className="min-w-[200px] max-w-sm flex-1"
+            search
+            value={ruleText}
+            onChange={setRuleText}
+            placeholder="按 ID、名称或正则搜索"
+            ariaLabel="搜索检测规则"
+          />
+          <span className="text-caption text-ink-3">逐行匹配；同一片段只报一次</span>
+        </div>
+
+        {rules.error ? (
+          <div className="p-4">
+            <DataError title="检测规则读取失败" error={rules.error} onRetry={rules.reload} busy={rules.loading} />
+          </div>
+        ) : rules.loading && !rules.data ? (
+          <div className="p-4" aria-busy="true"><SkeletonList count={5} /></div>
+        ) : visibleRules.length === 0 ? (
+          <EmptyState
+            icon={Regex}
+            title={ruleText.trim() ? '没有匹配的规则' : '规则集是空的'}
+            description={ruleText.trim() ? undefined : '新建一条正则规则，或恢复内置规则。停用全部规则会让巡检什么都发现不了。'}
+            action={ruleText.trim()
+              ? <Button size="sm" variant="outline" onClick={() => setRuleText('')}>清空搜索</Button>
+              : <Button size="sm" variant="outline" disabled={ruleBusy} onClick={openRuleCreate}>新建规则</Button>}
+          />
+        ) : (
+          <div className="zrcin-scroll overflow-x-auto">
+            <div className="min-w-[880px]">
+              <div className={`${RULE_GRID} border-b border-hairline px-4 py-2 text-meta text-ink-3`}>
+                <span>启用</span>
+                <span>名称 / ID</span>
+                <span>类别</span>
+                <span>级别</span>
+                <span>正则</span>
+                <span className="text-right">操作</span>
+              </div>
+              {visibleRules.map((rule) => (
+                <div key={rule.id} className={`${RULE_GRID} zrcin-hover-row border-b border-hairline px-4 py-2 last:border-b-0`}>
+                  <span>
+                    <Switch
+                      checked={rule.enabled}
+                      disabled={ruleBusy}
+                      aria-label={`启用规则 ${rule.name}`}
+                      onCheckedChange={(v) => toggleRule(rule, v)}
+                    />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="flex min-w-0 items-center gap-1.5">
+                      <span className="truncate text-ui text-ink" title={rule.name}>{rule.name}</span>
+                      {rule.builtin && <Badge size="sm" variant="muted">内置</Badge>}
+                    </span>
+                    <span className="block truncate font-mono text-meta text-ink-3" title={rule.id}>{rule.id}</span>
+                  </span>
+                  <span className="truncate text-caption text-ink-2">
+                    {RULE_CATEGORIES.find((item) => item.value === rule.category)?.label ?? rule.category}
+                  </span>
+                  <span>
+                    <Badge size="sm" variant={severityVariant(rule.severity)}>{severityLabel(rule.severity) || rule.severity}</Badge>
+                  </span>
+                  <span className="truncate font-mono text-meta text-ink-2" title={rule.pattern}>{rule.pattern}</span>
+                  <span className="flex items-center justify-end gap-1">
+                    <Button size="xs" variant="ghost" disabled={ruleBusy} onClick={() => openRuleEdit(rule)} aria-label={`编辑规则 ${rule.name}`}>
+                      <Pencil aria-hidden="true" className="size-3.5" /> 编辑
+                    </Button>
+                    <Button size="xs" variant="ghost" className="text-ink-2 hover:text-destructive" disabled={ruleBusy} onClick={() => removeRule(rule)} aria-label={`删除规则 ${rule.name}`}>
+                      <Trash2 aria-hidden="true" className="size-3.5" />
+                    </Button>
+                  </span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </Panel>
+
+      {/* E. 设置 */}
       {settings && (
         <Panel title="设置">
           <div className="grid gap-4 sm:grid-cols-2">
@@ -805,6 +1062,16 @@ export function GitHub() {
           busy={busy}
           onSave={saveDraft}
           onClose={() => setDraft(null)}
+        />
+      )}
+
+      {ruleDraft && (
+        <RuleDialog
+          draft={ruleDraft}
+          setDraft={setRuleDraft}
+          busy={ruleBusy}
+          onSave={saveRule}
+          onClose={() => setRuleDraft(null)}
         />
       )}
 
@@ -903,6 +1170,146 @@ function QueryDialog({
           <div className="flex items-center gap-3">
             <Switch checked={draft.notify} onCheckedChange={(v) => patch({ notify: v })} aria-label="命中时发送通知" />
             <span className="text-ui">命中时发送通知</span>
+          </div>
+        </div>
+
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} disabled={busy}>取消</Button>
+          <Button onClick={onSave} loading={busy} loadingLabel="保存">保存</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+// 规则的编辑与试跑在同一个弹窗里：正则不能只看一眼就保存，写的人当场就能
+// 用一段样本确认它只命中该命中的地方。
+function RuleDialog({
+  draft,
+  setDraft,
+  busy,
+  onSave,
+  onClose,
+}: {
+  draft: RuleDraft
+  setDraft: (d: RuleDraft) => void
+  busy: boolean
+  onSave: () => void
+  onClose: () => void
+}) {
+  const patch = (p: Partial<RuleDraft>) => setDraft({ ...draft, ...p })
+  const [sample, setSample] = useState('')
+  const [hits, setHits] = useState<GithubRuleHit[] | null>(null)
+  const [testing, setTesting] = useState(false)
+  const [testError, setTestError] = useState('')
+
+  async function runTest() {
+    if (!draft.pattern.trim()) {
+      setTestError('先填写正则')
+      return
+    }
+    setTesting(true); setTestError(''); setHits(null)
+    try {
+      const result = await api.githubTestRule({ pattern: draft.pattern, entropy: draft.entropy, text: sample })
+      setHits(result.hits ?? [])
+    } catch (err) {
+      setTestError(err instanceof Error ? err.message : String(err))
+    } finally {
+      setTesting(false)
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => { if (!open && !busy) onClose() }}>
+      <DialogContent className="max-h-[90dvh] max-w-2xl overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>{draft.editing ? `编辑规则 · ${draft.name}` : '新建检测规则'}</DialogTitle>
+        </DialogHeader>
+
+        <div className="grid gap-4">
+          <div className="grid grid-cols-2 gap-4">
+            <Field label="规则 ID" hint={draft.editing ? 'ID 是标识，保存后不可改' : '小写字母或数字开头，可含点和短横线'}>
+              <Input
+                value={draft.id}
+                disabled={draft.editing}
+                onChange={(e) => patch({ id: e.target.value })}
+                className="font-mono"
+                placeholder="acme-internal-token"
+              />
+            </Field>
+            <Field label="名称">
+              <Input value={draft.name} onChange={(e) => patch({ name: e.target.value })} placeholder="例如：Acme 内网令牌" />
+            </Field>
+          </div>
+          <div className="grid grid-cols-3 gap-4">
+            <Field label="类别">
+              <Select value={draft.category} onValueChange={(v) => patch({ category: v })}>
+                <SelectTrigger className="w-full" aria-label="规则类别"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {RULE_CATEGORIES.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field label="级别">
+              <Select value={draft.severity} onValueChange={(v) => patch({ severity: v })}>
+                <SelectTrigger className="w-full" aria-label="规则级别"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {RULE_SEVERITIES.map((item) => <SelectItem key={item.value} value={item.value}>{item.label}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            </Field>
+            <Field label="熵阈值" hint="0 表示不检查">
+              <Input
+                type="number"
+                min={0}
+                max={8}
+                step={0.1}
+                value={draft.entropy}
+                onChange={(e) => patch({ entropy: Number(e.target.value) })}
+              />
+            </Field>
+          </div>
+          <Field label="正则" hint="Go RE2 语法，逐行匹配；保存前会校验能否编译">
+            <Textarea
+              rows={3}
+              value={draft.pattern}
+              onChange={(e) => patch({ pattern: e.target.value })}
+              className="font-mono text-caption"
+              placeholder={'\\bacme_[a-z0-9]{32}\\b'}
+            />
+          </Field>
+          <div className="flex items-center gap-3">
+            <Switch checked={draft.enabled} onCheckedChange={(v) => patch({ enabled: v })} aria-label="启用这条规则" />
+            <span className="text-ui">启用这条规则</span>
+          </div>
+
+          <div className="flex flex-col gap-2 rounded-lg border border-hairline bg-surface-2/40 p-3">
+            <Field label="样本文本" hint="只在本地试跑，不保存、不发请求">
+              <Textarea
+                rows={3}
+                value={sample}
+                onChange={(e) => setSample(e.target.value)}
+                className="font-mono text-caption"
+                placeholder="粘贴一段可能含敏感信息的文本"
+              />
+            </Field>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="xs" variant="outline" loading={testing} loadingLabel="测试中" onClick={runTest}>
+                测试匹配
+              </Button>
+              {hits !== null && <span className="zrcin-nums text-caption text-ink-3">{hits.length} 处命中</span>}
+            </div>
+            {testError && <span className="text-caption text-destructive">{testError}</span>}
+            {hits !== null && hits.length > 0 && (
+              <div className="flex max-h-40 flex-col gap-1 overflow-y-auto">
+                {hits.map((hit, index) => (
+                  <div key={`${hit.line}-${index}`} className="flex items-baseline gap-2 font-mono text-meta">
+                    <span className="shrink-0 text-ink-3">行 {hit.line}</span>
+                    <span className="truncate text-ink" title={hit.match}>{hit.match}</span>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 

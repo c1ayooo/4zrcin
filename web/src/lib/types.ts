@@ -3589,6 +3589,45 @@ export interface GithubTokens {
   items: GithubTokenItem[]
 }
 
+/** 一条可编辑的检测规则。builtin 只影响徽标：内置规则同样可改、可停。 */
+export interface GithubRule {
+  id: string
+  name: string
+  category: string
+  severity: string
+  pattern: string
+  entropy: number
+  enabled: boolean
+  builtin: boolean
+}
+
+export interface GithubRuleInput {
+  id: string
+  name: string
+  category: string
+  severity: string
+  pattern: string
+  entropy: number
+  enabled: boolean
+}
+
+export interface GithubRulesPage {
+  rules: GithubRule[]
+  /** 二进制的内置规则集在实例副本之后变过，提示同步新增。 */
+  builtin_changed: boolean
+}
+
+/** 草稿测试的一次命中；rule_id 固定为 draft，不落盘。 */
+export interface GithubRuleHit {
+  rule_id: string
+  rule_name: string
+  category: string
+  severity: string
+  match: string
+  context: string
+  line: number
+}
+
 export interface GithubMeta {
   enabled: boolean
   interval_minutes: number

@@ -136,6 +136,10 @@ import type {
   GithubMeta,
   GithubQuery,
   GithubQueryInput,
+  GithubRule,
+  GithubRuleHit,
+  GithubRuleInput,
+  GithubRulesPage,
   GithubSettings,
   GithubTokens,
 } from './types'
@@ -1258,6 +1262,18 @@ export const api = {
   githubTokens: (options?: RequestOptions) => get<GithubTokens>('/api/github/tokens', options),
   githubSaveTokens: (body: { add?: { label: string; token: string }[]; remove?: string[] }) =>
     put<GithubTokens>('/api/github/tokens', body),
+  // 检测规则是实例数据：整条可编辑，改动立即作用于下一次巡检。
+  githubRules: (options?: RequestOptions) => get<GithubRulesPage>('/api/github/rules', options),
+  githubCreateRule: (body: GithubRuleInput) => post<GithubRule>('/api/github/rules', body),
+  githubUpdateRule: (id: string, body: GithubRuleInput) =>
+    put<GithubRule>(`/api/github/rules/${encodeURIComponent(id)}`, body),
+  githubDeleteRule: (id: string) => del<{ ok: boolean }>(`/api/github/rules/${encodeURIComponent(id)}`),
+  githubSetRuleEnabled: (id: string, enabled: boolean) =>
+    put<GithubRule>(`/api/github/rules/${encodeURIComponent(id)}/enabled`, { enabled }),
+  githubTestRule: (body: { pattern: string; entropy: number; text: string }) =>
+    post<{ hits: GithubRuleHit[] }>('/api/github/rules/test', body),
+  githubRestoreRules: () => post<{ ok: boolean }>('/api/github/rules/restore', {}),
+  githubSyncRules: () => post<{ added: number }>('/api/github/rules/sync', {}),
 }
 
 /** Switch the page to another project. A full navigation keeps one source of

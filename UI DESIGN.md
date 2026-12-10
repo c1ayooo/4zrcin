@@ -237,6 +237,7 @@
 - `[已确认]` **导航**：rail 项 = `SideNav`（`aria-current="page"`，badge 数字 >0 才渲染，字符串 badge 表示未知态，`SideNav.tsx:53-70`）；页内 tab = `TabBar`（URL 驱动、roving tabIndex、`aria-orientation`，`TabBar.tsx:23-106`）；表单/面板内 tab = `Tabs`（Radix）。`[历史冲突]` `TabBar` 无 `aria-controls`，而 Settings 自建 `SettingsTabs` 有（`Settings.tsx:326-359`）。
 - `[已确认]` **弹窗**：见 §6 Dialog/Sheet。弹窗高度上限现状散落（`max-h-[90dvh]/[92dvh]/[85vh]/[88vh]`），新弹窗统一 `max-h-[90dvh]` 与 `max-w-lg/xl/2xl` 三档之一。
 - `[已确认]` **GitHub 线索登记为连接**（`views/GitHub.tsx`）：候选解析结果只在确认弹窗里显示地址与认证摘要，不渲染凭据；操作员选项目、经 `useConfirm` 明确确认后，才用所选项目的 `/p/<id>/api/ops/connections` 登记，线索不会自动落地（`web/tests/api.test.ts`）。
+- `[已确认]` **GitHub 检测规则编辑**（`views/GitHub.tsx`，2026-12-10）：规则面板与查询/线索同构——`Panel` + 网格行（启用开关、名称/ID、类别、级别、正则、编辑/删除），`SearchField` 按 ID/名称/正则过滤，`builtin_changed` 用 `Callout tone="warning"` 提示并可同步新增；编辑弹窗为 `max-w-2xl`，正则用等宽 `Textarea`，下半区是样本试跑（命中只显示行号与原值片段，不写文件）。删除规则与「恢复内置」都走 `useConfirm({destructive:true})`。
 - `[已确认]` **反馈**：操作结果用 `Callout`（tone 语义见 §6）；按钮忙碌用 `Button` 的 `loading`/`loadingLabel`，按钮外的局部忙碌用 `Spinner`/`motion-safe:animate-spin`；实时状态点用 `StatusIndicator`/pulse。
 - `[已确认]` **危险操作**：全局确认 `useConfirm({ destructive: true })`（如删除项目 `DeleteProjectDialog` 外的一切确认）；破坏性按钮 `Button variant="destructive"`；待执行的危险操作进度条用 `.zrcin-progress-indeterminate`（全站唯一 keyframe，`app.css:590-597`）。
 

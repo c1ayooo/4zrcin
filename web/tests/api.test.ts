@@ -249,3 +249,64 @@ test('a GitHub candidate is parsed at instance level and registered on the chose
     else Reflect.deleteProperty(globalThis, 'window')
   }
 })
+
+test('GitHub rules are read, edited and toggled through the instance API', async () => {
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  const originalFetch = globalThis.fetch
+  const calls: { url: string; method: string; body: unknown }[] = []
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { location: { pathname: '/g/' } } })
+  globalThis.fetch = async (url, init) => {
+    calls.push({
+      url: String(url),
+      method: init?.method ?? 'GET',
+      body: init?.body ? JSON.parse(String(init.body)) : null,
+    })
+    const target = String(url)
+    if (target.endsWith('/api/github/rules') && (init?.method ?? 'GET') === 'GET') {
+      return new Response('{"rules":[{"id":"aws-session-token","name":"AWS Session Token","category":"credential","severity":"critical","pattern":"x","entropy":0,"enabled":true,"builtin":true}],"builtin_changed":false}')
+    }
+    if (target.endsWith('/api/github/rules/test')) {
+      return new Response('{"hits":[{"rule_id":"draft","rule_name":"草稿","category":"credential","severity":"medium","match":"acme_abcd1234","context":"token = acme_abcd1234","line":1}]}')
+    }
+    if (target.endsWith('/api/github/rules/sync')) return new Response('{"added":2}')
+    if (target.endsWith('/api/github/rules/restore')) return new Response('{"ok":true}')
+    if ((init?.method ?? 'GET') === 'DELETE') return new Response('{"ok":true}')
+    return new Response('{"id":"acme/token","name":"n","category":"credential","severity":"high","pattern":"p","entropy":0,"enabled":true,"builtin":false}')
+  }
+  const rule = {
+    id: 'acme/token', name: 'Acme 令牌', category: 'credential', severity: 'high',
+    pattern: '\\bacme_[a-z0-9]{32}\\b', entropy: 0, enabled: true,
+  }
+  try {
+    const page = await api.githubRules()
+    assert.equal(page.rules.length, 1)
+    assert.equal(page.rules[0].builtin, true)
+
+    const created = await api.githubCreateRule(rule)
+    assert.equal(created.id, 'acme/token')
+    await api.githubUpdateRule(rule.id, { ...rule, severity: 'critical' })
+    await api.githubSetRuleEnabled(rule.id, false)
+    const tested = await api.githubTestRule({ pattern: '\\bacme_[a-z0-9]{8}\\b', entropy: 0, text: 'token = acme_abcd1234' })
+    assert.equal(tested.hits[0].match, 'acme_abcd1234')
+    await api.githubDeleteRule(rule.id)
+    assert.equal((await api.githubSyncRules()).added, 2)
+    await api.githubRestoreRules()
+
+    assert.deepEqual(calls.map((c) => `${c.method} ${c.url}`), [
+      'GET /api/github/rules',
+      'POST /api/github/rules',
+      'PUT /api/github/rules/acme%2Ftoken',
+      'PUT /api/github/rules/acme%2Ftoken/enabled',
+      'POST /api/github/rules/test',
+      'DELETE /api/github/rules/acme%2Ftoken',
+      'POST /api/github/rules/sync',
+      'POST /api/github/rules/restore',
+    ])
+    assert.deepEqual(calls[3].body, { enabled: false })
+    assert.deepEqual(calls[6].body, {})
+  } finally {
+    globalThis.fetch = originalFetch
+    if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow)
+    else Reflect.deleteProperty(globalThis, 'window')
+  }
+})

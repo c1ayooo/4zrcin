@@ -63,6 +63,54 @@ type githubTokensDTO struct {
 	Items []githubTokenItemDTO `json:"items"`
 }
 
+// githubRuleDTO is one editable detection rule. Builtin tells the console
+// whether the id comes from the embedded set, which only changes the badge
+// and the "restore builtin" hint, not what may be edited.
+type githubRuleDTO struct {
+	ID       string  `json:"id"`
+	Name     string  `json:"name"`
+	Category string  `json:"category"`
+	Severity string  `json:"severity"`
+	Pattern  string  `json:"pattern"`
+	Entropy  float64 `json:"entropy"`
+	Enabled  bool    `json:"enabled"`
+	Builtin  bool    `json:"builtin"`
+}
+
+type githubRulesDTO struct {
+	Rules          []githubRuleDTO `json:"rules"`
+	BuiltinChanged bool            `json:"builtin_changed"`
+}
+
+// githubRuleInput is the console's write shape. Entropy and enabled are
+// pointers so an update that omits them keeps the saved values.
+type githubRuleInput struct {
+	ID       string   `json:"id"`
+	Name     string   `json:"name"`
+	Category string   `json:"category"`
+	Severity string   `json:"severity"`
+	Pattern  string   `json:"pattern"`
+	Entropy  *float64 `json:"entropy"`
+	Enabled  *bool    `json:"enabled"`
+}
+
+func (in githubRuleInput) entry(enabled bool) ghmonitor.RuleEntry {
+	entropy := 0.0
+	if in.Entropy != nil {
+		entropy = *in.Entropy
+	}
+	if in.Enabled != nil {
+		enabled = *in.Enabled
+	}
+	return ghmonitor.RuleEntry{
+		Rule: github.Rule{
+			ID: in.ID, Name: in.Name, Category: in.Category,
+			Severity: in.Severity, Pattern: in.Pattern, Entropy: entropy,
+		},
+		Enabled: enabled,
+	}
+}
+
 type githubFindingDTO struct {
 	github.Finding
 	AuditLevel   string `json:"audit_level"`
@@ -161,6 +209,24 @@ func toGithubFindingDTO(f ghmonitor.FindingView) githubFindingDTO {
 	}
 }
 
+func toGithubRuleDTO(entry ghmonitor.RuleEntry, builtin map[string]struct{}) githubRuleDTO {
+	_, isBuiltin := builtin[entry.ID]
+	return githubRuleDTO{
+		ID: entry.ID, Name: entry.Name, Category: entry.Category,
+		Severity: entry.Severity, Pattern: entry.Pattern, Entropy: entry.Entropy,
+		Enabled: entry.Enabled, Builtin: isBuiltin,
+	}
+}
+
+func builtinRuleIDs() map[string]struct{} {
+	rules := github.BuiltinRules()
+	out := make(map[string]struct{}, len(rules))
+	for _, rule := range rules {
+		out[rule.ID] = struct{}{}
+	}
+	return out
+}
+
 func toGithubTokensDTO(views []ghmonitor.TokenView) githubTokensDTO {
 	items := make([]githubTokenItemDTO, 0, len(views))
 	for _, v := range views {
@@ -203,6 +269,16 @@ func (h *hub) serveGitHub(w http.ResponseWriter, r *http.Request) {
 		h.githubBaselineReset(w, r)
 	case rest == "/tokens":
 		h.githubTokens(w, r)
+	case rest == "/rules":
+		h.githubRules(w, r)
+	case rest == "/rules/test":
+		h.githubRuleTest(w, r)
+	case rest == "/rules/restore":
+		h.githubRuleRestore(w, r)
+	case rest == "/rules/sync":
+		h.githubRuleSync(w, r)
+	case strings.HasPrefix(rest, "/rules/"):
+		h.githubRuleItem(w, r, strings.TrimPrefix(rest, "/rules/"))
 	default:
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "未知的 GitHub 情报接口"})
 	}
@@ -218,6 +294,8 @@ func githubServiceError(w http.ResponseWriter, err error) {
 		githubError(w, http.StatusNotFound, errors.New("查询不存在"))
 	case errors.Is(err, ghmonitor.ErrFindingNotFound):
 		githubError(w, http.StatusNotFound, errors.New("线索不存在"))
+	case errors.Is(err, ghmonitor.ErrRuleNotFound):
+		githubError(w, http.StatusNotFound, errors.New("规则不存在"))
 	default:
 		githubError(w, http.StatusBadRequest, err)
 	}
@@ -259,6 +337,13 @@ func (h *hub) githubMeta(w http.ResponseWriter, r *http.Request) {
 			lastError += "；" + status.StateError
 		} else {
 			lastError = status.StateError
+		}
+	}
+	if status.RulesError != "" {
+		if lastError != "" {
+			lastError += "；" + status.RulesError
+		} else {
+			lastError = status.RulesError
 		}
 	}
 	queries := make([]githubQueryDTO, 0, len(status.Queries))
@@ -608,6 +693,162 @@ func (h *hub) githubTokens(w http.ResponseWriter, r *http.Request) {
 	default:
 		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "仅支持 GET/PUT"})
 	}
+}
+
+// githubRules lists the whole editable rule set. A corrupt file is reported
+// as 503 with the parser's message: the console must not show an empty list
+// that looks like "every rule was deleted".
+func (h *hub) githubRules(w http.ResponseWriter, r *http.Request) {
+	switch r.Method {
+	case http.MethodGet:
+		set, err := h.gh.Rules()
+		if err != nil {
+			githubError(w, http.StatusServiceUnavailable, fmtGithubError("读取检测规则失败", err))
+			return
+		}
+		builtin := builtinRuleIDs()
+		out := make([]githubRuleDTO, 0, len(set.Rules))
+		for _, entry := range set.Rules {
+			out = append(out, toGithubRuleDTO(entry, builtin))
+		}
+		writeJSON(w, http.StatusOK, githubRulesDTO{Rules: out, BuiltinChanged: h.gh.BuiltinChanged()})
+	case http.MethodPost:
+		var in githubRuleInput
+		if !decodeGithubBody(w, r, &in, false) {
+			return
+		}
+		entry, err := h.gh.CreateRule(in.entry(true))
+		if err != nil {
+			githubServiceError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusCreated, toGithubRuleDTO(entry, builtinRuleIDs()))
+	default:
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "仅支持 GET/POST"})
+	}
+}
+
+// githubRuleItem updates or deletes one rule, or toggles its enable switch.
+// The id comes from the URL, so an edit cannot rename a rule by accident.
+func (h *hub) githubRuleItem(w http.ResponseWriter, r *http.Request, tail string) {
+	rawID, op, hasOp := strings.Cut(tail, "/")
+	id, err := url.PathUnescape(rawID)
+	if err != nil || strings.TrimSpace(id) == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "规则 ID 无效"})
+		return
+	}
+	if hasOp {
+		if op != "enabled" {
+			writeJSON(w, http.StatusNotFound, map[string]any{"error": "未知的规则接口"})
+			return
+		}
+		h.githubRuleEnabled(w, r, id)
+		return
+	}
+	switch r.Method {
+	case http.MethodPut:
+		var in githubRuleInput
+		if !decodeGithubBody(w, r, &in, false) {
+			return
+		}
+		enabled := true
+		if set, err := h.gh.Rules(); err == nil {
+			for _, old := range set.Rules {
+				if old.ID == id {
+					enabled = old.Enabled
+					break
+				}
+			}
+		}
+		entry, err := h.gh.UpdateRule(id, in.entry(enabled))
+		if err != nil {
+			githubServiceError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, toGithubRuleDTO(entry, builtinRuleIDs()))
+	case http.MethodDelete:
+		if err := h.gh.DeleteRule(id); err != nil {
+			githubServiceError(w, err)
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+	default:
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "仅支持 PUT/DELETE"})
+	}
+}
+
+func (h *hub) githubRuleEnabled(w http.ResponseWriter, r *http.Request, id string) {
+	if r.Method != http.MethodPut {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "仅支持 PUT"})
+		return
+	}
+	var in struct {
+		Enabled *bool `json:"enabled"`
+	}
+	if !decodeGithubBody(w, r, &in, false) {
+		return
+	}
+	if in.Enabled == nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "缺少 enabled 字段"})
+		return
+	}
+	entry, err := h.gh.SetRuleEnabled(id, *in.Enabled)
+	if err != nil {
+		githubServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, toGithubRuleDTO(entry, builtinRuleIDs()))
+}
+
+// githubRuleTest compiles a draft pattern and runs it on sample text. Nothing
+// is saved, so a pattern with a typo cannot break the next pass.
+func (h *hub) githubRuleTest(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "仅支持 POST"})
+		return
+	}
+	var in struct {
+		Pattern string  `json:"pattern"`
+		Entropy float64 `json:"entropy"`
+		Text    string  `json:"text"`
+	}
+	if !decodeGithubBody(w, r, &in, false) {
+		return
+	}
+	hits, err := ghmonitor.TestRule(in.Pattern, in.Entropy, in.Text)
+	if err != nil {
+		githubServiceError(w, err)
+		return
+	}
+	if hits == nil {
+		hits = []github.Secret{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"hits": hits})
+}
+
+func (h *hub) githubRuleRestore(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "仅支持 POST"})
+		return
+	}
+	if err := h.gh.RestoreBuiltinRules(); err != nil {
+		githubServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+func (h *hub) githubRuleSync(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "仅支持 POST"})
+		return
+	}
+	added, err := h.gh.SyncBuiltinRules()
+	if err != nil {
+		githubServiceError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"added": added})
 }
 
 // githubHostEnv appends the GitHub tool contract to an existing host

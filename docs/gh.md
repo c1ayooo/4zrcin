@@ -8,6 +8,7 @@ GitHub 情报是**实例级**监控：它在项目之外巡检公开代码、仓
 | --- | --- | --- |
 | `<data>/github-monitor.json` | 总开关、周期、代理、查询列表 | 0600 |
 | `<data>/github/tokens.json` | `{"tokens":[{"label":"ci-1","value":"ghp_…"}]}`，凭据明文 | 0600 |
+| `<data>/github/rules.json` | 可编辑的检测规则表：`{"version":1,"builtin_hash":"…","rules":[{"id","name","category","severity","pattern","entropy","enabled"}]}` | 0600 |
 | `<data>/github/state.json` | `github.State`：每查询的基线、最后巡检、错误与已见键 | 0600 |
 | `<data>/github/findings.jsonl` | 追加式线索账：finding / status / audit 三类行 | 0600 |
 | `<data>/github/quarantine/<sha>/` | `quarantine.Store` 按内容 SHA-256 存第三方文件 | 0700 |
@@ -37,7 +38,15 @@ GitHub 情报是**实例级**监控：它在项目之外巡检公开代码、仓
 
 `findings.jsonl` 追加三类行：`finding` 是完整快照，`status` 与 `audit` 是按线索 ID 的补丁。读取时按 ID 折叠：重复出现的 finding 保留最早的 `FirstSeen`，状态与审计取最新补丁，按 `FirstSeen` 倒序返回；过滤维度是 `category`、`state`、`query`、`q`，默认 100 条、上限 500 条。`total` 是过滤后的总数，不含分页截断。文件超过 5 万行时压缩重写，只保留最近 2 万条折叠后的记录以及压缩期间新追加的行。
 
-类别是闭集：`credential`（凭据）、`asset`（用户/资产）、`keyword`（其它关键词）。检测规则是 `4zops/github/rules.json` 的内置规则，摘自 gitleaks（MIT）并改写；规则按行匹配，携带规则名、级别、原值、行文本与行号。命中原值在列表 DTO 与通知细节里按契约保留，列表页不渲染它，复制或解析连接候选时才会读取。
+类别是闭集：`credential`（凭据）、`asset`（用户/资产）、`keyword`（其它关键词）。规则按行匹配，携带规则名、级别、原值、行文本与行号。命中原值在列表 DTO 与通知细节里按契约保留，列表页不渲染它，复制或解析连接候选时才会读取。
+
+## 检测规则
+
+内置规则是 `4zops/github/rules.json`，摘自 gitleaks（MIT）并改写，覆盖云厂商密钥、LLM/推理平台密钥、代码托管与 CI 令牌、支付与消息凭据、授权头、私钥、JWT、带口令的连接串等。实例第一次启动时把这套规则整份复制到 `<data>/github/rules.json`，`builtin_hash` 记录种子来自哪一版内置集；之后巡检只读这份副本。因此每条规则都能在控制台看到并编辑：改正则、改名称/类别/级别/熵阈值、逐条启停、新增自定义规则或删除规则，保存立即作用于下一趟巡检。规则 ID 是标识，编辑时不可改；新建时必须以小写字母或数字开头、最长 64，且不能与已有 ID 重复。
+
+保存前会校验：正则必须能被 Go RE2 编译、不能超过 4096 字节、不能含 NUL，熵阈值在 0..8，类别与级别是闭集内的值。`POST /api/github/rules/test` 用草稿正则跑一段操作员给的文本并返回命中（含行号与命中片段），不落盘、不编译进巡检。关闭全部规则不会报错，但巡检将不再产出任何线索。
+
+二进制的内置规则集升级后，副本的 `builtin_hash` 与当前内置集不一致，控制台提示「同步内置新增」；同步只补缺失的 ID，保留操作员改过的条目与顺序（新增的排在末尾）。「恢复内置」用内置集整份覆盖副本，新增、修改与停用都会丢弃，控制台先确认再调用。副本损坏时服务照常启动，但规则接口与巡检都报错并暂停该趟，不会静默改用内置集。
 
 ## 令牌池
 
@@ -73,10 +82,18 @@ GitHub 情报是**实例级**监控：它在项目之外巡检公开代码、仓
 | GET | `/api/github/findings/{id}/connection-candidates` | 从命中片段解析连接候选，返回 `{candidates}`；不写台账，no-store |
 | POST | `/api/github/baseline/reset` | `{query_id?}`；留空=全部 |
 | GET / PUT | `/api/github/tokens` | 掩码列表 / `{add:[{label,token}],remove:[label]}` |
+| GET / POST | `/api/github/rules` | 规则列表（含 `builtin`、`builtin_changed`）/ 新建规则（201） |
+| PUT / DELETE | `/api/github/rules/{id}` | 更新 / 删除规则；更新省略 `enabled` 时保持原开关 |
+| PUT | `/api/github/rules/{id}/enabled` | `{enabled:bool}` 单条启停 |
+| POST | `/api/github/rules/test` | `{pattern,entropy,text}`，返回 `{hits}`；只试跑不保存 |
+| POST | `/api/github/rules/restore` | 用内置规则整份覆盖 |
+| POST | `/api/github/rules/sync` | 补入缺失的内置规则，返回 `{added}` |
 
 查询与 meta 的查询项形状是 `{id,name,syntax,kind,limit,notify,baseline,last_run,last_error,hits}`；其中 `hits` 是已见键数量，不是线索数。线索项形状是 `{id,query_id,kind,category,rule_id,rule_name,severity,repo,path,ref,sha,url,secret,context,line,first_seen,last_seen,status,audit_level,audit_summary,audit_report}`。
 
 连接候选项是 `{finding_id,rule_id,repo,path,line,kind,host,port,username,auth,database,fingerprint,allow_write,tls,credential}`；`credential` 只在操作员确认表单里短暂停留，候选接口本身 no-store、不写任何台账。控制台的「登记为连接」先解析候选，操作员选项目并确认后调用所选项目的操作员面 `POST /p/<项目>/api/ops/connections`；线索不会自动落地为连接，也不绕过项目台账的封存与审计。
+
+规则项形状是 `{id,name,category,severity,pattern,entropy,enabled,builtin}`；`builtin` 只表示这个 ID 属于内置集，内置规则与自定义规则的编辑权限相同。
 
 ## 已知限制
 
