@@ -238,8 +238,14 @@ func TestStartRefusesProjectInstanceAndProfileCapacity(t *testing.T) {
 			t.Fatal(err)
 		}
 		in := h.createIntent(t, "容量意图")
-		if _, err := h.svc.Start(in.ID, "", "", false, false, ""); err == nil || !strings.Contains(err.Error(), "并发已到上限") {
+		_, err := h.svc.Start(in.ID, "", "", false, false, "")
+		if err == nil || !strings.Contains(err.Error(), "并发已到上限") {
 			t.Fatalf("project cap error = %v", err)
+		}
+		// 失败原因：提示曾指向不存在的「设置 → 项目并发」，操作员按提示找不到
+		// 控件。边界：只要求指到真正可改执行者并发的页面路径，不绑定具体数字。
+		if !strings.Contains(err.Error(), "项目设置 → 派发默认值 → 执行者并发") {
+			t.Fatalf("project cap hint must name the real control, got %v", err)
 		}
 	})
 	t.Run("instance", func(t *testing.T) {

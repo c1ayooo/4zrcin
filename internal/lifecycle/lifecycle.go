@@ -605,7 +605,7 @@ func (s *Service) start(id, prompt, continuedFrom string, resume, keepPrompt boo
 		return "", fmt.Errorf("意图已切换运行，拒绝续接过期 run %s", continuedFrom)
 	}
 	if limit := s.o.ProjectLimit(); limit > 0 && s.o.RunningIntentCount() >= limit {
-		return "", fmt.Errorf("并发已到上限 %d：等一个 run 结束，或在「设置 → 项目并发」/ --max-runs 调大", limit)
+		return "", fmt.Errorf("并发已到上限 %d：等一个 run 结束，或在「项目设置 → 派发默认值 → 执行者并发」/ --max-runs 调大", limit)
 	}
 	if maxWorkers := s.o.MaxWorkers(); maxWorkers > 0 && s.o.GlobalRunning != nil {
 		if running := s.o.GlobalRunning(); running >= maxWorkers {
