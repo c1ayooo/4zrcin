@@ -1382,9 +1382,9 @@ const USERNAME_RULE = /^[A-Za-z0-9_-]{3,32}$/
 
 /** 测绘源凭据卡（recon + gateway 来源实例）：hunter/tavily 密钥 + 引擎声明的
  *  其余来源 + 源代理 + 单次限额。来源名单来自引擎（settings.recon.sources），
- *  前端不持有名单。scan 启动时读取，保存需重启本机宿主（响应如实转述）。
- *  密钥只写不读；代理读回打码，掩码回传沿用已存凭据。「配好了没有」的可观测
- *  信号是节点启动行与自检，外壳不另写一套测试。 */
+ *  前端不持有名单。非清空保存由运行中的宿主在线应用；清空密钥仍需重启本机
+ *  宿主（响应如实转述）。密钥只写不读；代理读回打码，掩码回传沿用已存凭据。
+ *  「配好了没有」的可观测信号是节点启动行与自检，外壳不另写一套测试。 */
 export function ReconCard({ settings }: { settings: AsyncState<SettingsView> }) {
  const data = settings.data
  const view = data?.recon
@@ -1519,7 +1519,7 @@ export function ReconCard({ settings }: { settings: AsyncState<SettingsView> }) 
     {view?.source && <span className="text-caption text-ink-3">{view.source}</span>}
    </div>
    <p className="text-caption text-ink-3">
-    passive 测绘共用这些来源；配置在 scan 启动时读取，保存后需重启本机宿主。
+    passive 测绘共用这些来源；保存后在线应用，清空密钥需重启本机宿主。
    </p>
    {data?.recon_error && <Callout tone="destructive">已存的 recon 段引擎不接受：<span className="zrcin-break">{data.recon_error}</span></Callout>}
    <div className="grid gap-x-8 gap-y-5 @3xl:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">

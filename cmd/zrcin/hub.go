@@ -1537,10 +1537,12 @@ func (h *hub) serveSettings(w http.ResponseWriter, r *http.Request) {
 		// capture retention budget.
 		applied, requiresRestart, restartReason := "saved", false, ""
 		after := h.settings.Effective()
-		// traffic.body_retention_bytes and the recon credentials are read by
-		// scan at process start: like the product sections they can never be
-		// hot-applied. A model change in the same save rides the restart
-		// instead of applying online first.
+		// A recon save applies online by rebuilding the node profile. Clearing
+		// a credential cannot: the Hub preserves an empty incoming secret, so
+		// only a restart reads the document that no longer carries the key.
+		// traffic.body_retention_bytes and the other startup-only sections keep
+		// their restart path; a model change in the same save rides it instead
+		// of applying online first.
 		var restartParts []string
 		if productChanged {
 			restartParts = append(restartParts, "MCP/search 等产品配置只在 scan 启动时读取")
@@ -1548,8 +1550,8 @@ func (h *hub) serveSettings(w http.ResponseWriter, r *http.Request) {
 		if trafficChanged {
 			restartParts = append(restartParts, "scan 节点捕获保留上限只在 scan 启动时读取")
 		}
-		if reconChanged {
-			restartParts = append(restartParts, "测绘源凭据只在 scan 启动时读取")
+		if reconChanged && in.ReconWrite != nil && settings.ReconClearsKeys(*in.ReconWrite) {
+			restartParts = append(restartParts, "清空测绘源凭据需要重启本机宿主后生效")
 		}
 		if otelChanged {
 			restartParts = append(restartParts, "观测导出环境只在宿主启动时注入")
@@ -1761,11 +1763,12 @@ func (h *hub) otelEnv() []string {
 
 // applyModelPath is the settings save's single apply decision.
 //
-// onlineFirst asks the running host to commit the shared llm document itself
+// onlineFirst asks the running host to commit the shared document itself
 // (ConfigService/UpdateConfig) and waits for its agents to report the new
 // provider/model; the host then keeps every live session, which a restart would
 // kill. A non-empty restartReason is a setting read only at scan process start
-// (MCP/search product sections, the traffic capture retention budget): it
+// (MCP/search product sections, the traffic capture retention budget, OTel
+// environment, optional tools, or a recon save that clears a credential): it
 // disables the hot path because a restart is the only way to apply it. A failed
 // hot apply falls back to the restart — never to "applied" without evidence.
 //
@@ -1861,10 +1864,12 @@ func (h *hub) applyModelState(m settings.Model) {
 	}
 }
 
-// applyModelOnline commits the model connection to the running local host and
-// confirms its agent picked it up. On success the next launch's env/args are
-// staged (not applied): the live child keeps its sessions, a crash restart still
-// comes up on the saved connection.
+// applyModelOnline commits the model connection and the recon/gateway product
+// sections to the running local host and confirms its agent picked up the
+// binding. On success the next launch's env/args are staged (not applied): the
+// live child keeps its sessions, a crash restart still comes up on the saved
+// connection. A recon section change rebuilds the node profile; the request is
+// bounded by HotApplyTimeout like a model switch.
 func (h *hub) applyModelOnline(m settings.Model, hubArgs, args, auditArgs []string) (bool, string) {
 	local := h.cfg.LocalHost
 	if local == nil {
@@ -1880,9 +1885,13 @@ func (h *hub) applyModelOnline(m settings.Model, hubArgs, args, auditArgs []stri
 	if _, _, _, ok := h.settingsOnlineLink(); !ok {
 		return false, "本机宿主没有可拨号的管理端点"
 	}
+	config, err := h.settings.ReconConnectConfig(m)
+	if err != nil {
+		return false, "读取热更新配置失败：" + err.Error()
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), host.HotApplyTimeout+5*time.Second)
 	defer cancel()
-	if err := host.PushRuntimeConfig(ctx, local.Endpoint(), local.Token(), m.ConnectConfig(), local.Agent(), m.Provider, m.Model, host.HotApplyTimeout, ""); err != nil {
+	if err := host.PushRuntimeConfig(ctx, local.Endpoint(), local.Token(), config, local.Agent(), m.Provider, m.Model, host.HotApplyTimeout, ""); err != nil {
 		return false, err.Error()
 	}
 	local.StageConfig(h.githubHostEnv(hostEnv(m.Env(), h.cfg.SessionEnv, h.otelEnv())), hubArgs, args)

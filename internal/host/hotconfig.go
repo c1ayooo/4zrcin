@@ -39,8 +39,8 @@ var hotApplyPoll = 250 * time.Millisecond
 
 // PushRuntimeConfig commits one shared configuration document to the running
 // harness and waits until its agent reports the expected provider/model. config
-// is the DistributeConfig object ({"llm": {...}}); agentID pins the local agent
-// when the host serves more than one.
+// is the DistributeConfig object ({"llm": {...}, "extensions": {...}}); agentID
+// pins the local agent when the host serves more than one.
 //
 // The returned error distinguishes the stages: an UpdateConfig rejection is
 // returned as-is (the operator needs the host's reason), while an unmet

@@ -73,6 +73,12 @@ test('configured: the badge counts the sources next to the engine list', async (
   assert.ok(text.includes('已配置：hunter'), text)
 })
 
+test('the card states the online apply path and the clear-key exception', async () => {
+  const text = await mount({ hunter_key_set: false, tavily_key_set: false })
+  assert.ok(text.includes('保存后在线应用'), text)
+  assert.ok(text.includes('清空密钥需重启本机宿主'), text)
+})
+
 test('every source shares one row anatomy: label, key field, clear button', async () => {
   // 旧版一张卡里两种行：hunter/tavily 是「标签在上 + 文字清除 + 各自的眼睛」，
   // 引擎来源是「11px 等宽小标签 + 只有图标」，且只有前两行能显示明文。

@@ -2711,7 +2711,7 @@ export interface SettingsView {
   /** 测绘源凭据（recon + gateway 命名实例）：hunter/tavily 密钥只有「是否已
    *  存」，sources 是引擎声明的其余带凭据来源（名单从引擎枚举，不手写），
    *  同样只有「是否已存」；代理读回打码（*** userinfo），限额为空 = 未设置。
-   *  scan 启动时读取，保存需重启。 */
+   *  保存后在线应用；清空密钥需重启。 */
   recon?: {
     hunter_key_set: boolean
     tavily_key_set: boolean

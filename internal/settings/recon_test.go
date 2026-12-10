@@ -241,6 +241,62 @@ func TestReconRejectsClearAndSetTogether(t *testing.T) {
 func strPtr(value string) *string { return &value }
 func intPtr(value int) *int       { return &value }
 
+// The config-service payload keeps product sections under extensions. A
+// top-level recon key is not a DistributeConfig proto field, so UpdateConfig
+// would reject the push and the source would still need a restart. The card
+// writes engine-declared source keys into gateway instances, so the gateway
+// section must ride the same push or saving a source key would do nothing.
+func TestReconConnectConfigCarriesReconUnderExtensions(t *testing.T) {
+	dir := t.TempDir()
+	source := writeOperatorConfig(t, dir, "llm:\n  base_url: http://gateway.test/v1\n  model: route\n  api_key: key\n")
+	s, err := LoadAt(filepath.Join(dir, "settings.json"), source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.SetRecon(ReconInput{HunterAPIKey: "hk-hot", Sources: map[string]ReconSourceInput{"quake": {Key: "qk-hot"}}}); err != nil {
+		t.Fatalf("set recon: %v", err)
+	}
+	config, err := s.ReconConnectConfig(s.Effective())
+	if err != nil {
+		t.Fatalf("build config: %v", err)
+	}
+	if _, topLevel := config["recon"]; topLevel {
+		t.Fatalf("recon must ride extensions, not a top-level proto field: %v", config)
+	}
+	extensions, ok := config["extensions"].(map[string]any)
+	if !ok {
+		t.Fatalf("extensions = %T %v", config["extensions"], config["extensions"])
+	}
+	recon, ok := extensions["recon"].(map[string]any)
+	if !ok || recon["hunter_api_key"] != "hk-hot" {
+		t.Fatalf("extensions.recon = %v", extensions["recon"])
+	}
+	gateway, ok := extensions["gateway"].(map[string]any)
+	if !ok {
+		t.Fatalf("extensions.gateway = %v", extensions["gateway"])
+	}
+	if quake, _ := gateway["quake"].(map[string]any); quake["key"] != "qk-hot" {
+		t.Fatalf("extensions.gateway.quake = %v", gateway["quake"])
+	}
+	if _, ok := config["llm"]; !ok {
+		t.Fatalf("payload lost the model connection: %v", config)
+	}
+}
+
+// Adding or replacing a key can hot-apply; explicitly removing one cannot,
+// because the shared push preserves an empty incoming secret.
+func TestReconClearsKeysOnlyForExplicitRemoval(t *testing.T) {
+	if ReconClearsKeys(ReconInput{HunterAPIKey: "new-key", Sources: map[string]ReconSourceInput{"fofa": {Key: "new-key"}}}) {
+		t.Fatal("a non-clearing save must take the hot path")
+	}
+	if !ReconClearsKeys(ReconInput{ClearHunterKey: true}) {
+		t.Fatal("clear_hunter_key must keep the restart path")
+	}
+	if !ReconClearsKeys(ReconInput{Sources: map[string]ReconSourceInput{"fofa": {Clear: true}}}) {
+		t.Fatal("a source clear must keep the restart path")
+	}
+}
+
 // recon 的两个键是凭据：SecretValues 是 run journal 与探测错误的脱敏清单，
 // 键必须进清单——进不进清单决定日志里有没有原文。
 func TestReconKeysAreRedacted(t *testing.T) {

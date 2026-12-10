@@ -251,8 +251,9 @@ export function settingsModelPayload(
 /**
  * The save outcome notice. "online" means the running host accepted the change
  * without a restart; "restart" means it is restarting for it; "saved" without a
- * live host means it applies at the next launch. A product change always needs
- * the restart (MCP/search are read at scan start), so requires_restart wins.
+ * live host means it applies at the next launch. MCP/search, traffic retention,
+ * OTel environment and optional tools still need the restart; recon applies
+ * online unless the save clears a credential. requires_restart wins.
  */
 export function settingsApplyNotice(
   view: Pick<SettingsView, 'applied' | 'requires_restart' | 'restart_reason'>,

@@ -497,7 +497,8 @@ func cardSources(presence map[string]bool) []ReconSourceView {
 // shared-document push preserves stored secrets when the incoming value is
 // empty (by design: a model-only save must not drop them), so a clearing save
 // cannot take the hot path — the node must restart and read the document that
-// no longer carries the key.
+// no longer carries the key. The settings save uses this to keep that one case
+// on the restart path while non-clearing recon changes apply online.
 func ReconClearsKeys(in ReconInput) bool {
 	if in.ClearHunterKey || in.ClearTavilyKey {
 		return true

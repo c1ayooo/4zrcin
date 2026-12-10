@@ -386,10 +386,10 @@ func (c *Client) ListModels(ctx context.Context, probe LLMProbe) (LLMModels, err
 	}, nil
 }
 
-// UpdateConfig pushes one shared configuration document (llm/agent/traffic) and
-// returns the host's view. Product sections (mcp/search/guardrail/jev) are not
-// shared: they are read by the scan node from its own file, so they are not
-// pushed here.
+// UpdateConfig pushes one shared configuration document and returns the host's
+// view. The llm section is a top-level proto field; product sections such as
+// recon/gateway ride DistributeConfig.extensions. The host rebuilds the node
+// profile when a product section changes.
 //
 // The document is a map because callers build it from the operator's settings;
 // it is decoded into the generated cyber.config.DistributeConfig before it is
