@@ -38,10 +38,28 @@ function span(ms: number): string {
 }
 
 /**
+ * The right edge of one bar. Only a live run in an unpaused project grows with
+ * the clock. A settled run that never recorded `ended_at` (legacy/crash rows)
+ * and any run in a paused project stop at the last observed activity, so a bar
+ * cannot keep sliding toward "now" while nobody is working. A run with no
+ * activity at all stops where it started.
+ */
+export function runBarEnd(run: FleetRun, projectPaused: boolean, now: number): number {
+  const started = new Date(run.started_at).getTime()
+  const ended = run.ended_at ? new Date(run.ended_at).getTime() : NaN
+  if (Number.isFinite(ended)) return ended
+  if (run.status === 'running' && !projectPaused) return now
+  const last = run.last_event_at ? new Date(run.last_event_at).getTime() : NaN
+  return Number.isFinite(last) && last >= started ? last : started
+}
+
+/**
  * The 态势 page's big picture: one swimlane per project, each run a bar from its
- * start to its end (or to now while it is live). The bar length is the only
- * honest progress a run has — the ledger records no percentage, so none is
- * invented here. A marker on the lane is the commander's last round.
+ * start to its end (or to now while it is live in an unpaused project). A run
+ * without an end timestamp stops at its last event instead — a paused project
+ * must not show a bar that grows while nobody is working. The bar length is the
+ * only honest progress a run has — the ledger records no percentage, so none
+ * is invented here. A marker on the lane is the commander's last round.
  */
 export function FleetTimeline({
   projects,
@@ -65,7 +83,7 @@ export function FleetTimeline({
         const bars = (project.recent_runs ?? [])
           .map((run) => {
             const s = new Date(run.started_at).getTime()
-            const e = run.ended_at ? new Date(run.ended_at).getTime() : now
+            const e = runBarEnd(run, project.decider.paused === true, now)
             return { run, s, e }
           })
           .filter((b) => Number.isFinite(b.s) && Number.isFinite(b.e) && b.e >= start && b.s <= now)
@@ -175,7 +193,7 @@ export function FleetTimeline({
                       onMouseLeave={() => setTip(null)}
                       className={`absolute top-[10px] h-[16px] rounded-sm transition-[filter] hover:brightness-125 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 ${
                         BAR_TONE[run.status] ?? 'bg-ink-3/40'
-                      } ${run.status === 'running' ? 'motion-safe:animate-pulse' : ''}`}
+                      } ${run.status === 'running' && !project.decider.paused ? 'motion-safe:animate-pulse' : ''}`}
                       style={{ left: `${from}%`, width: `${width}%` }}
                       aria-label={`${project.name} · ${run.title || run.id} · ${runStatusLabel(run)}`}
                     />

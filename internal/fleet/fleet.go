@@ -96,6 +96,9 @@ type RunRow struct {
 	CancelCause string     `json:"cancel_cause,omitempty"`
 	StartedAt   time.Time  `json:"started_at"`
 	EndedAt     *time.Time `json:"ended_at,omitempty"`
+	// LastEventAt ends a run that never recorded an end (legacy/crash rows).
+	// The timeline uses it so a paused project's bar stops at real activity.
+	LastEventAt *time.Time `json:"last_event_at,omitempty"`
 	Events      int        `json:"events"`
 	Tokens      int        `json:"tokens,omitempty"`
 	Declared    int        `json:"declared_facts,omitempty"`
@@ -202,7 +205,7 @@ func Build(now time.Time, sources []Source, nodes []executor.NodeInfo, health ma
 				ID: r.ID, IntentID: r.IntentID, Title: title, Node: r.Node,
 				Status: r.Status, Purpose: r.Purpose, StopReason: r.StopReason,
 				CancelCause: r.CancelCause,
-				StartedAt:   r.StartedAt, EndedAt: r.EndedAt,
+				StartedAt:   r.StartedAt, EndedAt: r.EndedAt, LastEventAt: r.LastEventAt,
 				Events: r.Events, Tokens: r.Tokens, Declared: r.DeclaredFacts,
 				ContextTokens: r.ContextTokens, ContextWindow: r.ContextWindow,
 			})

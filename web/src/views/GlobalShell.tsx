@@ -35,7 +35,7 @@ const GLOBAL_NAV = [
   { id: 'kb', label: '世界知识', icon: BookOpen },
   { id: 'vulns', label: '漏洞库', icon: ShieldAlert },
   { id: 'rules', label: '规则库', icon: SquareTerminal },
-  { id: 'github', label: 'GitHub 情报', icon: Github },
+  { id: 'github', label: '情报', icon: Github },
   { id: 'notifications', label: '通知中心', icon: Bell },
   { id: 'settings', label: '设置', icon: SettingsIcon },
 ] as const

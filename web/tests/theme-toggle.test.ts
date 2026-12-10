@@ -135,6 +135,35 @@ test('the menu lists both 明暗 and all ten series that the big screen ships', 
   assert.equal(checked.props['aria-pressed'], true, 'the default series is forge')
 })
 
+test('the menu shows codes and glyphs; Chinese stays in accessible names', async () => {
+  await openMenu()
+  // react-test-renderer's JSON is the visible tree: props like aria-label are
+  // deliberately not part of it, so this checks what an operator actually sees.
+  const findMenu = (node: any): any => {
+    if (!node || typeof node !== 'object') return null
+    if (node.props?.['data-testid'] === 'theme-menu') return node
+    for (const child of node.children ?? []) {
+      const found = findMenu(child)
+      if (found) return found
+    }
+    return null
+  }
+  const visibleText = (node: any, out: string[] = []): string[] => {
+    if (node === null || node === undefined || typeof node === 'boolean') return out
+    if (typeof node === 'string' || typeof node === 'number') { out.push(String(node)); return out }
+    if (Array.isArray(node)) { node.forEach((child) => visibleText(child, out)); return out }
+    if (typeof node === 'object') visibleText(node.children, out)
+    return out
+  }
+  const menu = findMenu(renderer!.toJSON())
+  assert.ok(menu, 'the menu is in the rendered tree')
+  const text = visibleText(menu).join(' ')
+  assert.doesNotMatch(text, /[\u4e00-\u9fa5]/, 'the menu carries no visible Chinese captions')
+  assert.match(text, /01\s*OPS/, 'series rows keep their number and code')
+  assert.equal(renderer!.root.findByProps({ 'data-testid': 'series-forge' }).props['aria-label'], '系列 06 FORGE 视界熔炉')
+  assert.equal(renderer!.root.findByProps({ 'data-testid': 'theme-mode-light' }).props['aria-label'], '亮色')
+})
+
 test('the light/dark buttons flip the class and persist the choice', async () => {
   await mount()
   assert.equal(rootClasses.has('dark'), true)

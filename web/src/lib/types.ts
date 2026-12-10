@@ -2913,6 +2913,8 @@ export interface FleetRun {
   cancel_cause?: string
   started_at: string
   ended_at?: string
+  /** Last observed activity; ends a run that never recorded an end timestamp. */
+  last_event_at?: string
   events: number
   tokens?: number
   declared_facts?: number

@@ -129,6 +129,7 @@ function ThemeMenu() {
                 <button
                   key={id}
                   type="button"
+                  aria-label={name}
                   aria-pressed={active}
                   data-testid={`theme-mode-${id}`}
                   onClick={() => setTheme(id)}
@@ -138,12 +139,11 @@ function ThemeMenu() {
                   )}
                 >
                   <Icon className="size-3.5" aria-hidden="true" />
-                  {name}
                 </button>
               )
             })}
           </div>
-          <div className="px-1.5 pt-2.5 pb-1 text-eyebrow text-ink-3">系列</div>
+          <div className="px-1.5 pt-2.5 pb-1 text-eyebrow text-ink-3">SERIES</div>
           <div className="grid gap-0.5" role="group" aria-label="系列">
             {SERIES.map((s) => {
               const active = s.id === series
@@ -151,6 +151,7 @@ function ThemeMenu() {
                 <button
                   key={s.id}
                   type="button"
+                  aria-label={`系列 ${s.code} ${s.name} ${s.label}`}
                   aria-pressed={active}
                   data-testid={`series-${s.id}`}
                   onClick={() => setSeries(s.id)}
@@ -162,7 +163,6 @@ function ThemeMenu() {
                   <span aria-hidden="true" className="zrcin-series-dot" data-series={s.id} />
                   <span className="truncate">
                     <span className="font-mono text-meta text-ink-3">{s.code}</span> {s.name}
-                    <span className="ml-1.5 text-meta text-ink-3">{s.label}</span>
                   </span>
                   {active && <Check className="ml-auto size-3.5 shrink-0" aria-hidden="true" />}
                 </button>
