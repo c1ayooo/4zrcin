@@ -1,4 +1,5 @@
-// The compact tab strip that sits above a merged page group (docs/34 §1.1).
+// The compact tab strip that sits directly below a page header, outside the
+// scrolling body (docs/34 §1.1).
 //
 // The strip is presentational: the active tab comes from the shell's `?tab=`
 // URL (aliases resolve in shell-router), so a reload, a backlink or Back/Forward

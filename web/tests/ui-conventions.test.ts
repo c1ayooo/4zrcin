@@ -173,19 +173,39 @@ test('Field 把 hint/error 作为 aria-describedby 注入控件', () => {
   assert.match(src, /id=\{descId\}/)
 })
 
-test('TabBar 页签声明 aria-controls，三个调用方给出对应面板', () => {
+test('TabBar 页签声明 aria-controls，四个页级调用方给出面板并走 Page 页头下方路径', () => {
   const bar = readSrc('src/components/TabBar.tsx')
   assert.match(bar, /aria-controls=\{panelId\}/)
-  for (const [file, id] of [
-    ['src/views/EvidenceHub.tsx', 'evidence-panel'],
-    ['src/views/CommanderView.tsx', 'commander-panel'],
-    ['src/views/ExecutionEnv.tsx', 'runtime-panel'],
+  for (const [file, id, provider] of [
+    ['src/views/EvidenceHub.tsx', 'evidence-panel', 'PageTabsContext.Provider value={<TabBar'],
+    ['src/views/CommanderView.tsx', 'commander-panel', 'PageTabsContext.Provider value={<TabBar'],
+    ['src/views/ExecutionEnv.tsx', 'runtime-panel', 'PageTabsContext.Provider value={<TabBar'],
+    ['src/views/GitHub.tsx', 'github-panel', 'tabs={<TabBar'],
   ] as const) {
     const src = readSrc(file)
     assert.match(src, new RegExp(`panelId="${id}"`))
-    assert.match(src, new RegExp(`id="${id}" role="tabpanel"`))
+    assert.match(src, new RegExp(`id="${id}"[\\s\\S]{0,120}role="tabpanel"`))
     assert.match(src, new RegExp(`aria-labelledby=\{\`${id}-tab-`))
+    assert.ok(src.includes(provider), `${file} must supply tabs through Page`)
   }
+})
+
+test('页级 tab 位于页头下方、滚动体之外', () => {
+  // 失败原因：规则页曾经把 TabBar 放在 Page 的 children 里，滚动内容会把 tab
+  // 一起带走；执行环境/指挥/证据则把 TabBar 放在子页头之上。统一由 Page 在
+  // header 与滚动 body 之间渲染，长列表滚动时页签仍可见。边界：只管页级 tab；
+  // 表单/面板内的 Radix Tabs 仍在内容区。
+  const page = readSrc('src/components/Page.tsx')
+  assert.ok(page.includes('export const PageTabsContext'))
+  assert.ok(page.includes('tabs?: ReactNode'))
+  const headerEnd = page.indexOf('</header>')
+  const tabsSlot = page.indexOf('data-testid="page-tabs"')
+  const bodyStart = page.indexOf("data-testid={scroll ? 'page-scroll' : undefined}")
+  assert.ok(headerEnd > 0 && tabsSlot > headerEnd && bodyStart > tabsSlot)
+  assert.ok(page.includes("scroll ? 'zrcin-scroll overflow-y-auto pt-3' : 'overflow-hidden'"))
+  const settings = readSrc('src/views/Settings.tsx')
+  assert.ok(settings.includes('tabs={\n   <div className="zrcin-settings mx-auto w-full max-w-[104rem]">'))
+  assert.ok(!settings.includes('\n   <SettingsTabs tab={tab} onTab={setTab} />'))
 })
 
 test('窄屏操作员提醒上移：断点与态势页窄屏判定一致', () => {

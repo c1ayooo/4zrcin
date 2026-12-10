@@ -98,7 +98,14 @@ export function SettingsPage() {
  // 轮询，重新采用/在线切换的确认不需要手动刷新页面。
  const route = usePoll(api.llmRoute, 15000)
  const [tab, setTab] = useState<SettingsTab>('model')
- return <Page title="设置">
+ return <Page
+  title="设置"
+  tabs={
+   <div className="zrcin-settings mx-auto w-full max-w-[104rem]">
+    <SettingsTabs tab={tab} onTab={setTab} />
+   </div>
+  }
+ >
   <div className="zrcin-settings @container mx-auto w-full max-w-[104rem] space-y-6">
    {/* 读取失败是页面级状态：整个设置页只有这一处出口、一律 destructive——
        曾经每个面板各渲染一份，红黄两色还会同屏重复。放在限宽容器里，
@@ -108,7 +115,6 @@ export function SettingsPage() {
      <Callout tone="destructive">读取设置失败：{settings.error}</Callout>
     </div>
    )}
-   <SettingsTabs tab={tab} onTab={setTab} />
    <div role="tabpanel" id="settings-panel-model" aria-labelledby="settings-tab-model" hidden={tab !== 'model'} className="grid items-start gap-4 @min-[70rem]:grid-cols-2">
     {/* 模型半区由账号链卡承载：无链时它是预填当前连接的起始表单，有链时
         托管连接与账号（服务端拒绝模型字段直改）。页头面板负责运行中切换。 */}

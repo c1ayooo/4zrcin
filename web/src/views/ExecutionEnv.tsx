@@ -4,6 +4,7 @@
 // list: the Hub is the host the nodes connect to, so its state and entry sit at
 // the top of the same view.
 
+import { PageTabsContext } from '@/components/Page'
 import { TabBar, type TabItem } from '@/components/TabBar'
 import { HubCard } from './HubCard'
 import { HubSessions } from './HubSessions'
@@ -31,9 +32,8 @@ export function ExecutionEnv({
   onTab: (tab: RuntimeTab) => void
 }) {
   return (
-    <div className="flex h-full min-h-0 min-w-0 flex-col bg-background">
-      <TabBar tabs={RUNTIME_TABS} tab={tab} onTab={onTab} ariaLabel="执行环境" panelId="runtime-panel" />
-      <div id="runtime-panel" role="tabpanel" aria-labelledby={`runtime-panel-tab-${tab}`} className="isolate min-h-0 min-w-0 flex-1 overflow-hidden">
+    <PageTabsContext.Provider value={<TabBar tabs={RUNTIME_TABS} tab={tab} onTab={onTab} ariaLabel="执行环境" panelId="runtime-panel" />}>
+      <div id="runtime-panel" role="tabpanel" aria-labelledby={`runtime-panel-tab-${tab}`} className="isolate h-full min-h-0 min-w-0 overflow-hidden bg-background">
         {tab === 'nodes' ? (
           <div className="flex h-full min-h-0 min-w-0 flex-col">
             <HubCard />
@@ -53,6 +53,6 @@ export function ExecutionEnv({
           <Toolbox />
         )}
       </div>
-    </div>
+    </PageTabsContext.Provider>
   )
 }

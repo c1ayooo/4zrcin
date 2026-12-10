@@ -643,6 +643,7 @@ export function GitHub({ tab, onTab }: { tab: GithubTab; onTab: (tab: GithubTab)
           </Button>
         </>
       }
+      tabs={<TabBar tabs={GITHUB_TABS} tab={tab} onTab={onTab} ariaLabel="GitHub 情报" panelId="github-panel" />}
       className="flex flex-col gap-4"
     >
       {meta.error && (
@@ -659,7 +660,6 @@ export function GitHub({ tab, onTab }: { tab: GithubTab; onTab: (tab: GithubTab)
         </Callout>
       )}
 
-      <TabBar tabs={GITHUB_TABS} tab={tab} onTab={onTab} ariaLabel="GitHub 情报" panelId="github-panel" />
       <div
         id="github-panel"
         role="tabpanel"

@@ -54,7 +54,8 @@ test('三 tab 只渲染各自面板，默认落点由外壳 URL 决定', async (
   assert.match(view, /export type GithubTab = 'intel' \| 'rules' \| 'settings'/)
   const tabIDs = [...view.matchAll(/\{ id: '(intel|rules|settings)', label: '[^']+' \}/g)].map((m) => m[1])
   assert.deepEqual(tabIDs, ['intel', 'rules', 'settings'])
-  assert.match(view, /<TabBar tabs=\{GITHUB_TABS\} tab=\{tab\} onTab=\{onTab\}[^>]*panelId="github-panel"/)
+  assert.ok(view.includes('tabs={<TabBar tabs={GITHUB_TABS}'))
+  assert.ok(!view.includes('\n      <TabBar tabs={GITHUB_TABS}'), 'tab strip must stay outside the scroll body')
   assert.match(view, /id="github-panel"[^\n]*|id="github-panel"/)
 
   const settingsStart = view.indexOf("tab === 'settings'")

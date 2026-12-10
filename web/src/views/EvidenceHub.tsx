@@ -1,6 +1,7 @@
 // 证据/发现 group (docs/34 §1.2): 证据 / HTTP 流量 / 资产 share one page. A
 // container, not a rewrite: each child keeps its own <Page> header and logic.
 
+import { PageTabsContext } from '@/components/Page'
 import { TabBar, type TabItem } from '@/components/TabBar'
 import { Assets } from './Assets'
 import { EvidenceView } from './Evidence'
@@ -22,11 +23,10 @@ export function EvidenceHub({
   onTab: (t: EvidenceTab) => void
 }) {
   return (
-    <div className="flex h-full min-h-0 min-w-0 flex-col bg-background">
-      <TabBar tabs={EVIDENCE_TABS} tab={tab} onTab={onTab} ariaLabel="证据" panelId="evidence-panel" />
-      <div id="evidence-panel" role="tabpanel" aria-labelledby={`evidence-panel-tab-${tab}`} className="isolate min-h-0 min-w-0 flex-1 overflow-hidden">
+    <PageTabsContext.Provider value={<TabBar tabs={EVIDENCE_TABS} tab={tab} onTab={onTab} ariaLabel="证据" panelId="evidence-panel" />}>
+      <div id="evidence-panel" role="tabpanel" aria-labelledby={`evidence-panel-tab-${tab}`} className="isolate h-full min-h-0 min-w-0 overflow-hidden bg-background">
         {tab === 'evidence' ? <EvidenceView /> : tab === 'traffic' ? <Traffic /> : <Assets />}
       </div>
-    </div>
+    </PageTabsContext.Provider>
   )
 }

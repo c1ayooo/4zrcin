@@ -26,6 +26,11 @@ export interface ProjectChrome {
 
 export const ProjectChromeContext = createContext<ProjectChrome | null>(null)
 
+/** Page-level tab strips are supplied by the shell/group but rendered by Page,
+ *  directly under the header and outside the scrolling body. That keeps them
+ *  visible while long panels (rules, queries, evidence) scroll. */
+export const PageTabsContext = createContext<ReactNode>(null)
+
 /** The one header height for the whole site: the tallest row a header may hold
  *  (`--zrcin-control-sm`) plus the two 14px paddings and the 1px border, so
  *  every page — and the skeleton that stands in for it — lands on the same
@@ -180,6 +185,9 @@ interface PageProps {
    *  beside the actions — never a second row under the title. */
   meta?: ReactNode
   actions?: ReactNode
+  /** Page-level tab strip, rendered immediately below the header and outside
+   *  the scroll body. Groups may provide it through `PageTabsContext` instead. */
+  tabs?: ReactNode
   children: ReactNode
   /** Views that manage their own scrolling (split panes) pass false. */
   scroll?: boolean
@@ -187,8 +195,10 @@ interface PageProps {
 }
 
 /** The frame every view sits in: one header row, then a body that owns the scroll. */
-export function Page({ title, status, meta, actions, children, scroll = true, className }: PageProps) {
+export function Page({ title, status, meta, actions, tabs, children, scroll = true, className }: PageProps) {
   const chrome = useContext(ProjectChromeContext)
+  const contextTabs = useContext(PageTabsContext)
+  const tabStrip = tabs ?? contextTabs
   // The reading position survives leaving and re-entering a view (docs/34 §2).
   // A page that owns its own panes (`scroll={false}`) opts out by not attaching
   // the ref — the hook is still mounted, so hooks never become conditional.
@@ -324,6 +334,11 @@ export function Page({ title, status, meta, actions, children, scroll = true, cl
         </div>
 
       </header>
+      {tabStrip && (
+        <div className="shrink-0 pt-3" data-testid="page-tabs">
+          {tabStrip}
+        </div>
+      )}
       {chrome?.error && (
         <div className="shrink-0 pt-4" role="alert">
           <Callout tone="destructive">{chrome.error}</Callout>
@@ -336,7 +351,7 @@ export function Page({ title, status, meta, actions, children, scroll = true, cl
         data-testid={scroll ? 'page-scroll' : undefined}
         className={cn(
           'min-h-0 min-w-0 flex-1',
-          scroll ? 'overflow-y-auto pt-3' : 'overflow-hidden',
+          scroll ? 'zrcin-scroll overflow-y-auto pt-3' : 'overflow-hidden',
           className,
         )}
       >

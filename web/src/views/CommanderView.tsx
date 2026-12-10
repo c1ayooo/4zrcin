@@ -2,6 +2,7 @@
 // rewrite: each child keeps its own <Page> header and logic, so the group only
 // supplies the quiet tab strip and a stable scroll frame.
 
+import { PageTabsContext } from '@/components/Page'
 import { TabBar, type TabItem } from '@/components/TabBar'
 import type { BoardResponse } from '@/lib/types'
 import { ApprovalRecords } from './ApprovalRecords'
@@ -26,11 +27,10 @@ export function CommanderView({
   board?: BoardResponse
 }) {
   return (
-    <div className="flex h-full min-h-0 min-w-0 flex-col bg-background">
-      <TabBar tabs={COMMANDER_TABS} tab={tab} onTab={onTab} ariaLabel="指挥" panelId="commander-panel" />
-      <div id="commander-panel" role="tabpanel" aria-labelledby={`commander-panel-tab-${tab}`} className="isolate min-h-0 min-w-0 flex-1 overflow-hidden">
+    <PageTabsContext.Provider value={<TabBar tabs={COMMANDER_TABS} tab={tab} onTab={onTab} ariaLabel="指挥" panelId="commander-panel" />}>
+      <div id="commander-panel" role="tabpanel" aria-labelledby={`commander-panel-tab-${tab}`} className="isolate h-full min-h-0 min-w-0 overflow-hidden bg-background">
         {tab === 'decisions' ? <Decisions board={board} /> : tab === 'memory' ? <Memory /> : <ApprovalRecords />}
       </div>
-    </div>
+    </PageTabsContext.Provider>
   )
 }
