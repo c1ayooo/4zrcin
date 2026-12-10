@@ -389,3 +389,18 @@ test('graph overlays reuse the big screen panel recipe', () => {
   assert.match(css, /\.zrcin-graph-stack > \.zrcin-scroll > \* \{\s*background-color:\s*var\(--graph-card\)/)
   assert.match(css, /width:\s*9px;\s*height:\s*9px;/)
 })
+
+test('the console sets the same type as the situation board', () => {
+  // Failure mode: the console body drifts back to a proportional system stack
+  // while the FORGE board renders JetBrains Mono + Noto Sans SC, so the two
+  // surfaces look like different products and the sharper board never reaches
+  // the other pages. Boundary: only the leading families are pinned; the rest
+  // of each fallback chain is free.
+  const forge = readFileSync(
+    fileURLToPath(new URL('../src/situation/forge/forge.css', import.meta.url)),
+    'utf8',
+  )
+  const board = /--mono:\s*"JetBrains Mono",\s*"Noto Sans SC"/.exec(forge)
+  assert.ok(board, 'the board leads with JetBrains Mono, CJK falls to Noto Sans SC')
+  assert.match(css, /--font-sans:\s*"JetBrains Mono",\s*"Noto Sans SC"/)
+})

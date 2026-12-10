@@ -1,7 +1,8 @@
 @import "tailwindcss";
-/* The mono face the token stack names, bundled (OFL) so every machine renders
-   the same glyphs instead of falling back to the OS default. Latin subset only:
-   mono is used for IDs / code / tool output, all ASCII. */
+/* The face the token stack names, bundled (OFL) so every machine renders the
+   same glyphs instead of falling back to the OS default. Latin subset only: the
+   console and the big screen both lead with JetBrains Mono, so CJK falls to
+   Noto Sans SC exactly as it does on the FORGE board. */
 @import "@fontsource/jetbrains-mono/latin-400.css";
 @import "@fontsource/jetbrains-mono/latin-700.css";
 
@@ -369,8 +370,13 @@ html.dark[data-series='hq'], html.dark [data-series='hq'] { --primary: #ffc46b; 
   --text-stat: 30px;
   --text-stat--line-height: 1.1;
 
-  --font-sans: "Inter", "MiSans", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui,
-    -apple-system, sans-serif;
+  /* One typeface for the whole product: the big screen sets JetBrains Mono for
+     Latin and numerals, Noto Sans SC for CJK, and the console reuses the same
+     stack so panels, counters and prose read as one instrument. JetBrains Mono
+     carries no CJK, so Chinese falls through to Noto Sans SC exactly as it does
+     on the FORGE board. */
+  --font-sans: "JetBrains Mono", "Noto Sans SC", "PingFang SC", "Microsoft YaHei",
+    system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SF Mono", "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
 
   /* Dark chrome needs deep, low-spread shadows; they read as depth, not glow. */
