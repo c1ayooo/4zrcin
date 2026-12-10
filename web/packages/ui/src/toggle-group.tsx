@@ -44,6 +44,7 @@ function ToggleGroupItem({ children, className, active, onClick, disabled }: Tog
   return (
     <button
       type="button"
+      aria-pressed={!!active}
       onClick={onClick}
       disabled={disabled}
       className={cn(

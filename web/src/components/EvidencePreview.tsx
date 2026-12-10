@@ -156,8 +156,8 @@ function PreviewBody({ file }: { file: PreviewFile }) {
             </a>
           </Button>
         </div>
-        <div className="zrcin-break font-mono text-[11px] leading-4 text-ink-3">{file.uri}</div>
-        <dl className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px] leading-4 text-ink-3">
+        <div className="zrcin-break font-mono text-meta leading-4 text-ink-3">{file.uri}</div>
+        <dl className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-meta leading-4 text-ink-3">
           <div className="flex items-center gap-1">
             <dt className="sr-only">类型</dt>
             <dd className="zrcin-break">{mime || '未知类型'}</dd>
@@ -249,7 +249,7 @@ function PreviewBody({ file }: { file: PreviewFile }) {
               </Callout>
             )}
             <ScrollArea className="zrcin-inset min-h-0 flex-1 rounded-lg">
-              <pre className="zrcin-mono zrcin-break whitespace-pre-wrap p-3 text-[12px] leading-relaxed text-ink-2">
+              <pre className="zrcin-mono zrcin-break whitespace-pre-wrap p-3 text-caption leading-relaxed text-ink-2">
                 {preview.text || '（空文件）'}
               </pre>
             </ScrollArea>

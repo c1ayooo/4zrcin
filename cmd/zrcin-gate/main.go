@@ -14,8 +14,8 @@
 //  5. embedded-artifact freshness: internal/web/static must not gain differences
 //     the rebuild did not have before; a pre-existing dirty tree is not a failure
 //  6. node scripts/check-docs.mjs
-//  7. harness: build cyber-harness + cyber-scan from the independent checkout
-//     (unless -skip-harness)
+//  7. harness: build cyber-harness + cyber-scan + cyber-audit from the
+//     independent checkout (unless -skip-harness)
 //  8. control plane: build bin/zrcin and bin/zrcin-repair
 //  9. build manifest (.build/build-manifest.json) — source, binaries, versions,
 //     platform/toolchain, and the real upstream model id when probing is on
@@ -35,6 +35,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -182,7 +183,7 @@ func run(cfg config) error {
 	}})
 
 	if !cfg.skipHarness {
-		steps = append(steps, step{name: "harness: 构建 cyber-harness + cyber-scan", run: func() error {
+		steps = append(steps, step{name: "harness: 构建 cyber-harness + cyber-scan + cyber-audit", run: func() error {
 			if !harness.Found {
 				return errors.New(buildinfo.HarnessCloneHint(root))
 			}
@@ -327,8 +328,9 @@ func requireVersionCommand(name, missingHint string) error {
 
 // buildHarness builds the Hub and scan binaries with the same tags as
 // scripts/build-harness.*: forceposix emptytemplates noembed osusergo sqlite
-// (+full for the Hub, +netgo outside Windows). Keeping the tags here, next to
-// the gate, is what makes the rebuild part of the checked build.
+// (+full for the Hub, +netgo outside Windows). cyber-audit rides the same
+// checkout and build contract as the shell's forwarded targets (4zdesign/19
+// §7): the recipe below is the harness Makefile's audit target verbatim.
 func buildHarness(srcDir, binDir, goos, exe string) error {
 	tags := []string{"forceposix", "emptytemplates", "noembed", "osusergo", "sqlite"}
 	if goos != "windows" {
@@ -347,6 +349,21 @@ func buildHarness(srcDir, binDir, goos, exe string) error {
 	}
 	if err := runCommand(srcDir, env, "go", "build", "-tags", strings.Join(tags, " "), "-o", scan, "./cmd/cyber-scan"); err != nil {
 		return fmt.Errorf("构建 cyber-scan：%w", err)
+	}
+	// The bundle generator downloads the three audit tools from their GitHub
+	// releases on first use (~31 MB, needs egress) and caches them inside the
+	// checkout; later runs reuse the cache. GOWORK=off keeps the nested audit
+	// module independent of any workspace file. goos/goarch are the Go
+	// toolchain's own target, which is also what the nested build compiles for.
+	bundle := []string{"run", "github.com/chainreactors/crtm/cmd/crtm-bundle", "-config", "cmd/audit/bundle.yaml",
+		"-target", goos + "/" + runtime.GOARCH, "-output", "cmd/audit/internal/toolchain", "-package", "toolchain"}
+	if err := runCommand(srcDir, append(env, "GOWORK=off"), "go", bundle...); err != nil {
+		return fmt.Errorf("生成 cyber-audit 工具包（首次运行会从 GitHub 下载约 31 MB，需外网/代理）：%w", err)
+	}
+	audit := filepath.Join(binDir, "cyber-audit"+exe)
+	if err := runCommand(srcDir, append(env, "CGO_ENABLED=0", "GOWORK=off"), "go", "-C", "cmd/audit", "build",
+		"-trimpath", "-buildvcs=false", "-ldflags", "-s -w", "-tags", "arsenal_embed", "-o", audit, "."); err != nil {
+		return fmt.Errorf("构建 cyber-audit：%w", err)
 	}
 	return nil
 }

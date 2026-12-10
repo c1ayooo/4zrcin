@@ -208,7 +208,7 @@ export function BoardSummary({
           <Row label="意图" value={fmtInt(board?.intents.total)} />
           <Row label="事实" value={fmtInt(board?.facts.total)} />
           <Row label="证据" value={fmtInt(board?.evidence)} />
-          <Row label="在跑" value={String(running)} dot={running > 0} tone={running > 0 ? 'text-primary' : undefined} />
+          <Row label="在跑" value={String(running)} dot={running > 0} tone={running > 0 ? 'text-signal-attention' : undefined} />
           <Row label="快照已载" value={snapshot} />
         </div>
       }
@@ -241,7 +241,7 @@ export function BoardCounters({ board, running }: { board?: BoardResponse; runni
         <span className="inline-flex items-baseline gap-1.5">
           在跑
           <b
-            className={`font-mono text-meta font-semibold tabular-nums ${running > 0 ? 'text-primary' : 'text-ink-2'}`}
+            className={`font-mono text-meta font-semibold tabular-nums ${running > 0 ? 'text-signal-attention' : 'text-ink-2'}`}
           >
             {running}
           </b>
@@ -262,7 +262,7 @@ export function BoardCounters({ board, running }: { board?: BoardResponse; runni
           <>
             <span>在跑</span>
             <b
-              className={`font-mono text-meta font-semibold tabular-nums ${running > 0 ? 'text-primary' : 'text-ink-2'}`}
+              className={`font-mono text-meta font-semibold tabular-nums ${running > 0 ? 'text-signal-attention' : 'text-ink-2'}`}
             >
               {running}
             </b>
@@ -273,7 +273,7 @@ export function BoardCounters({ board, running }: { board?: BoardResponse; runni
             <Row label="意图" value={fmtInt(board?.intents.total)} />
             <Row label="事实" value={fmtInt(board?.facts.total)} />
             <Row label="证据" value={fmtInt(board?.evidence)} />
-            <Row label="在跑" value={String(running)} dot={running > 0} tone={running > 0 ? 'text-primary' : undefined} />
+            <Row label="在跑" value={String(running)} dot={running > 0} tone={running > 0 ? 'text-signal-attention' : undefined} />
           </div>
         }
       />

@@ -34,7 +34,7 @@ export interface ProjectTokenUsage {
 }
 
 const CAPSULE =
-  'group relative inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-sm font-mono text-[11px] text-ink-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background'
+  'group relative inline-flex h-6 shrink-0 items-center gap-1 whitespace-nowrap rounded-sm font-mono text-meta text-ink-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background'
 
 /** One figure row in the panel: a quiet label and a tabular number. */
 function Figure({ label, value }: { label: string; value: string }) {
@@ -66,7 +66,7 @@ export function ProjectTokens({ usage }: { usage?: ProjectTokenUsage }) {
         </span>
       ) : (
         <span>
-          tokens <span className="zrcin-nums text-[11px] font-semibold text-ink">{fmtNumOrDash(usage.total_tokens)}</span>
+          tokens <span className="zrcin-nums text-meta font-semibold text-ink">{fmtNumOrDash(usage.total_tokens)}</span>
         </span>
       )}
       <ChevronDown className="h-3.5 w-3.5 text-ink-3 transition-transform motion-reduce:transition-none group-hover:rotate-180 group-focus-within:rotate-180" />
@@ -79,7 +79,7 @@ export function ProjectTokens({ usage }: { usage?: ProjectTokenUsage }) {
           that row and its labels are cut off (640px is an accepted width, not a
           degraded one). Left-anchor it there and keep the right anchor only from
           `lg` up, where the banner never clips — same rule as BoardCounters. */}
-      <span className="pointer-events-none absolute left-0 top-full z-30 w-60 rounded-lg border border-hairline bg-popover p-2.5 text-[11px] opacity-0 shadow-elevated transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 lg:left-auto lg:right-0">
+      <span className="pointer-events-none absolute left-0 top-full z-30 w-60 rounded-lg border border-hairline bg-popover p-2.5 text-meta opacity-0 shadow-elevated transition-opacity group-hover:pointer-events-auto group-hover:opacity-100 group-focus-within:pointer-events-auto group-focus-within:opacity-100 lg:left-auto lg:right-0">
         {unknown ? (
           <span className="block leading-relaxed text-ink-3">
             模型没有上报用量，所以这里不显示数字：不估算、不补零。

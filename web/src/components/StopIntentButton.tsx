@@ -35,11 +35,11 @@ export function StopIntentButton({
     >
       <CircleStop className="h-4 w-4" aria-hidden="true" />
       {alwaysShowLabel ? (
-        <span className="text-[11px]">停放</span>
+        <span className="text-meta">停放</span>
       ) : (
         <>
-          <span className="text-[11px] sm:hidden">停放</span>
-          <span className="hidden text-[11px] sm:group-hover/stop:inline">停放</span>
+          <span className="text-meta sm:hidden">停放</span>
+          <span className="hidden text-meta sm:group-hover/stop:inline">停放</span>
         </>
       )}
     </Button>

@@ -39,3 +39,46 @@ test('a handoff version conflict refreshes the record and keeps the input', () =
   assert.match(panel, /说明已保留/)
   assert.match(panel, /setHandoffOpen\(true\)/)
 })
+
+// The particle field is decoration around the map, not another graph surface.
+// A regression that made it focusable or hit-testable would steal the canvas's
+// keyboard/pointer contract even if the pixels still looked right.
+const fx = await readFile(
+  fileURLToPath(new URL('../src/components/graph/GraphFx.tsx', import.meta.url)),
+  'utf8',
+)
+
+test('the ambient particle layer is mounted beside the canvas and stays inert', () => {
+  const canvasAt = panel.indexOf('<GraphCanvas')
+  const fxAt = panel.indexOf('<GraphFx palette={palette} />')
+  const filterAt = panel.indexOf('ref={filterCard}')
+  assert.ok(canvasAt >= 0 && fxAt > canvasAt && filterAt > fxAt, 'particles sit between canvas and cards')
+  assert.match(fx, /aria-hidden="true"/)
+  assert.match(fx, /pointer-events-none/)
+  assert.equal(/data-testid=/.test(fx), false, 'no extra graph surface')
+  assert.equal(/tabIndex=/.test(fx), false, 'no extra tab stop')
+  // The loop has three explicit stop lines: reduced motion, hidden page and
+  // offscreen canvas. Without them a background tab keeps painting forever.
+  assert.match(fx, /prefers-reduced-motion: reduce/)
+  assert.match(fx, /visibilitychange/)
+  assert.match(fx, /IntersectionObserver/)
+})
+
+// Edge light is drawn by the interactive canvas: it must borrow that canvas's
+// camera and loop, but never become another surface the operator can hit or
+// focus. The loop keeps its existing 30fps idle cap and all three stop lines.
+const canvasSource = await readFile(
+  fileURLToPath(new URL('../src/components/GraphCanvas.tsx', import.meta.url)),
+  'utf8',
+)
+
+test('edge particles reuse the interactive canvas frame loop', () => {
+  assert.match(canvasSource, /flowing:\s*sim\.edges\.length > 0/)
+  assert.match(canvasSource, /!rippling && !flowing && !focusFading/)
+  // Reduced motion turns the stream off with the other time-based effects; it
+  // does not merely slow it down.
+  assert.match(
+    canvasSource,
+    /if \(!sim \|\| !motionRef\.current\)[\s\S]{0,180}flowing:\s*false/,
+  )
+})

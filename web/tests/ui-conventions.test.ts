@@ -1,11 +1,9 @@
 // 静态约定回归测试（UI DESIGN.md §3 禁止项 + §5.3 字号档位 + §11.1 图标）。
-// 失败原因：低于 11px 的文字、半像素与档位外字号、裸 animate-*（无 motion-safe
+// 失败原因：低于可读线的文字、半像素与档位外字号、裸 animate-*（无 motion-safe
 // 前缀）、emoji 充当图标曾批量出现，靠人工检查会回流；这些规则全部可搜索验证，
 // 用源码扫描锁住。
 // 边界：只扫 web/src 与 web/packages 的 .ts/.tsx 源码；hex 字面量的合法边界
-// （palette/终端）不在此测；组件库（packages/ui、packages/theme）另有一条
-// 零裸像素契约；应用层存量的 text-[11px]/text-[12px]/text-[13px] 不迁移，
-// 只能减不能增（见基线测试）。
+// （palette/终端）不在此测；应用层与组件库一样零裸像素字号，只能走 @theme 档位。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readdirSync, readFileSync } from 'node:fs'
@@ -29,8 +27,6 @@ const files = [...ROOTS.flatMap((root) => [...walk(root)])]
 const libFiles = files.filter((f) => f.includes('/packages/'))
 const appFiles = files.filter((f) => !f.includes('/packages/'))
 const FONT_LITERAL = /text-\[([0-9.]+(?:px|rem))\]/g
-/** 存量三档（UI DESIGN.md §5.3）：档位名迁移未做，新增字号必须走档位类。 */
-const LEGACY_PX = new Set(['11px', '12px', '13px'])
 const rel = (f: string) => f.replace(/^.*\/web\//, '')
 
 /** 把 TS/TSX 源码里的行注释与块注释剥掉，且感知字符串字面量：字符串里的 `//`
@@ -67,29 +63,14 @@ function stripComments(source: string): string {
   return out
 }
 
-test('文字最小 11px：text-[N…] 的 N 一律不得小于 11', () => {
-  // 失败原因：黑名单（9/10/10.5px）漏掉了 8.5px 的头像字母——每出现一个新
-  // 的小字号黑名单就要补一条。改成白名单式判定：数值 < 11 一律失败。
-  // 边界：只看 text-[N px/rem] 字号类；组件库连存量三档也不允许（零裸像素
-  // 契约见下一条）。
+test('文字一律走 @theme 档位：源码里不允许任何 text-[…] 裸字号', () => {
+  // 失败原因：11/12/13px 三档存量 784 处与档位类并存时，同一视图里相邻文字
+  // 的字号与行高对不上（11px 低于 UI DESIGN.md 的 12px 可读线，行高又各继承
+  // 各的）。2026-12-09 全量迁到 meta(12)/caption(13)/ui(14)，这里锁住零裸像素，
+  // 新代码只能从档位表取值。
+  // 边界：只看 text-[N px/rem] 字号类；rem 同样不允许——档位表里没有 rem。
   const hits = files.flatMap((f) =>
-    (readFileSync(f, 'utf8').match(FONT_LITERAL) ?? [])
-      .filter((m) => Number.parseFloat(m.slice(6, -1)) < 11)
-      .map((m) => `${rel(f)}: ${m}`)
-  )
-  assert.deepEqual(hits, [])
-})
-
-test('arbitrary 字号只允许存量三档 text-[11px]/text-[12px]/text-[13px]', () => {
-  // 失败原因：半像素（11.5/12.5/13.5px）与档位外整数（14–20px）曾散落 76+ 处，
-  // 2026-12-07 已全部归档到 @theme 的档位（meta/caption/ui/body/h4/h3/h2）。
-  // 新代码一律用档位名；arbitrary 写法只允许这三个存量档（迁移由操作员裁决，
-  // 另有工单）。
-  // 边界：rem 一律视为档位外——档位表里没有 rem 字号。
-  const hits = files.flatMap((f) =>
-    (readFileSync(f, 'utf8').match(FONT_LITERAL) ?? [])
-      .filter((m) => !LEGACY_PX.has(m.slice(6, -1)))
-      .map((m) => `${rel(f)}: ${m}`)
+    (readFileSync(f, 'utf8').match(FONT_LITERAL) ?? []).map((m) => `${rel(f)}: ${m}`)
   )
   assert.deepEqual(hits, [])
 })
@@ -119,104 +100,6 @@ test('组件库零裸像素字号：packages 里不允许任何 text-[…]px', (
     (readFileSync(f, 'utf8').match(FONT_LITERAL) ?? []).map((m) => `${rel(f)}: ${m}`)
   )
   assert.deepEqual(hits, [])
-})
-
-test('应用层存量 arbitrary 字号只能减不能增', () => {
-  // 失败原因：不锁数量时，存量三档会在改动中悄悄增长，档位迁移永远做不完。
-  // 基线生成方式（2026-12-07，档位归档完成后）：
-  //   grep -rlE 'text-\[[0-9.]+(px|rem)\]' src packages/{ui,theme}/src \
-  //     | while read f; do echo "$f $(grep -oE 'text-\[[0-9.]+(px|rem)\]' "$f" | wc -l)"; done
-  // 边界：基线外文件出现任意一处即失败；基线内文件超过记录数即失败；迁移或
-  // 删除后把对应数字调小（只减不增）。计数口径与 grep -o 一致：按出现次数，
-  // 同一行多个也分别计数。
-  const BASELINE: Record<string, number> = {
-    'src/components/AppendGoalDialog.tsx': 8,
-    'src/components/BoardCounters.tsx': 0,
-    'src/components/BrowserOccupancy.tsx': 11,
-    'src/components/ChatComposer.tsx': 19,
-    'src/components/CommanderCard.tsx': 10,
-    'src/components/CreateGoalDialog.tsx': 1,
-    'src/components/CreateIntentDialog.tsx': 4,
-    'src/components/DeleteProjectDialog.tsx': 2,
-    'src/components/EvidencePreview.tsx': 3,
-    'src/components/FactClaimDetail.tsx': 9,
-    'src/components/FleetTimeline.tsx': 5,
-    'src/components/FreshnessPill.tsx': 1,
-    'src/components/GoalEditorDialog.tsx': 1,
-    'src/components/GoalPresets.tsx': 5,
-    'src/components/GraphInspector.tsx': 14,
-    'src/components/GuardrailCard.tsx': 18,
-    'src/components/GuardrailPolicyCard.tsx': 10,
-    'src/components/IntentContextEditor.tsx': 26,
-    'src/components/IntentPlanEditor.tsx': 12,
-    'src/components/LlmRouteSwitcher.tsx': 4,
-    'src/components/MiniMarkdown.tsx': 5,
-    'src/components/NewProjectDialog.tsx': 10,
-    'src/components/NodeTerminal.tsx': 3,
-    'src/components/OperatorInboxCard.tsx': 10,
-    'src/components/Page.tsx': 0,
-    'src/components/ProjectSettingsCard.tsx': 0,
-    'src/components/RetryIntentDialog.tsx': 11,
-    'src/components/RouteChainCard.tsx': 1,
-    'src/components/RuleSourcePanel.tsx': 15,
-    'src/components/SearchField.tsx': 1,
-    'src/components/RunEvidenceView.tsx': 10,
-    'src/components/SideNav.tsx': 2,
-    'src/components/StopIntentButton.tsx': 3,
-    'src/components/StopIntentDialog.tsx': 4,
-    'src/components/TokenUsage.tsx': 3,
-    'src/components/WorkspaceSidebar.tsx': 1,
-    'src/components/graph/CancelReasonCallout.tsx': 2,
-    'src/components/graph/GraphFilters.tsx': 21,
-    'src/components/graph/GraphLegend.tsx': 6,
-    'src/components/graph/GraphListView.tsx': 9,
-    'src/components/graph/GraphMinimap.tsx': 1,
-    'src/components/graph/GraphNodePanel.tsx': 54,
-    'src/components/graph/GraphPanel.tsx': 6,
-    'src/components/graph/GraphTimeline.tsx': 2,
-    'src/components/graph/GraphToolbar.tsx': 6,
-    'src/components/graph/RunSummaryLine.tsx': 1,
-    'src/console/ConsoleView.tsx': 38,
-    'src/views/Access.tsx': 36,
-    // 2026-12-09 资产库并入项目「证据 → 资产」页（docs/assets.md）：查询结果
-    // 行沿用成员行的字号（text-[13px]/text-[11px]），存量 +2。
-    'src/views/Assets.tsx': 13,
-    'src/views/Decisions.tsx': 15,
-    'src/views/Documents.tsx': 11,
-    'src/views/Evidence.tsx': 9,
-    'src/views/Fleet.tsx': 28,
-    'src/views/GlobalShell.tsx': 2,
-    'src/views/GraphView.tsx': 2,
-    'src/views/JevLibrary.tsx': 8,
-    'src/views/Knowledge.tsx': 34,
-    'src/views/Memory.tsx': 7,
-    'src/views/Nodes.tsx': 10,
-    'src/views/Notifications.tsx': 10,
-    'src/views/Overview.tsx': 83,
-    'src/views/Playbooks.tsx': 35,
-    'src/views/ProjectSettings.tsx': 0,
-    'src/views/Projects.tsx': 12,
-    'src/views/Reports.tsx': 45,
-    'src/views/Rules.tsx': 26,
-    'src/views/ScanJobs.tsx': 6,
-    'src/views/Settings.tsx': 25,
-    'src/views/Terminal.tsx': 5,
-    'src/views/Toolbox.tsx': 20,
-    'src/views/Traffic.tsx': 13,
-    'src/views/Vulns.tsx': 10,
-  }
-  const problems: string[] = []
-  for (const f of files) {
-    const key = rel(f)
-    const count = (readFileSync(f, 'utf8').match(FONT_LITERAL) ?? []).length
-    const allowed = BASELINE[key]
-    if (allowed === undefined) {
-      if (count > 0) problems.push(`${key}: ${count} 处，但基线里没有这个文件`)
-    } else if (count > allowed) {
-      problems.push(`${key}: ${count} 处，基线记录 ${allowed} 处`)
-    }
-  }
-  assert.deepEqual(problems, [])
 })
 
 test('禁止裸 animate-*：spin/pulse/bounce/ping 必须 motion-safe: 前缀', () => {
@@ -250,4 +133,80 @@ test('已退役的页面名「通信页」不进界面文案', () => {
     ),
   )
   assert.deepEqual(hits, [])
+})
+
+// UI/UX Pro Max 的 accessibility 规则（§1 CRITICAL）落地契约：
+// 失败原因：读屏器读不出骨架屏内容、提示文案、选中态与页签归属；头像白字在
+// 冰蓝/薄荷/薰衣草底上只有 1.5–2:1。这些都是可搜索验证的界面事实。
+const readSrc = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
+
+test('头像不用白字压浅色身份底：前景取 text-background', () => {
+  const src = readSrc('src/console/ConsoleView.tsx')
+  assert.match(src, /text-background/)
+  assert.doesNotMatch(src, /text-white/)
+})
+
+test('Callout 关闭按钮用中文可访问名', () => {
+  const src = readSrc('packages/ui/src/callout.tsx')
+  assert.match(src, /aria-label="关闭提示"/)
+  assert.doesNotMatch(src, /aria-label="Dismiss"/)
+})
+
+test('骨架形状对读屏器隐藏：Skeleton/SkeletonCard/SkeletonList 都带 aria-hidden', () => {
+  for (const name of ['Skeleton', 'SkeletonCard', 'SkeletonList']) {
+    const src = readSrc('packages/ui/src/skeleton.tsx')
+    const start = src.indexOf(`function ${name}`)
+    assert.notEqual(start, -1, `缺少 ${name}`)
+    const block = src.slice(start, src.indexOf('\n}', start) + 2)
+    assert.match(block, /aria-hidden="true"/, `${name} 未隐藏`)
+  }
+})
+
+test('ToggleGroupItem 暴露选中态 aria-pressed', () => {
+  const src = readSrc('packages/ui/src/toggle-group.tsx')
+  assert.match(src, /aria-pressed=\{!!active\}/)
+})
+
+test('Field 把 hint/error 作为 aria-describedby 注入控件', () => {
+  const src = readSrc('packages/ui/src/field.tsx')
+  assert.match(src, /'aria-describedby':/)
+  assert.match(src, /id=\{descId\}/)
+})
+
+test('TabBar 页签声明 aria-controls，三个调用方给出对应面板', () => {
+  const bar = readSrc('src/components/TabBar.tsx')
+  assert.match(bar, /aria-controls=\{panelId\}/)
+  for (const [file, id] of [
+    ['src/views/EvidenceHub.tsx', 'evidence-panel'],
+    ['src/views/CommanderView.tsx', 'commander-panel'],
+    ['src/views/ExecutionEnv.tsx', 'runtime-panel'],
+  ] as const) {
+    const src = readSrc(file)
+    assert.match(src, new RegExp(`panelId="${id}"`))
+    assert.match(src, new RegExp(`id="${id}" role="tabpanel"`))
+    assert.match(src, new RegExp(`aria-labelledby=\{\`${id}-tab-`))
+  }
+})
+
+test('窄屏操作员提醒上移：断点与态势页窄屏判定一致', () => {
+  // 失败原因：提醒原本固定在右下角，390/375 与 768 竖屏下压住态势页底部统计；
+  // 只按 640px 收口会漏掉 768×1024（宽高比 0.75，仍是窄屏）。
+  // 边界：与 ForgeSituation 的 w<760 || w/h<1.05 对齐，宽屏保持右下角不动。
+  const css = readSrc('src/app.css')
+  assert.match(css, /\.zrcin-operator-alert \{[\s\S]*?bottom: max\(1rem/)
+  assert.match(
+    css,
+    /@media \(max-width: 759px\), \(max-aspect-ratio: 21\/20\) \{[\s\S]*?\.zrcin-operator-alert \{[\s\S]*?top: max\(4\.25rem[\s\S]*?bottom: auto/,
+  )
+})
+
+test('big-screen signal colours stay on live and running roles', () => {
+  // Hot and live are not a second CTA palette. Online uses mint; live work uses
+  // amber; the ice blue keeps CTA / navigation / selection to one accent.
+  const status = readSrc('packages/ui/src/status-indicator.tsx')
+  const counters = readSrc('src/components/BoardCounters.tsx')
+  assert.match(status, /online: 'bg-signal-live'/)
+  assert.match(status, /online: 'bg-signal-live\/12 text-signal-live border-signal-live\/25'/)
+  assert.match(counters, /text-signal-attention/)
+  assert.equal(counters.includes('text-primary'), false, 'running work is hot, not the CTA accent')
 })

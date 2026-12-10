@@ -27,8 +27,8 @@ export function CommanderView({
 }) {
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col bg-background">
-      <TabBar tabs={COMMANDER_TABS} tab={tab} onTab={onTab} ariaLabel="指挥" />
-      <div className="isolate min-h-0 min-w-0 flex-1 overflow-hidden">
+      <TabBar tabs={COMMANDER_TABS} tab={tab} onTab={onTab} ariaLabel="指挥" panelId="commander-panel" />
+      <div id="commander-panel" role="tabpanel" aria-labelledby={`commander-panel-tab-${tab}`} className="isolate min-h-0 min-w-0 flex-1 overflow-hidden">
         {tab === 'decisions' ? <Decisions board={board} /> : tab === 'memory' ? <Memory /> : <ApprovalRecords />}
       </div>
     </div>

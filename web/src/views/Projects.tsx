@@ -37,7 +37,7 @@ export function SkippedProjectsNotice({ skipped }: { skipped: SkippedProject[] }
   return (
     <Callout tone="warning" icon={<TriangleAlert aria-hidden="true" className="h-4 w-4" />}>
       <div className="min-w-0 space-y-2">
-        <p className="text-[13px] leading-relaxed text-ink">
+        <p className="text-ui leading-relaxed text-ink">
           <span className="font-medium">{fmtInt(skipped.length)} 个项目目录没加载</span>
           ：其它项目照常启动与读写。这些目录原样保留——不删、不改、也不新建空账本；修好或移走该目录后重启即可重新加载。
         </p>
@@ -45,13 +45,13 @@ export function SkippedProjectsNotice({ skipped }: { skipped: SkippedProject[] }
           {skipped.map((item) => (
             <li
               key={`${item.id}:${item.dir}`}
-              className="min-w-0 rounded-lg border border-hairline bg-surface-2/40 px-2.5 py-2 text-[12px] leading-relaxed"
+              className="min-w-0 rounded-lg border border-hairline bg-surface-2/40 px-2.5 py-2 text-caption leading-relaxed"
             >
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span className="font-mono text-[11px] text-ink">{item.id || '（无 id）'}</span>
+                <span className="font-mono text-meta text-ink">{item.id || '（无 id）'}</span>
                 <Badge size="sm" variant="warning">没加载</Badge>
               </div>
-              <div className="zrcin-break mt-1 font-mono text-[11px] text-ink-3" title={item.dir}>{item.dir}</div>
+              <div className="zrcin-break mt-1 font-mono text-meta text-ink-3" title={item.dir}>{item.dir}</div>
               <div className="zrcin-break mt-1 text-ink-2">{item.error}</div>
             </li>
           ))}
@@ -73,13 +73,13 @@ export function VulnLibraryQuarantineNotice({ quarantine }: { quarantine?: VulnL
   return (
     <Callout tone="warning" icon={<TriangleAlert aria-hidden="true" className="h-4 w-4" />}>
       <div className="min-w-0 space-y-2">
-        <p className="text-[13px] leading-relaxed text-ink">
+        <p className="text-ui leading-relaxed text-ink">
           <span className="font-medium">漏洞库索引损坏，已隔离并以空库启动</span>
           ：这份索引读不成有效格式，启动时已把它改名另存（不删、不截断），实例与所有项目照常运行。注意按漏洞库检索现在返回空——账本里的事实不受影响，这不代表「库里没有漏洞」。
         </p>
-        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-[12px] leading-relaxed">
+        <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-caption leading-relaxed">
           <dt className="text-ink-3">另存为</dt>
-          <dd className="zrcin-break font-mono text-[11px] text-ink-2">{quarantine.path}</dd>
+          <dd className="zrcin-break font-mono text-meta text-ink-2">{quarantine.path}</dd>
           <dt className="text-ink-3">原因</dt>
           <dd className="zrcin-break text-ink-2">{quarantine.reason}</dd>
           <dt className="text-ink-3">隔离时间</dt>
@@ -93,7 +93,7 @@ export function VulnLibraryQuarantineNotice({ quarantine }: { quarantine?: VulnL
 function ProjectMetric({ label, value, title }: { label: string; value: string; title?: string }) {
   return (
     <div className="min-w-0 px-2 py-2.5 text-center" title={title}>
-      <dt className="text-[12px] leading-4 text-ink-2">{label}</dt>
+      <dt className="text-caption leading-4 text-ink-2">{label}</dt>
       <dd className="zrcin-nums mt-1 truncate font-mono text-h4 font-semibold leading-5 text-ink">{value}</dd>
     </div>
   )
@@ -332,7 +332,7 @@ export function Projects({
                     </dl>
 
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="min-w-0 text-[11px] leading-4 text-ink-3">
+                      <div className="min-w-0 text-meta leading-4 text-ink-3">
                         <div className="zrcin-break font-mono">{p.id}</div>
                         <div className="zrcin-nums" title="创建时间">{fmtTime(p.created)}</div>
                       </div>
@@ -417,15 +417,15 @@ export function Projects({
             )}
             {DOCUMENT_KINDS.map((kind) => (
               <div key={kind}>
-                <div className="text-[12px] font-medium text-ink-2">{DOCUMENT_META[kind].title}</div>
-                <p className="zrcin-break mt-1 max-h-40 overflow-y-auto whitespace-pre-wrap rounded-lg border border-hairline bg-surface-2/40 px-3 py-2 text-[12px] leading-relaxed text-ink-2">
+                <div className="text-caption font-medium text-ink-2">{DOCUMENT_META[kind].title}</div>
+                <p className="zrcin-break mt-1 max-h-40 overflow-y-auto whitespace-pre-wrap rounded-lg border border-hairline bg-surface-2/40 px-3 py-2 text-caption leading-relaxed text-ink-2">
                   {docs
                     ? docs.documents?.[kind]?.text?.trim() || (kind === 'goal' ? '（还没有未收口的目标）' : '（空）')
                     : docsError ? '—' : '读取中…'}
                 </p>
               </div>
             ))}
-            <p className="text-[11px] leading-4 text-ink-3">
+            <p className="text-meta leading-4 text-ink-3">
               这三份文档只在项目的「项目文档」页改：整篇编辑、每次保存留一版历史，并带修订号，不会被别处覆盖。
             </p>
           </div>

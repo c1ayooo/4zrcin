@@ -108,7 +108,7 @@ function ProjectCard({ project, now }: { project: FleetProject; now: number }) {
         />
       </div>
 
-      <div className="mt-2 flex min-w-0 items-center gap-2 text-[11px] leading-4 text-ink-3">
+      <div className="mt-2 flex min-w-0 items-center gap-2 text-meta leading-4 text-ink-3">
         <span className="zrcin-nums shrink-0 font-mono">
           {dec.rounds ? `第 ${fmtInt(dec.rounds)} 轮` : '待命'}
         </span>
@@ -128,17 +128,17 @@ function ProjectCard({ project, now }: { project: FleetProject; now: number }) {
         aria-label="指挥官本轮进度"
       />
 
-      <div className="mt-1.5 truncate text-[11px] leading-4 text-ink-3" title={detail}>
+      <div className="mt-1.5 truncate text-meta leading-4 text-ink-3" title={detail}>
         {detail}
       </div>
 
       <div className="mt-auto pt-3">
-        <div className="flex min-w-0 items-center gap-1.5 border-t border-hairline pt-2.5 text-[11px] leading-4 text-ink-3">
+        <div className="flex min-w-0 items-center gap-1.5 border-t border-hairline pt-2.5 text-meta leading-4 text-ink-3">
           <span className="shrink-0">最近 run</span>
           {recent ? (
             <>
               <StatusIndicator status={runStatusKind(recent.status)} label={runStatusLabel(recent)} compact className="shrink-0" />
-              <span className="min-w-0 flex-1 truncate text-[12px] text-ink-2" title={recent.title}>
+              <span className="min-w-0 flex-1 truncate text-caption text-ink-2" title={recent.title}>
                 {recent.title || '—'}
               </span>
               <span className="zrcin-nums shrink-0 font-mono text-ink-2">
@@ -149,7 +149,7 @@ function ProjectCard({ project, now }: { project: FleetProject; now: number }) {
             <span className="truncate">还没有运行</span>
           )}
         </div>
-        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] leading-4 text-ink-3 sm:gap-x-3">
+        <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-meta leading-4 text-ink-3 sm:gap-x-3">
           <span className={project.intents.running > 0 ? 'text-info' : ''}>
             在跑 <span className="zrcin-nums font-mono">{fmtInt(project.intents.running)}</span>
           </span>
@@ -272,13 +272,13 @@ function TasksTable({
       tabIndex={0}
       className="zrcin-inset max-h-[min(560px,70vh)] overflow-auto overscroll-contain rounded-b-xl [scrollbar-color:var(--ink-3)_transparent] [scrollbar-width:thin] @container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:ring-inset"
     >
-      <table className="w-full min-w-0 table-fixed border-separate border-spacing-0 text-[12px]">
+      <table className="w-full min-w-0 table-fixed border-separate border-spacing-0 text-caption">
         <caption id="fleet-tasks-caption" className="sr-only">
           每条运行：项目、运行、状态、时长、上下文占用、事件数、token
         </caption>
         {/* Sticky needs an opaque fill of its own; `border-collapse: separate`
             keeps cell borders painted while the header moves over the rows. */}
-        <thead className="sticky top-0 z-10 bg-surface-2 text-left text-[11px] font-medium text-ink-3">
+        <thead className="sticky top-0 z-10 bg-surface-2 text-left text-meta font-medium text-ink-3">
           <tr>
             <th scope="col" className="w-[104px] border-b border-hairline px-2.5 py-2 font-medium @sm:w-[130px]">
               项目
@@ -342,12 +342,12 @@ function TasksTable({
               }}
               title={stop ? `停止原因：${stop}` : undefined}
             >
-              <td className="truncate px-2.5 py-3 text-[12px] text-ink-3" title={row.project.name}>
+              <td className="truncate px-2.5 py-3 text-caption text-ink-3" title={row.project.name}>
                 {row.project.name}
               </td>
               <th scope="row" className="min-w-0 px-2.5 py-3 text-left font-normal">
                 <div className="flex min-w-0 items-center gap-1.5">
-                  <span className="min-w-0 flex-1 truncate text-[12px] text-ink" title={title}>
+                  <span className="min-w-0 flex-1 truncate text-caption text-ink" title={title}>
                     {title || '—'}
                   </span>
                   {node && (
@@ -355,9 +355,9 @@ function TasksTable({
                       {node}
                     </Badge>
                   )}
-                  {purpose && <span className="hidden shrink-0 text-[11px] text-ai @sm:inline">{purpose}</span>}
+                  {purpose && <span className="hidden shrink-0 text-meta text-ai @sm:inline">{purpose}</span>}
                   {row.kind !== 'done' && row.task.attempts > 1 && (
-                    <span className="hidden shrink-0 font-mono text-[11px] text-ink-3 @sm:inline">
+                    <span className="hidden shrink-0 font-mono text-meta text-ink-3 @sm:inline">
                       第 {row.task.attempts} 次
                     </span>
                   )}
@@ -370,9 +370,9 @@ function TasksTable({
                   compact
                 />
               </td>
-              <td className="hidden whitespace-nowrap px-2.5 py-3 text-right font-mono text-[11px] text-ink-3 @sm:table-cell">
+              <td className="hidden whitespace-nowrap px-2.5 py-3 text-right font-mono text-meta text-ink-3 @sm:table-cell">
                 <span className="zrcin-nums">{elapsed}</span>
-                {row.kind === 'open' && <span className="ml-1 text-[11px] text-warning">排队</span>}
+                {row.kind === 'open' && <span className="ml-1 text-meta text-warning">排队</span>}
               </td>
               <td className="hidden px-2.5 py-3 @md:table-cell">
                 {row.kind === 'running' ? (
@@ -388,7 +388,7 @@ function TasksTable({
                         className="h-1 w-20"
                         aria-label="上下文占用"
                       />
-                      <span className="zrcin-nums whitespace-nowrap font-mono text-[11px] text-ink-3">
+                      <span className="zrcin-nums whitespace-nowrap font-mono text-meta text-ink-3">
                         {ctxPct}%
                       </span>
                     </div>
@@ -404,23 +404,23 @@ function TasksTable({
                         className="h-1 w-20"
                         aria-label="运行静默进度"
                       />
-                      <span className="zrcin-nums whitespace-nowrap font-mono text-[11px] text-ink-3">
+                      <span className="zrcin-nums whitespace-nowrap font-mono text-meta text-ink-3">
                         静默 {idle}s
                       </span>
                     </div>
                   )
                 ) : row.kind === 'done' ? (
-                  <span className="zrcin-nums text-[11px] text-ink-3">
+                  <span className="zrcin-nums text-meta text-ink-3">
                     {row.run.declared_facts ? `${fmtInt(row.run.declared_facts)} 事实` : '—'}
                   </span>
                 ) : (
-                  <span className="text-[11px] text-ink-3">等待派发</span>
+                  <span className="text-meta text-ink-3">等待派发</span>
                 )}
               </td>
-              <td className="zrcin-nums hidden whitespace-nowrap px-2.5 py-3 text-right font-mono text-[11px] text-ink-3 @lg:table-cell">
+              <td className="zrcin-nums hidden whitespace-nowrap px-2.5 py-3 text-right font-mono text-meta text-ink-3 @lg:table-cell">
                 {events || '—'}
               </td>
-              <td className="zrcin-nums hidden whitespace-nowrap px-2.5 py-3 text-right font-mono text-[11px] text-ink-3 @sm:table-cell">
+              <td className="zrcin-nums hidden whitespace-nowrap px-2.5 py-3 text-right font-mono text-meta text-ink-3 @sm:table-cell">
                 {tokens ? fmtInt(tokens) : '—'}
               </td>
               <td className="px-2 py-3 text-right">
@@ -538,7 +538,7 @@ export function Fleet() {
                 type="button"
                 onClick={() => setWindowMinutes(w.minutes)}
                 aria-pressed={windowMinutes === w.minutes}
-                className={`zrcin-nums h-[calc(var(--zrcin-control,36px)-12px)] rounded px-2 font-mono text-[11px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${
+                className={`zrcin-nums h-[calc(var(--zrcin-control,36px)-12px)] rounded px-2 font-mono text-meta transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 ${
                   windowMinutes === w.minutes
                     ? 'bg-surface-3 text-ink shadow-soft'
                     : 'text-ink-2 hover:bg-surface-3/60 hover:text-ink'
@@ -638,7 +638,7 @@ export function Fleet() {
                 value={projectFilter || 'all'}
                 onValueChange={(value) => setProjectFilter(value === 'all' ? '' : value)}
               >
-                <SelectTrigger className="h-8 w-36 max-w-full text-[12px] sm:w-40" aria-label="按项目筛选">
+                <SelectTrigger className="h-8 w-36 max-w-full text-caption sm:w-40" aria-label="按项目筛选">
                   <SelectValue placeholder="全部项目" />
                 </SelectTrigger>
                 <SelectContent>
@@ -652,11 +652,11 @@ export function Fleet() {
               </Select>
 
               <div className="flex min-w-0 flex-wrap items-center gap-2" role="group" aria-label="按节点筛选">
-                <span className="flex items-center gap-1 text-[11px] text-ink-3">
+                <span className="flex items-center gap-1 text-meta text-ink-3">
                   <Server className="h-3.5 w-3.5" aria-hidden="true" />
                   节点
                 </span>
-                <Chip active={!nodeFilter} onClick={() => setNodeFilter('')} className="h-7 text-[11px]">
+                <Chip active={!nodeFilter} onClick={() => setNodeFilter('')} className="h-7 text-meta">
                   全部
                 </Chip>
                 {nodes.map((node) => {
@@ -674,7 +674,7 @@ export function Fleet() {
                       active={nodeFilter === node.id}
                       onClick={() => setNodeFilter(nodeFilter === node.id ? '' : node.id)}
                       title={`${node.id} · ${label}`}
-                      className="h-7 max-w-full gap-1.5 text-[11px]"
+                      className="h-7 max-w-full gap-1.5 text-meta"
                     >
                       <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${dot}`} />
                       <span className="truncate font-mono text-ink-2">{node.id}</span>
@@ -683,7 +683,7 @@ export function Fleet() {
                     </Chip>
                   )
                 })}
-                {nodes.length === 0 && <span className="text-[11px] text-ink-3">没有节点</span>}
+                {nodes.length === 0 && <span className="text-meta text-ink-3">没有节点</span>}
               </div>
 
               <span className="mx-1 hidden h-4 w-px bg-hairline sm:block" />
@@ -742,7 +742,7 @@ export function Fleet() {
                     </span>
                   }
                   extra={
-                    <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-[11px] text-ink-3">
+                    <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-meta text-ink-3">
                       <span className="flex items-center gap-1">
                         <span className="h-2 w-2 rounded-sm bg-info/80" /> 在跑
                       </span>
@@ -773,7 +773,7 @@ export function Fleet() {
                 <Panel
                   title="运行"
                   extra={
-                    <span className="text-[11px] text-ink-3">
+                    <span className="text-meta text-ink-3">
                       {fmtInt(running)} 在跑 · {fmtInt(pending)} 待派 · {fmtInt(goalsOpen)} 个未达目标
                     </span>
                   }

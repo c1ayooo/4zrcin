@@ -26,18 +26,18 @@
 
 - `web/src/app.css:18-37` 明文定义产品气质与预算，以下为可直接执行的结构性结论：
   - `[已确认]` 控制台是**安全运营面板（security operations surface）**：深色主题是产品默认脸面，浅色主题是可切换的备用主题（`app.css:18`；`web/packages/theme/src/ThemeProvider.tsx:11` 默认 `'dark'`；`web/index.html` 根元素固定 `class="dark"`）。
-  - `[已确认]` **60-30-10 颜色预算**：60% 画布 `--background`，30% 容器/surface + 细线，10% 品牌强调色 `--primary`（仅用于 CTA 与激活标记）（`app.css:23-27`）。
+  - `[已确认]` **60-30-10 颜色预算**：60% 画布 `--background`，30% 容器/surface + 细线，10% 品牌强调色 `--primary`（仅用于 CTA 与激活标记）。大屏的另两色以 `--signal-attention`（热/此刻）与 `--signal-live`（在线/已接入）登记，只用在有该语义的小面积位置，不做装饰色（`app.css:23-27`）。
   - `[已确认]` **语义色是判定结果，不是装饰**：success/warning/caution/info/review/ai/stopped 只以小面积 tint（约 /10~/12 底）+ 1px 同色边框出现，不做大面积填充（`app.css:27-32`）。
-  - `[已确认]` **信息密度优先于留白**：全站正文基准 14px、控件高度 36px 级、页面无入场动画，为高密度实时阅读服务（`app.css:204-238`、`app.css:570-588`）。
+  - `[已确认]` **信息密度优先于留白**：全站正文基准 15px、控件高度 32/28px（大屏 34/30，超宽 36/32）；侧栏换视图时只有新挂载的工作区做 140ms opacity 入场，不为高密度实时阅读增加位移、缩放或等待（`app.css` 的 `--zrcin-control*`）；尺寸与间距按 FORGE 大屏的 1920×1080 画布折算，不为普通页面另开一套尺度。
   - `[已确认]` **层级来自 ink + 字重 + 字号，不靠单一灰**（`app.css:34-36`）；卡片分离靠 tint + hairline 边框，不靠堆叠阴影（`app.css:99-103`）。
 
 ## 3. 已确认的设计原则、非目标和禁止项
 
-- `[已确认]` **动效预算为零（图谱画布除外）**：页面 body、panel、行、卡片、通知原地出现，不做入场淡入/错峰上浮/扫描线/呼吸光晕。保留的动效只有：进行中状态的反馈（spinner、pulse、进度条）与图谱画布自身的模拟动效（`app.css:570-588`；`web/src/components/PageSkeleton.tsx:5-17`；`web/src/lib/navigation.ts:10-27`）。
-- `[已确认]` **导航瞬时完成**：不使用 View Transitions，页面切换是同步 `navigate()`（`web/src/lib/navigation.ts:10-33`）。
+- `[已确认]` **动效预算（2026-12-10 登记新例外）**：页面 body、panel、行、卡片、通知原地出现，不做入场淡入/错峰上浮/扫描线/呼吸光晕。保留的动效只有：进行中状态反馈、图谱画布自身动效、以及侧栏切换视图时新挂载工作区的 140ms opacity 入场（`.zrcin-view-enter`；`@starting-style` 触发，无 keyframe、不改几何、骨架不参与、reduced-motion 关闭）。
+- `[已确认]` **导航提交瞬时**：不使用 View Transitions，页面切换仍是同步 `navigate()`；视觉入场只发生在新页面挂载后，不把快照/等待插进点击路径（`web/src/lib/navigation.ts:10-33`）。
 - `[已确认]` **窗口本身永不滚动**：`html/body/#root` 为 `overflow:hidden` + `overscroll-behavior:none`，滚动区域全部在页面/面板内部，且增长型滚动区用 `.zrcin-scroll`（stable gutter + contain）（`app.css:267-293`、`app.css:552-561`）。
 - `[已确认]` **键盘可见环全局统一**：`focus-visible` 走 `app.css:305-308` 的全局 outline（2px、ring 色 70% 透明、offset 2px）；组件内不需要重复写 outline，只有当组件改用 Radix ring 写法时才自管（现状见 §14 冲突 6）。
-- `[已确认]` **文字最小 11px**：正文不低于 12px；11px 仅用于 mono meta（ID、计数）与 badge；任何渲染不得小于 11px（`app.css:204-208`）。现状违规登记见 §14 冲突 4。
+- `[已确认]` **文字最小 12px**：正文不低于 13px；12px 仅用于 mono meta（ID、计数）与 badge；任何渲染不得小于 12px（`app.css` 的 `@theme inline` 字号 ramp）。现状违规登记见 §14 冲突 4。
 - `[已确认]` **非目标**：不做营销页/插画体系；不引入第二套图标库；不做路由库（URL 即状态，见 §12）；不做页面级权限门（见 §8.5）。
 - `[已确认]` **禁止项**（可搜索验证）：
   - 禁止在 TSX 中写 hex/rgb 颜色字面量——唯一合法位置是画布/终端的颜色兜底（§11.4）。
@@ -56,7 +56,7 @@
   - 移动 `<1024px`：顶栏也是浮置圆角卡片，与页头、内容卡片共用外壳 `p-3` 的同一条边（自己不写 `mx`），高度与页头一致（`pageHeaderMinHeight`），加 `Sheet side="left"` 抽屉（宽 280px，最大 85vw），点击导航项/视图变宽自动关闭，抽屉不提供收缩形态。
   - rail 内容自上而下：Brand（84px 宽）→ 收起开关 → 标题 → context（项目壳）→ 导航项 → footer（`mt-auto`，收起时隐藏）。品牌行直接复用 `pageHeaderMinHeight`，与工作区页头同高、同一条顶边（基础 61px、≥1440px 63px、≥2200px 65px）。
 - `[已确认]` 全局壳侧栏底部的「进入项目」指向**最近有运行活动**的项目：实例快照 `api.fleet` 里正在跑的 run 优先，其次最近一次 run 的结束（或开始）时间；快照没到时退回项目索引第一个，按钮不藏也不闪（`web/src/lib/project-activity.ts`、`web/tests/project-activity.test.ts`）。项目列表页里的「打开项目」仍是各行自己的按钮，不走这个 shortcut。
-- `[已确认]` 全局壳导航是扁平 7 项（态势/项目/世界知识/漏洞库/规则库/通知中心/设置，`GlobalShell.tsx:28-37`）；没有全局资产库页——资产库是项目所属的（`docs/assets.md`），完整的库页在项目壳「证据 → 资产」tab（查询语言搜索、覆盖三态 Chip 与候选、单位面板、详情抽屉里指派、页头导出与重建，`views/Assets.tsx`）。项目壳导航 11 项分 3 组（项目现场/发现与证据/指挥与运行，`GraphView.tsx:124-145`）。会话页并入会话对话面（`web/src/console/ConsoleView.tsx`）；3 个合并页通过 `?tab=` 二级切换：执行环境 6 tab（节点/会话/终端/REPL/工具与能力/扫描作业，`GraphView.tsx:153`、`views/ExecutionEnv.tsx:15`）、决策 3 tab（决策/记忆/审批记录，`GraphView.tsx:158`）、证据 3 tab（`GraphView.tsx:159`）。战场知识页另有页内两级 tab（打法知识/经验库，`views/Playbooks.tsx:71,217-228`）。
+- `[已确认]` 全局壳导航是扁平 7 项（态势/项目/世界知识/漏洞库/规则库/通知中心/设置，`GlobalShell.tsx:28-37`）；没有全局资产库页——资产库是项目所属的（`docs/assets.md`），完整的库页在项目壳「证据 → 资产」tab（查询语言搜索、覆盖三态 Chip 与候选、单位面板、详情抽屉里指派、页头导出与重建，`views/Assets.tsx`）。项目壳导航 13 项分 3 组（项目现场/发现与证据/指挥与运行，`GraphView.tsx` 的 NAV 与 NAV_GROUPS；运行态势是 2026-12-09 新增的项目级大屏，见 §5.5 例外与 §11.3 画布动效登记）。会话页并入会话对话面（`web/src/console/ConsoleView.tsx`）；3 个合并页通过 `?tab=` 二级切换：执行环境 6 tab（节点/会话/终端/REPL/工具与能力/扫描作业，`GraphView.tsx:153`、`views/ExecutionEnv.tsx:15`）、决策 3 tab（决策/记忆/审批记录，`GraphView.tsx:158`）、证据 3 tab（`GraphView.tsx:159`）。战场知识页另有页内两级 tab（打法知识/经验库，`views/Playbooks.tsx:71,217-228`）。
 - `[已确认]` 项目壳的「项目设置」页只呈现当前项目，按「起飞前检查」的顺序排：项目概览（名称、围栏与目标状态徽标、范围、简报、三项派发参数）→ 任务定义摘要（起点/目标/约束，只读，目标行带状态）→ 围栏编辑器与出口代理 → 运行窗口 → WAF 识别 → 派发默认值；不列实例全部项目，也不读 `?project=`。跨项目切换由外壳的项目选择器负责。页头不再用 meta 重复项目名（外壳选择器、面包屑与概览都已指明）；概览指标只留派发参数三项（生效并发/单轮时限/创建日期，`@sm` 起一行三列），账本计数在页头条、不重复，「执行中」只由标题徽标表达；围栏与目标的状态句先于任何计数，因为这一页先回答「能不能继续跑」（`views/ProjectSettings.tsx`、`tests/project-settings-view.test.ts`）。
 - `[已确认]` 页面 chunk 一律 `lazy` 加载，`Suspense` fallback 为 `PageSkeleton`，hover/focus 预取（`GlobalShell.tsx:43-66,120-163`）。
 
@@ -64,7 +64,7 @@
 
 - `[已确认]` 所有页面头部走 `Page` 组件（`web/src/components/Page.tsx:57-175`）：
   - 提供 全站唯一 `<main id="zrcin-main" tabIndex={-1}>` landmark，skip link 指向它（`main.tsx:37-57`；`ConsoleRail.tsx:8-14`）。
-  - 头部一行：eyebrow（11px，项目名或「全局控制台」）+ `/` + `<h1>`（20px/600，2200px+ 24px）+ status；右侧账本计数 → meta → controls → actions → 主题开关 → 登出。**页头高度全站唯一**：唯一来源 `pageHeaderMinHeight = min-h-[calc(var(--zrcin-control-sm,32px)+29px)]`（`Page.tsx:38`，即 control-sm 内容行 + 上下 14px 内边距 + 1px 高度余量：基础 61px、≥1440px 63px、≥2200px 65px），内容行垂直居中，不随内容变高。**页头是浮置卡片**：`rounded-xl` + `ring-1 ring-hairline` + `shadow-soft`，**不写左右外边距**——页边只有外壳根容器的 `p-3`（四周 12px）与 `gap-3`（侧栏与内容列之间 12px），页头外沿、内容卡片与会话页工作面落在同一条线上；`ring` 是阴影不占布局高度；顶部留白同样来自 `p-3`，页头自己不加 `mt`。卡片内 `px-4`，标题与卡片正文落在同一条内边线。**≥1024px（lg，桌面 rail 布局）页头永远一行**：header 从 lg 起 `flex-nowrap`，账本计数、meta、actions 是 header 的直接子项（不嵌套右列——嵌套层的 min-content 会让 flexbox 对「谁还能让」说谎），让位顺序就是兄弟收缩权重，由 flexbox 直接执行：① 页面 meta 从 lg 起常驻行上且不换行——没有任何「到某个宽度才出现」的开关，放得下完整显示，放不下最先让光（`shrink-10`、下限为零），有多少余量显示多少，逐项截断出省略号、完整文字进 title（`Page` 把每个 meta 项包进 `min-w-0 truncate` 的壳并从节点取纯文本作 title，fragment 逐层拆开到叶子）；② 账本计数（`BoardCounters`）xl 以下自折进下拉、只留「在跑 N」——xl 以下含 1024px 以下的移动布局都折叠，下拉面板锚在触发器右侧（窄视口下触发器贴近行尾，左锚会把 240px 面板伸出屏幕）；两态都 `shrink-0`，只在断点处切换，不被逐像素压扁；③ eyebrow 项目名在 meta 让光后收缩（名字列 `shrink-1`、下限为网格 min-content），全名进 title；④ 「指挥官请求停止」等宽徽章截断，全文在 title。标题与状态徽章永不收缩：标题组在 lg 是一张网格（`grid-cols-[minmax(0,auto)_auto_max-content]`）——eyebrow 轨道 `minmax(0,auto)` 对列下限贡献为零，标题轨道 `auto`、状态轨道 `max-content`（CJK 的 min-content 是单字，`auto` 会把「运行中」挤成竖排），名字列的下限因此精确等于「斜线+标题+状态」；h1 `lg:whitespace-nowrap`，controls/actions 组 `shrink-0` 且不带 `min-w-0`（组的 min-content 就是按钮全宽，是诚实的收缩终点）。<1024px 的移动布局（顶栏 + 抽屉）仍允许整行换行（meta 行在移动端跟随基线换行显示），是换行撑高的唯一合法场景。`Page` 没有 `subtitle` / `headerClassName`——副标题一律删除（数据迁 `meta`、说明直接删），页头也不能被单独压矮。回归测试 `web/tests/page-header.test.ts`。
+  - 头部一行：eyebrow（11px，项目名或「全局控制台」）+ `/` + `<h1>`（20px/600，2200px+ 24px）+ status；右侧账本计数 → meta → controls → actions → 主题菜单 → 登出。**页头高度全站唯一**：唯一来源 `pageHeaderMinHeight = min-h-[calc(var(--zrcin-control-sm,32px)+29px)]`（`Page.tsx:38`，即 control-sm 内容行 + 上下 14px 内边距 + 1px 高度余量：基础 61px、≥1440px 63px、≥2200px 65px），内容行垂直居中，不随内容变高。**页头是浮置卡片**：`rounded-xl` + `ring-1 ring-hairline` + `shadow-soft`，**不写左右外边距**——页边只有外壳根容器的 `p-3`（四周 12px）与 `gap-3`（侧栏与内容列之间 12px），页头外沿、内容卡片与会话页工作面落在同一条线上；`ring` 是阴影不占布局高度；顶部留白同样来自 `p-3`，页头自己不加 `mt`。卡片内 `px-4`，标题与卡片正文落在同一条内边线。**≥1024px（lg，桌面 rail 布局）页头永远一行**：header 从 lg 起 `flex-nowrap`，账本计数、meta、actions 是 header 的直接子项（不嵌套右列——嵌套层的 min-content 会让 flexbox 对「谁还能让」说谎），让位顺序就是兄弟收缩权重，由 flexbox 直接执行：① 页面 meta 从 lg 起常驻行上且不换行——没有任何「到某个宽度才出现」的开关，放得下完整显示，放不下最先让光（`shrink-10`、下限为零），有多少余量显示多少，逐项截断出省略号、完整文字进 title（`Page` 把每个 meta 项包进 `min-w-0 truncate` 的壳并从节点取纯文本作 title，fragment 逐层拆开到叶子）；② 账本计数（`BoardCounters`）xl 以下自折进下拉、只留「在跑 N」——xl 以下含 1024px 以下的移动布局都折叠，下拉面板锚在触发器右侧（窄视口下触发器贴近行尾，左锚会把 240px 面板伸出屏幕）；两态都 `shrink-0`，只在断点处切换，不被逐像素压扁；③ eyebrow 项目名在 meta 让光后收缩（名字列 `shrink-1`、下限为网格 min-content），全名进 title；④ 「指挥官请求停止」等宽徽章截断，全文在 title。标题与状态徽章永不收缩：标题组在 lg 是一张网格（`grid-cols-[minmax(0,auto)_auto_max-content]`）——eyebrow 轨道 `minmax(0,auto)` 对列下限贡献为零，标题轨道 `auto`、状态轨道 `max-content`（CJK 的 min-content 是单字，`auto` 会把「运行中」挤成竖排），名字列的下限因此精确等于「斜线+标题+状态」；h1 `lg:whitespace-nowrap`，controls/actions 组 `shrink-0` 且不带 `min-w-0`（组的 min-content 就是按钮全宽，是诚实的收缩终点）。<1024px 的移动布局（顶栏 + 抽屉）仍允许整行换行（meta 行在移动端跟随基线换行显示），是换行撑高的唯一合法场景。`Page` 没有 `subtitle` / `headerClassName`——副标题一律删除（数据迁 `meta`、说明直接删），页头也不能被单独压矮。回归测试 `web/tests/page-header.test.ts`。
   - `scroll` 默认 `true`：Page body 承担滚动并按 URL 记忆阅读位置（`useScrollMemory`，`web/src/lib/view-memory.ts:85-98`）；`scroll={false}` 时页面自管滚动（现状使用者：Overview、Runs、Messages、GraphPanel 等，见 `views/*.tsx`）。
   - `chrome.error`（项目级错误）渲染在 header 下方，destructive Callout（`Page.tsx:155-159`）。
 - `[已确认]` **页面上下留白统一**：外壳 `p-3` 给四周 12px，Page body 只补 `pt-3`（页头与内容之间 12px），页面与页头都不再自加横向内边距；正文卡片、页头、骨架都落在同一条 12px 边上（`web/tests/page-header.test.ts`）。
@@ -75,7 +75,7 @@
 
 ### 4.3 信息层级（文字角色）
 
-- `[已确认]` 文字角色由 `app.css:507-531` 的工具类承担：`.zrcin-eyebrow`（11px/500/0.08em/ink-3）、`.zrcin-section-title`（14px/600/ink-1）、`.zrcin-stat`（mono 26px/600）。`.zrcin-subtitle` 已随页头副标题一起删除，无替代类。
+- `[已确认]` 文字角色由 `app.css:507-531` 的工具类承担：`.zrcin-eyebrow`（12px/500/0.08em/ink-3）、`.zrcin-section-title`（15px/600/ink-1）、`.zrcin-stat`（mono 30px/600）。`.zrcin-subtitle` 已随页头副标题一起删除，无替代类。
 - `[已确认]` 数字列必须用 `.zrcin-nums`（tabular-nums），mono 场景用 `.zrcin-mono`（`app.css:488-497`）。
 - `[已确认]` 长证据名/工具输出必须 `.zrcin-break`（overflow-wrap anywhere），不得撑宽布局（`app.css:539-543`）。
 
@@ -88,15 +88,19 @@
 
 ### 5.2 颜色
 
-- `[已确认]` 品牌色（vermillion）：
-  - 深色：accent ink / 2px 标记 / focus ring 用 `--primary: #f2554d`；CTA 实心用 `--primary-solid: #c93430`（白字 AA 4.9:1）、hover `#d63a35`（`app.css:110-116`）。
-  - 浅色：`--primary: #c92a2a`，solid/hover `#c92a2a`/`#b32525`（`app.css:53-58`）。
-- `[已确认]` 文本只用四级 ink：`--ink-1`（主文）、`--ink-2`（次文）、`--ink-3`（caption/eyebrow/占位）、`--ink-disabled` 场景由 opacity 表达（`app.css:75-79`、`133-135`）。
-- `[已确认]` **亮色是象牙白纸面（2026-12-08）**：`--background: #faf6ec`、`--card: #fffdf6`、`--popover: #fffdf6`；surface 阶梯 `#f2ede1 / #fbf7ee / #e9e2d3`；border 阶梯 `#ddd5c4 / #ece5d7 / #d4cbb9`；ink 阶梯 `#1a1815 / #45403a / #6b6458`。所有中性色带一点暖黄，不回到冷蓝灰；`--primary` 仍是 `#c92a2a`（白字 CTA `#c92a2a`/hover `#b32525`）。`ink-3` 在象牙白上 ≥4.5:1，11px meta 也达 AA。
-- `[已确认]` **主题开关只有一个**：`Page` 页头右侧的 `ThemeToggle`（`data-testid="theme-toggle"`，日/月图标，`aria-label` 说明下一步切到哪）；状态由 `ThemeProvider`（`@cyber/theme`）管理，存储键 `aspect-theme`，默认 `dark`，切换时同步 `<html class="dark">` 与 `color-scheme`。`web/index.html` 在首帧前读取同一键：保存为 `light` 时先移除 `.dark`，避免亮色用户看到一帧暗色；`theme-color` 为暗 `#0a0c10` / 亮 `#faf6ec` 两档。回归测试 `web/tests/theme-toggle.test.ts`。
+- `[已确认]` 品牌色（冰蓝，与大屏 `#9cd0ff` 同色）：
+  - 深色：accent ink / 2px 标记 / focus ring 用 `--primary: #9cd0ff`；CTA 实心 `--primary-solid: #9cd0ff`（冰蓝底 + 深墨字 `--primary-foreground: #04121d`，AA 11.5:1）、hover `#b8ddff`（`app.css` 的 `.dark` 块）。
+  - 浅色：`--primary: #0e7490`，solid/hover `#0e7490`/`#0a5e73`（白字 AA 5.4:1）。
+  - 质量底线由测试锁定（`web/tests/fa3-app-css.test.ts`）：正文色对画布 ≥4.5:1、CTA 底字 ≥4.5:1、语义色与主色色相距 ≥30°、destructive 与 primary 不得同值。
+- `[已确认]` **执行者标识色 `--actor-1..8`**（mint/冰蓝/琥珀/粉/青/薰衣草/黄绿/珊瑚，与大屏的八条轨道同色，两套主题各一档，`@theme inline` 注册为 `text-actor-N`/`bg-actor-N`）：只用于「是谁」的身份编码（运行态势页按意图 ID 稳定取色），不用来表达判定；语义色与主色不受它们影响。
+- `[已确认]` 文本只用四级 ink：`--ink-1`（主文）、`--ink-2`（次文）、`--ink-3`（caption/eyebrow/占位）、`--ink-disabled` 场景由 opacity 表达（`app.css` 两套主题各一组）。
+- `[已确认]` **暗色是深空画布（与大屏同源）**：`--background: #05070a`、`--card: #080b10`（与 FORGE `--panel` 同色）、`--popover: #0b1118`；surface 阶梯 `#070a0f / #0c1118 / #141b24`（首档即 FORGE panel 叠在画布上的实际底色）；border `#1a2331`、hairline `#111823`；ink 阶梯 `#d8e0ea / #97a3b2 / #6f7b8a`（对画布 15.2 / 7.9 / 4.7:1）。大屏 `--card` 的 `rgba(5,7,10,.74)` 是面板内嵌块，对应控制台的 `--surface-1`，不拿来做浮层卡片底色。
+- `[已确认]` **亮色是冷白纸面**：`--background: #f2f5f9`、`--card: #ffffff`、`--popover: #ffffff`；surface 阶梯 `#e9eef4 / #f6f9fc / #dde6ef`；border 阶梯 `#d3dce5 / #e4eaf1 / #bcc9d6`；ink 阶梯 `#101822 / #46525f / #5c6875`。所有中性色带一点冷蓝，与暗色的冷画布同一气质；`ink-3` 在冷白上 5.2:1，12px meta 也达 AA。
+- `[已确认]` **主题入口只有一个，内含两个轴**：`Page` 页头右侧的 `ThemeMenu`（`data-testid="theme-toggle"`，调色板图标），浮层里是明/暗两键与十套系列。`ThemeProvider`（`@cyber/theme`）持有 `theme`（`aspect-theme`，默认 `dark`）与 `series`（`aspect-series`，默认 `forge`），切换时同步 `<html class="dark">`、`data-series` 与 `color-scheme`。`web/index.html` 在首帧前读同一组键：保存为 `light` 时先移除 `.dark`，保存的系列先写到 `dataset.series`，避免闪帧；`theme-color` 为暗 `#05070a` / 亮 `#f2f5f9` 两档。回归测试 `web/tests/theme-toggle.test.ts`。
+- `[已确认]` **系列是强调色身份，不是第二套底色**：十套系列来自大屏原型（OPS 纸面工程、SPIDER 蛛网战术、NEURAL 神经星环、FACTORY 机器人工厂、NEBULA 星核蜘蛛、FORGE 视界熔炉、WORKS 天工开物、ION 离子回路、PARK 智造园区、HQ 智能总部），每套只覆盖 `--primary` / `--primary-solid` / `--primary-solid-hover` / `--ring` 与菜单色块 `--series-swatch`。明暗两套值在 `app.css` 各自成对（`[data-series=…]` 与 `html.dark[data-series=…]`），因此明暗与系列可任意组合；`forge` 重复基础冰蓝，是默认值。系列不改语义色、`--signal-live` / `--signal-attention` 与 ink 阶梯。
 - `[已确认]` **浮置卡片一律纯色、无装饰渐变**：页头、Panel、会话工作面、项目卡与指标卡都用 `var(--card)`，侧栏品牌区也不再带 radial wash；渐变只允许出现在网格线、进度条与图例色带这类功能位置。回归测试 `web/tests/page-header.test.ts`。
-- `[已确认]` 语义色集合：success / warning / caution / info / review / ai / stopped。其中 `review`（teal）= 独立复核进行中；`stopped`（rose）= 显式停止，不是失败（`app.css:27-32`）。派生半透明一律 `color-mix(in oklab, <token> N%, transparent)`。
-- `[已确认]` 画布状态色映射：意图 running/pending/waiting/done/parked/stopped 与事实类型（vuln/cred/host/service/loot/artifact/note）各有独立色（`web/src/graph/palette.ts:49-98`）。
+- `[已确认]` 语义色集合：success / warning / caution / info / review / ai / stopped。`review`（薰衣草 `#b3a2ff`/`#5a55d6`）= 独立复核进行中；`info`（蓝紫 `#8580ff`/`#2242d4`）与 `ai`（`#d4a6ff`/`#6b3fc0`）随冰蓝主色一起落在 ≥30° 之外；`stopped`（rose）= 显式停止，不是失败（`app.css` 两套主题块）。派生半透明一律 `color-mix(in oklab, <token> N%, transparent)`。
+- `[已确认]` 画布状态色映射：意图 running/pending/waiting/done/parked/stopped 与事实类型（vuln/cred/host/service/loot/artifact/note）各有独立色，另带 `actors`（--actor-1..8 的画布兜底，`web/src/graph/palette.ts`）。
 - `[合法变体]` 选中态高亮三种形态按控件语义区分：导航当前页 = `aria-current` + 左侧 3px primary 条（`app.css:360-372`）；列表行选中 = `bg-primary/[0.09]` + 左侧 inset 2px primary（`web/packages/ui/src/list-row.tsx:28`）；tab 选中 = `bg-surface-3` + `shadow-soft`，**不用强调色**以保持 CTA 唯一强调（`web/src/components/TabBar.tsx:94-99`）。三类不可互换。
 
 ### 5.3 字体
@@ -106,16 +110,16 @@
 
   | 角色 | Token | 值/行高 | 用途 |
   |---|---|---|---|
-  | eyebrow | `text-eyebrow` / `.zrcin-eyebrow` | 11/16, 0.08em | 眉题、meta（带字距的大写眉题） |
-  | meta | `text-meta` | 11/16, 无字距 | 11px 标签与 meta 的默认档（eyebrow 去字距/去大写的孪生档） |
-  | caption | `text-caption` | 12/18 | 说明行 |
-  | ui | `text-ui` | 13/20 | 控件文字 |
-  | body | `text-body`（body 基准 14px） | 14/22 | 正文 |
-  | h4 | `text-h4` | 15/22 | 强调正文 |
-  | h3 | `text-h3` | 17/25 | 弹窗标题 |
-  | h2 | `text-h2` | 20/28 | 页面标题 |
-  | h1 | `text-h1` | 24/32 | 大标题（2200px+ 页头） |
-  | stat | `text-stat` | 26/1.1 | 指标值 |
+  | eyebrow | `text-eyebrow` / `.zrcin-eyebrow` | 12/17, 0.08em | 眉题、meta（带字距的大写眉题） |
+  | meta | `text-meta` | 12/17, 无字距 | 12px 标签与 meta 的默认档（eyebrow 去字距/去大写的孪生档） |
+  | caption | `text-caption` | 13/19 | 说明行 |
+  | ui | `text-ui` | 14/21 | 控件文字 |
+  | body | `text-body`（body 基准 15px） | 15/23 | 正文 |
+  | h4 | `text-h4` | 16/24 | 强调正文 |
+  | h3 | `text-h3` | 18/26 | 弹窗标题 |
+  | h2 | `text-h2` | 22/30 | 页面标题 |
+  | h1 | `text-h1` | 26/34 | 大标题（2200px+ 页头） |
+  | stat | `text-stat` | 30/1.1 | 指标值 |
 
 - `[已确认]` **字号档位政策（2026-12-07）**：新代码零裸像素——字号只用上表档位类；**Tailwind 默认字号刻度已关闭**（`app.css` 的 `@theme inline` 开头 `--text-*: initial;`，`text-xs/sm/base/…` 类不再生成，自定义档不受影响），字号只出自上表；组件库（`packages/ui`、`packages/theme`）不允许任何 `text-[…]px`（源码级契约测试锁定）；应用层存量的 `text-[11px]/text-[12px]/text-[13px]`（约 960 处）暂不迁移、**只能减不能增**，按文件的基线记录在 `web/tests/ui-conventions.test.ts`，迁移或删除后把基线数字调小。存量迁移与取舍由操作员裁决，另有工单。
 
@@ -123,22 +127,22 @@
 
 ### 5.4 尺寸、圆角、边框、阴影、层级
 
-- `[已确认]` 控件高度 token（`app.css:649-660`）：`--zrcin-control` 默认 36px，≥1440px 38px，≥2200px 40px；`--zrcin-control-sm` 32/34/36px。**全部**基础控件读该 token：Button `default/sm/icon/icon-sm` 与 `xs/lg/icon-xs`（后者为 `calc(var(--zrcin-control) ± Npx)`，`button.tsx`）、Input/Select/TabsList（`input.tsx`、`select.tsx`、`tabs.tsx`）。禁止再引入硬编码控件高度。唯一的页面级 token 覆盖是态势页工具条：`.zrcin-dashboard-toolbar` 把两个 token 都置为 40px，控件本身仍读 token（§5.5）。
-- `[已确认]` 圆角（`app.css:39,199-202`）：`--radius: 0.5rem`；`rounded`=4、`rounded-sm`=6、`rounded-md`=8、`rounded-lg`=10、`rounded-xl`=14。语义分层：交互控件 `md`、面板/弹窗/卡片 `xl`、菜单/浮层/列表行 `lg`、菜单项/tooltip `md`、checkbox/badge `rounded`。`rounded-full` 仅用于 Chip/圆点/滚动条。
+- `[已确认]` 控件尺度 token（2026-12-10 与 FORGE 大屏对齐）：`--zrcin-control` 默认 32px，≥1440px 34px，≥2200px 36px；`--zrcin-control-sm` 28/30/32px。横向内边距 `--zrcin-control-pad: 12px` / `--zrcin-control-pad-sm: 8px`，Button `default/sm/lg`、Input、SelectTrigger 读它们，不再写 `px-3.5/px-3/px-2.5`。**全部**基础控件仍读高度 token：Button `default/sm/icon/icon-sm` 与 `xs/lg/icon-xs`（后者为 `calc(var(--zrcin-control) ± Npx)`，`button.tsx`）、Input/Select/TabsList（`input.tsx`、`select.tsx`、`tabs.tsx`）。禁止再引入硬编码控件高度。唯一的页面级 token 覆盖是态势页工具条：`.zrcin-dashboard-toolbar` 把两个 token 都置为 32px，控件本身仍读 token（§5.5）。
+- `[已确认]` 圆角（方角细线语言，2026-12-09 起；2026-12-10 指标卡归队）：`--radius: 2px`；`rounded-sm`=0、`rounded-md`=2、`rounded-lg`=3、`rounded-xl`=4。面板、卡片、页头与指标卡统一 0–2px 方角（`.zrcin-metric-cards > *` 已是 `border-radius: 0`），靠 1px hairline 分界，不再靠圆角与投影；`rounded-full` 仅用于 Chip/圆点/滚动条。
 - `[已确认]` 边框三档：`--border`（强）、`--hairline`（弱，卡片与浮层默认）、`--input`（表单控件描边）（`app.css:70-72`）。浮层（Dialog/Sheet/Dropdown/Popover/Tabs 容器）一律 `border-hairline`；菜单分隔线统一 `bg-hairline`（`dropdown-menu.tsx`、`select.tsx` 的 Separator）。
 - `[已确认]` 阴影三档 token：`--shadow-soft`（卡片）、`--shadow-lifted`（tooltip）、`--shadow-elevated`（弹窗/浮层）（`app.css:236-238`）。卡片层级靠 tint + hairline，不靠阴影堆叠。列表行选中标记统一用 `.zrcin-selected`（2px inset 品牌色）与 `.zrcin-selected-info`（info 版）工具类，不再手写 `shadow-[inset_2px_0_0_var(--primary)]`（`app.css` utilities 层；`list-row.tsx:28` 与全部手写选中行已换用）。
 - `[历史冲突]` 实际阴影仍有 5 档：token 三档之外还有 `shadow-lg`（dropdown 子菜单 `dropdown-menu.tsx`）、`shadow-sm`（Switch thumb）。候选：全部收敛到 token 三档；优先级待定（视觉影响小）。
 - `[已确认]` z-index 现状散落（z-10 表头/列表 overlay、z-20 图 dock、z-30 hover 卡、z-50 OperatorAlerts 与 Radix 弹窗、z-[60] 时间轴 tooltip、z-[90] WelcomeTransition，见 `GraphToolbar.tsx:212`、`OperatorAlerts.tsx:84`、`FleetTimeline.tsx:209`、`WelcomeTransition.tsx:142`）但无层级表。**约定**：Radix 弹窗体系（z-50）之上不再新增同级覆盖；页面内局部叠放优先复用 z-10/z-20/z-30。`[待确认]` 是否引入 `--z-*` token 层级表（§14 待确认 5）。
 - `[已确认]` 滚动条：全局 `::-webkit-scrollbar` 10px + ink-3 30% 混色 thumb（`app.css:315-332`）；`ScrollArea` 组件内另有同视觉的实现（`web/packages/ui/src/scroll-area.tsx:32-38`）。两者视觉一致，新增滚动区二选一即可，不必两者都加。
-- `[已确认]` 间距无独立 spacing token（用 Tailwind 默认刻度）；面板 body 统一 `p-4`，弹窗 `p-6`，控件内边距跟随各组件 size（现状即规范）。
+- `[已确认]` 间距 token（2026-12-10）：`--zrcin-space-1/2/3/4/6/8` = 4/8/12/16/24/32px，与大屏面板及 FORGE 栅格的固定刻度同源。全局页头改为 16px 上下内边距、8/24px 行列 gap；指标卡 gap 12px、内边距 16/12px，HUD 计数条 12/16px；新增通用间距一律读 token，不再用 `clamp()` 或任意 `[Npx]`。面板 body 仍 `p-4`、弹窗 `p-6`，控件横向内边距走 `--zrcin-control-pad*`。图谱 overlay 的容器单位（`cqi/cqb`）属于画布命中几何，不用这套 token。
 
 ### 5.5 态势页统一规则与四个组件（2026-12-08）
 
 四条规则（新代码按此写，旧页面存量不强行回改）：
 
-1. **固定间距刻度**：只用 4 / 8 / 12 / 16 / 24 / 32px（Tailwind `1/2/3/4/6/8`）。面板 body `p-4`，块间 `gap-4`，卡内行间 `gap-2`/`gap-3`；态势页新增块不再用 `clamp()` 或任意 `[Npx]` 间距。
+1. **固定间距刻度**：只用 `--zrcin-space-1/2/3/4/6/8`（4/8/12/16/24/32px）。面板 body `p-4`，块间 `gap-4`，卡内行间 `gap-2`/`gap-3`；新增块不再用 `clamp()` 或任意 `[Npx]` 间距。
 2. **文字无衬线、数字等宽**：标签与说明走上表 sans 档位（`text-meta/caption/body`）；计数、日期、比例一律 `font-mono zrcin-nums`，同一列数字右对齐。
-3. **灰阶分层只用一个强调色**：底色 `card/surface-*`、分隔 `hairline`、文字 `ink-1/2/3`；`primary` 只给「正在发生」与「最大一类」（在跑执行、今天那根柱、构成最大条）。趋势不按成功/失败另上红绿——失败数只在 `title` 与读屏摘要里说。
+3. **灰阶分层只用一个强调色**：底色 `card/surface-*`、分隔 `hairline`、文字 `ink-1/2/3`；`primary` 只给「正在发生」与「最大一类」（在跑执行、今天那根柱、构成最大条）。趋势不按成功/失败另上红绿——失败数只在 `title` 与读屏摘要里说。**登记例外（2026-12-09）**：运行态势页用 `--actor-1..8` 做执行者身份编码（画布槽位、运行意图卡与待派发前沿行、变更流 intent 行），按意图 ID 稳定取色、不表达判定——「是谁」的信息没有语义色可借用，8 档低饱和标识色是唯一诚实表达；其余页面不使用。**登记例外（2026-12-10）**：`--signal-attention`/`--signal-live` 从大屏的 hot/ok 引入，只给「在跑/此刻」与「在线/已接入」两类小面积状态（BoardCounters 在跑数、StatusIndicator online），不是第二个 CTA 调色板。
 4. **所有元素共用对齐边**：工具条、指标条、两张图与外层内容列共用同一条内容边（外壳 `p-3` + `gap-3`）与 `gap-4`；内容列不写 `mx-auto max-w`（宽屏会把整页推到页头右侧），构成图标签列固定 72px、计数列 40px；主内容两行从 `xl` 起按 2:1 分。
 
 四个组件的尺寸：
@@ -146,11 +150,12 @@
 | 组件 | 尺寸规范 |
 |---|---|
 | 侧边栏 `ConsoleRail` | 桌面 216px、≥1440px 228px、收起 56px；移动顶栏 52px、抽屉 280px（上限 85vw）。 |
-| 指标卡 `StatTile`（态势页） | 内边距 16px；数值 26/1.1 等宽，标签与说明 11/16；三列一格，1px hairline 分隔（`.zrcin-dashboard-metrics` 覆盖 fluid 版）。 |
+| 指标卡 `StatTile`（态势页） | 内边距 16px；数值 21/1.08 等宽（与 FORGE 遥测数值同档），标签与说明 11/16；三列一格，1px hairline 分隔（`.zrcin-dashboard-metrics` 覆盖 fluid 版）。 |
 | 趋势图 `RunTrendChart` | 绘图区 112px、轴标签 16px、卡片 body 最小 208px；7 天逐柱标日期，30/90 天只标首/中/尾；柱距 8px（>7 天收到 1px）；今天 `primary`，其余 `ink-3/45`。 |
 | 构成图 `FactCompositionChart` | 卡片 body 最小 208px；最多 5 行 + 「其余 N 类」合并行；行距 8px、条高 6px，标签列 72px、计数列 40px；最大一类 `primary`，其余 `ink-3/45`。 |
 
-工具条与布局：`.zrcin-dashboard-toolbar` 把 `--zrcin-control(-sm)` 覆盖为 40px，控件仍读 token；工具条 `p-2`、`gap-2`，高 56px。态势页「趋势 : 构成」与「目标/阻塞 : 下发」两行从 `xl` 起按 2:1，窄于 `xl` 单列。实现：`views/Overview.tsx`、`components/OverviewInsights.tsx`、`lib/overview-insights.ts`，回归测试 `tests/overview-insights.test.ts` 与 `tests/overview-insights-view.test.ts`。
+工具条与布局：`.zrcin-dashboard-toolbar` 把 `--zrcin-control(-sm)` 覆盖为 32px，控件仍读 token；工具条 `p-2`、`gap-2`，高 48px。态势页「趋势 : 构成」与「目标/阻塞 : 下发」两行从 `xl` 起按 2:1，窄于 `xl` 单列。实现：`views/Overview.tsx`、`components/OverviewInsights.tsx`、`lib/overview-insights.ts`，回归测试 `tests/overview-insights.test.ts` 与 `tests/overview-insights-view.test.ts`。
+- `[已确认]` 运行态势页（`?view=situation`）是 `agent-display` FORGE 大屏的 React 复刻（2026-12-09 起不再嵌 iframe）：`views/Situation.tsx` 外包 `<Page title="运行态势">` 提供全站统一页头，`situation/forge/ForgeSituation.tsx` 按 1920×1080 设计画布渲染中央星核 + 左右侧卡片 + 底部四块遥测 + 状态条，原大屏顶部标题/统计行与星核标注卡已移除，顶部只留全屏按钮；样式在 `forge.css`，星核由 `ForgeCore.tsx` 画 2D 画布（吸积盘与粒子，左右卡片端口驱动线束）。数据 `board`/`changes`/`usage` 经 `situation/forge-data.ts` 映射成 `ForgePayload` 直接渲染；F 键或页内「全屏」进入沉浸，Esc 退回。原页的深空调色板、方角细线面板与画布动效是登记例外，不走其他页的 token/动效规则；其余页面的底色、控件尺度与间距自 2026-12-10 起按本节 token 向它对齐；面板字号按 12px 基准（<16px 档位比原页大 20%）。旧账本 HUD 版本留在 `views/SituationLedger.tsx`，不再作为当前界面规范。
 
 ## 6. 公共组件目录、变体、状态、使用边界和复用规则
 
@@ -213,11 +218,14 @@
 - `[已确认]` **漏洞库列表行与详情的骨架分节（2026-12-09）**：列表行＝等级色条（行左缘 3px，`format.ts` 的 severityDot 色系，不引入新 hex；色条是阅读标记，选中态仍走 `bg-primary/[0.09] + .zrcin-selected`）+ 等级字与 CVSS 分数（mono `.zrcin-nums`，无分数缺省）｜主列＝目标（`profile.assets[0]`）+ 标题（**单行截断**：`truncate`，全文进 `title` 悬停）+ 一行影响（`profile.impact`，**两行截断** `line-clamp-2`；旧条目回退的两行摘要同款）｜状态位（时间在上，已撤回/复核未通过/项目已删三枚徽标与证据计数小标竖排其下）。行顺序由服务端 `List` 决定（等级降序、同级时间降序），前端不重排。行内证据只留计数小标（点击打开详情），32 位哈希文件名不进列表；行内核验按钮删，动作在详情底部；页头「一键核验」降为 outline（本页无实心 CTA）；计数只在页头 meta 一处（筛选计数带 `role="status"` live 语义）。「复核未通过：…」整行说明删，理由收进徽标 title。详情：条目带结构化剖面（`profile`）时按十段自然标题分节（等级与依据／类型／影响资产／URL／描述／测试账号与会话上下文／复现步骤／危害／修复建议，名称在 SheetTitle），**详情不截断**（全文照录，`SheetTitle` 与各段保持 `zrcin-break`），数据里缺的段整段不渲染；复现步骤的请求块用 mono inset，步骤证据引用经镜像的 `evidence_by_source` 映射走现有 `EvidencePreview` 预览，映射不中的引用按纯文本照录。旧条目（无 `profile`）按现状布局（摘要 + 详情/复现），不摆空段，doc 空态只答「没有写入详情」。评分与元信息收进 `DisclosureCard`：评分折叠时已评的分数与等级作 `collapsedPreview` 可见，展开才出现输入框（显式保存、`role="alert"` 错误照旧）；元信息默认折叠。回归测试 `web/tests/vuln-profile.test.ts`。
 - `[已确认]` **漏洞详情的按证据补写（2026-12-09）**：详情动作区与「核验」并排一个 outline 按钮「按证据补写」（`FileText` 图标，与「发起复测」同款形态），只对未撤回、未 orphaned 的条目出现；点击先过 `useConfirm` 确认框，文案写明两次代价——一次真实的模型运行（消耗 token）、落账即新的断言版本且已有核验记录不再对它生效——确认才发起（`POST /p/<project>/api/facts/<fact>/backfill`，202 后按 id 记「排队中…/已排队」，失败原因 `Callout` 就近原样上屏）。核验记录区在两侧 `claim_version` 都存在时显示「证明 vX」徽标（一致 primary / 不一致 muted + 「· 旧断言」，title 说明补写或重声明后不再生效）——补写后条目回到未核验是预期结果，如实标注，不自动复核；任一侧版本缺失（旧数据）不标注、不猜。回归测试 `web/tests/vuln-backfill.test.ts`。
 - `[已确认]` **行级破坏性操作走 `useConfirm({destructive:true})`**：Hub 会话删除（`views/HubSessions.tsx`）、子会话停止（`web/src/console/SubagentsCard.tsx`）、扫描作业取消与技能覆盖/删除（`views/ScanJobs.tsx`、`Settings.tsx` SkillsPanel）。409 守卫原因（如 `session_run_running`）原样上屏，不换成通用文案。
+- `[已确认]` **运行态势页（2026-12-09，同日按操作员反馈重做观感）**：项目级大屏 `?view=situation`，`Page scroll={false}`，与概览、图谱并列（项目现场组）。数据只有三个来源：外壳轮询的 board（prop 传入，不自拉）、`api.changes` 游标续拉（5s，`flow.ts` 按 seq 去重合并）、`api.usageBreakdown`（15s）。结构：顶部计数条（意图四态/事实/线索/证据/运行；没上报显示「未知」不显示 0）→ 主体三列（左 280px：指挥官卡 + 运行中的意图脉冲；中 1fr：账本环流画布；右 300px：前沿/最近事实/完成的意图；应用内全屏时左右放宽到 320px）→ 底部 200px（账本变更流 ｜ 用量拆分，缺桶显示「—」）。容器 ≥900px 时三行网格锁进视口、面板内部滚动、整页无滚动条；容器 <900px 时画布排到计数条之后其余面板之前（320px 高、第一屏可见），下面单列堆叠、整页滚动。执行者标识色 `--actor-*` 铺到整页：运行中意图卡（左缘 2px 色条、圆点、上下文占用条——`Meter` 的 `fill` 覆盖）、前沿行圆点、变更流里 intent 行的圆点；DOM 侧经 `style` 写 `--zrcin-actor: var(--actor-N)`（token 引用）由 `.zrcin-actor-*` 工具类消费；指挥官相关一律 `--primary`；语义判定（就绪/受阻/前提变化）仍是语义徽标；没有意图归属的行保持灰阶。画布只动真实的账本变更（`situation/flow.ts` 纯函数：事实/证据汇入核、意图 pending 流出、done 落核；复核等未点名类型只在变更流可见）；画布拿不到 2D 上下文时显示「画面不可用」，数据面板照常。全屏：页头按钮或 F 进入应用内覆盖层，外壳据此不渲染侧栏，Esc 或再按 F 退出。实现在 `views/Situation.tsx`、`situation/{flow,stage,palette}.ts(x)`；回归测试 `tests/situation-flow.test.ts`、`tests/situation-page.test.ts`。
+- `[已确认]` **HUD 框架是态势页专用的面板变体（2026-12-09）**：`.zrcin-hud`（方角 `radius-sm`、1px `border-border`、无阴影）+ `.zrcin-hud-title`/`.zrcin-hud-count`（骑在上边框上的等宽 eyebrow，形如「01 / 运行中的意图」，计数右侧对齐）+ `.zrcin-hud-metrics`（计数条，1px 缝格线）+ `.zrcin-hud-rows`（行间 hairline）+ `.zrcin-actor-dot/-edge/-text`（消费 `--zrcin-actor` 的标识色工具类）。**作用范围仅态势页**（`.zrcin-hud-*` 类只出现在 `views/Situation.tsx` 与 `app.css` 的定义处）；理由：大屏需要细线仪表框架与高密度等宽标签，圆角浮置卡片会把画布衬成「贴在普通页面里的图」。全站其余页面继续用 `Panel`/`zrcin-panel`，一个像素不变。字号仍只用 ramp 档位。
 - `[已确认]` **执行环境页**：节点 tab 顶部 Hub 状态条（`views/HubCard.tsx`：模型可用性 StatusIndicator + provider/model + 版本 + 配置徽章）；「会话」tab 是 Hub 全量会话列表（`views/HubSessions.tsx`：归属徽章 project/unknown、含已关闭 Chip、游标分页）；「扫描作业」tab（`views/ScanJobs.tsx`：提交表单 + 列表 + 产物弹窗，进行中 5s 轮询，其余不轮询）。
 - `[已确认]` **会话页**：整页是一块浮置工作面——外层只补 `pt-3`，左右边由外壳 `p-3` + `gap-3` 决定，左右两栏（会话列表 / 对话与输入框）包在同一张 `rounded-xl border border-hairline bg-card shadow-soft` 卡片里，卡片外沿与页头外沿重合、滚动都发生在卡片内部（`web/tests/console-layout.test.ts`）。执行会话右栏是单页过程视图，结论先行——结论区一块面板在最前（状态词、一行合计、结论全文，运行中显示最近的模型文本），其下是登记的事实（每条一行，超过 6 行折叠）、一步一行的步骤列表与页尾事件流折叠块。步骤列表是一块面板、行间细线分隔，行不是卡片；收起的行是按钮，展开区是行内底色区域（`role=region`，与展开的行共用底色），不嵌套卡片。行内布局按容器宽度分一/两/三行三档：每行受行宽约束、文字格内截断出省略号，空间优先级任务文字 > 想法 > 结果 > 「→ 目标」，容器不到 `@md` 时不显示「→ 目标」、标记芯片上限收到 6rem（证据：`web/src/console/ProcessView.tsx` 的行内布局类名与 `web/tests/process-view.test.ts` 的源码锁）。图标只用 lucide-react 并加 `aria-hidden`，成败有勾/叉图标与「失败」文字不只靠颜色，运行中脉冲带 `motion-safe:` 前缀，无新增入场动画；文字用字号档位（`text-eyebrow` / `text-caption` / `text-ui` / `text-body`）与 `.zrcin-*` 工具类，等宽字体只用于命令、路径、地址、时间与 ID。子会话卡只在运行中的执行会话挂载（`web/src/console/SubagentsCard.tsx`，5s 轮询在跑的子会话）；附件块对图片附件给 24px 本地缩略预览（objectURL，`web/src/console/ConsoleView.tsx:356` + `web/src/console/attachment.ts` 的 `isImageAttachment`，发送清空/移除时 revoke）。
 - `[已确认]` **战场知识页**：经验库 tab 只读（`views/JevLibrary.tsx`：节点状态卡 + Claim/Reflex 两表，ListRow 可聚焦）；没配 JEV 显示 destructive Callout + 重试，`status=off` 显示「已关闭」徽标 + 说明行，不当错误也不当空库。
 - `[已确认]` **会话页旁路提问（2026-12-09）**：入口只在执行会话的头部条——图标按钮带读屏标签「旁路提问」，打开右侧 DetailSheet（问答列表在上、输入框在底部，剩余 0 时输入禁用），页头 meta 显示「旁路剩余 N 次」（`web/src/console/SideQuestionSheet.tsx` + `ConsoleView.tsx` 头部条；按钮与计数都挂在 `selected.kind === 'exec'` 分支）。文字零说明句，模型回的约定文案原样显示。回归测试 `web/tests/side-question-ui.test.ts`。
 - `[已确认]` **图谱折叠冷节点（2026-12-08）**：开关在图谱筛选卡「画什么」一组里（`components/graph/GraphFilters.tsx` 的 `collapseCold` checkbox，`aria-label="折叠冷节点"`），默认关，偏好存 `localStorage['graph.coldCollapsedOn']`（与 `graph.coldDimOn` 同一风格）；口径：终态（done，或 pending 带停止字段的 stopped；parked 可重开、不算终态）且深度 ≥ 2、连通块 ≥ 2 的意图/事实/虚环在视图模型层收起，布局与命中测试不可见（`graph/cold-nodes.ts`，纯函数）；开启时图例标题行显示「已折叠 N 个」，为 0 不显示（`components/graph/GraphLegend.tsx`）。回归测试 `web/tests/graph-cold-nodes.test.ts` 与 `web/tests/graph-cold-collapse-ui.test.ts`。
+- `[已确认]` **图谱覆盖卡片与装饰粒子层（2026-12-10）**：筛选、工具条、时间轴、图例、指挥官、终点、缩略图与节点面板统一用方角、1px hairline、冰蓝/琥珀冷光角标与一道静态冷光扫面（`app.css`；不新增 keyframe）。`GraphFx.tsx` 在交互画布之后挂一张 `aria-hidden` + `pointer-events-none` 的装饰 canvas：冰蓝粒子、琥珀/薄荷低强度流线只做氛围，不承载事实/意图/线索；取色走 `useGraphPalette()`，`prefers-reduced-motion` 只画一帧，页面隐藏或离屏停 rAF。回归测试 `web/tests/fa3-app-css.test.ts`、`fa3-graph-canvas-a11y.test.ts`、`graph-panel-contract.test.ts`。
 - `[已确认]` **意图对话框技能多选**（`components/CreateIntentDialog.tsx:157-162`）：选项来自实例技能库列表，对话框打开时读一次；库里已消失的残留选择提交时过滤。
 - `[合法变体]` 状态卡 + 表格的业务页（HubSessions、ScanJobs、JevLibrary）是「列表+详情」形态的分栏页变体：单列 Panel + 行列表，不引入新的页面骨架；沿用 §8 的骨架/空态/错误三态与 §6 的 ListRow/Badge/Chip。
 - `[已确认]` **审批记录页**（2026-12-08）：指挥页第三个 tab，URL `?view=commander&tab=approvals`，默认仍停在决策（`views/CommanderView.tsx`、`views/GraphView.tsx`）。数据是随项目落盘的追加索引 guardrail-records.jsonl 的只读回读（resolve 成功时与该运行的 kind=guardrail 审计事件同步追加一行，带版本号；`internal/api/guardrail.go` 的 `GET /api/guardrail/records`，operator-only），页上没有审批入口，读取不扫运行日志。列表加详情两栏，窄容器按 WorkspaceSidebar 的 disclosure 折叠成单栏（同会话页做法）；列表行＝等宽时间（`font-mono zrcin-nums`）、工具名、决定徽标（批准 success／拒绝 danger）；详情＝参数全文（mono 块）、理由、会话 ID、运行 ID。工具与参数在待审批快照缺失时为空，界面照实留空（`—`、无参数块），不补猜测值——记录是审计原文（`views/ApprovalRecords.tsx`；回归测试 `web/tests/approval-records.test.ts`）。
@@ -266,18 +274,23 @@
   - viewport 断点（Tailwind 默认）：`sm` 640 gutter/换行、`md` 少量表格列、`lg` 1024 rail 折叠 + 页头一行不换行（meta 行进入一行收缩态、账本计数折进「在跑」下拉，§4.2）、`xl` header 右对齐、rail 加宽、账本计数平铺回归、`2xl` 少量多列；`min-[2200px]` 用于 gutter/标题/控件尺寸放大（`Page.tsx:29,82-154`、`app.css:649-660`）。
   - 页面容器查询：分栏页面统一在 `@3xl` 变两列（会话页 `console/ConsoleView.tsx:632-633` 外层 `pt-3` + 圆角卡片内的 `flex-col @3xl:flex-row`、Knowledge `views/Knowledge.tsx:187-188`、Playbooks `views/Playbooks.tsx:231-232` flex-row），配 `WorkspaceSidebar` 做窄容器 disclosure 折叠（`WorkspaceSidebar.tsx:29-33`（`className` 落在根 div——行容器的直接子项，百分比宽度才有基准）：按钮 `@3xl:hidden`、内容 `@3xl:flex`，会话页默认收起、选中会话即收）。
 - `[已确认]` **图谱是命名容器**：`.zrcin-graph-stage { container: graph / size }`，overlay 尺寸用 `cqi/cqb` + `env(safe-area-inset-*)`，不看 viewport（rail/dock 压缩画布时 viewport 查询失真，`app.css:675-716`）。新图谱 overlay 必须沿用该体系。
+- `[已确认]` **图谱覆盖卡片沿用大屏面板配方**：筛选、工具条、时间轴、缩略图、节点面板与左下卡片栈都用半透明 `rgba(8,11,16,.82)` / `rgba(5,7,10,.74)`、1px hairline、方角与 9px 冷光角标（`app.css` 的 `--graph-panel/--graph-card/--graph-line/--graph-line-2` 映射到共享 `--forge-*` 令牌；大屏 dark 像素值未变）。只覆盖图谱容器，全局 `Panel` recipe 不随之变化。
+- `[已确认]` **大屏亮色是浅色仪表盘 + 纸面星核（2026-12-10）**：亮色主题翻转 `.forge-screen` 的面板、文字、线条与角标；星核的 WebGL 加色混合在白底上会洗白，因此亮色不跑它——`.gl` 只清成 `--background` 纸色，星核改由 2D 层用 `--ink-1` / `--primary` 画墨线（星尘、三条吸积弧、视界盘与辉光），总线、端口刻度、流光与彗星改用 `multiply` 复合，总线文字取 `--ink-2/3`。画布与面板因此同在一块冷白纸面上；暗色仍是 WebGL 深空星核。回归测试在 `web/tests/situation-forge.test.ts`。
 - `[已确认]` **触摸目标**：`pointer: coarse` 下 dock 手柄 8px→24px（WCAG 2.5.8，`app.css:803-812`）；图谱命中区同理扩大（`GraphCanvas.tsx:462-472`）。
 - `[已确认]` **移动高度**：根节点 `100dvh` fallback（`app.css:259-265`）；移动端限高用 `dvh`（20 处），底部留白 `env(safe-area-inset-bottom)`（11 处，如 `Messages.tsx:155`）。
 - `[已确认]` **移动导航**：`<1024px` rail 变顶栏 + Sheet 抽屉（§4.1）；抽屉内保留焦点圈定与 Esc，`overscroll-contain` 防滚动链。
+- `[已确认]` **态势页窄屏**：`w<760 || w/h<1.05` 时隐藏设计画布、把整屏当星核舞台，不再测量侧卡片端口；几何由 `forgeGeometry(...)` 纯函数给出（`ForgeSituation.tsx`），375/390 与 768 竖屏的星核不再消失（`web/tests/situation-forge.test.ts`）。
+- `[已确认]` **全局操作员提醒**：桌面固定右下角；命中同一窄屏判定时移到页头下方，不再压住态势页底部统计（`.zrcin-operator-alert`，`app.css`；`ui-conventions.test.ts` 锁定断点）。
 - `[合法变体]` 矮视口降级：弹窗 `max-h-[90dvh]` 内滚。
 
 ## 10. 主题规则
 
-- `[已确认]` 双主题：`dark`（默认、产品脸面）与 `light`（完整 token 集，`app.css:38-150` 两套值一一对应）。切换由 `ThemeProvider` 在 `documentElement` 上 toggle `.dark` 类 + `localStorage['aspect-theme']`（`ThemeProvider.tsx:42-46`）；`html` 的 `color-scheme` 跟随。
+- `[已确认]` 双主题：`dark`（默认、产品脸面）与 `light`（完整 token 集，`app.css` 的 `:root` / `.dark` 两套值一一对应）。切换由 `ThemeProvider` 在 `documentElement` 上 toggle `.dark` 类 + `localStorage['aspect-theme']`；`html` 的 `color-scheme` 跟随。
+- `[已确认]` 系列：`ThemeProvider` 把选中的系列写到 `documentElement.dataset.series` 并持久化到 `localStorage['aspect-series']`（默认 `forge`）。系列只提供强调色对（`--primary` / `--primary-solid` / `--primary-solid-hover` / `--ring` / `--series-swatch`），明暗两套值分别定义在 `[data-series=…]` 与 `html.dark[data-series=…]`；新增系列必须两档都写。
 - `[已确认]` 所有颜色必须成对定义于 `:root` 与 `.dark`；新增 token 必须同时给两个主题的值，并用完整颜色（不是 HSL 三元组，Tailwind v4 需要 `var(--x)` 自身可用，`app.css:18-22`）。
-- `[已确认]` 画布/终端取色模式：先 `getComputedStyle` 读 token，读不到用与 dark token 同值的 hex 兜底；主题切换靠 `MutationObserver` 监听根类变化重解析（`web/src/graph/palette.ts:37-43`、`web/src/graph/use-palette.ts`、`components/NodeTerminal.tsx:35-50`）。这是 canvas/xterm 消费 CSS 变量的唯一合法姿势。
+- `[已确认]` 画布/终端取色模式：先 `getComputedStyle` 读 token，读不到用与 dark token 同值的 hex 兜底；主题切换靠 `MutationObserver` 监听根类变化重解析（`web/src/graph/palette.ts:37-43`、`web/src/graph/use-palette.ts`、`components/NodeTerminal.tsx:35-50`）。FORGE 星核每帧比对 `classList` 与 `dataset.series`，变化时重读 `readStagePalette` 并重画静态曲线网。这是 canvas/xterm 消费 CSS 变量的唯一合法姿势。
 - `[合法变体]` 图谱 DOM 图例与画布共用同一 palette 对象保持同色（`components/graph/GraphLegend.tsx:24,95`）。
-- `[待确认]` `theme-color` meta 固定 `#0a0c10`，浅色主题下不跟随（`index.html`）；是否需要 JS 同步未决。
+- `[已确认]` `theme-color` meta 两档：暗 `#05070a` / 亮 `#f2f5f9`，各挂 `media="(prefers-color-scheme: …)"`（`index.html`）。运行中的 JS 同步（跟随手动切换）未做，仍是待确认项。
 - `[历史冲突]` 影子调色板见 §14 冲突 1。
 
 ## 11. 内容、图标、图片、动效和无障碍要求
@@ -293,18 +306,19 @@
 
 ### 11.3 动效
 
-- `[已确认]` 允许的动效仅有：`motion-safe:animate-spin`（忙碌）、`animate-pulse`（运行中/骨架）、`.zrcin-progress-indeterminate`（危险操作进度）、`transition-colors/-transform`（120ms 级反馈）、chevron 旋转、WelcomeTransition（见下）、图谱画布自身动效。
-- `[已确认]` **唯一入场动效例外**：登录后的 `WelcomeTransition`（2.4s、Web Animations API、任意输入跳过、单会话一次、reduced-motion 退化为淡入直切，`WelcomeTransition.tsx:1-16,113-126`）。新增例外需先在本文档登记。
+- `[已确认]` 允许的动效仅有：`motion-safe:animate-spin`（忙碌）、`animate-pulse`（运行中/骨架）、`.zrcin-progress-indeterminate`（危险操作进度）、`transition-colors/-transform`（120ms 级反馈）、chevron 旋转、WelcomeTransition（见下）、图谱画布自身动效（`GraphFx.tsx` 的环境点阵无数据语义、不参与命中/读屏；连线粒子则在 `graph/render.ts` 的真实 `edgeCurve`/`pointOnCurve` 上流动，点级缩放退化为同一条直线，运行/链路线更亮，静默边按哈希稀疏取样并限帧预算，reduced motion 直接不画；两类动效都随隐藏页与离屏停 rAF）、运行态势页星核自身的 2D 画布动效（2026-12-09 登记：动效限于 `ForgeCore.tsx` 的吸积盘、线束粒子与脉冲环，prefers-reduced-motion 时静止；面板不加动画，文字、进度与遥测由真实账本数据覆盖）。
+- `[已确认]` **入场动效例外（两处）**：登录后的 `WelcomeTransition`（2.4s、Web Animations API、任意输入跳过、单会话一次、reduced-motion 退化为淡入直切，`WelcomeTransition.tsx:1-16,113-126`）；侧栏换视图时 `.zrcin-view-enter`（140ms opacity、`@starting-style`、只挂在新挂载的 `Page`/`Situation` 根，骨架不参与，reduced-motion 关闭）。二者都不使用 View Transitions；新增例外需先在本文档登记。
 - `[已确认]` reduced-motion 策略：只停移动部件不停颜色反馈；无限循环动画全局压成 1 次（`app.css:606-630`）。
 
 ### 11.4 颜色字面量的合法边界
 
-- `[已确认]` TSX/TS 中 hex/rgb 仅允许出现在：`graph/palette.ts`（画布兜底）、`NodeTerminal.tsx`（xterm 主题兜底与选区色）、`graph/render.ts` 的派生 color-mix。其余位置一律 token。现状无违例。
+- `[已确认]` TSX/TS 中 hex/rgb 仅允许出现在：`graph/palette.ts`（画布兜底）、`situation/palette.ts`（态势画布兜底，与 dark 令牌同值）、`NodeTerminal.tsx`（xterm 主题兜底与选区色）、`graph/render.ts` 的派生 color-mix。其余位置一律 token。现状无违例。
 
 ### 11.5 无障碍
 
 - `[已确认]` 已落实：全局 focus-visible outline；skip link（`main.tsx:37-57`）；`Page` 的 main landmark + `aria-labelledby`；`TabBar` roving tabIndex；`ConsoleRail` 抽屉焦点圈定；`Meter` `role=progressbar`；`Spinner`/`Callout` 的 `role=status`；live region 42 处、`aria-busy` 56 处（统计扫描）。
-- `[待确认]` 未决项：`TabBar` 无 `aria-controls`（§7）；`Skeleton` 无 `aria-hidden`/`aria-busy`；`ToggleGroup` item 无选中 aria；`Field` 不注入 `aria-describedby`；`Callout` 关闭按钮 aria-label 写死英文 `"Dismiss"`（`callout.tsx:55-62`）。是否补齐待裁决，但新组件不得复制这些缺口。
+- `[已确认]` 2026-12-09 补齐原 §11.5 的五处无障碍缺口（按 UI/UX Pro Max 的 accessibility 规则）：`TabBar` 每个 tab 有 `aria-controls` 与稳定 id，三个调用方的面板带 `role="tabpanel"` / `aria-labelledby`（`TabBar.tsx`、`views/EvidenceHub|CommanderView|ExecutionEnv.tsx`）；`Skeleton`/`SkeletonCard`/`SkeletonList` 形状 `aria-hidden`（`PageSkeleton` 容器继续承担 `aria-busy`）；`ToggleGroupItem` 暴露 `aria-pressed`；`Field` 用 `useId` 把 hint/error 注入控件的 `aria-describedby`；`Callout` 关闭按钮可访问名改中文「关闭提示」。回归测试 `web/tests/ui-conventions.test.ts`。
+- `[已确认]` 身份色底上的头像前景用 `text-background`（深墨）而非白字：白字压在冰蓝/薄荷/薰衣草底上只有约 1.5–2:1，深墨底字达高对比（`views/ConsoleView.tsx` 的 `Avatar`；同测试锁定）。
 
 ## 12. 技术实现约束
 
@@ -369,6 +383,8 @@
 
 17. ~~与组件库重复的原生实现、kit 死代码~~ → 已裁决落地（2026-12-07）：`Button` 内建 `loading`/`loadingLabel`，30+ 处手拼 `Spinner`/`Loader2` 按钮与 `SubmitButton` 全部退役；`Badge` 根节点 `div`→`span`（修复按钮内非法嵌套），SideNav 计数、wake 芯片、「通用请求」「命中」与依据事实 id 芯片等手拼 pill 换 `Badge`；`GoalPresets` 与 `CommanderCard` 换 `DisclosureCard`（kit 补 `bodyID`/`title`）。kit 清理：`card/context-menu/tooltip/collapsible/separator/result-line/file-drop/theme-toggle` 八个零消费文件与 `@radix-ui/react-context-menu/react-separator/react-tooltip` 依赖删除。防回流：`web/tests/ui-conventions.test.ts` 扫描范围含 packages/ui。
 
+18. ~~窄屏态势页星核消失、操作员提醒遮住底部统计~~ → 已裁决落地（2026-12-09，按 UI/UX Pro Max 响应式清单）：窄屏几何改由 `forgeGeometry(...)` 统一给出（`ForgeSituation.tsx`），不再读被 `display:none` 的设计画布舞台；375/390/768 竖屏实拍星核居中、无横向滚动。操作员提醒断点与窄屏判定对齐（`app.css`），提至页头下方。防回流：`situation-forge.test.ts` 两条几何契约 + `ui-conventions.test.ts` 断点断言。
+
 **未裁决（保留现状）**：
 
 - **字号 ramp vs 裸 px**（§5.3）：1000+ 处 arbitrary 字号。约定：新代码一律 ramp/`.zrcin-*` 类，存量随触碰迁移，不做一次性改写。
@@ -378,7 +394,7 @@
 
 ### 待确认项
 
-1. **浅色主题的产品地位**：token 完整、可切换，但 `html` 默认 `color-scheme: dark`、`index.html` 固定 `class="dark"`、`theme-color` 固定暗色、浅色 `.zrcin-panel` 阴影是字面量（`app.css:383`）。浅色是否是一等公民需要产品确认。
+1. **浅色主题的产品地位**：token 完整、可切换，但 `html` 默认 `color-scheme: dark`、`index.html` 固定 `class="dark"`、`theme-color` 固定暗色、浅色 `.zrcin-panel` 阴影是字面量（`app.css:383`）。2026-12-10 已接通大屏浅色仪表盘与纸面星核；浅色是否成为默认/一等公民仍需产品确认。
 2. **`WelcomeTransition.tsx:14` 注释引用"UI 规范 §11.3"**，仓库内不存在该文档（本文档 §11.3 为本次新整理）。需确认该注释指向的历史文档是否应并入本文档。
 3. ~~是否引入 web 字体~~ → 已裁决落地（2026-12-06）：mono 打包 JetBrains Mono latin 400/700（OFL，`@fontsource/jetbrains-mono`），见 §5.3；sans 维持系统字体。
 4. **`GraphView.tsx:126-129` 注释"six of them are merged pages"与实际 5 个 GROUP_IDS 漂移**：属注释过时，修注释即可，但需确认是否有第 6 个合并页计划。
@@ -386,7 +402,7 @@
 6. **`ConfirmProvider` 并发 resolver 覆盖**：第二次 confirm 会让第一次 Promise 永不结算（`confirm-dialog.tsx:52-58`）；修复方案（队列化或拒绝）待定。
 7. **缺 ErrorBoundary**：渲染异常直接白屏子树（§8.3）；是否在 shell/page 两级加边界待定。
 8. **`Settings` 模型/账号 tab 无首屏骨架**：补骨架还是有意为之（避免表单闪动）待定。
-9. **无障碍缺口清单**（§11.5 列出的 5 项）修复优先级待定。
+9. ~~无障碍缺口清单~~ → 已裁决落地（2026-12-09）：§11.5 的五处全部补齐，`ui-conventions.test.ts` 锁定。
 10. **`@cyber/ui` 包级 `typecheck` 失败**：两包 exports 指向从未构建的 `dist` 类型（`packages/*/package.json`），而 vite 以源码 alias 消费（§12），`pnpm typecheck` 在包目录下报 `Cannot find module '@cyber/theme'`（HEAD 上即如此，非本批引入）。候选：① tsconfig 加 paths 映射到 `../theme/src`；② 移除包级 typecheck/dist 出口，明确"仅源码消费"。
 
 ## 15. 本次审计证据索引

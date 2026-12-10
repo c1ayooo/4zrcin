@@ -217,8 +217,8 @@ function ArtifactsDialog({ job, onClose }: { job: ScanJob; onClose: () => void }
             {artifacts.map((a) => (
               <div key={a.result_id} role="listitem" className="min-w-0 py-2.5 first:pt-0 last:pb-0">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="zrcin-break font-mono text-[12px] text-ink">{a.tool}/{a.kind}</span>
-                  <span className="zrcin-break min-w-0 flex-1 font-mono text-[12px] text-ink-2">{a.target}</span>
+                  <span className="zrcin-break font-mono text-caption text-ink">{a.tool}/{a.kind}</span>
+                  <span className="zrcin-break min-w-0 flex-1 font-mono text-caption text-ink-2">{a.target}</span>
                   {a.loot?.verification_status && (
                     <Badge size="sm" variant={a.loot.verification_status === 'confirmed' ? 'success' : 'muted'}>
                       {a.loot.verification_status}
@@ -227,7 +227,7 @@ function ArtifactsDialog({ job, onClose }: { job: ScanJob; onClose: () => void }
                   {a.loot?.priority && <Badge size="sm" variant="secondary">{a.loot.priority}</Badge>}
                 </div>
                 {a.loot?.description && <p className="zrcin-break mt-1 text-caption text-ink-3">{a.loot.description}</p>}
-                <p className="zrcin-nums mt-0.5 font-mono text-[11px] text-ink-3">{fmtInt(a.size)} 字节 · {fmtTime(a.emitted_at)}</p>
+                <p className="zrcin-nums mt-0.5 font-mono text-meta text-ink-3">{fmtInt(a.size)} 字节 · {fmtTime(a.emitted_at)}</p>
               </div>
             ))}
           </div>
@@ -328,9 +328,9 @@ export function ScanJobs() {
                 <div key={job.id} className="zrcin-hover-row min-w-0 py-3 first:pt-0 last:pb-0">
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                     <StatusIndicator status={scanJobStatusKind(job.status)} label={scanJobStatusLabel(job.status)} />
-                    <span className="zrcin-break font-mono text-[13px] font-medium text-ink">{job.target}</span>
-                    <span className="font-mono text-[11px] text-ink-3">{scanJobOptionsLabel(job)}</span>
-                    <span className="zrcin-nums ml-auto shrink-0 font-mono text-[11px] text-ink-3">
+                    <span className="zrcin-break font-mono text-ui font-medium text-ink">{job.target}</span>
+                    <span className="font-mono text-meta text-ink-3">{scanJobOptionsLabel(job)}</span>
+                    <span className="zrcin-nums ml-auto shrink-0 font-mono text-meta text-ink-3">
                       {fmtTime(job.submitted_at)}
                     </span>
                   </div>

@@ -10,7 +10,7 @@ import type { Run } from '@/lib/types'
  */
 export function RunSummaryLine({ run, onOpenRun }: { run: Run; onOpenRun?: (runID: string) => void }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-ink-3">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-ink-3">
       <span className="shrink-0">最近运行</span>
       <span className="font-mono zrcin-nums">{run.id}</span>
       <span className="text-ink-2">{runStatusLabel(run)}</span>

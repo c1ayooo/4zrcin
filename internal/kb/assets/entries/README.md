@@ -1,8 +1,24 @@
-# 内置世界知识
+# 内置世界知识暂存
 
-每个 JSON 文件是一条世界事实，文件名必须与稳定 `id` 一致。
-此说明文件保留空库目录，不作为知识条目加载或复制给模型。
+这个目录是 `make kb-fetch` 的构建暂存，不是知识条目的维护源。条目唯一维护源是
+`c1ayooo/templates` 仓库的 `4z/kb` 分支：
 
-内置条目由仓库作者手工维护并随 `zrcin` 二进制发布：直接编辑此目录下的 JSON，
-检查来源后提交，重新构建 `zrcin` 才会进入二进制。没有导入脚本，也不存在把实例
-世界知识提升为仓库资产的通道；运行期发布/删除只写 `<data>/kb/`，不修改这里。
+```
+templates@4z/kb
+└── entries/<id>.json
+```
+
+本目录的 `*.json` 已被 `.gitignore` 忽略，不提交。构建期先拉取，再编译：
+
+```bash
+make kb-fetch
+make kb-fetch KB_COMMIT=1
+go build ./cmd/zrcin
+```
+
+第一条只预览；第二条写入本目录并删除远端已不存在的 JSON，随后 `go build` 才会把条目
+编进二进制的内置层。运行期热更新不写这里，走控制台的 `/api/kb/source`，写入实例数据目录
+的 `<data>/kb/remote`。
+
+本说明文件保留空目录，不作为知识条目加载或复制给模型；它让 `go:embed assets/entries`
+在未拉取条目时仍能编译。完整说明见 `docs/kb.md`。

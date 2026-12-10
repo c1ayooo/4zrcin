@@ -59,17 +59,17 @@ export function GuardrailPolicyCard({ guardrail, onSaved }: {
         )}
         <Badge size="sm" variant={flags.enabled ? 'success' : 'muted'}>{flags.label}</Badge>
         {flags.shadow && <Badge size="sm" variant="info">影子模式：只判定不拦截</Badge>}
-        {!onSaved && <span className="text-[11px] text-ink-3">配置由操作员直接写在 cyber.yaml。</span>}
+        {!onSaved && <span className="text-meta text-ink-3">配置由操作员直接写在 cyber.yaml。</span>}
       </div>
 
       {!flags.enabled && guardrail.reason && <Callout tone="info">{guardrail.reason}</Callout>}
 
       {!flags.enabled && !guardrail.reason && (
-        <p className="text-[12px] leading-relaxed text-ink-2">
-          守门未启用：工具调用前不会经过自动判定，也不会进入人工审批流程。<code className="mx-1 rounded bg-surface-2 px-1 font-mono text-[11px]">provider=none</code>
+        <p className="text-caption leading-relaxed text-ink-2">
+          守门未启用：工具调用前不会经过自动判定，也不会进入人工审批流程。<code className="mx-1 rounded bg-surface-2 px-1 font-mono text-meta">provider=none</code>
           或未配置就是默认状态；只配置凭据不会启用策略。需要时可以在
-          <code className="mx-1 rounded bg-surface-2 px-1 font-mono text-[11px]">guardrail</code>
-          配 <code className="mx-1 rounded bg-surface-2 px-1 font-mono text-[11px]">provider: llm</code>（加 llm 子段，不需要 JEV）或 jev / hybrid，重启宿主后生效。
+          <code className="mx-1 rounded bg-surface-2 px-1 font-mono text-meta">guardrail</code>
+          配 <code className="mx-1 rounded bg-surface-2 px-1 font-mono text-meta">provider: llm</code>（加 llm 子段，不需要 JEV）或 jev / hybrid，重启宿主后生效。
         </p>
       )}
 
@@ -79,7 +79,7 @@ export function GuardrailPolicyCard({ guardrail, onSaved }: {
         </Callout>
       )}
 
-      <dl className="grid grid-cols-1 gap-x-4 gap-y-1.5 text-[12px] leading-relaxed sm:grid-cols-2">
+      <dl className="grid grid-cols-1 gap-x-4 gap-y-1.5 text-caption leading-relaxed sm:grid-cols-2">
         <div className="flex min-w-0 items-baseline gap-1.5">
           <dt className="shrink-0 text-ink-3">裁判</dt>
           <dd className="zrcin-break min-w-0 text-ink-2">{guardrailProviderLabel(guardrail.provider)}</dd>
@@ -115,14 +115,14 @@ export function GuardrailPolicyCard({ guardrail, onSaved }: {
         </div>
         <div className="flex min-w-0 items-baseline gap-1.5">
           <dt className="shrink-0 text-ink-3">小模型裁判</dt>
-          <dd className="zrcin-break min-w-0 font-mono text-[11px] text-ink-2">{guardrailLLMLabel(guardrail.llm)}</dd>
+          <dd className="zrcin-break min-w-0 font-mono text-meta text-ink-2">{guardrailLLMLabel(guardrail.llm)}</dd>
         </div>
       </dl>
 
       {/* How to read the two operator-facing switches. These are the same
           caveats the harness documentation states; the card must not imply that
           scope isolates executions or that prefix matching understands shell. */}
-      <div className="space-y-1.5 border-t border-hairline pt-2 text-[11px] leading-relaxed text-ink-3">
+      <div className="space-y-1.5 border-t border-hairline pt-2 text-meta leading-relaxed text-ink-3">
         <p className="zrcin-break">
           <span className="font-medium text-ink-2">scope（只缩小检查面）</span>：{guardrailScopeExplainText}
         </p>
@@ -140,7 +140,7 @@ export function GuardrailPolicyCard({ guardrail, onSaved }: {
       </div>
 
       {flags.failOpen && (
-        <p className="text-[11px] leading-relaxed text-ink-3">{guardrailFailOpenText}</p>
+        <p className="text-meta leading-relaxed text-ink-3">{guardrailFailOpenText}</p>
       )}
       {onSaved && <GuardrailConnection guardrail={guardrail} onSaved={onSaved} />}
     </Panel>
@@ -224,7 +224,7 @@ function GuardrailConnection({ guardrail, onSaved }: {
         </label>
       </>}
     </fieldset>
-    <p className="text-[11px] text-ink-3">留空的字段保留原值。配置变更会重启本机宿主并结束其当前会话。</p>
+    <p className="text-meta text-ink-3">留空的字段保留原值。配置变更会重启本机宿主并结束其当前会话。</p>
     <Button type="submit" size="sm" disabled={busy || !provider}>{busy ? '保存中…' : '保存并应用守门策略'}</Button>
     {error && <Callout tone="destructive">{error}</Callout>}
     {notice && <Callout tone={notice.tone}>{notice.text}</Callout>}

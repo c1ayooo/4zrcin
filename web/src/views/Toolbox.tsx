@@ -122,10 +122,10 @@ export function Toolbox() {
           }
         >
           <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0 flex-1 text-[12px] leading-relaxed text-ink-2">
+            <div className="min-w-0 flex-1 text-caption leading-relaxed text-ink-2">
               <p>目录反映当前默认宿主的注册结果。模板、指纹、浏览器依赖与外部服务是否可用，仍以实际执行结果为准。</p>
               {connected && (
-                <p className="zrcin-break mt-1 font-mono text-[11px] leading-4 text-ink-3">
+                <p className="zrcin-break mt-1 font-mono text-meta leading-4 text-ink-3">
                   {runtime.data?.agent_id} · {runtime.data?.provider || '未报告模型提供方'} / {runtime.data?.model || '未报告模型'} · {fmtTime(runtime.data?.checked_at)}
                 </p>
               )}
@@ -148,7 +148,7 @@ export function Toolbox() {
               <Chip key={id} active={kind === id} onClick={() => setKind(id)}>
                 <Icon className="h-3.5 w-3.5" />
                 {label}
-                <span className="zrcin-nums font-mono text-[11px] opacity-70">
+                <span className="zrcin-nums font-mono text-meta opacity-70">
                   {commands.filter(command => commandKind(command) === id).length}
                 </span>
               </Chip>
@@ -161,12 +161,12 @@ export function Toolbox() {
             <div className="grid gap-2 md:grid-cols-2 2xl:grid-cols-3">
               {filtered.map(command => (
                 <article key={command.name} className="zrcin-inset min-w-0 rounded-lg p-3 transition-colors hover:border-ink-3/30">
-                  <h3 className="zrcin-break font-mono text-[13px] font-semibold leading-5 text-ink">{command.name}</h3>
+                  <h3 className="zrcin-break font-mono text-ui font-semibold leading-5 text-ink">{command.name}</h3>
                   {command.description && (
-                    <p className="zrcin-break mt-1.5 whitespace-pre-wrap text-[12px] leading-relaxed text-ink-2">{command.description}</p>
+                    <p className="zrcin-break mt-1.5 whitespace-pre-wrap text-caption leading-relaxed text-ink-2">{command.description}</p>
                   )}
                   {command.usage && (
-                    <p className="zrcin-break mt-2 rounded-md bg-surface-2/70 px-2.5 py-2 font-mono text-[11px] leading-relaxed text-ink-3">{command.usage}</p>
+                    <p className="zrcin-break mt-2 rounded-md bg-surface-2/70 px-2.5 py-2 font-mono text-meta leading-relaxed text-ink-3">{command.usage}</p>
                   )}
                 </article>
               ))}
@@ -197,7 +197,7 @@ export function Toolbox() {
                     question of the same rows. Rate and duration come from the
                     totals the server already sends. */}
                 <div className="mb-3 flex flex-wrap items-center gap-1.5" role="group" aria-label="排行排序">
-                  <span className="text-[11px] text-ink-3">排序</span>
+                  <span className="text-meta text-ink-3">排序</span>
                   {TOOL_SORTS.map(option => (
                     <Chip key={option.id} active={sort === option.id} onClick={() => setSort(option.id)}>
                       {option.label}
@@ -210,16 +210,16 @@ export function Toolbox() {
                     const average = averageMs(row)
                     return (
                       <div key={`${row.local ? 'local' : 'native'}:${row.tool}`} className="flex items-start gap-3">
-                        <span className="zrcin-nums mt-0.5 w-5 shrink-0 text-right font-mono text-[11px] text-ink-3">
+                        <span className="zrcin-nums mt-0.5 w-5 shrink-0 text-right font-mono text-meta text-ink-3">
                           {String(index + 1).padStart(2, '0')}
                         </span>
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                            <span className="zrcin-break font-mono text-[12px] text-ink">
+                            <span className="zrcin-break font-mono text-caption text-ink">
                               {row.tool}
                               {row.local && <Badge size="sm" variant="muted" className="ml-2">本机</Badge>}
                             </span>
-                            <span className="zrcin-nums shrink-0 font-mono text-[11px] text-ink-3">
+                            <span className="zrcin-nums shrink-0 font-mono text-meta text-ink-3">
                               {fmtInt(row.calls)} 次 · {fmtInt(row.runs)} 份日志
                             </span>
                           </div>
@@ -228,7 +228,7 @@ export function Toolbox() {
                             value={Math.max(2, (row.calls / max) * 100)}
                             aria-label={`${row.tool} 调用占比`}
                           />
-                          <p className="zrcin-nums flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] leading-4 text-ink-3">
+                          <p className="zrcin-nums flex flex-wrap items-center gap-x-3 gap-y-0.5 text-meta leading-4 text-ink-3">
                             <span title="失败数 / 有结果的调用数">
                               失败 {formatRate(rate)}
                               {rate !== null && <span className="opacity-70">（{fmtInt(row.failures ?? 0)}/{fmtInt(row.completed ?? 0)}）</span>}
@@ -240,7 +240,7 @@ export function Toolbox() {
                             // Top three labels only: enough to see "it keeps dying
                             // on --tlsv1.2", not a log viewer. Native details keeps
                             // it keyboard- and screen-reader-usable with no state.
-                            <details className="mt-1 text-[11px] leading-4 text-ink-3">
+                            <details className="mt-1 text-meta leading-4 text-ink-3">
                               <summary className="cursor-pointer select-none">
                                 失败原因 · {row.error_kinds.length} 类
                               </summary>
@@ -273,7 +273,7 @@ export function Toolbox() {
           </Panel>
 
           <Panel title="本机工具文件" extra={<Badge size="sm" variant="muted">{arsenal.length}</Badge>}>
-            <p className="mb-3 text-[12px] leading-relaxed text-ink-2">
+            <p className="mb-3 text-caption leading-relaxed text-ink-2">
               工具由 harness 的 arsenal 管理，跨项目共享，删除项目时保留。文件与版本来自安装目录及清单；文件存在不代表可执行或已进入当前宿主环境。
             </p>
             {data.loading ? (
@@ -285,13 +285,13 @@ export function Toolbox() {
                 {arsenal.map(tool => (
                   <div key={tool.name} className="py-2.5 first:pt-0 last:pb-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="zrcin-break font-mono text-[12px] font-medium text-ink">{tool.name}</span>
+                      <span className="zrcin-break font-mono text-caption font-medium text-ink">{tool.name}</span>
                       {tool.version && <Badge size="sm" variant="secondary">{tool.version}</Badge>}
                       {tool.source && <Badge size="sm" variant="muted">{tool.source}</Badge>}
-                      <span className="zrcin-nums ml-auto font-mono text-[11px] text-ink-3">{fmtBytes(tool.size)}</span>
+                      <span className="zrcin-nums ml-auto font-mono text-meta text-ink-3">{fmtBytes(tool.size)}</span>
                     </div>
                     {tool.dirs?.map(dir => (
-                      <p key={dir} className="zrcin-break mt-1 font-mono text-[11px] leading-4 text-ink-3">{dir}</p>
+                      <p key={dir} className="zrcin-break mt-1 font-mono text-meta leading-4 text-ink-3">{dir}</p>
                     ))}
                   </div>
                 ))}
@@ -303,13 +303,13 @@ export function Toolbox() {
                 or PATH not set" — the two failures have different fixes. */}
             {roots.length > 0 && (
               <div className="mt-3 border-t border-hairline pt-2.5">
-                <h3 className="mb-1.5 flex items-center gap-1.5 text-[11px] font-medium text-ink-3">
+                <h3 className="mb-1.5 flex items-center gap-1.5 text-meta font-medium text-ink-3">
                   <FolderSearch className="h-3.5 w-3.5" />
                   工具根目录
                 </h3>
                 <div className="space-y-2">
                   {roots.map(root => (
-                    <div key={`${root.source}:${root.path}`} className="min-w-0 text-[11px] leading-4">
+                    <div key={`${root.source}:${root.path}`} className="min-w-0 text-meta leading-4">
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="zrcin-break font-mono text-ink-2">{root.bin}</span>
                         <Badge size="sm" variant="muted">{root.source}</Badge>
@@ -321,7 +321,7 @@ export function Toolbox() {
                   ))}
                 </div>
                 {data.data?.tool_roots_note && (
-                  <p className="zrcin-break mt-1.5 text-[11px] leading-4 text-ink-3">{data.data.tool_roots_note}</p>
+                  <p className="zrcin-break mt-1.5 text-meta leading-4 text-ink-3">{data.data.tool_roots_note}</p>
                 )}
               </div>
             )}

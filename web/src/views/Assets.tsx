@@ -54,7 +54,7 @@ function CandidateRow({ c, onDone }: { c: AssetCandidate; onDone: () => void }) 
   return (
     <li className="px-3 py-2.5">
       <div className="flex min-h-[24px] flex-wrap items-center gap-2">
-        <span className="zrcin-break font-mono text-[13px] leading-5 text-ink">{raw}</span>
+        <span className="zrcin-break font-mono text-ui leading-5 text-ink">{raw}</span>
         <Badge size="sm" variant="muted">{c.status}</Badge>
         {actions.needsConfirm && <Badge size="sm" variant="warning">待确认</Badge>}
         {c.enqueued && <Badge size="sm" variant="info">已入队</Badge>}
@@ -78,7 +78,7 @@ function CandidateRow({ c, onDone }: { c: AssetCandidate; onDone: () => void }) 
         </span>
       </div>
       {(c.reason || c.review_hits?.length) && (
-        <p className="mt-1 text-[12px] leading-relaxed text-ink-2">
+        <p className="mt-1 text-caption leading-relaxed text-ink-2">
           {c.reason}
           {c.review_hits?.map((hit) => (
             <span key={hit.key + (hit.rule ?? '')} className="ml-2 text-warning">
@@ -87,7 +87,7 @@ function CandidateRow({ c, onDone }: { c: AssetCandidate; onDone: () => void }) 
           ))}
         </p>
       )}
-      {error && <p className="mt-1 text-[12px] text-destructive">{error}</p>}
+      {error && <p className="mt-1 text-caption text-destructive">{error}</p>}
     </li>
   )
 }
@@ -244,7 +244,7 @@ export function Assets() {
       <li className="px-3 py-2.5">
         <button type="button" onClick={() => openAsset(group.asset, group.children)} className={rowButtonClass}>
           <Network className="h-3.5 w-3.5 shrink-0 text-ink-3" />
-          <span className="zrcin-break font-mono text-[13px] font-medium leading-5 text-ink">
+          <span className="zrcin-break font-mono text-ui font-medium leading-5 text-ink">
             {group.asset.label}
           </span>
           {dot && <span data-coverage={dot.tone} className={`text-eyebrow font-medium ${dot.tone === 'success' ? 'text-success' : 'text-warning'}`} title={dot.label}>{dot.label}</span>}
@@ -254,7 +254,7 @@ export function Assets() {
               蜜罐
             </span>
           )}
-          <span className="zrcin-nums ml-auto shrink-0 font-mono text-[11px] text-ink-3">
+          <span className="zrcin-nums ml-auto shrink-0 font-mono text-meta text-ink-3">
             {group.children.length} 下级
           </span>
         </button>
@@ -286,16 +286,16 @@ export function Assets() {
       meta={
         <>
           {!coverageIsEmpty(coverage) && (
-            <span className="text-[11px] text-ink-3 zrcin-nums">{coverageMeta(coverage)}</span>
+            <span className="text-meta text-ink-3 zrcin-nums">{coverageMeta(coverage)}</span>
           )}
-          <span className="text-[11px] text-ink-3 zrcin-nums">候选 {candidateRows.filter((c) => c.status !== 'dropped' && c.status !== 'registered').length}</span>
+          <span className="text-meta text-ink-3 zrcin-nums">候选 {candidateRows.filter((c) => c.status !== 'dropped' && c.status !== 'registered').length}</span>
           {(meta?.skipped ?? 0) > 0 && (
-            <span className="text-[11px] text-warning zrcin-nums" title="标题不可解析、未镜像进库的事实数（明细在实例日志）">
+            <span className="text-meta text-warning zrcin-nums" title="标题不可解析、未镜像进库的事实数（明细在实例日志）">
               未镜像 {meta!.skipped}
             </span>
           )}
           {(meta?.failed ?? 0) > 0 && (
-            <span className="text-[11px] text-destructive zrcin-nums" title="镜像失败的事实数（磁盘、权限或并发写冲突；明细在实例日志，可用重建修复索引）">
+            <span className="text-meta text-destructive zrcin-nums" title="镜像失败的事实数（磁盘、权限或并发写冲突；明细在实例日志，可用重建修复索引）">
               镜像失败 {meta!.failed}
             </span>
           )}
@@ -376,10 +376,10 @@ export function Assets() {
                 {search.data.items.map((item) => (
                   <li key={item.id} className="px-3 py-2.5">
                     <button type="button" onClick={() => openAsset(item, [])} className={rowButtonClass}>
-                      <span className="min-w-0 truncate font-mono text-[13px] font-medium text-ink">{item.label}</span>
+                      <span className="min-w-0 truncate font-mono text-ui font-medium text-ink">{item.label}</span>
                       <Badge size="sm" variant="muted">{typeLabel(item.type)}</Badge>
                       {item.unit && <Badge size="sm" variant="muted">{item.unit}</Badge>}
-                      <span className="zrcin-nums ml-auto shrink-0 font-mono text-[11px] text-ink-3">
+                      <span className="zrcin-nums ml-auto shrink-0 font-mono text-meta text-ink-3">
                         {item.last_seen.slice(0, 10)}
                       </span>
                     </button>
@@ -423,13 +423,13 @@ export function Assets() {
               <Field label="文件路径" hint={kind === 'assets' ? '相对案例目录，或绝对路径' : 'HAR 文件在服务器上的位置'}>
                 <Input value={path} onChange={(e) => setPath(e.target.value)}
                   placeholder={kind === 'assets' ? 'cases/xxx/scan.jsonl' : 'C:\\caps\\site.har'}
-                  className="h-8 font-mono text-[12px]" disabled={busy} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
+                  className="h-8 font-mono text-caption" disabled={busy} autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} />
               </Field>
               <Button size="sm" onClick={runImport} loading={busy} loadingLabel="导入中…">
                 <Download className="h-3.5 w-3.5" aria-hidden="true" /> 导入
               </Button>
               {note && (
-                <pre role="status" className="zrcin-inset zrcin-break whitespace-pre-wrap rounded-lg p-2.5 font-mono text-[11px] leading-relaxed text-ink-2">
+                <pre role="status" className="zrcin-inset zrcin-break whitespace-pre-wrap rounded-lg p-2.5 font-mono text-meta leading-relaxed text-ink-2">
                   {note}
                 </pre>
               )}

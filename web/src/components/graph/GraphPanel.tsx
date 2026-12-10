@@ -38,6 +38,7 @@ import type { useGraphSnapshot } from '@/lib/graph-data'
 import { useDebounced, useLoad, usePoll } from '@/lib/hooks'
 import type { BoardResponse, ProjectInfo } from '@/lib/types'
 import { GraphFilters } from './GraphFilters'
+import { GraphFx } from './GraphFx'
 import { GraphHoverInspector } from './GraphHoverInspector'
 import { GraphLegend } from './GraphLegend'
 import { GraphListView } from './GraphListView'
@@ -694,7 +695,7 @@ export function GraphPanel({
         // （xs 控件 = control − 12px），不超过页头允许的 control-sm 上限；
         // 组间只用同一条 1px 竖线（两侧各 10px），不再混字符 `|`；数字全部
         // tabular-nums。计数与快照节点都收在同一个下拉里，窄窗口也不隐藏。
-        <div className="flex items-center text-[11px] leading-4 text-ink-3">
+        <div className="flex items-center text-meta leading-4 text-ink-3">
           <BoardSummary board={board} running={running} loadedNodes={loadedNodes} totalNodes={totalNodes} />
           {!live && hasNewChanges && (
             <Button
@@ -818,6 +819,10 @@ export function GraphPanel({
         onSelect={handleCanvasSelect}
       />
 
+      {/* Decorative only: the interactive canvas above keeps all hit testing,
+          focus and keyboard handling. */}
+      <GraphFx palette={palette} />
+
       <div
         ref={filterCard}
         className="zrcin-graph-corner-tl zrcin-graph-filter absolute flex rounded-xl border border-hairline bg-card/95 shadow-lifted backdrop-blur"
@@ -923,7 +928,7 @@ export function GraphPanel({
               <div className="flex items-center gap-1.5">
                 <Crosshair className="h-3.5 w-3.5 shrink-0 text-warning" />
                 <span className="zrcin-section-title">终点</span>
-                <span className="zrcin-nums ml-auto shrink-0 font-mono text-[11px] text-ink-3">
+                <span className="zrcin-nums ml-auto shrink-0 font-mono text-meta text-ink-3">
                   未达成 {openGoals.length}
                 </span>
               </div>
@@ -939,7 +944,7 @@ export function GraphPanel({
                     <Button
                       size="xs"
                       variant="ghost"
-                      className="shrink-0 px-1 text-[11px] text-ink-3 hover:text-ink"
+                      className="shrink-0 px-1 text-meta text-ink-3 hover:text-ink"
                       onClick={() => setEditingGoal(g)}
                       title="修改这个目标的起点和终点"
                     >
@@ -951,7 +956,7 @@ export function GraphPanel({
               {openGoals.length > 2 && (
                 <button
                   type="button"
-                  className="mt-0.5 rounded text-left text-[11px] text-ink-3 transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                  className="mt-0.5 rounded text-left text-meta text-ink-3 transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                   onClick={() => onNavigate('runs')}
                   title="打开运行页查看全部未达成目标"
                 >
@@ -1055,7 +1060,7 @@ export function GraphPanel({
           <div
             role="status"
             aria-live="polite"
-            className="rounded-full border border-hairline bg-card/90 px-3.5 py-1.5 text-[11px] text-ink-3 shadow-soft backdrop-blur"
+            className="rounded-full border border-hairline bg-card/90 px-3.5 py-1.5 text-meta text-ink-3 shadow-soft backdrop-blur"
           >
             正在载入全图快照…
           </div>
@@ -1087,7 +1092,7 @@ export function GraphPanel({
 
       {model.nodes.some((n) => n.type !== 'project') && (graph.data?.facts ?? []).length === 0 && (
         <div className="pointer-events-none absolute bottom-16 left-1/2 -translate-x-1/2 px-3">
-          <div className="rounded-full border border-hairline bg-card/90 px-3.5 py-1.5 text-center text-[11px] text-ink-3 shadow-soft backdrop-blur">
+          <div className="rounded-full border border-hairline bg-card/90 px-3.5 py-1.5 text-center text-meta text-ink-3 shadow-soft backdrop-blur">
             执行者还没有交接事实：写 `.zrcin/facts.jsonl` 后，事实会以圆点出现在意图周围
           </div>
         </div>

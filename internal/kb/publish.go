@@ -81,6 +81,25 @@ func validID(id string) bool {
 	return true
 }
 
+// ParseEntry validates one remote/builtin knowledge JSON file against the
+// same rules a candidate must pass. It is the KB counterpart of rules.ParseFile:
+// the GitHub source and the build-time fetch use it so a synced entry is held
+// to exactly the standard an operator-published one is. Promotion and Deleted
+// are instance metadata and may not arrive from a source file.
+func ParseEntry(data []byte) (Entry, error) {
+	var e Entry
+	if err := json.Unmarshal(data, &e); err != nil {
+		return Entry{}, fmt.Errorf("知识 JSON 无法解析：%v", err)
+	}
+	if e.Promotion != "" {
+		return Entry{}, fmt.Errorf("来源文件不能携带实例发布标记 promotion")
+	}
+	if err := validateEntry(e); err != nil {
+		return Entry{}, err
+	}
+	return e, nil
+}
+
 func validateEntry(e Entry) error {
 	if e.Deleted {
 		return fmt.Errorf("删除标记不能作为知识候选")

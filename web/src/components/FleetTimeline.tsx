@@ -107,7 +107,7 @@ export function FleetTimeline({
       {/* time axis: same two columns as the lanes, so a label sits exactly on
           its gridline. The end labels hug the chart edges instead of hanging
           half outside it. */}
-      <div className="mb-0.5 flex text-[11px] text-ink-3">
+      <div className="mb-0.5 flex text-meta text-ink-3">
         <div className="w-24 shrink-0 sm:w-28" aria-hidden />
         <div className="relative h-4 flex-1">
           {ticks.map((t, i) => {
@@ -141,9 +141,9 @@ export function FleetTimeline({
                 className="flex w-24 shrink-0 items-center gap-1.5 rounded-sm pr-2 text-left text-ink-2 transition-colors hover:bg-surface-2 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 sm:w-28"
                 title={`${project.name}${project.scope ? ` · ${project.scope}` : ''}`}
               >
-                <span className="truncate text-[11px]">{project.name}</span>
+                <span className="truncate text-meta">{project.name}</span>
                 {project.intents.running > 0 && (
-                  <span className="zrcin-nums ml-auto shrink-0 font-mono text-[11px] text-info">
+                  <span className="zrcin-nums ml-auto shrink-0 font-mono text-meta text-info">
                     {project.intents.running}
                   </span>
                 )}
@@ -189,7 +189,7 @@ export function FleetTimeline({
                   />
                 )}
                 {bars.length === 0 && (
-                  <span className="pointer-events-none absolute inset-y-0 left-2 flex items-center text-[11px] text-ink-3/80">
+                  <span className="pointer-events-none absolute inset-y-0 left-2 flex items-center text-meta text-ink-3/80">
                     这段时间没有运行
                   </span>
                 )}
@@ -201,7 +201,7 @@ export function FleetTimeline({
 
       {tip && (
         <div
-          className="pointer-events-none fixed z-[60] w-[250px] rounded-lg border border-hairline bg-popover/95 p-2.5 text-[11px] shadow-elevated backdrop-blur"
+          className="pointer-events-none fixed z-[60] w-[250px] rounded-lg border border-hairline bg-popover/95 p-2.5 text-meta shadow-elevated backdrop-blur"
           style={{ left: tip.x, top: tip.y }}
           role="tooltip"
         >

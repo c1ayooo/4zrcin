@@ -221,7 +221,7 @@ export function Access({ inbox }: {
             </Button>
           }
         >
-          <p className="text-[13px] leading-relaxed text-ink-2">
+          <p className="text-ui leading-relaxed text-ink-2">
             用户名密码可直接通过意图或插话提供，执行者自行登录。需要人工操作时会带着浏览器现场来申请，完成后继续原意图。
           </p>
         </Panel>
@@ -233,7 +233,7 @@ export function Access({ inbox }: {
               <span className="flex items-center gap-2">
                 <KeyRound className="h-3.5 w-3.5 text-ink-3" aria-hidden="true" />
                 授权请求
-                <span className="font-mono text-[11px] font-normal text-ink-3">{focusedID}</span>
+                <span className="font-mono text-meta font-normal text-ink-3">{focusedID}</span>
               </span>
             }
             extra={
@@ -250,7 +250,7 @@ export function Access({ inbox }: {
               </Callout>
             ) : !focusedRequest ? (
               <div className="space-y-2">
-                <p className="text-[12px] leading-relaxed text-ink-2" data-testid="access-authorization-missing">
+                <p className="text-caption leading-relaxed text-ink-2" data-testid="access-authorization-missing">
                   没有找到授权请求 <span className="font-mono">{focusedID}</span>：可能已处理、已撤销，或属于别的项目。
                 </p>
                 <Button size="xs" variant="outline" onClick={goInbox}>
@@ -260,7 +260,7 @@ export function Access({ inbox }: {
             ) : (
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="zrcin-break text-[13px] font-medium text-ink">
+                  <span className="zrcin-break text-ui font-medium text-ink">
                     {focusedRequest.action || '目标未达成，没有在办意图'}
                   </span>
                   {focusedRequest.generic && (
@@ -268,29 +268,29 @@ export function Access({ inbox }: {
                   )}
                   <StatusIndicator compact status="warning" label={focusedOverlap?.statusLabel ?? '状态未记录'} />
                   {focusedOverlap?.bodyState && !focusedOverlap.contradicts && (
-                    <span className="text-[11px] text-ink-3">正文自带 {focusedOverlap.bodyState}</span>
+                    <span className="text-meta text-ink-3">正文自带 {focusedOverlap.bodyState}</span>
                   )}
                 </div>
                 {/* Two rows from the ledger disagree with themselves; showing one
                     side only would be a quiet edit of the record. */}
                 {focusedOverlap && authorizationOverlapNote(focusedOverlap) && (
                   <Callout tone="warning" data-testid="access-authorization-overlap">
-                    <span className="text-[12px] leading-relaxed">{authorizationOverlapNote(focusedOverlap)}</span>
+                    <span className="text-caption leading-relaxed">{authorizationOverlapNote(focusedOverlap)}</span>
                   </Callout>
                 )}
                 {(focusedRequest.asset || focusedRequest.impact) && (
-                  <div className="zrcin-break text-[12px] leading-relaxed text-ink-2">
+                  <div className="zrcin-break text-caption leading-relaxed text-ink-2">
                     {focusedRequest.asset && <span>资产：{focusedRequest.asset}</span>}
                     {focusedRequest.asset && focusedRequest.impact && <span className="px-1 text-ink-3">·</span>}
                     {focusedRequest.impact && <span>影响：{focusedRequest.impact}</span>}
                   </div>
                 )}
                 {focusedRequest.authorization && (
-                  <div className="zrcin-break text-[12px] leading-relaxed text-ink-2">
+                  <div className="zrcin-break text-caption leading-relaxed text-ink-2">
                     需要授权：{focusedRequest.authorization}
                   </div>
                 )}
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-3">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-ink-3">
                   {focusedRequest.requested_by && <span>发起：{focusedRequest.requested_by}</span>}
                   <span>创建 <span className="font-mono zrcin-nums">{fmtTime(focusedRequest.created_at)}</span></span>
                   {focusedRequest.detail_requested && <span>已请求明细</span>}
@@ -322,7 +322,7 @@ export function Access({ inbox }: {
             <Badge size="sm" variant={pending.length > 0 ? 'warning' : 'muted'}>
               <span className="zrcin-nums font-mono">{pending.length}</span>
             </Badge>
-            <span className="ml-auto text-[11px] leading-4 text-ink-3">
+            <span className="ml-auto text-meta leading-4 text-ink-3">
               需要扫码 / 验证码时，执行者会带着现场来申请
             </span>
           </div>
@@ -336,8 +336,8 @@ export function Access({ inbox }: {
             <div className="zrcin-panel flex items-start gap-3 rounded-xl px-4 py-5">
               <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" />
               <div className="min-w-0">
-                <p className="text-[13px] font-medium leading-5 text-ink">当前没有人工操作请求</p>
-                <p className="mt-0.5 text-[12px] leading-relaxed text-ink-2">
+                <p className="text-ui font-medium leading-5 text-ink">当前没有人工操作请求</p>
+                <p className="mt-0.5 text-caption leading-relaxed text-ink-2">
                   无需提前登录或准备材料，可以直接派发意图。
                 </p>
               </div>
@@ -357,7 +357,7 @@ export function Access({ inbox }: {
             </div>
           )}
           {completed && (
-            <p className="text-[11px] leading-4 text-ink-3">
+            <p className="text-meta leading-4 text-ink-3">
               人工回执已提交，等待原意图恢复，无需重复提交。
             </p>
           )}
@@ -375,7 +375,7 @@ export function Access({ inbox }: {
                 最近处理过的请求里，状态与处理记录不一致
               </span>
             }
-            extra={<span className="font-mono zrcin-nums text-[11px] text-ink-3">{recentOverlaps.length}</span>}
+            extra={<span className="font-mono zrcin-nums text-meta text-ink-3">{recentOverlaps.length}</span>}
           >
             <ul className="divide-y divide-hairline/70" role="list">
               {recentOverlaps.map((request) => {
@@ -431,7 +431,7 @@ export function Access({ inbox }: {
                     </Button>
                   ))}
                 </div>
-                <p className="text-[12px] leading-relaxed text-ink-3">
+                <p className="text-caption leading-relaxed text-ink-3">
                   {context ? '关联这次人工请求，操作完成后回到原意图。' : '可直接连接，也可等待执行者申请后再处理。'}
                 </p>
                 {mode === 'cdp' ? (
@@ -446,7 +446,7 @@ export function Access({ inbox }: {
                       disabled={!!busy}
                       value={cdp}
                       onChange={e => setCDP(e.target.value)}
-                      className="h-8 font-mono text-[12px]"
+                      className="h-8 font-mono text-caption"
                       inputMode="url"
                       autoComplete="url"
                       autoCapitalize="none"
@@ -463,7 +463,7 @@ export function Access({ inbox }: {
                       disabled={!!busy}
                       value={origin}
                       onChange={e => setOrigin(e.target.value)}
-                      className="h-8 font-mono text-[12px]"
+                      className="h-8 font-mono text-caption"
                       inputMode="url"
                       autoComplete="url"
                       autoCapitalize="none"
@@ -473,7 +473,7 @@ export function Access({ inbox }: {
                   </Field>
                 )}
                 <details className="rounded-lg border border-hairline bg-surface-2/40 p-3">
-                  <summary className="cursor-pointer select-none text-[12px] text-ink-2 hover:text-ink">
+                  <summary className="cursor-pointer select-none text-caption text-ink-2 hover:text-ink">
                     更多：命名或导入已有材料
                   </summary>
                   <div className="mt-3 space-y-3 border-t border-hairline pt-3">
@@ -483,7 +483,7 @@ export function Access({ inbox }: {
                         disabled={!!busy}
                         value={name}
                         onChange={e => setName(e.target.value)}
-                        className="h-8 text-[12px]"
+                        className="h-8 text-caption"
                         autoComplete="off"
                         autoCapitalize="none"
                         spellCheck={false}
@@ -495,7 +495,7 @@ export function Access({ inbox }: {
                         onValueChange={v => changeMode((v === USE_BROWSER ? 'cdp' : v) as Mode)}
                         disabled={!!busy}
                       >
-                        <SelectTrigger className="h-8 text-[12px]" aria-label="导入材料">
+                        <SelectTrigger className="h-8 text-caption" aria-label="导入材料">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -512,7 +512,7 @@ export function Access({ inbox }: {
                           type="file"
                           accept=".json,application/json"
                           disabled={!!busy}
-                          className="mb-2 block w-full rounded-lg border border-dashed border-hairline bg-surface-2/30 p-2.5 text-[12px] text-ink-2 file:mr-2 file:rounded file:border-0 file:bg-surface-2 file:px-2 file:py-1 file:text-[11px] file:text-ink-2"
+                          className="mb-2 block w-full rounded-lg border border-dashed border-hairline bg-surface-2/30 p-2.5 text-caption text-ink-2 file:mr-2 file:rounded file:border-0 file:bg-surface-2 file:px-2 file:py-1 file:text-meta file:text-ink-2"
                           onChange={e => readMaterial(e.target.files?.[0])}
                         />
                         <Textarea
@@ -520,13 +520,13 @@ export function Access({ inbox }: {
                           disabled={reading || !!busy}
                           aria-label="登录材料 JSON"
                           rows={6}
-                          className="font-mono text-[12px]"
+                          className="font-mono text-caption"
                           value={material}
                           onChange={e => setMaterial(e.target.value)}
                           placeholder={mode === 'state' ? '{"cookies":[],"origins":[]}' : '{"method":"GET","url":"https://app.example/me","headers":{"Authorization":"Bearer …"}}'}
                         />
                         {reading && (
-                          <p role="status" className="mt-2 text-[12px] text-ink-3">
+                          <p role="status" className="mt-2 text-caption text-ink-3">
                             正在读取文件…
                           </p>
                         )}
@@ -548,7 +548,7 @@ export function Access({ inbox }: {
             <Badge size="sm" variant="muted">
               <span className="zrcin-nums font-mono">{entries.length}</span>
             </Badge>
-            <span className="ml-auto text-[11px] leading-4 text-ink-3">
+            <span className="ml-auto text-meta leading-4 text-ink-3">
               多个浏览器可并行；相同站点不同账号需独立浏览器会话
             </span>
           </div>
@@ -593,7 +593,7 @@ export function Access({ inbox }: {
                   }
                 >
                   {(entry.url || entry.origin) && (
-                    <p className="zrcin-break mb-3 font-mono text-[11px] leading-4 text-ink-3">
+                    <p className="zrcin-break mb-3 font-mono text-meta leading-4 text-ink-3">
                       {entry.url || entry.origin}
                     </p>
                   )}
@@ -626,7 +626,7 @@ export function Access({ inbox }: {
                       </div>
                     </>
                   ) : (
-                    <p className="text-[12px] leading-relaxed text-ink-2">派发或续轮时提供给执行者。</p>
+                    <p className="text-caption leading-relaxed text-ink-2">派发或续轮时提供给执行者。</p>
                   )}
                 </Panel>
               ))}
@@ -637,19 +637,19 @@ export function Access({ inbox }: {
             // The last read page is a second confirmation surface for scanning
             // and captcha, but it is reference material: closed until asked for.
             <details className="zrcin-panel rounded-xl">
-              <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 px-4 py-3 text-[12px] text-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden [&[open]>svg]:rotate-180">
+              <summary className="flex cursor-pointer list-none flex-wrap items-center gap-2 px-4 py-3 text-caption text-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden [&[open]>svg]:rotate-180">
                 <Monitor className="h-4 w-4 shrink-0 text-ink-3" aria-hidden="true" />
                 <span className="zrcin-section-title">最近一次读取的浏览器页面</span>
                 <Badge size="sm" variant="info" className="ml-auto">已读取</Badge>
                 <ChevronDown className="h-4 w-4 shrink-0 text-ink-3 transition-transform" aria-hidden="true" />
               </summary>
-              <pre className="zrcin-inset zrcin-break max-h-48 overflow-auto whitespace-pre-wrap rounded-lg p-3 font-mono text-[11px] leading-relaxed text-ink-2">
+              <pre className="zrcin-inset zrcin-break max-h-48 overflow-auto whitespace-pre-wrap rounded-lg p-3 font-mono text-meta leading-relaxed text-ink-2">
                 {receipt}
               </pre>
             </details>
           )}
 
-          <p className="text-[11px] leading-relaxed text-ink-3">
+          <p className="text-meta leading-relaxed text-ink-3">
             多站点可共用一个浏览器。相同站点的不同账号需独立浏览器会话；使用外部 CDP 时分别启动独立用户目录与端口。标签页共享登录状态，不能用于隔离同站点账号。
           </p>
         </section>
@@ -687,10 +687,10 @@ function OperatorCard({ item, entries, disabled, onPrepare, onComplete }: { item
           : <StatusIndicator compact status="pending" label="等待人工" className="ml-auto" />}
       </header>
       <div className="space-y-3 p-4">
-        <p className="whitespace-pre-wrap text-[13px] leading-relaxed text-ink-2">{item.request.request}</p>
+        <p className="whitespace-pre-wrap text-ui leading-relaxed text-ink-2">{item.request.request}</p>
         <div className="space-y-1">
           {linked.map(entry => (
-            <p key={entry.id} className="zrcin-break font-mono text-[11px] leading-4 text-ink-3">
+            <p key={entry.id} className="zrcin-break font-mono text-meta leading-4 text-ink-3">
               {entry.name}{entry.url ? ` · ${entry.url}` : ''}
             </p>
           ))}
@@ -713,9 +713,9 @@ function OperatorCard({ item, entries, disabled, onPrepare, onComplete }: { item
           placeholder={skipping ? '必填：无法完成的原因或仅测试未登录面的约束' : '可选：已扫码，可继续操作'}
           value={response}
           onChange={e => setResponse(e.target.value)}
-          className="text-[12px]"
+          className="text-caption"
         />
-        {error && <p className="text-[12px] leading-relaxed text-destructive">{error}</p>}
+        {error && <p className="text-caption leading-relaxed text-destructive">{error}</p>}
         <div className="flex flex-wrap gap-2">
           <Button size="sm" disabled={disabled || (skipping && !response.trim())} onClick={complete} loading={busy} loadingLabel="提交中…">
             {!skipping ? <Check className="h-3.5 w-3.5" aria-hidden="true" /> : null}
@@ -727,7 +727,7 @@ function OperatorCard({ item, entries, disabled, onPrepare, onComplete }: { item
           </Button>
         </div>
         {item.request.kind !== 'waf' && (
-          <p className="text-[11px] leading-relaxed text-ink-3">提交时自动归还你领取的关联浏览器；执行者继续后核对登录状态。</p>
+          <p className="text-meta leading-relaxed text-ink-3">提交时自动归还你领取的关联浏览器；执行者继续后核对登录状态。</p>
         )}
       </div>
     </article>

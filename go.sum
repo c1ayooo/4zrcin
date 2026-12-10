@@ -216,6 +216,7 @@ github.com/c1ayooo/ioa v0.1.2-0.20261114095210-c8126691b2f2 h1:SW5yoDgp3uU6pgfp/
 github.com/c1ayooo/ioa v0.1.2-0.20261114095210-c8126691b2f2/go.mod h1:IqHyULc67RKEmr9qsyPpJzgSGJRK8JeRXXXVthQu5Z8=
 github.com/c1ayooo/katana v1.6.2-0.20260914161750-0811dfe2d87c h1:VrjStSkrQ7TwVeQTVEhuoknmj6bOIfPWOJ8mO4fRkwQ=
 github.com/c1ayooo/katana v1.6.2-0.20260914161750-0811dfe2d87c/go.mod h1:WoUoGQxtclK4GGIrbxbKxL8MQcRYbwKLHT0y9gLQDMI=
+github.com/c1ayooo/libcstx/go v0.4.2-0.20260915062605-a4bd085cbb12/go.mod h1:NckMfaO1f60buIRJKrbWBF4m8qMbJDZtVazvpOY4thE=
 github.com/c1ayooo/logs v0.0.0-20260624034259-9aaea4aa52cc h1:UvVKu92ysKb+7wu3LLZR3JwvV34LkPpsI+PH6VrdJHA=
 github.com/c1ayooo/logs v0.0.0-20260624034259-9aaea4aa52cc/go.mod h1:VrXmYPbNN5AVoo1sc5aeyPVBYqubMdb3KO/tn5rRZpo=
 github.com/c1ayooo/native v1.11.1-native.1 h1:mGP/rwc3x3p+HWXqsn4kCgrQ7JMjYaAEW3b+L1k5IHA=

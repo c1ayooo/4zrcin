@@ -146,7 +146,7 @@ export function GraphTimeline({
       </div>
       {usable ? (
           <div className="zrcin-graph-timeline-track grid min-w-0 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-2.5">
-            <span className="zrcin-graph-timeline-endpoint zrcin-nums whitespace-nowrap font-mono text-[11px] text-ink-3">{firstLabel}</span>
+            <span className="zrcin-graph-timeline-endpoint zrcin-nums whitespace-nowrap font-mono text-meta text-ink-3">{firstLabel}</span>
             <input
               type="range"
               min={0}
@@ -162,7 +162,7 @@ export function GraphTimeline({
               className="zrcin-graph-timeline-range block h-6 w-full min-w-0 cursor-pointer"
               style={{ '--timeline-progress': `${(value / last) * 100}%` } as CSSProperties}
             />
-            <span className="zrcin-graph-timeline-endpoint zrcin-nums whitespace-nowrap font-mono text-[11px] text-ink-3">{lastLabel}</span>
+            <span className="zrcin-graph-timeline-endpoint zrcin-nums whitespace-nowrap font-mono text-meta text-ink-3">{lastLabel}</span>
           </div>
         ) : (
           <p className="zrcin-graph-timeline-track text-caption text-ink-3">

@@ -191,6 +191,8 @@ test('no floating card paints a decorative gradient', async () => {
     assert.match(rule![1], /background:\s*var\(--card\)/, `${name} is plain card`)
     assert.doesNotMatch(rule![1], /gradient/, `${name} has no gradient`)
   }
+  const metricCard = /\.zrcin-metric-cards > \*\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
+  assert.match(metricCard, /border-radius:\s*0/, 'metric cards use the FORGE square frame')
   assert.doesNotMatch(css, /\.zrcin-rail-brand\s*\{/, 'the brand strip no longer paints a radial wash')
   assert.doesNotMatch(css, /\.zrcin-project-card\s*\{/, 'the project card no longer paints a gradient')
   assert.doesNotMatch(css, /--zrcin-float-surface/, 'the gradient token is gone')

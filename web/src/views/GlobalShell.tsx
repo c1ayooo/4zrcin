@@ -116,12 +116,12 @@ export function GlobalShell() {
         <Button variant="outline" className="h-auto w-full justify-start gap-2 px-2.5 py-2 text-left" aria-label={`进入项目 · ${entryProject.name}`} title={entryProject.name} onClick={() => gotoProject(entryProject.id)}>
           <Waypoints aria-hidden="true" className="size-4 shrink-0 text-ink-3" />
           <span className="grid min-w-0 flex-1">
-            <span className="text-[11px] text-ink-3">进入项目</span>
+            <span className="text-meta text-ink-3">进入项目</span>
             <span className="truncate text-caption">{entryProject.name}</span>
           </span>
           <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0 text-ink-3" />
         </Button>
-      ) : <div className="px-1 py-1 text-[12px] text-ink-3">还没有项目</div>}>
+      ) : <div className="px-1 py-1 text-caption text-ink-3">还没有项目</div>}>
         <nav aria-label="全局导航" className="min-h-0 flex-1 space-y-1 overflow-y-auto px-3 pb-4">
           {GLOBAL_NAV.map((item) => (
             <SideNav

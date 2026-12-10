@@ -217,7 +217,7 @@ export function Overview({
       // are dots, not three hairlines, so it reads as one quiet group.
       meta={
         <>
-          <span className="text-[11px] text-ink-3">
+          <span className="text-meta text-ink-3">
             快照 <span className="font-mono zrcin-nums">{board ? fmtTime(board.generated_at) : '—'}</span>
           </span>
           <MetaDot />
@@ -225,13 +225,13 @@ export function Overview({
               the tree is the working view, the force layout is kept for the one
               thing a tree cannot show. No verdict depends on either. */}
           <span
-            className="text-[11px] text-ink-3"
+            className="text-meta text-ink-3"
             title="链路树是主视图：读一条依赖顺序用它。力导向保留只为看一眼整体形状、孤岛和离群点，节点一多就难读；砍掉它不丢任何结论，只丢这一眼。"
           >
             图谱 链路树为主
           </span>
           <MetaDot />
-          <span className="text-[11px] text-ink-3" title="项目全部模型调用合计（含裁判），模型上报">
+          <span className="text-meta text-ink-3" title="项目全部模型调用合计（含裁判），模型上报">
             Token 合计 <span className="font-mono zrcin-nums">{usageBreakdownView(usage.data).all.text}</span>
           </span>
         </>
@@ -255,7 +255,7 @@ export function Overview({
             )}
             {stopped && (
               <Callout tone="warning">
-                <div className="flex flex-wrap items-center gap-2 text-[12px] leading-relaxed">
+                <div className="flex flex-wrap items-center gap-2 text-caption leading-relaxed">
                   <span className="min-w-0">
                     已停放：{stopped.title}，已移出工作视图；需要时可重开或重试。
                   </span>
@@ -400,14 +400,14 @@ export function Overview({
               <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
                 <ScrollText className="h-4 w-4 shrink-0 text-ink-3" />
                 <span className="zrcin-section-title">运行与投递诊断</span>
-                <span className="hidden text-[11px] text-ink-3 sm:inline">交接告警 · 模型 / 宿主 / 投递积压</span>
+                <span className="hidden text-meta text-ink-3 sm:inline">交接告警 · 模型 / 宿主 / 投递积压</span>
                 <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-ink-3 transition-transform" />
               </summary>
               <div className="space-y-4 border-t border-hairline p-4">
                 <details className="zrcin-inset rounded-lg" data-testid="overview-brief">
-                  <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-[12px] font-medium text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden [&[open]>svg]:rotate-180">
+                  <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-caption font-medium text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden [&[open]>svg]:rotate-180">
                     <ScrollText className="h-3.5 w-3.5 text-ink-3" aria-hidden="true" /> 项目简报
-                    <span className="ml-auto text-[11px] font-normal text-ink-3">当前口径，可动态补充</span>
+                    <span className="ml-auto text-meta font-normal text-ink-3">当前口径，可动态补充</span>
                   </summary>
                   <p className="zrcin-break max-h-48 overflow-y-auto whitespace-pre-wrap px-3 pb-3 text-ui leading-relaxed text-ink-2">
                     {scope}
@@ -427,14 +427,14 @@ export function Overview({
                         最近 <span className="font-mono zrcin-nums">{board.handoff_warnings!.length}</span> 个历史 run 有非致命告警（已带入下一轮提示词）
                       </div>
                       {board.handoff_warnings!.slice(0, 3).map((w) => (
-                        <div key={w.run} className="zrcin-break text-[11px] leading-relaxed text-ink-2">
+                        <div key={w.run} className="zrcin-break text-meta leading-relaxed text-ink-2">
                           <span className="font-mono">{w.run}</span>
                           {w.intent_id ? ` · ${w.intent_id}` : ''}：{w.warnings[0] ?? ''}
                           {w.warnings.length > 1 ? `（共 ${w.warnings.length} 条）` : ''}
                         </div>
                       ))}
                       {board.handoff_warnings!.length > 3 && (
-                        <div className="text-[11px] text-ink-3">…更多见「运行」页每条 run 的告警列表</div>
+                        <div className="text-meta text-ink-3">…更多见「运行」页每条 run 的告警列表</div>
                       )}
                     </div>
                   </Callout>
@@ -446,7 +446,7 @@ export function Overview({
                         最近 <span className="font-mono zrcin-nums">{board.ingest_pending!.length}</span> 个 run 已结束但交接入账未完成（修复不重跑执行者）
                       </div>
                       {board.ingest_pending!.slice(0, 3).map((w) => (
-                        <div key={w.run} className="zrcin-break text-[11px] leading-relaxed text-ink-2">
+                        <div key={w.run} className="zrcin-break text-meta leading-relaxed text-ink-2">
                           <span className="font-mono">{w.run}</span>
                           {w.intent_id ? ` · ${w.intent_id}` : ''}：已入账 {w.persisted}/{w.declared} 条
                           {w.pending?.[0]
@@ -457,7 +457,7 @@ export function Overview({
                         </div>
                       ))}
                       {board.ingest_pending!.length > 3 && (
-                        <div className="text-[11px] text-ink-3">…更多见「运行」页每条 run 的交接入账状态</div>
+                        <div className="text-meta text-ink-3">…更多见「运行」页每条 run 的交接入账状态</div>
                       )}
                     </div>
                   </Callout>
@@ -509,7 +509,7 @@ export function Overview({
 // ---- header + metric primitives -------------------------------------------
 
 function MetaDot() {
-  return <span aria-hidden="true" className="text-[11px] text-ink-3/40">·</span>
+  return <span aria-hidden="true" className="text-meta text-ink-3/40">·</span>
 }
 
 /**
@@ -525,7 +525,7 @@ function LiveMeta({ board }: { board?: BoardResponse }) {
   const live = isPhaseActive(phase)
   const label = live ? PHASE_LABEL[phase] ?? phase : phase === 'paused' ? '已暂停' : phase === 'blocked' ? '未就绪' : '空闲'
   return (
-    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-hairline bg-surface-1/70 px-2 py-0.5 text-[12px] leading-5 text-ink-2">
+    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-hairline bg-surface-1/70 px-2 py-0.5 text-caption leading-5 text-ink-2">
       <span
         className={cn(
           'h-1.5 w-1.5 shrink-0 rounded-full',
@@ -644,7 +644,7 @@ function ProjectStatusSection({
           {status.paused ? '暂停中' : waitingOperator ? '等待操作员' : '运行中'}
         </Badge>
         {status.reason && (
-          <span className="min-w-0 max-w-full truncate text-[11px] text-ink-3" title={status.reason}>
+          <span className="min-w-0 max-w-full truncate text-meta text-ink-3" title={status.reason}>
             {status.reason}
           </span>
         )}
@@ -652,7 +652,7 @@ function ProjectStatusSection({
           <button
             type="button"
             onClick={() => onNavigate?.('runs')}
-            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-destructive/30 bg-destructive/10 px-2 py-0.5 text-[11px] font-medium text-destructive transition-colors hover:bg-destructive/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            className="inline-flex shrink-0 items-center gap-1 rounded-full border border-destructive/30 bg-destructive/10 px-2 py-0.5 text-meta font-medium text-destructive transition-colors hover:bg-destructive/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
             title="去运行页查看失败的 run"
             data-testid="overview-failed-runs"
           >
@@ -660,9 +660,9 @@ function ProjectStatusSection({
             失败运行 <span className="font-mono zrcin-nums">{fmtInt(board.runs.failed)}</span>
           </button>
         )}
-        <span className="ml-auto flex items-center gap-2 text-[11px] text-ink-3">
+        <span className="ml-auto flex items-center gap-2 text-meta text-ink-3">
           目标进度
-          <span className="font-mono zrcin-nums text-[12px] font-semibold text-ink-2">
+          <span className="font-mono zrcin-nums text-caption font-semibold text-ink-2">
             {status.goalsMet}/{status.goalsTotal}
           </span>
           <Meter
@@ -677,13 +677,13 @@ function ProjectStatusSection({
       {status.notes.length > 0 ? (
         <ul className="space-y-1" data-testid="overview-status-notes">
           {status.notes.map((note) => (
-            <li key={note.code} className="text-[12px] leading-relaxed text-ink-2">
+            <li key={note.code} className="text-caption leading-relaxed text-ink-2">
               {note.text}
             </li>
           ))}
         </ul>
       ) : (
-        <p className="text-[12px] leading-relaxed text-ink-2" data-testid="overview-status-next">
+        <p className="text-caption leading-relaxed text-ink-2" data-testid="overview-status-next">
           {status.nextStep}
         </p>
       )}
@@ -742,7 +742,7 @@ function PendingSection({
     <section aria-label="待你处理" data-testid="overview-pending" className="flex shrink-0 flex-col gap-2">
       {inbox.error && (
         <Callout tone="warning" icon={<CircleAlert className="h-4 w-4" />}>
-          <span className="text-[12px] leading-relaxed" data-testid="overview-pending-error">
+          <span className="text-caption leading-relaxed" data-testid="overview-pending-error">
             待办读取失败：<span className="zrcin-break">{inbox.error}</span>
             {data ? '；下面是上次读到的结果，可能已经过期。' : '；还没有成功读到过待办，这不等于没有待办。'}
           </span>
@@ -763,11 +763,11 @@ function PendingSection({
       {data && !actionable && !inbox.error && (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-hairline bg-surface-2/30 px-4 py-2.5">
           <Inbox className="h-4 w-4 shrink-0 text-ink-3" aria-hidden="true" />
-          <span className="text-[12px] font-medium text-ink-2">待你处理</span>
-          <span className="text-[12px] text-ink-3">
+          <span className="text-caption font-medium text-ink-2">待你处理</span>
+          <span className="text-caption text-ink-3">
             没有待办：授权请求、交接、失效的验收回执和运行告警都是空的。
           </span>
-          <span className="ml-auto text-[11px] text-ink-3">{guardrailNote(data)}</span>
+          <span className="ml-auto text-meta text-ink-3">{guardrailNote(data)}</span>
         </div>
       )}
       {!data && inbox.loading && <SkeletonCard />}
@@ -812,30 +812,30 @@ function CommanderStrip({ board, onNavigate }: { board: BoardResponse; onNavigat
       aria-label="指挥官状态"
     >
       <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', dot)} aria-hidden="true" />
-      <span className="shrink-0 text-[12px] font-medium text-ink">指挥官</span>
-      <span className="shrink-0 text-[11px] text-ink-3">{PHASE_LABEL[phase] ?? phase}</span>
+      <span className="shrink-0 text-caption font-medium text-ink">指挥官</span>
+      <span className="shrink-0 text-meta text-ink-3">{PHASE_LABEL[phase] ?? phase}</span>
       {!dec?.enabled ? (
-        <span className="min-w-0 flex-1 truncate text-[12px] text-ink-2">
+        <span className="min-w-0 flex-1 truncate text-caption text-ink-2">
           未启用：没有配置模型端点 / Key，决策循环不会跑
         </span>
       ) : (
-        <span className="min-w-0 flex-1 truncate text-[12px] text-ink-2" title={detail}>{detail}</span>
+        <span className="min-w-0 flex-1 truncate text-caption text-ink-2" title={detail}>{detail}</span>
       )}
       {deadline && (
         <span
-          className={cn('shrink-0 text-[11px] zrcin-nums', deadline.overdue ? 'text-warning' : 'text-ink-3')}
+          className={cn('shrink-0 text-meta zrcin-nums', deadline.overdue ? 'text-warning' : 'text-ink-3')}
           title={dec?.deadline?.note ? `指挥官自设截止时间，备注：${dec.deadline.note}` : '指挥官自设截止时间'}
           data-testid="overview-commander-deadline"
         >
           {deadline.text}
         </span>
       )}
-      {active && since > 0 && <span className="shrink-0 font-mono text-[11px] zrcin-nums text-ink-3">{elapsed}s</span>}
+      {active && since > 0 && <span className="shrink-0 font-mono text-meta zrcin-nums text-ink-3">{elapsed}s</span>}
       {dec?.enabled && (
-        <span className="shrink-0 font-mono text-[11px] zrcin-nums text-ink-3">{fmtInt(dec.rounds)} 轮</span>
+        <span className="shrink-0 font-mono text-meta zrcin-nums text-ink-3">{fmtInt(dec.rounds)} 轮</span>
       )}
       {dec?.last_error && (
-        <span className="w-full min-w-0 truncate text-[11px] text-destructive" title={dec.last_error}>
+        <span className="w-full min-w-0 truncate text-meta text-destructive" title={dec.last_error}>
           上一轮出错：{dec.last_error}
         </span>
       )}
@@ -921,7 +921,7 @@ function ExecutorPanel({
         extra={
           <button
             type="button"
-            className="rounded px-1 text-[11px] font-medium text-primary transition-colors hover:text-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+            className="rounded px-1 text-meta font-medium text-primary transition-colors hover:text-primary/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
             onClick={() => onNavigate?.('runs')}
           >
             全部
@@ -941,7 +941,7 @@ function ExecutorPanel({
           />
         ) : (
           <div className="@container">
-            <table className="w-full text-left text-[11px]">
+            <table className="w-full text-left text-meta">
               <caption className="sr-only">最近运行：run、状态、节点、token</caption>
               <thead className="text-ink-3">
                 <tr>
@@ -986,7 +986,7 @@ function ExecutorPanel({
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-hairline pt-3">
-        <span className="text-[11px] text-ink-3">节点</span>
+        <span className="text-meta text-ink-3">节点</span>
         {bound.length === 0 ? (
           <Badge size="sm" variant="warning">
             未绑定
@@ -1024,10 +1024,10 @@ function RunningRow({ item }: { item: BoardItem }) {
     <div className="zrcin-inset rounded-lg px-2.5 py-2">
       <div className="flex items-center gap-2">
         <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', hot ? 'bg-warning' : 'bg-success')} />
-        <span className="min-w-0 flex-1 truncate text-[12px] text-ink" title={item.title}>
+        <span className="min-w-0 flex-1 truncate text-caption text-ink" title={item.title}>
           {item.title}
         </span>
-        <span className={cn('shrink-0 font-mono text-[11px] zrcin-nums', hot ? 'text-warning' : 'text-ink-3')}>
+        <span className={cn('shrink-0 font-mono text-meta zrcin-nums', hot ? 'text-warning' : 'text-ink-3')}>
           {fmtSpan(idle)} · {fmtInt(events)} ev
         </span>
         {(item.pulse?.tool_failures ?? 0) > 0 && (
@@ -1045,7 +1045,7 @@ function RunningRow({ item }: { item: BoardItem }) {
             className="h-1"
             aria-label="这一轮的上下文压力"
           />
-          <span className="shrink-0 font-mono text-[11px] zrcin-nums text-ink-3">{Math.round(pressure * 100)}%</span>
+          <span className="shrink-0 font-mono text-meta zrcin-nums text-ink-3">{Math.round(pressure * 100)}%</span>
         </div>
       )}
     </div>
@@ -1149,7 +1149,7 @@ function GuardPanel({
             const activity = signal.turn_ended ? '已收到回合结束回执'
               : signal.open_tools ? `${signal.open_tools} 个工具调用待回执` : 'harness 活动未知'
             return (
-              <div key={signal.intent_id} className="py-1 text-[11px]">
+              <div key={signal.intent_id} className="py-1 text-meta">
                 <div className="font-medium text-ink">{intent?.title ?? signal.intent_id}</div>
                 <div className="text-ink-2">{host} · {activity} · {fmtInt(signal.facts)} 条账本事实
                   {intent?.pulse && <> · 静默 {fmtSpan(intent.pulse.idle_seconds)}</>}
@@ -1162,10 +1162,10 @@ function GuardPanel({
 
       {quiet.length > 0 && (
         <Callout tone="warning" className="mt-3" icon={<CircleAlert className="h-4 w-4" />}>
-          <div className="text-[12px] font-semibold text-ink">有 run 长时间没有事件</div>
+          <div className="text-caption font-semibold text-ink">有 run 长时间没有事件</div>
           <div className="mt-1 space-y-0.5">
             {quiet.slice(0, 2).map((it) => (
-              <div key={it.id} className="truncate text-[11px]">
+              <div key={it.id} className="truncate text-meta">
                 {it.title} · 静默 {fmtSpan(it.pulse?.idle_seconds ?? 0)}
               </div>
             ))}
@@ -1177,7 +1177,7 @@ function GuardPanel({
         <SubSection label="重派未成功">
           <div className="divide-y divide-hairline/70">
             {dispositions.map((r) => (
-              <div key={r.run_id} className="py-1.5 text-[11px]">
+              <div key={r.run_id} className="py-1.5 text-meta">
                 <div>{r.disposition?.state === 'failed' ? '重派启动失败' : '跳过重派'} · {runLink(r.run_id)}</div>
                 <div className="text-ink-2">{r.disposition?.reason ?? r.reason}</div>
               </div>
@@ -1190,7 +1190,7 @@ function GuardPanel({
         <SubSection label="最近取消">
           <div className="divide-y divide-hairline/70">
             {canceled.map(({ run }) => (
-              <div key={run.id} className="flex items-center gap-2 py-1.5 text-[11px]">
+              <div key={run.id} className="flex items-center gap-2 py-1.5 text-meta">
                 <span className="shrink-0 font-mono zrcin-nums text-ink-3">{run.id.slice(-6)}</span>
                 <span className="min-w-0 flex-1 truncate text-ink-2" title={run.exit_reason}>
                   {run.exit_reason || '运行守卫超时'}
@@ -1208,7 +1208,7 @@ function GuardPanel({
         <SubSection label="最近重派">
           <div className="divide-y divide-hairline/70">
             {redispatched.map(({ run, successor }) => (
-              <div key={`${run.id}:${successor.id}`} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 py-1.5 text-[11px]">
+              <div key={`${run.id}:${successor.id}`} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 py-1.5 text-meta">
                 <span className="shrink-0 font-mono zrcin-nums text-ink-3">{run.id.slice(-6)}</span>
                 <span className="shrink-0 text-ink-3">→</span>
                 <span className="min-w-0 flex-1 truncate font-mono text-ink-2" title={successor.id}>{successor.id.slice(-6)}</span>
@@ -1221,7 +1221,7 @@ function GuardPanel({
         </SubSection>
       )}
 
-      <p className="mt-3 text-[11px] leading-relaxed text-ink-3">
+      <p className="mt-3 text-meta leading-relaxed text-ink-3">
         心跳/唤醒让指挥官持续跑（只有唤醒才调模型）；运行守卫超时后自动重派该意图，最多 3 次；巡检本身不调模型。
       </p>
       <div className="mt-2">
@@ -1297,11 +1297,11 @@ function GoalsPanel({
                 <div className="min-w-0 flex-1">
                   <div className="line-clamp-2 text-ui leading-relaxed text-ink">{g.statement}</div>
                   {g.start && (
-                    <div className="mt-1 line-clamp-2 text-[11px] leading-relaxed text-ink-3" title={g.start}>起点：{g.start}</div>
+                    <div className="mt-1 line-clamp-2 text-meta leading-relaxed text-ink-3" title={g.start}>起点：{g.start}</div>
                   )}
                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
                     <StatusIndicator compact status={!g.closed && g.met ? 'success' : 'idle'} label={g.closed ? '已关闭' : g.met ? '已达成' : '未达成'} />
-                    <span className="zrcin-break font-mono text-[11px] text-ink-3">{g.id}</span>
+                    <span className="zrcin-break font-mono text-meta text-ink-3">{g.id}</span>
                   </div>
                   {/* A sealed goal carries its own argument: why, on which facts,
                       and when. Old seals predate those fields, say so instead of
@@ -1309,13 +1309,13 @@ function GoalsPanel({
                   {g.met && (
                     <div className="mt-1.5 space-y-1">
                       {g.note ? (
-                        <div className="line-clamp-2 text-[12px] leading-relaxed text-ink-2" title={g.note}>
+                        <div className="line-clamp-2 text-caption leading-relaxed text-ink-2" title={g.note}>
                           为什么达成：{g.note}
                         </div>
                       ) : (
-                        <div className="text-[11px] italic text-ink-3">盖章时未记录理由（旧数据）</div>
+                        <div className="text-meta italic text-ink-3">盖章时未记录理由（旧数据）</div>
                       )}
-                      <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-3">
+                      <div className="flex flex-wrap items-center gap-1.5 text-meta text-ink-3">
                         <span>依据</span>
                         {g.from && g.from.length > 0 ? (
                           // 依据是事实 id：给了跨页回调就变成图谱入口（f:<id>），
@@ -1327,7 +1327,7 @@ function GoalsPanel({
                                 type="button"
                                 data-testid="overview-goal-fact"
                                 onClick={() => onOpenNode(`f:${fid}`)}
-                                className="rounded border border-hairline bg-surface-2 px-1.5 py-0.5 font-mono text-[11px] leading-4 text-ink-2 transition-colors hover:border-primary/40 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                                className="rounded border border-hairline bg-surface-2 px-1.5 py-0.5 font-mono text-meta leading-4 text-ink-2 transition-colors hover:border-primary/40 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                                 title={`在图谱中打开事实 ${fid}`}
                               >
                                 {fid}
@@ -1344,7 +1344,7 @@ function GoalsPanel({
                             ),
                           )
                         ) : g.evidence_id ? (
-                          <span className="font-mono text-[11px]" title="旧数据：只记录了证据 id">
+                          <span className="font-mono text-meta" title="旧数据：只记录了证据 id">
                             证据 {g.evidence_id}
                           </span>
                         ) : (
@@ -1352,7 +1352,7 @@ function GoalsPanel({
                         )}
                       </div>
                       {g.completed_at && (
-                        <div className="text-[11px] text-ink-3">
+                        <div className="text-meta text-ink-3">
                           达成于 <span className="font-mono zrcin-nums">{fmtTime(g.completed_at)}</span>
                         </div>
                       )}
@@ -1362,7 +1362,7 @@ function GoalsPanel({
                       {g.receipt_stale && (
                         <div
                           data-testid="overview-goal-receipt-stale"
-                          className="mt-1.5 rounded-lg border border-warning/25 bg-warning/[0.07] px-2.5 py-2 text-[12px] leading-relaxed text-ink-2"
+                          className="mt-1.5 rounded-lg border border-warning/25 bg-warning/[0.07] px-2.5 py-2 text-caption leading-relaxed text-ink-2"
                           title="目标仍记为已达成；历史完成证明保留，需要重新判断依据是否还成立"
                         >
                           <div className="font-medium text-warning">收据过时：所依据事实已更新，需重新判断（历史完成证明保留）</div>
@@ -1375,13 +1375,13 @@ function GoalsPanel({
                                     key={fid}
                                     type="button"
                                     onClick={() => onOpenNode(`f:${fid}`)}
-                                    className="rounded border border-warning/30 bg-card/60 px-1.5 py-0.5 font-mono text-[11px] leading-4 text-ink-2 transition-colors hover:border-warning/60 hover:text-warning focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                                    className="rounded border border-warning/30 bg-card/60 px-1.5 py-0.5 font-mono text-meta leading-4 text-ink-2 transition-colors hover:border-warning/60 hover:text-warning focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                                     title={`在图谱中打开事实 ${fid}`}
                                   >
                                     {fid}
                                   </button>
                                 ) : (
-                                  <span key={fid} className="font-mono text-[11px]">
+                                  <span key={fid} className="font-mono text-meta">
                                     {fid}
                                   </span>
                                 ),
@@ -1478,7 +1478,7 @@ function FrontierPanel({
                 // with `shrink-0` left the title 83px in the 330px pane, so
                 // 「整理本轮原始证据」 printed as 「整理本轮原…」 even at 1280.
                 <div className="min-w-0">
-                  <div className="truncate text-[12px] text-ink" title={item.title}>
+                  <div className="truncate text-caption text-ink" title={item.title}>
                     {item.title}
                   </div>
                 </div>
@@ -1534,7 +1534,7 @@ function FrontierPanel({
       ) : (
         <ul className="divide-y divide-hairline/70">
           {activeItems.length > 0 && blocked === 0 && (
-            <li className="px-3 py-2 text-[11px] text-ink-3" data-testid="overview-no-blockers">
+            <li className="px-3 py-2 text-meta text-ink-3" data-testid="overview-no-blockers">
               当前列表没有不可起跑的意图。
             </li>
           )}
@@ -1555,7 +1555,7 @@ function FrontierPanel({
                     ))}
                   </div>
                 )}
-                <div className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 text-[11px] text-ink-3">
+                <div className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 text-meta text-ink-3">
                   {f.last_stop && <span>上轮 {f.last_stop}</span>}
                   {f.last_declared !== undefined && <span>声明 {f.last_declared}</span>}
                   {changedText && <span className="text-warning">{changedText}</span>}
@@ -1563,12 +1563,12 @@ function FrontierPanel({
                     ? <span className="text-caution">挂载事实失效：{f.blocked_on.join('、')}</span> : null}
                 </div>
                 {!!f.no_evidence_facts?.length && (
-                  <div className="mt-1 text-[11px] leading-relaxed text-ink-3">
+                  <div className="mt-1 text-meta leading-relaxed text-ink-3">
                     无原始证据：{f.no_evidence_facts.join('、')}（仅标注，不拦派发）
                   </div>
                 )}
                 {!!f.premise_issues?.length && (
-                  <div className="mt-1 space-y-0.5 text-[11px] leading-relaxed text-caution">
+                  <div className="mt-1 space-y-0.5 text-meta leading-relaxed text-caution">
                     {f.premise_issues.map(({ fact_id, reason }) => (
                       <div key={fact_id} className="break-words">
                         <span className="font-mono">{fact_id}</span> · {reason}
@@ -1654,7 +1654,7 @@ function FactsDisclosure({
       <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
         <Network className="h-4 w-4 shrink-0 text-ink-3" aria-hidden="true" />
         <span className="zrcin-section-title">最近事实</span>
-        <span className="zrcin-nums font-mono text-[11px] text-ink-3">{items.length}</span>
+        <span className="zrcin-nums font-mono text-meta text-ink-3">{items.length}</span>
         <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-ink-3 transition-transform" />
       </summary>
       <div className="max-h-[320px] overflow-y-auto border-t border-hairline">
@@ -1675,7 +1675,7 @@ function FactsDisclosure({
               const body = (
                 <div className="min-w-0">
                   <div className="truncate text-ui text-ink">{f.title}</div>
-                  <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-ink-3">
+                  <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-meta text-ink-3">
                     <span className="zrcin-break font-mono">{f.id}</span>
                     <span>证据 {f.evidence ?? 0}</span>
                     {f.origin && (
@@ -1782,7 +1782,7 @@ function BriefingBar({ board }: { board: BoardResponse }) {
   return (
     <div className="zrcin-inset shrink-0 rounded-lg">
       <div className="flex flex-wrap items-center gap-2 px-3 py-2">
-        <span className="flex items-center gap-1.5 text-[12px] font-medium text-ink">
+        <span className="flex items-center gap-1.5 text-caption font-medium text-ink">
           <ScrollText className="h-3.5 w-3.5 text-ink-3" /> 作战简报
         </span>
         <Badge
@@ -1793,17 +1793,17 @@ function BriefingBar({ board }: { board: BoardResponse }) {
         >
           摘要 {digest ? digest.slice(0, 8) : '—'}
         </Badge>
-        <span className="text-[11px] text-ink-3">{verdict}</span>
+        <span className="text-meta text-ink-3">{verdict}</span>
         <Button size="xs" variant="ghost" className="ml-auto" onClick={() => setOpen((v) => !v)}>
           {open ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
           {open ? '收起' : '展开'}
         </Button>
       </div>
 
-      <div className="zrcin-break px-3 pb-2.5 text-[12px] leading-relaxed text-ink-2">{parts.join(' · ')}</div>
+      <div className="zrcin-break px-3 pb-2.5 text-caption leading-relaxed text-ink-2">{parts.join(' · ')}</div>
 
       {open && (
-        <div className="grid gap-x-5 gap-y-3 border-t border-hairline px-3 py-3 text-[11px] xl:grid-cols-2">
+        <div className="grid gap-x-5 gap-y-3 border-t border-hairline px-3 py-3 text-meta xl:grid-cols-2">
           <BriefGroup label="挂载事实失效" empty="没有挂载事实失效的意图">
             {blocked.map((f) => (
               <div key={f.id} className="truncate" title={f.title}>
@@ -1881,17 +1881,17 @@ function Onboarding({
   onNavigate?: (view: string) => void
 }) {
   return (
-    <Panel title="从这里开始" extra={<span className="text-[11px] text-ink-3">三步进入作战状态</span>}>
+    <Panel title="从这里开始" extra={<span className="text-meta text-ink-3">三步进入作战状态</span>}>
       <div className="grid gap-6 md:grid-cols-3">
         <div className="min-w-0 space-y-2.5">
-          <div className="flex items-center gap-2 text-[13px] font-semibold text-ink">
-            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary/12 font-mono text-[11px] zrcin-nums text-primary">1</span>
+          <div className="flex items-center gap-2 text-ui font-semibold text-ink">
+            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary/12 font-mono text-meta zrcin-nums text-primary">1</span>
             写项目简报
           </div>
-          <p className="text-[12px] leading-relaxed text-ink-2">
+          <p className="text-caption leading-relaxed text-ink-2">
             目标与起点、已知资产、时间窗口与禁止动作。简报和内置约束会原样进入每次派发和决策：测试中新增或移除的资产，直接用「会话」页补充，不必回来改这里。
           </p>
-          <div className="zrcin-inset zrcin-break rounded-lg px-2.5 py-2 font-mono text-[11px] leading-relaxed text-ink-3">
+          <div className="zrcin-inset zrcin-break rounded-lg px-2.5 py-2 font-mono text-meta leading-relaxed text-ink-3">
             {scope || '未指定'}
           </div>
           <Button size="xs" variant="ghost" onClick={() => window.location.assign('/g/?view=projects')}>
@@ -1899,11 +1899,11 @@ function Onboarding({
           </Button>
         </div>
         <div className="min-w-0 space-y-2.5">
-          <div className="flex items-center gap-2 text-[13px] font-semibold text-ink">
-            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary/12 font-mono text-[11px] zrcin-nums text-primary">2</span>
+          <div className="flex items-center gap-2 text-ui font-semibold text-ink">
+            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary/12 font-mono text-meta zrcin-nums text-primary">2</span>
             目标（可先不定）
           </div>
-          <p className="text-[12px] leading-relaxed text-ink-2">
+          <p className="text-caption leading-relaxed text-ink-2">
             可以先不写目标：开跑后指挥官会按项目简报推进；目标由你在新建项目或「新建目标」里定义（起点 + 终点），达成必须挂真实证据。
           </p>
           <Button size="xs" variant="outline" onClick={onNewGoal}>
@@ -1911,11 +1911,11 @@ function Onboarding({
           </Button>
         </div>
         <div className="min-w-0 space-y-2.5">
-          <div className="flex items-center gap-2 text-[13px] font-semibold text-ink">
-            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary/12 font-mono text-[11px] zrcin-nums text-primary">3</span>
+          <div className="flex items-center gap-2 text-ui font-semibold text-ink">
+            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary/12 font-mono text-meta zrcin-nums text-primary">3</span>
             执行节点
           </div>
-          <p className="text-[12px] leading-relaxed text-ink-2">
+          <p className="text-caption leading-relaxed text-ink-2">
             默认使用本机 scan；可在「执行」页启用同一个 Hub 的其他 scan，设置项目默认节点或派发时指定节点。
           </p>
           <div className="flex flex-wrap gap-1">
@@ -1935,7 +1935,7 @@ function Onboarding({
           </Button>
         </div>
       </div>
-      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-hairline pt-4 text-[12px] text-ink-2">
+      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-hairline pt-4 text-caption text-ink-2">
         <Play className="h-3.5 w-3.5 text-ink-3" />
         写清项目简报（起点）、启用执行节点就能开跑；终点由你在新建项目或「新建目标」里定义。
         <Button
@@ -1956,7 +1956,7 @@ function Onboarding({
           开始运行
         </Button>
       </div>
-      <div className="mt-2 text-[11px] text-ink-3">
+      <div className="mt-2 text-meta text-ink-3">
         项目：{project?.name ?? '—'} · ID <span className="zrcin-break font-mono">{project?.id ?? '—'}</span>
       </div>
     </Panel>
@@ -1969,9 +1969,9 @@ function Onboarding({
 function Row({ label, value }: { label: string; value: React.ReactNode }) {
   return (
     <div className="min-w-0">
-      <div className="text-[11px] leading-4 text-ink-3">{label}</div>
+      <div className="text-meta leading-4 text-ink-3">{label}</div>
       <div
-        className="truncate font-mono text-[12px] leading-5 zrcin-nums text-ink-2"
+        className="truncate font-mono text-caption leading-5 zrcin-nums text-ink-2"
         title={typeof value === 'string' ? value : undefined}
       >
         {value}
@@ -1994,7 +1994,7 @@ function SubSection({
   return (
     <div className="mt-3 border-t border-hairline pt-3">
       <div className="mb-2 flex items-center gap-2">
-        <span className="text-[11px] font-medium text-ink-3">{label}</span>
+        <span className="text-meta font-medium text-ink-3">{label}</span>
         {extra && <span className="ml-auto">{extra}</span>}
       </div>
       {children}

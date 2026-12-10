@@ -22,13 +22,13 @@ const buttonVariants = cva(
         soft: 'bg-primary/12 text-primary hover:bg-primary/18',
       },
       size: {
-        default: 'h-[var(--zrcin-control,36px)] gap-2 px-3.5 py-2',
-        sm: 'h-[var(--zrcin-control-sm,32px)] gap-1.5 rounded-md px-3 text-ui',
+        default: 'h-[var(--zrcin-control,36px)] gap-2 px-[var(--zrcin-control-pad,12px)] py-1.5',
+        sm: 'h-[var(--zrcin-control-sm,32px)] gap-1.5 rounded-md px-[var(--zrcin-control-pad-sm,8px)] py-1 text-ui',
         // Dense micro-action (rail/toolbar rows): shorter than `sm`, 11px text.
         // Replaces the hand-rolled `h-6 px-2 text-meta` buttons in SessionList
         // /App that had no matching Button size.
         xs: 'h-[calc(var(--zrcin-control,36px)-12px)] gap-1 rounded px-2 text-meta',
-        lg: 'h-[calc(var(--zrcin-control,36px)+8px)] gap-2 rounded-lg px-5',
+        lg: 'h-[calc(var(--zrcin-control,36px)+8px)] gap-2 rounded-lg px-[calc(var(--zrcin-control-pad,12px)*1.5)]',
         icon: 'h-[var(--zrcin-control,36px)] w-[var(--zrcin-control,36px)]',
         'icon-sm': 'h-[var(--zrcin-control-sm,32px)] w-[var(--zrcin-control-sm,32px)]',
         'icon-xs':

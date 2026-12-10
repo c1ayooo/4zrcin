@@ -1,7 +1,8 @@
-// 亮色主题与快捷切换：象牙白画布、页头里的唯一开关、首帧不闪暗色。
+// 主题与系列：象牙白画布、页头里的唯一入口、十套系列配色、首帧不闪暗色。
 //
-// 失败场景：主题只存在于 CSS，用户没有任何入口；或入口只切 class 不写存储，
-// 刷新后回到暗色；或首帧永远按暗色画，亮色用户每次刷新闪一下。
+// 失败场景：主题只存在于 CSS，用户没有任何入口；入口只切 class 不写存储，
+// 刷新后回到暗色；系列切了不落库、或只换一处颜色；首帧永远按暗色画，亮色
+// 用户每次刷新闪一下。
 import { after, afterEach, before, test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFile } from 'node:fs/promises'
@@ -11,11 +12,12 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { createTestServer } from './helpers/vite.ts'
 
 let server: Awaited<ReturnType<typeof createTestServer>>
-let ThemeProvider: any, Page: any
+let ThemeProvider: any, Page: any, SERIES: any
 let renderer: ReactTestRenderer | undefined
 
 const storage = new Map<string, string>()
 const rootClasses = new Set<string>(['dark'])
+const dataset: Record<string, string> = {}
 const saved = {
   window: Object.getOwnPropertyDescriptor(globalThis, 'window'),
   document: Object.getOwnPropertyDescriptor(globalThis, 'document'),
@@ -28,6 +30,7 @@ before(async () => {
   server = await createTestServer({ root: fileURLToPath(new URL('..', import.meta.url)) })
   const theme = await server.ssrLoadModule('/packages/theme/src/index.ts')
   ThemeProvider = theme.ThemeProvider
+  SERIES = theme.SERIES
   Page = (await server.ssrLoadModule('/src/components/Page.tsx')).Page
 
   Object.defineProperty(globalThis, 'localStorage', {
@@ -55,8 +58,10 @@ before(async () => {
         classList: {
           add: (name: string) => { rootClasses.add(name) },
           remove: (name: string) => { rootClasses.delete(name) },
+          contains: (name: string) => rootClasses.has(name),
           toggle: (name: string, on: boolean) => { if (on) rootClasses.add(name); else rootClasses.delete(name) },
         },
+        dataset,
         style: {},
       },
       addEventListener() {},
@@ -70,6 +75,7 @@ afterEach(async () => {
   storage.clear()
   rootClasses.clear()
   rootClasses.add('dark')
+  for (const key of Object.keys(dataset)) delete dataset[key]
 })
 
 after(async () => {
@@ -80,7 +86,7 @@ after(async () => {
   await server.close()
 })
 
-const toggle = () => renderer!.root.findByProps({ 'data-testid': 'theme-toggle' })
+const trigger = () => renderer!.root.findByProps({ 'data-testid': 'theme-toggle' })
 
 async function mount() {
   await act(async () => {
@@ -92,37 +98,86 @@ async function mount() {
   })
 }
 
-test('the light canvas is ivory, not the old cool grey', async () => {
-  const css = await read('src/app.css')
-  assert.match(css, /:root \{[^}]*--background: #faf6ec;/s, 'the light canvas is warm ivory white')
-  assert.match(css, /:root \{[^}]*--card: #fffdf6;/s, 'cards are a warm white above the ivory canvas')
-  assert.match(css, /:root \{[^}]*--ink-3: #6b6458;/s, 'the light ink ladder is warm, not blue-grey')
-  // 暗色仍是产品主面，没有被亮色覆盖。
-  assert.match(css, /\.dark \{[^}]*--background: #0a0c10;/s)
-})
-
-test('the header carries the one switch and names the state it goes to', async () => {
+async function openMenu() {
   await mount()
-  assert.equal(toggle().props['aria-label'], '切换到亮色')
-  assert.equal(toggle().props.title, '切换到亮色')
+  await act(async () => { trigger().props.onClick() })
+  return renderer!.root.findByProps({ 'data-testid': 'theme-menu' })
+}
+
+test('the light canvas is cold white, not warm ivory', async () => {
+  const css = await read('src/app.css')
+  assert.match(css, /:root \{[^}]*--background: #f2f5f9;/s, 'the light canvas is cold white')
+  assert.match(css, /:root \{[^}]*--card: #ffffff;/s, 'cards are pure white above the cold canvas')
+  assert.match(css, /:root \{[^}]*--ink-3: #5c6875;/s, 'the light ink ladder is cool grey-blue')
+  // 暗色仍是产品主面，没有被亮色覆盖。
+  assert.match(css, /\.dark \{[^}]*--background: #05070a;/s)
 })
 
-test('the switch flips the class, persists it, and flips back', async () => {
+test('the header carries one entry that names the current theme and series', async () => {
+  await mount()
+  assert.equal(trigger().props['aria-haspopup'], 'dialog')
+  assert.equal(trigger().props['aria-expanded'], false)
+  // 图标按钮不带悬浮中文提示：可访问名留给读屏器，鼠标悬停不该弹一段说明。
+  assert.equal(trigger().props.title, undefined, 'no hover tooltip on the theme button')
+  assert.equal(trigger().props['aria-label'], '主题：暗色 · 06 FORGE 视界熔炉')
+})
+
+test('the menu lists both 明暗 and all ten series that the big screen ships', async () => {
+  const menu = await openMenu()
+  assert.ok(menu, 'the trigger opens the menu')
+  assert.equal(SERIES.length, 10)
+  for (const series of SERIES) {
+    assert.ok(renderer!.root.findByProps({ 'data-testid': `series-${series.id}` }), `menu carries ${series.id}`)
+  }
+  assert.ok(renderer!.root.findByProps({ 'data-testid': 'theme-mode-light' }))
+  assert.ok(renderer!.root.findByProps({ 'data-testid': 'theme-mode-dark' }))
+  const checked = renderer!.root.findByProps({ 'data-testid': 'series-forge' })
+  assert.equal(checked.props['aria-pressed'], true, 'the default series is forge')
+})
+
+test('the light/dark buttons flip the class and persist the choice', async () => {
   await mount()
   assert.equal(rootClasses.has('dark'), true)
-  await act(async () => { toggle().props.onClick() })
+  // 菜单收起时按钮不存在：先打开。
+  await act(async () => { trigger().props.onClick() })
+  await act(async () => { renderer!.root.findByProps({ 'data-testid': 'theme-mode-light' }).props.onClick() })
   assert.equal(rootClasses.has('dark'), false, 'light removes the dark class')
   assert.equal(storage.get('aspect-theme'), 'light', 'the choice survives a reload')
-  assert.equal(toggle().props['aria-label'], '切换到暗色', 'the label now names the opposite state')
+  assert.equal(trigger().props['aria-label'], '主题：亮色 · 06 FORGE 视界熔炉')
 
-  await act(async () => { toggle().props.onClick() })
+  await act(async () => { renderer!.root.findByProps({ 'data-testid': 'theme-mode-dark' }).props.onClick() })
   assert.equal(rootClasses.has('dark'), true)
   assert.equal(storage.get('aspect-theme'), 'dark')
 })
 
-test('the first frame honours a saved light choice before React mounts', async () => {
+test('picking a series writes data-series and the storage key', async () => {
+  await openMenu()
+  await act(async () => { renderer!.root.findByProps({ 'data-testid': 'series-spider' }).props.onClick() })
+  assert.equal(dataset.series, 'spider', 'the palette follows the root attribute')
+  assert.equal(storage.get('aspect-series'), 'spider', 'the choice survives a reload')
+  assert.equal(renderer!.root.findByProps({ 'data-testid': 'series-spider' }).props['aria-pressed'], true)
+  assert.equal(trigger().props['aria-label'], '主题：暗色 · 02 SPIDER 蛛网战术')
+
+  await act(async () => { renderer!.root.findByProps({ 'data-testid': 'series-ion' }).props.onClick() })
+  assert.equal(dataset.series, 'ion')
+  assert.equal(storage.get('aspect-series'), 'ion')
+})
+
+test('every series carries paired light and dark accent values', async () => {
+  const css = await read('src/app.css')
+  for (const series of SERIES) {
+    assert.match(css, new RegExp(`\\[data-series='${series.id}'\\] \\{[^}]*--primary:`), `${series.id} has a light accent`)
+    assert.match(css, new RegExp(`html\\.dark\\[data-series='${series.id}'\\][^}]*--primary:`), `${series.id} has a dark accent`)
+  }
+  assert.match(css, /\[data-series='forge'\] \{[^}]*--primary: #0b5f8a;/, 'forge light stays the base ice blue')
+  assert.match(css, /html\.dark\[data-series='forge'\][^}]*--primary: #9cd0ff;/, 'forge dark stays the base ice blue')
+})
+
+test('the first frame honours saved light and series before React mounts', async () => {
   const html = await read('index.html')
   assert.match(html, /localStorage\.getItem\('aspect-theme'\) === 'light'/, 'the bootstrap reads the same storage key as ThemeProvider')
   assert.match(html, /document\.documentElement\.classList\.remove\('dark'\)/, 'a saved light choice removes the dark class before paint')
-  assert.match(html, /media="\(prefers-color-scheme: light\)" content="#faf6ec"/, 'the mobile browser chrome follows the ivory canvas')
+  assert.match(html, /localStorage\.getItem\('aspect-series'\)/, 'the bootstrap reads the series key too')
+  assert.match(html, /document\.documentElement\.dataset\.series = series/, 'the saved series lands on the root before React mounts')
+  assert.match(html, /media="\(prefers-color-scheme: light\)" content="#f2f5f9"/, 'the mobile browser chrome follows the cold canvas')
 })

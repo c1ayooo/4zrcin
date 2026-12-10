@@ -86,7 +86,7 @@ export function Nodes() {
             <Panel
               title="执行节点"
               extra={
-                <span className="zrcin-nums font-mono text-[11px] text-ink-3">{nodes.length} 个</span>
+                <span className="zrcin-nums font-mono text-meta text-ink-3">{nodes.length} 个</span>
               }
               bodyClassName="p-0"
             >
@@ -122,12 +122,12 @@ export function Nodes() {
                                 disabled={aop && !runtime.terminal}
                                 aria-expanded={active}
                                 title="在下方面板打开终端"
-                                className="zrcin-break rounded text-left font-mono text-[13px] font-medium leading-5 text-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-40"
+                                className="zrcin-break rounded text-left font-mono text-ui font-medium leading-5 text-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:opacity-40"
                               >
                                 {n.id}
                               </button>
                             ) : (
-                              <span className="zrcin-break font-mono text-[13px] font-medium leading-5 text-ink">{n.id}</span>
+                              <span className="zrcin-break font-mono text-ui font-medium leading-5 text-ink">{n.id}</span>
                             )}
                             {n.name && <span className="text-caption text-ink-2">{n.name}</span>}
                             {n.agent && <Badge size="sm" variant="info">scan</Badge>}
@@ -151,13 +151,13 @@ export function Nodes() {
                           </div>
                           {n.working_dir&&<p className="mt-1 zrcin-break font-mono text-caption text-ink-3">{n.working_dir}</p>}
                           {n.note && (
-                            <div className="zrcin-break mt-1 text-[12px] leading-relaxed text-ink-2">{n.note}</div>
+                            <div className="zrcin-break mt-1 text-caption leading-relaxed text-ink-2">{n.note}</div>
                           )}
                           {where && (
-                            <div className="zrcin-break mt-1 font-mono text-[11px] leading-4 text-ink-3">{where}</div>
+                            <div className="zrcin-break mt-1 font-mono text-meta leading-4 text-ink-3">{where}</div>
                           )}
                           {n.host && (
-                            <div className="mt-0.5 flex flex-wrap gap-x-3 text-[11px] leading-4 text-ink-3">
+                            <div className="mt-0.5 flex flex-wrap gap-x-3 text-meta leading-4 text-ink-3">
                               {n.host.pid > 0 && (
                                 <span className="zrcin-nums font-mono">PID {n.host.pid}</span>
                               )}
@@ -166,8 +166,8 @@ export function Nodes() {
                           )}
                           {n.host && !n.host.ready && (
                             <Callout tone="destructive" className="mt-2">
-                              <div className="zrcin-break whitespace-pre-wrap text-[12px]">{n.host.last_error || '宿主正在启动，等待模型就绪。'}</div>
-                              <div className="mt-1 text-[12px]">
+                              <div className="zrcin-break whitespace-pre-wrap text-caption">{n.host.last_error || '宿主正在启动，等待模型就绪。'}</div>
+                              <div className="mt-1 text-caption">
                                 默认模型暂不能派发。检查模型账户、连接与配置后，<a href="/g/?view=settings" className="underline underline-offset-2">到设置 → 模型保存重试</a>；无需绑定节点。
                               </div>
                             </Callout>
@@ -213,7 +213,7 @@ export function Nodes() {
               <Suspense
                 fallback={
                   <div className="zrcin-panel flex h-full min-h-[200px] flex-col gap-3 rounded-xl p-4">
-                    <span className="text-[12px] text-ink-2">终端内核加载中…</span>
+                    <span className="text-caption text-ink-2">终端内核加载中…</span>
                     <SkeletonList count={4} />
                   </div>
                 }
@@ -221,7 +221,7 @@ export function Nodes() {
                 <NodeTerminal node={terminal} onClose={() => setTerminal(null)} />
               </Suspense>
             </div>
-            <p className="zrcin-break px-1 font-mono text-[11px] leading-4 text-ink-3">
+            <p className="zrcin-break px-1 font-mono text-meta leading-4 text-ink-3">
               终端运行在所选 scan 节点；关闭面板不会停止节点。
             </p>
           </div>

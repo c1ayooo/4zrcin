@@ -23,7 +23,7 @@ const dotColors: Record<StatusKind, string> = {
   pending: 'bg-warning motion-safe:animate-pulse',
   warning: 'bg-warning',
   info: 'bg-info',
-  online: 'bg-primary',
+  online: 'bg-signal-live',
 }
 
 const badgeStyles: Record<StatusKind, string> = {
@@ -34,7 +34,7 @@ const badgeStyles: Record<StatusKind, string> = {
   pending: 'bg-warning/12 text-warning border-warning/20',
   warning: 'bg-warning/12 text-warning border-warning/20',
   info: 'bg-info/12 text-info border-info/20',
-  online: 'bg-primary/12 text-primary border-primary/25',
+  online: 'bg-signal-live/12 text-signal-live border-signal-live/25',
 }
 
 export function StatusIndicator({ status, label, icon, showDot = true, compact = false, className }: StatusIndicatorProps) {

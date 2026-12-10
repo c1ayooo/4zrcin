@@ -321,7 +321,7 @@ export function GraphFilters({
           onClick={() => setShowOptions(open => !open)}
         >
           <ListFilter aria-hidden="true" className="size-4" />
-          {activeFilters > 0 && <span className="absolute right-0.5 top-0.5 text-[11px] leading-none" aria-hidden="true">{activeFilters}</span>}
+          {activeFilters > 0 && <span className="absolute right-0.5 top-0.5 text-meta leading-none" aria-hidden="true">{activeFilters}</span>}
         </Button>
       </div>
 
@@ -346,7 +346,7 @@ export function GraphFilters({
       </div>
 
       {showList && (
-        <div className="mt-1.5 flex min-w-0 items-center gap-1 text-[11px] text-ink-3">
+        <div className="mt-1.5 flex min-w-0 items-center gap-1 text-meta text-ink-3">
           {hits.length > 0 ? (
             <span className="truncate">
               命中 <span className="zrcin-nums font-mono font-semibold text-ink-2">{hits.length}</span> 个节点
@@ -383,13 +383,13 @@ export function GraphFilters({
                   onClick={() => onOpenHit(index)}
                   title={[hit.node.label, hit.node.sub].filter(Boolean).join(' · ')}
                   className={cn(
-                    'flex h-7 cursor-pointer items-center gap-1.5 rounded px-1.5 text-[12px] transition-colors',
+                    'flex h-7 cursor-pointer items-center gap-1.5 rounded px-1.5 text-caption transition-colors',
                     index === active
                       ? 'bg-surface-2 text-ink zrcin-selected'
                       : 'text-ink-2 hover:bg-surface-2/70 hover:text-ink',
                   )}
                 >
-                  <span className="shrink-0 rounded bg-surface-2/80 px-1 text-[11px] leading-4 text-ink-3">
+                  <span className="shrink-0 rounded bg-surface-2/80 px-1 text-meta leading-4 text-ink-3">
                     {searchHitKind(hit.node)}
                   </span>
                   <span className="min-w-0 flex-1 truncate">
@@ -406,17 +406,17 @@ export function GraphFilters({
                   {hit.field !== 'label' ? (
                     // Say why a row with no visible query text is here: a
                     // description or id hit would otherwise look unrelated.
-                    <span className="shrink-0 text-[11px] text-ink-3">
+                    <span className="shrink-0 text-meta text-ink-3">
                       {hit.field === 'sub' ? '描述' : 'ID'}
                     </span>
                   ) : hit.node.status ? (
-                    <span className="shrink-0 text-[11px] text-ink-3">{statusLabel(hit.node.status)}</span>
+                    <span className="shrink-0 text-meta text-ink-3">{statusLabel(hit.node.status)}</span>
                   ) : null}
                 </div>
               )
             })}
           </div>
-          <div className="mt-1 flex items-center justify-between gap-2 text-[11px] text-ink-3">
+          <div className="mt-1 flex items-center justify-between gap-2 text-meta text-ink-3">
             <span className="truncate">↑↓ 选择 · Enter 定位 · ⇧Enter 上一个</span>
             {hits.length > VISIBLE_HITS && (
               <span className="zrcin-nums shrink-0 font-mono">
@@ -428,7 +428,7 @@ export function GraphFilters({
       )}
 
       {showList && !pending && hits.length === 0 && (
-        <p className="mt-1 text-[11px] leading-4 text-ink-3">
+        <p className="mt-1 text-meta leading-4 text-ink-3">
           地图上没有匹配的节点。类型或时间筛选可能隐藏了它，Enter 在整库中检索。
         </p>
       )}
@@ -440,22 +440,22 @@ export function GraphFilters({
           <Button
             size="xs"
             variant="ghost"
-            className="h-6 px-1.5 text-[11px]"
+            className="h-6 px-1.5 text-meta"
             onClick={() => void searchGraph()}
             disabled={searchingGraph}
             title="在整库中检索，包括尚未载入这张图的节点"
           >
             整库检索
           </Button>
-          {searchingGraph && <span className="text-[11px] text-ink-3">检索中…</span>}
+          {searchingGraph && <span className="text-meta text-ink-3">检索中…</span>}
         </div>
       )}
-      {searchError && <div className="mt-1 text-[11px] text-destructive">{searchError}</div>}
+      {searchError && <div className="mt-1 text-meta text-destructive">{searchError}</div>}
       {globalMatches.map((f) => (
         <button
           key={f.id}
           type="button"
-          className="mt-1 block w-full truncate rounded px-1.5 py-1 text-left text-[12px] text-info transition-colors hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          className="mt-1 block w-full truncate rounded px-1.5 py-1 text-left text-caption text-info transition-colors hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
           onClick={() => {
             clearSearch()
             onFocusFact(f.id)
@@ -481,13 +481,13 @@ export function GraphFilters({
               title={filters.hiddenKinds.has(k) ? `显示 ${k}` : `隐藏 ${k}`}
             >
               {k}
-              <span className="zrcin-nums font-mono text-[11px] opacity-60">{counts[k] ?? 0}</span>
+              <span className="zrcin-nums font-mono text-meta opacity-60">{counts[k] ?? 0}</span>
             </Chip>
           ))}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
           <select
-            className="h-8 min-w-0 flex-1 rounded-md border border-hairline bg-surface-2/50 px-2 text-[12px] text-ink-2 outline-none transition-colors hover:border-ink-3/40 focus-visible:border-ring/60 focus-visible:ring-2 focus-visible:ring-ring/50"
+            className="h-8 min-w-0 flex-1 rounded-md border border-hairline bg-surface-2/50 px-2 text-caption text-ink-2 outline-none transition-colors hover:border-ink-3/40 focus-visible:border-ring/60 focus-visible:ring-2 focus-visible:ring-ring/50"
             value={searchMode}
             aria-label="检索模式"
             onChange={(e) => {
@@ -510,7 +510,7 @@ export function GraphFilters({
             </Button>
           )}
         </div>
-        {indexProgress && <div className="mt-1 text-[11px] text-ink-3">{indexProgress}</div>}
+        {indexProgress && <div className="mt-1 text-meta text-ink-3">{indexProgress}</div>}
 
         {/* Drawing-only filters. The ledger is never cut: these decide what the
             canvas draws (and therefore what the layout/hit-test sees). They are
@@ -524,15 +524,15 @@ export function GraphFilters({
             if (expanded !== showDrawingOptions) setShowDrawingOptions(expanded)
           }}
         >
-          <summary className="cursor-pointer select-none text-[11px] text-ink-3 transition-colors hover:text-ink">
+          <summary className="cursor-pointer select-none text-meta text-ink-3 transition-colors hover:text-ink">
             画什么 · 类型 / 时间 / 显示
             {activeFilters > 0 && <span className="ml-1 text-ink-2">· {activeFilters} 项生效</span>}
           </summary>
           <div className="space-y-2 pt-2">
             <div className="flex items-center gap-2">
-              <span className="shrink-0 text-[11px] text-ink-3">时间</span>
+              <span className="shrink-0 text-meta text-ink-3">时间</span>
               <select
-                className="h-7 min-w-0 flex-1 rounded-md border border-hairline bg-surface-2/50 px-1.5 text-[11px] text-ink-2 outline-none transition-colors hover:border-ink-3/40 focus-visible:border-ring/60 focus-visible:ring-2 focus-visible:ring-ring/50"
+                className="h-7 min-w-0 flex-1 rounded-md border border-hairline bg-surface-2/50 px-1.5 text-meta text-ink-2 outline-none transition-colors hover:border-ink-3/40 focus-visible:border-ring/60 focus-visible:ring-2 focus-visible:ring-ring/50"
                 value={filters.timeRange}
                 aria-label="时间范围（按事实创建时间）"
                 title="只按事实创建时间过滤；没有时间戳的事实视为「时间未知」而保留"
@@ -545,7 +545,7 @@ export function GraphFilters({
                 ))}
               </select>
             </div>
-            <label className="flex cursor-pointer items-center gap-2 text-[12px] text-ink-2 transition-colors hover:text-ink">
+            <label className="flex cursor-pointer items-center gap-2 text-caption text-ink-2 transition-colors hover:text-ink">
               <input
                 type="checkbox"
                 className="h-3.5 w-3.5 accent-primary"
@@ -558,7 +558,7 @@ export function GraphFilters({
                 stay (they are the second channel), only the derived 发起边 and the
                 temporary-helper satellites can be hidden. */}
             <label
-              className="flex cursor-pointer items-center gap-2 text-[12px] text-ink-2 transition-colors hover:text-ink"
+              className="flex cursor-pointer items-center gap-2 text-caption text-ink-2 transition-colors hover:text-ink"
               title="开启后压暗链路以外的节点。关闭时，链路仍高亮，其余节点保持正常亮度"
             >
               <input
@@ -585,7 +585,7 @@ export function GraphFilters({
             </label>
 
             <label
-              className="flex cursor-pointer items-center gap-2 text-[12px] text-ink-2 transition-colors hover:text-ink"
+              className="flex cursor-pointer items-center gap-2 text-caption text-ink-2 transition-colors hover:text-ink"
               title="显示运行的原生 subagent 聚合标记"
             >
               <input

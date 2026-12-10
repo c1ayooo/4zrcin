@@ -4,10 +4,13 @@
 #                  （Go 构建/静态检查/测试、前端 typecheck/test/build、嵌入产物新鲜度、
 #                  文档链接、harness 构建、控制面二进制、构建清单）
 #   make manifest  只生成构建清单 -> .build/build-manifest.json（不做检查/构建）
-#   make harness   从仓库外的 harness checkout 构建执行器 -> bin/cyber-harness + bin/cyber-scan
+#   make harness   从仓库外的 harness checkout 构建执行器 -> bin/cyber-harness + bin/cyber-scan + bin/cyber-audit
 #                  （源码不在本仓库：HARNESS_DIR，默认 .build/harness-src）
 #   make repair    构建离线游标修复工具 -> bin/zrcin-repair（用法见 README「离线修复交接游标」）
 #   make web       构建控制台前端 -> internal/web/static（产物入库，跑控制面的人不需要 Node）
+#   make kb-fetch  从 templates@4z/kb 全量拉取世界知识到构建暂存 internal/kb/assets/entries（默认只预览）
+#                  暂存的 JSON 不入库；用 KB_REPO/KB_REF/KB_TOKEN/KB_PROXY 指定源，KB_COMMIT=1 才写入；
+#                  写入后需重新 go build 才会打进二进制（运行期热更新用控制台的 /api/kb/source）。
 #   make run       从源码启动控制台（需先 make harness）
 #   make test      跑全部测试
 #   make race      数据竞争检测（需 cgo/C 工具链；Windows 本机无 gcc 时用 WSL/CI）
@@ -23,7 +26,13 @@ TAGS    := forceposix emptytemplates noembed osusergo full sqlite $(if $(filter 
 # `make harness HARNESS_DIR=<路径>` 指过来。
 HARNESS_DIR ?= .build/harness-src
 
-.PHONY: gate manifest harness repair web run test race fmt clean
+KB_REPO ?= c1ayooo/templates
+KB_REF  ?= 4z/kb
+KB_TOKEN ?=
+KB_PROXY ?=
+KB_COMMIT ?=
+
+.PHONY: gate manifest harness repair web kb-fetch run test race fmt clean
 
 # 本地 gate 的单一实现在 cmd/zrcin-gate；这里只是又一层薄入口（脚本是另外两个）。
 gate:
@@ -42,7 +51,14 @@ harness:
 	}
 	cd "$(HARNESS_DIR)" && go build -tags "$(TAGS)" -o "$(CURDIR)/$(BIN)/cyber-harness$(EXE)" ./cmd/cyber-harness
 	cd "$(HARNESS_DIR)" && go build -tags "$(filter-out full,$(TAGS))" -o "$(CURDIR)/$(BIN)/cyber-scan$(EXE)" ./cmd/cyber-scan
-	@echo "ok: $(BIN)/cyber-harness$(EXE) + cyber-scan$(EXE)"
+	@# cyber-audit 与上游发布版同构（arsenal_embed）：三个审计工具打进二进制，
+	@# 运行期不再联网下载。工具包首次生成时从 GitHub 发布页下载（约 31 MB），之后
+	@# 缓存在 harness 检出的 cmd/audit/internal/toolchain/assets（不入库）；首次
+	@# 需要外网时按本机代理惯例带上 https_proxy/http_proxy。配方与 harness 仓
+	@# Makefile 的 audit 目标逐字一致（4zdesign/19 §7 的转发约定）。
+	cd "$(HARNESS_DIR)" && GOOS=$$(go env GOOS) GOARCH=$$(go env GOARCH) go run github.com/chainreactors/crtm/cmd/crtm-bundle -config cmd/audit/bundle.yaml -target "$$(go env GOOS)/$$(go env GOARCH)" -output cmd/audit/internal/toolchain -package toolchain
+	cd "$(HARNESS_DIR)" && CGO_ENABLED=0 GOWORK=off go -C cmd/audit build -trimpath -buildvcs=false -ldflags "-s -w" -tags "arsenal_embed" -o "$(CURDIR)/$(BIN)/cyber-audit$(EXE)" .
+	@echo "ok: $(BIN)/cyber-harness$(EXE) + cyber-scan$(EXE) + cyber-audit$(EXE)"
 
 # 离线游标修复工具：停掉 zrcin 且项目暂停后，对单个意图显式预览/提交消费游标。
 repair:
@@ -54,6 +70,13 @@ web:
 	pnpm install
 	pnpm build
 	@echo "ok: internal/web/static"
+
+kb-fetch:
+	@args="-repo $(KB_REPO) -ref $(KB_REF)"; \
+	if [ -n "$(KB_TOKEN)" ]; then args="$$args -token $(KB_TOKEN)"; fi; \
+	if [ -n "$(KB_PROXY)" ]; then args="$$args -proxy $(KB_PROXY)"; fi; \
+	if [ -n "$(KB_COMMIT)" ]; then args="$$args -commit"; fi; \
+	go run ./cmd/zrcin-kb-fetch $$args
 
 run:
 	go run ./cmd/zrcin --addr 127.0.0.1:8080 --data ./data --harness ./$(BIN)/cyber-harness$(EXE) --scan ./$(BIN)/cyber-scan$(EXE)

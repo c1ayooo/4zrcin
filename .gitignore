@@ -23,6 +23,7 @@
 # 仓库根目录误放的可执行文件（构建输出应在 bin/）
 /zrcin
 /zrcin-repair
+/zrcin-kb-fetch
 /cyber-harness
 /cyber-scan
 
@@ -65,6 +66,10 @@ Thumbs.db
 /data/kb/entries/
 /data/kb/candidates/
 /data/kb/builtin/
+
+# 世界知识条目归 templates 仓的 4z/kb 分支；这里只是 make kb-fetch 的构建暂存，
+# JSON 不入库，README 保留以确保空目录仍可嵌入。
+/internal/kb/assets/entries/*.json
 
 # 构建产物与运行日志（zrcin 可执行文件、gate 临时 bin、启动日志）
 /_build-artifacts/

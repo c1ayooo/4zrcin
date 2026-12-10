@@ -117,9 +117,9 @@ function Meta({
 }) {
   return (
     <div className={`flex items-baseline gap-2 py-0.5 ${className ?? ''}`} title={title}>
-      <span className="w-14 shrink-0 text-[11px] leading-4 text-ink-3">{label}</span>
+      <span className="w-14 shrink-0 text-meta leading-4 text-ink-3">{label}</span>
       <span
-        className={`zrcin-break min-w-0 flex-1 text-[13px] leading-5 text-ink-2 ${
+        className={`zrcin-break min-w-0 flex-1 text-ui leading-5 text-ink-2 ${
           mono ? 'font-mono zrcin-nums' : ''
         }`}
       >
@@ -226,7 +226,7 @@ export function GraphInspector({
           </Badge>
         )}
         {status && statusText(status, stopped, intent) && (
-          <span className="inline-flex items-center gap-1 text-[11px] text-ink-3">
+          <span className="inline-flex items-center gap-1 text-meta text-ink-3">
             <span
               className={`h-1.5 w-1.5 shrink-0 rounded-full ${
                 intentDot
@@ -261,7 +261,7 @@ export function GraphInspector({
             复核的是旧断言
           </Badge>
         )}
-        <span className="ml-auto font-mono text-[11px] text-ink-3">
+        <span className="ml-auto font-mono text-meta text-ink-3">
           {isBoundary
             ? '引用'
             : node?.type === 'ghost'
@@ -273,7 +273,7 @@ export function GraphInspector({
       </div>
 
       <div className="min-h-0 flex-1 space-y-2.5 overflow-y-auto px-3 py-2.5">
-        <div className="zrcin-break text-[13px] font-semibold leading-5 text-ink">{title || '（无标题）'}</div>
+        <div className="zrcin-break text-ui font-semibold leading-5 text-ink">{title || '（无标题）'}</div>
         {summary && (
           /* Hovering is a request to read the node: up to eight lines of summary
              instead of a three-line tease. Clamped so the card height stays
@@ -284,17 +284,17 @@ export function GraphInspector({
         )}
         {isBoundary && (
           <>
-            <div className="zrcin-break rounded-lg border border-hairline bg-surface-2/60 px-2.5 py-2 text-[12px] leading-relaxed text-ink-2">
+            <div className="zrcin-break rounded-lg border border-hairline bg-surface-2/60 px-2.5 py-2 text-caption leading-relaxed text-ink-2">
               {boundaryText(node?.boundaryState)}
             </div>
             <div className="flex items-baseline gap-2">
-              <span className="w-14 shrink-0 text-[11px] leading-4 text-ink-3">引用 id</span>
-              <span className="zrcin-break min-w-0 flex-1 font-mono text-[13px] leading-5 text-ink-2">
+              <span className="w-14 shrink-0 text-meta leading-4 text-ink-3">引用 id</span>
+              <span className="zrcin-break min-w-0 flex-1 font-mono text-ui leading-5 text-ink-2">
                 {node?.boundary}
               </span>
             </div>
             {node?.boundaryState === 'not_loaded' && (
-              <div className="text-[12px] leading-relaxed text-ink-3">
+              <div className="text-caption leading-relaxed text-ink-3">
                 在图谱里点击这个边界节点，会沿它加载邻域；它不会像事实节点那样固定详情。
               </div>
             )}
@@ -400,21 +400,21 @@ export function GraphInspector({
         )}
 
         {!hasDetails && !isBoundary && (
-          <div className="rounded-lg border border-dashed border-hairline px-2.5 py-2 text-[12px] leading-relaxed text-ink-3">
+          <div className="rounded-lg border border-dashed border-hairline px-2.5 py-2 text-caption leading-relaxed text-ink-3">
             悬停只显示关键属性；单击节点固定完整详情面板。
           </div>
         )}
 
         {warnings.length > 0 && (
           <div className="space-y-1 rounded-lg border border-warning/25 bg-warning/[0.07] px-2.5 py-2">
-            <div className="text-[11px] font-semibold text-warning">
+            <div className="text-meta font-semibold text-warning">
               <TriangleAlert className="mr-1 inline size-3 -translate-y-px" aria-hidden="true" />
               告警（{warnings.length}）
             </div>
             {warnings.slice(0, 3).map((w, i) => {
               const native = /subagent/i.test(w)
               return (
-                <div key={i} className="zrcin-break text-[12px] leading-relaxed text-ink-2">
+                <div key={i} className="zrcin-break text-caption leading-relaxed text-ink-2">
                   {native && (
                     <Badge size="sm" variant="warning" className="mr-1">
                       原生 subagent
@@ -425,13 +425,13 @@ export function GraphInspector({
               )
             })}
             {warnings.length > 3 && (
-              <div className="text-[11px] text-ink-3">…还有 {warnings.length - 3} 条，见运行页</div>
+              <div className="text-meta text-ink-3">…还有 {warnings.length - 3} 条，见运行页</div>
             )}
           </div>
         )}
       </div>
 
-      <div className="shrink-0 border-t border-hairline px-3 py-1.5 text-[11px] text-ink-3">
+      <div className="shrink-0 border-t border-hairline px-3 py-1.5 text-meta text-ink-3">
         {isBoundary
           ? node?.boundaryState === 'not_loaded'
             ? '点开边界节点加载邻域 · 它不是孤立事实'

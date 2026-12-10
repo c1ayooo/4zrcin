@@ -1350,51 +1350,51 @@ func ensureInstanceSecret(dataDir string) (secret, path string, generated bool, 
 // 服务端页面读不到操作员的 localStorage 主题选择。页面自身不引入第二套变量
 // 体系，只允许照抄值；动效仅 Logo 入场与 120ms 颜色过渡（后者与控制台一致）。
 const authCSS = `:root{
---background:#121418;--surface-2:#1b1e24;--border:#2a2f37;--hairline:#23272e;--input:#333944;
---ink-1:#e6e8ec;--ink-2:#a7b0bf;--ink-3:#8a94a6;
---primary:#f28a7d;--primary-solid:#e06a5b;--primary-solid-hover:#e97a6b}
+--background:#05070a;--surface-2:#080c12;--border:#1a2331;--hairline:#111823;--input:#222f3f;
+--ink-1:#d8e0ea;--ink-2:#97a3b2;--ink-3:#6f7b8a;
+--primary:#9cd0ff;--primary-solid:#9cd0ff;--primary-solid-hover:#b8ddff}
 *{box-sizing:border-box}
 html,body{height:100%}
 body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:16px 0;
 /* 中性色调渐隐：中心略亮于边缘，避免纯色大面留白；不引入任何装饰色 */
 background:radial-gradient(720px 480px at 50% 38%,color-mix(in oklab,var(--surface-2) 55%,transparent),transparent 70%),var(--background);
 color:var(--ink-1);
-font:14px/1.55 "Inter","MiSans","PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif}
+font:15px/1.55 "Inter","MiSans","PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif}
 .stage{position:relative;width:376px;max-width:calc(100vw - 32px)}
-.card{position:relative;border:1px solid var(--border);border-radius:14px;background:var(--surface-2);
+.card{position:relative;border:1px solid var(--border);border-radius:4px;background:var(--surface-2);
 padding:28px 28px 26px;box-shadow:0 1px 2px rgb(0 0 0/.3),0 12px 40px rgb(0 0 0/.35)}
 /* 品牌切角角标：与控制台侧栏品牌区同一套几何语言 */
 .notch{position:absolute;left:-1px;top:-1px;width:22px;height:22px;background:var(--primary);
-border-radius:14px 0 0 0;clip-path:polygon(0 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%)}
+border-radius:4px 0 0 0;clip-path:polygon(0 0,100% 0,100% calc(100% - 8px),calc(100% - 8px) 100%,0 100%)}
 .head{display:flex;align-items:center;gap:12px;padding-bottom:18px;border-bottom:1px solid var(--hairline);margin-bottom:20px}
 .head img{height:30px;width:auto;display:block;animation:brand-in 640ms cubic-bezier(.22,1,.36,1) both}
-.eyebrow{font-size:11px;line-height:16px;font-weight:500;letter-spacing:.08em;color:var(--ink-3)}
+.eyebrow{font-size:12px;line-height:17px;font-weight:500;letter-spacing:.08em;color:var(--ink-3)}
 @keyframes brand-in{from{opacity:0;transform:translateY(-6px) scale(.97)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){.head img{animation:none}}
 .field{margin-bottom:16px}
-label{display:block;font-size:11px;line-height:16px;font-weight:500;letter-spacing:.03em;color:var(--ink-3);margin-bottom:7px}
-input{width:100%;height:36px;padding:0 12px;border-radius:8px;border:1px solid var(--input);
+label{display:block;font-size:12px;line-height:17px;font-weight:500;letter-spacing:.03em;color:var(--ink-3);margin-bottom:7px}
+input{width:100%;height:36px;padding:0 12px;border-radius:2px;border:1px solid var(--input);
 background:var(--background);color:var(--ink-1);font:inherit;outline:none;
 transition:border-color 120ms ease,box-shadow 120ms ease}
 input::placeholder{color:var(--ink-3)}
 input:focus{border-color:var(--primary);box-shadow:0 0 0 2px color-mix(in oklab,var(--primary) 35%,transparent)}
-button{margin-top:20px;width:100%;height:36px;border:0;border-radius:8px;background:var(--primary-solid);
-color:#17191e;font:inherit;font-size:13px;font-weight:600;letter-spacing:.02em;cursor:pointer;
+button{margin-top:20px;width:100%;height:36px;border:0;border-radius:2px;background:var(--primary-solid);
+color:#04121d;font:inherit;font-size:14px;font-weight:600;letter-spacing:.02em;cursor:pointer;
 transition:background-color 120ms ease}
 button:hover{background:var(--primary-solid-hover)}
 button:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
 .err{margin-top:14px;border:1px solid color-mix(in oklab,#e5484d 30%,transparent);
-background:color-mix(in oklab,#e5484d 10%,transparent);border-radius:8px;padding:8px 10px;
+background:color-mix(in oklab,#e5484d 10%,transparent);border-radius:2px;padding:8px 10px;
 color:#e5484d;font-size:12px;line-height:18px}
 .hint{margin-top:16px;padding-top:14px;border-top:1px solid var(--hairline);
-font-size:11px;line-height:18px;color:var(--ink-3)}
-.foot{margin:14px 0 0;text-align:center;font-size:11px;letter-spacing:.04em;color:var(--ink-3)}
+font-size:12px;line-height:18px;color:var(--ink-3)}
+.foot{margin:14px 0 0;text-align:center;font-size:12px;letter-spacing:.04em;color:var(--ink-3)}
 @media (max-width:480px){.card{padding:22px 20px 20px}.foot{margin-top:12px}}`
 
 const loginHTML = `<!doctype html>
 <html lang="zh-CN" class="dark"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#121418">
+<meta name="theme-color" content="#05070a">
 <title>4zrcin · 登录</title>
 <link rel="icon" type="image/svg+xml" href="/static/zrcin-favicon.svg">
 <style>` + authCSS + `</style></head><body>
@@ -1428,7 +1428,7 @@ const loginHTML = `<!doctype html>
 const setupHTML = `<!doctype html>
 <html lang="zh-CN" class="dark"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#121418">
+<meta name="theme-color" content="#05070a">
 <title>4zrcin · 初始化</title>
 <link rel="icon" type="image/svg+xml" href="/static/zrcin-favicon.svg">
 <style>` + authCSS + `</style></head><body>

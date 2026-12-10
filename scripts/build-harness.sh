@@ -38,6 +38,18 @@ GOPROXY="${GOPROXY:-https://goproxy.cn,direct}" \
   go build -tags "$tags full" -o "$out" ./cmd/cyber-harness
 GOPROXY="${GOPROXY:-https://goproxy.cn,direct}" \
   go build -tags "$tags" -o "$scan_out" ./cmd/cyber-scan
+# cyber-audit 与上游发布版同构（arsenal_embed）：三个审计工具打进二进制，运行期
+# 不再联网下载。工具包首次生成时从 GitHub 发布页下载（约 31 MB），之后缓存在
+# harness 检出的 cmd/audit/internal/toolchain/assets（不入库）；首次需要外网时
+# 按本机代理惯例带上 https_proxy/http_proxy。配方与 harness 仓 Makefile 的
+# audit 目标逐字一致（4zdesign/19 §7 的转发约定）。
+host_os=$(go env GOOS); host_arch=$(go env GOARCH)
+GOPROXY="${GOPROXY:-https://goproxy.cn,direct}" \
+  GOOS="$host_os" GOARCH="$host_arch" \
+  go run github.com/chainreactors/crtm/cmd/crtm-bundle -config cmd/audit/bundle.yaml -target "$host_os/$host_arch" -output cmd/audit/internal/toolchain -package toolchain
+CGO_ENABLED=0 GOWORK=off go -C cmd/audit build -trimpath -buildvcs=false -ldflags "-s -w" -tags "arsenal_embed" \
+  -o "$(dirname "$scan_out")/cyber-audit" .
 echo "ok: $out"
 "$out" --version
 "$scan_out" --version
+"$(dirname "$scan_out")/cyber-audit" --version

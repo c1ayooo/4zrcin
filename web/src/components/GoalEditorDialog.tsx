@@ -58,7 +58,7 @@ function Editor({goal,onClose,onSaved}:{goal:EditableGoal;onClose:()=>void;onSav
     <Field label="起点"><Input disabled={busy||goal.closed} enterKeyHint="next" value={start} onChange={e=>setStart(e.target.value)} /></Field>
     <Field label="终点"><Textarea ref={statementRef} disabled={busy||goal.closed} required autoFocus aria-invalid={!statement.trim() ? true : undefined} data-user-invalid={(!statement.trim() ? true : undefined) ? 'true' : undefined} value={statement} onChange={e=>setStatement(e.target.value)} /></Field>
     {goal.instruction_ref&&<p className="text-caption text-ink-3">指令出处：{goal.instruction_ref}</p>}
-    {revisionMissing&&<p role="alert" className="text-[11px] leading-4 text-destructive">读不到这条目标当前的修订号（可能已被改过）：刷新页面再改，免得覆盖别人的修改。</p>}
+    {revisionMissing&&<p role="alert" className="text-meta leading-4 text-destructive">读不到这条目标当前的修订号（可能已被改过）：刷新页面再改，免得覆盖别人的修改。</p>}
     {goal.closed?<p className="text-body text-ink-3">已关闭：{goal.closed_reason}</p>:<>
       <Button disabled={busy||!statement.trim()||revision===undefined} onClick={()=>void save()}>保存修改</Button>
       <Field label="关闭原因"><Input disabled={busy} value={reason} onChange={e=>setReason(e.target.value)} placeholder="说明为什么撤回这个目标" /></Field>

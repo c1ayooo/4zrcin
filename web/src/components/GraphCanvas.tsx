@@ -452,6 +452,7 @@ export const GraphCanvas = forwardRef<GraphControls, Props>(function GraphCanvas
         settleWithoutMotion()
       }
       paintOnce()
+      if (!mq.matches) start()
     }
     sync()
     mq.addEventListener('change', sync)
@@ -742,13 +743,19 @@ export const GraphCanvas = forwardRef<GraphControls, Props>(function GraphCanvas
     breathing: boolean
     helpers: boolean
     rippling: boolean
+    flowing: boolean
   } {
     const sim = simRef.current
-    if (!sim || !motionRef.current) return { breathing: false, helpers: false, rippling: false }
+    if (!sim || !motionRef.current) {
+      return { breathing: false, helpers: false, rippling: false, flowing: false }
+    }
     return {
       breathing: hasRunningEdge(sim),
       helpers: hasHelperPulse(sim),
       rippling: now < rippleUntilRef.current,
+      // Edge particles are drawing-only: they keep the 30fps loop alive but
+      // must not invalidate the settled geometry cache.
+      flowing: sim.edges.length > 0,
     }
   }
 
@@ -908,13 +915,13 @@ export const GraphCanvas = forwardRef<GraphControls, Props>(function GraphCanvas
     if (!motionRef.current && settlePendingRef.current) settleWithoutMotion()
     const now = performance.now()
     simMsRef.current = 0
-    const { breathing, helpers, rippling } = animations(now)
+    const { breathing, helpers, rippling, flowing } = animations(now)
     const dragging = dragRef.current.mode === 'node'
     // The eased focus fade is the only drawing-only effect that needs extra
     // frames; every other animation is either the simulation running or a
     // bounded one-shot.
     const focusFading = now < focusFadeUntilRef.current
-    if (!sim.running && !dragging && !breathing && !helpers && !rippling && !focusFading) {
+    if (!sim.running && !dragging && !breathing && !helpers && !rippling && !flowing && !focusFading) {
       paintOnce()
       return
     }

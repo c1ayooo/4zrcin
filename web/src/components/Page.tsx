@@ -1,6 +1,6 @@
-import { Children, Fragment, createContext, isValidElement, useContext, useId, type ReactNode } from 'react'
-import { LogOut, Moon, Sun } from 'lucide-react'
-import { cn, useTheme } from '@cyber/theme'
+import { Children, Fragment, createContext, isValidElement, useContext, useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Check, LogOut, Moon, Palette, Sun } from 'lucide-react'
+import { cn, SERIES, useTheme } from '@cyber/theme'
 import { buttonVariants, Callout } from '@cyber/ui'
 import { useScrollMemory } from '@/lib/view-memory'
 
@@ -60,25 +60,113 @@ function flattenMeta(nodes: ReactNode): ReactNode[] {
   return out
 }
 
-/** 全站唯一的主题开关：放在页头右侧，两个 shell 的每个页面都带着它。
- *  ThemeProvider 负责持久化与 `.dark` class，这里只说明「下一步切到哪」。 */
-function ThemeToggle() {
-  const { isDark, toggle } = useTheme()
-  const label = isDark ? '切换到亮色' : '切换到暗色'
+/** 全站唯一的主题入口：放在页头右侧，两个 shell 的每个页面都带着它。
+ *  ThemeProvider 负责持久化、`.dark` class 与 `data-series`；这里提供两个轴：
+ *  明/暗底色，以及十套系列配色（来自大屏原型）。系列只换强调色身份，明暗两套
+ *  各自成对，所以任意组合都成立。 */
+function ThemeMenu() {
+  const { isDark, series, setTheme, setSeries } = useTheme()
+  const [open, setOpen] = useState(false)
+  const wrap = useRef<HTMLDivElement>(null)
+  const menuID = useId()
+  const current = SERIES.find((s) => s.id === series) ?? SERIES[5]
+  const label = `主题：${isDark ? '暗色' : '亮色'} · ${current.code} ${current.name} ${current.label}`
+
+  // 点击面板外或按 Esc 关闭：这是一个设置浮层，开着不关会挡住页头下面的内容。
+  useEffect(() => {
+    if (!open) return
+    const onDown = (event: MouseEvent) => {
+      if (!wrap.current?.contains(event.target as Node)) setOpen(false)
+    }
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false)
+    }
+    document.addEventListener('mousedown', onDown)
+    document.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDown)
+      document.removeEventListener('keydown', onKey)
+    }
+  }, [open])
+
   return (
-    <button
-      type="button"
-      onClick={toggle}
-      aria-label={label}
-      title={label}
-      data-testid="theme-toggle"
-      className={cn(
-        buttonVariants({ variant: 'outline', size: 'icon-sm' }),
-        'shrink-0 border-hairline text-ink-3 hover:border-ink-3/50 hover:bg-transparent hover:text-ink',
+    <div ref={wrap} className="relative shrink-0">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-label={label}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open ? menuID : undefined}
+        data-testid="theme-toggle"
+        className={cn(
+          buttonVariants({ variant: 'outline', size: 'icon-sm' }),
+          'border-hairline text-ink-3 hover:border-ink-3/50 hover:bg-transparent hover:text-ink',
+        )}
+      >
+        <Palette className="size-4" aria-hidden="true" />
+      </button>
+      {open && (
+        <div
+          id={menuID}
+          role="dialog"
+          aria-label="主题与系列"
+          data-testid="theme-menu"
+          className="absolute right-0 top-full z-50 mt-2 w-64 rounded-xl border border-hairline bg-popover p-2 text-popover-foreground shadow-soft"
+        >
+          <div className="flex gap-1 rounded-lg bg-surface-2 p-1" role="group" aria-label="明暗">
+            {([
+              { id: 'light', name: '亮色', Icon: Sun },
+              { id: 'dark', name: '暗色', Icon: Moon },
+            ] as const).map(({ id, name, Icon }) => {
+              const active = isDark === (id === 'dark')
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={active}
+                  data-testid={`theme-mode-${id}`}
+                  onClick={() => setTheme(id)}
+                  className={cn(
+                    'flex flex-1 items-center justify-center gap-1.5 rounded-md px-2 py-1 text-caption',
+                    active ? 'bg-card text-ink shadow-soft' : 'text-ink-3 hover:text-ink',
+                  )}
+                >
+                  <Icon className="size-3.5" aria-hidden="true" />
+                  {name}
+                </button>
+              )
+            })}
+          </div>
+          <div className="px-1.5 pt-2.5 pb-1 text-eyebrow text-ink-3">系列</div>
+          <div className="grid gap-0.5" role="group" aria-label="系列">
+            {SERIES.map((s) => {
+              const active = s.id === series
+              return (
+                <button
+                  key={s.id}
+                  type="button"
+                  aria-pressed={active}
+                  data-testid={`series-${s.id}`}
+                  onClick={() => setSeries(s.id)}
+                  className={cn(
+                    'flex w-full items-center gap-2 rounded-md px-1.5 py-1 text-left text-caption',
+                    active ? 'bg-surface-2 text-ink' : 'text-ink-2 hover:bg-surface-2 hover:text-ink',
+                  )}
+                >
+                  <span aria-hidden="true" className="zrcin-series-dot" data-series={s.id} />
+                  <span className="truncate">
+                    <span className="font-mono text-meta text-ink-3">{s.code}</span> {s.name}
+                    <span className="ml-1.5 text-meta text-ink-3">{s.label}</span>
+                  </span>
+                  {active && <Check className="ml-auto size-3.5 shrink-0" aria-hidden="true" />}
+                </button>
+              )
+            })}
+          </div>
+        </div>
       )}
-    >
-      {isDark ? <Sun className="size-4" aria-hidden="true" /> : <Moon className="size-4" aria-hidden="true" />}
-    </button>
+    </div>
   )
 }
 
@@ -116,7 +204,7 @@ export function Page({ title, status, meta, actions, children, scroll = true, cl
       id="zrcin-main"
       tabIndex={-1}
       aria-labelledby={headingID}
-      className="flex h-full min-h-0 min-w-0 flex-col focus:outline-none"
+      className="zrcin-view-enter flex h-full min-h-0 min-w-0 flex-col focus:outline-none"
     >
       {/* One row, ordered by how often the eye needs it: where this is (11px
           project name, 20px page name), the live stance (the one chip that
@@ -217,7 +305,7 @@ export function Page({ title, status, meta, actions, children, scroll = true, cl
               {actions}
             </>
           )}
-          <ThemeToggle />
+          <ThemeMenu />
           <a
             href="/logout"
             aria-label="退出登录"

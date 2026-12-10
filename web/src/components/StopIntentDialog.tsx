@@ -74,14 +74,14 @@ export function StopIntentDialog({
       error={error || undefined}
     >
       <Callout tone="warning">
-        <div className="space-y-1 text-[12px] leading-relaxed">
+        <div className="space-y-1 text-caption leading-relaxed">
           <p>如果这条意图正在运行，控制面会先取消当前 run，结算后落为已停放。</p>
           <p>停放不会自动恢复。之后需要继续时，在停放列表里点「重开」或「重试」显式恢复。</p>
         </div>
       </Callout>
 
       <div className="space-y-1.5">
-        <label htmlFor="stop-intent-reason" className="block text-[12px] font-medium text-ink-2">
+        <label htmlFor="stop-intent-reason" className="block text-caption font-medium text-ink-2">
           停放理由（必填）
         </label>
         <Textarea
@@ -98,11 +98,11 @@ export function StopIntentDialog({
           }}
         />
         {fieldError && (
-          <p id="stop-intent-reason-error" className="text-[11px] leading-relaxed text-destructive">
+          <p id="stop-intent-reason-error" className="text-meta leading-relaxed text-destructive">
             {fieldError}
           </p>
         )}
-        <p className="text-[11px] leading-relaxed text-ink-3">
+        <p className="text-meta leading-relaxed text-ink-3">
           理由会写进账本；不预填自动原因，也不接受空理由。
         </p>
       </div>

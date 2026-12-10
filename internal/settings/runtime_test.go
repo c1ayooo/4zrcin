@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 
@@ -107,6 +108,15 @@ func runtimeDocument(t *testing.T, path string) map[string]any {
 		t.Fatalf("runtime config 不是合法 YAML：%v\n%s", err, data)
 	}
 	return doc
+}
+
+func mapKeys(doc map[string]any) []string {
+	keys := make([]string, 0, len(doc))
+	for key := range doc {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	return keys
 }
 
 func runtimeSection(t *testing.T, doc map[string]any, key string) map[string]any {
@@ -506,5 +516,58 @@ guardrail:
 	scanGuardrail := runtimeSection(t, scan, "guardrail")
 	if scanGuardrail["provider"] != "llm" || scanGuardrail["shadow"] != true {
 		t.Fatalf("scan document guardrail must stay in console spelling: %v", scanGuardrail)
+	}
+}
+
+// cyber-audit 不声明任何产品段：它的严格校验只认 harness 自己的 Option 字段，
+// 拿到 scan 的运行配置（ioa.client、gateway、recon、traffic…）就在启动时以
+// "unknown configuration field" 退出，审计回合一次也跑不起来。审计进程只需要
+// 模型连接，所以单独投影一份只有 llm 段的文档。llm 段和 scan 读的是同一个
+// 结构体，scan 接受的键它也接受；4zrcin 自己的元数据（providers、
+// active_profile）照旧不进运行配置。
+func TestAuditRuntimeConfigKeepsOnlyTheModelConnection(t *testing.T) {
+	dir := t.TempDir()
+	source := writeOperatorConfig(t, dir, `llm:
+  active_profile: fast
+  providers:
+    - id: fast
+      provider: openai
+      base_url: http://fast.test/v1
+      model: fast-model
+      api_key: fast-key
+ioa.client:
+  url: http://127.0.0.1:9
+gateway:
+  quake:
+    key: quake-key
+recon:
+  limit: 5
+traffic:
+  body_storage: disk
+`)
+	s, err := LoadAt(filepath.Join(dir, "settings.json"), source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path, err := s.AuditRuntimeConfig(filepath.Join(dir, "runtime"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := runtimeDocument(t, path)
+	if len(doc) != 1 {
+		t.Fatalf("audit document must carry the llm root only, got roots %v: %v", mapKeys(doc), doc)
+	}
+	llm := runtimeSection(t, doc, "llm")
+	if llm["model"] != "fast-model" || llm["base_url"] != "http://fast.test/v1" || llm["api_key"] != "fast-key" {
+		t.Fatalf("audit document lost the effective model connection: %v", llm)
+	}
+	for _, gone := range []string{"providers", "active_profile"} {
+		if _, ok := llm[gone]; ok {
+			t.Fatalf("audit document still carries admission metadata %q: %v", gone, llm)
+		}
+	}
+	// The document carries the key: same file mode as the other runtime files.
+	if st, err := os.Stat(path); err != nil || st.Mode().Perm() != 0o600 {
+		t.Fatalf("audit document mode = %v, err = %v; want 0600", st.Mode().Perm(), err)
 	}
 }

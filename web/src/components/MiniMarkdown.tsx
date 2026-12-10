@@ -23,7 +23,7 @@ export function MiniMarkdown({ text, onLink }: { text: string; onLink?: (href: s
     if (!list) return
     const { ordered, items } = list
     const cls =
-      'my-2 space-y-1 pl-5 text-[13px] leading-relaxed text-ink-2 marker:text-ink-3'
+      'my-2 space-y-1 pl-5 text-ui leading-relaxed text-ink-2 marker:text-ink-3'
     out.push(
       ordered ? (
         <ol key={key} className={`${cls} list-decimal`}>
@@ -51,7 +51,7 @@ export function MiniMarkdown({ text, onLink }: { text: string; onLink?: (href: s
     out.push(
       <blockquote
         key={key}
-        className="my-2 border-l-2 border-hairline pl-3 text-[13px] leading-relaxed text-ink-2"
+        className="my-2 border-l-2 border-hairline pl-3 text-ui leading-relaxed text-ink-2"
       >
         {quote.map((line, i) => (
           <p key={i} className="zrcin-break">
@@ -68,7 +68,7 @@ export function MiniMarkdown({ text, onLink }: { text: string; onLink?: (href: s
     out.push(
       <div key={key} className="relative my-3">
         <pre
-          className="zrcin-mono zrcin-break zrcin-inset overflow-x-auto overscroll-contain whitespace-pre-wrap rounded-lg p-3 text-[12px] leading-relaxed text-ink-2 [scrollbar-width:thin]"
+          className="zrcin-mono zrcin-break zrcin-inset overflow-x-auto overscroll-contain whitespace-pre-wrap rounded-lg p-3 text-caption leading-relaxed text-ink-2 [scrollbar-width:thin]"
         >
           {code.lines.join('\n')}
         </pre>
@@ -127,7 +127,7 @@ export function MiniMarkdown({ text, onLink }: { text: string; onLink?: (href: s
           ? 'mt-4 mb-2 text-h4 font-semibold leading-6 tracking-tight text-ink'
           : level === 2
             ? 'mt-4 mb-1.5 text-body font-semibold leading-5 text-ink'
-            : 'mt-3 mb-1 text-[13px] font-semibold leading-5 text-ink-2'
+            : 'mt-3 mb-1 text-ui font-semibold leading-5 text-ink-2'
       out.push(
         // A real heading role so a report can be navigated by heading in a
         // screen reader and by the browser's document outline; +1 keeps the
@@ -172,7 +172,7 @@ export function MiniMarkdown({ text, onLink }: { text: string; onLink?: (href: s
 
     flushAll(idx)
     out.push(
-      <p key={`p${idx}`} className="zrcin-break my-2 text-[13px] leading-relaxed text-ink-2">
+      <p key={`p${idx}`} className="zrcin-break my-2 text-ui leading-relaxed text-ink-2">
         {inlineMarkdown(line, onLink)}
       </p>,
     )

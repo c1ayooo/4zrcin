@@ -228,7 +228,7 @@ harness 节点自带一份内置清单，编译进二进制、出厂即生效，
 
 **规则镜像**：实例规则库已装配到远端节点的投递（见[规则库](rules.md)）。两个触发点：规则库每次成功写入后，后台向所有参与投递的节点推送；节点健康恢复上线时立即补齐（绕过缓存记录，停机期的失败不必等下次库变更）。参与投递的是注册表里带 AOP 端点的节点，本机节点不参与（它经 `CYBER_RULES_DIR` 直读库目录），审计节点不参与（没有规则命令）；节点规格须写明 `agent` 名，缺了记为不可寻址。
 
-**审计节点**：cyber-audit 是源码与二进制审计 harness，一次性本地进程，是唯一的非宿主形态，没有终端。它产出报告目录（`findings.json` 等），控制面把它翻译成账本交接：confirmed 与 candidate 记为漏洞事实，inconclusive 与 info 记为线索，dismissed 丢弃；失败或退出码非 0 不导入任何内容。每次运行新建报告目录，引用证据只收报告目录内的相对路径。
+**审计节点**：cyber-audit 是源码与二进制审计 harness，一次性本地进程，是唯一的非宿主形态，没有终端。它产出报告目录（`findings.json` 等），控制面把它翻译成账本交接：confirmed 与 candidate 记为漏洞事实，inconclusive 与 info 记为线索，dismissed 丢弃；失败或退出码非 0 不导入任何内容。每次运行新建报告目录，引用证据只收报告目录内的相对路径。审计进程与 Hub、scan 一样各读一份生成的运行文档：它不声明产品段，拿到 scan 的文档会在启动时以未知字段拒绝，所以它读只含模型连接的 `audit-*.yaml`（`settings.AuditRuntimeConfig`）；数据目录固定到实例的 `<data>/.cyber`（与 scan 共享同一工具库），不固定时它按「工作目录下的 `.cyber` 优先」解析，会把自带工具解压进恰好带 `.cyber` 的案例目录。二进制由 `make harness` 与 gate 从 harness 检出按 `arsenal_embed` 构建（三个审计工具打进二进制，运行期不联网），构建清单单独记录它。
 
 **终端**：`GET /api/nodes/{id}/terminal` 把控制台桥接到节点宿主的 PTY（WebSocket）。二进制帧是键盘字节，文本帧是 JSON 控制帧（目前只有 resize）。默认开一个随连接关闭的 shell；`mode=repl` 附着宿主的单例 `main-repl`，刷新页面只是分离，重开即回到同一段会话——同宿主上的多个项目共享这段会话。
 
@@ -286,10 +286,11 @@ harness 还提供少量控制面没有接线的载荷与服务：节点路由、
 
 **漏洞库**在数据目录的 `vulns/`（索引 `vulns.json` 加证据目录）：每条漏洞事实写入或追加核验记录时即刻镜像进来，条目带来源项目与事实 ID，并镜像事实的结构化剖面（`profile`）、定级依据（`severity_note`）与「声明证据路径 → 库内副本」的映射（复现步骤的引用据此可预览）。列表按等级降序、同级按时间降序，项目页与全局页是同一个 `List`。删除项目不删条目，只标为 orphaned。证据只从保全对象复制，单个不超过 32 MiB。索引损坏时启动把文件改名隔离，以空库继续，隔离信息随项目列表报给控制台。条目带操作员手工维护的 CVSS 4.0 评分（`PUT /api/vulns/{id}/vector`，事实重声明不冲掉），接口 `GET /api/vulns`、`GET /api/vulns/evidence/{path}` 与 `PUT /api/vulns/{id}/vector` 靠控制台登录鉴权；评分的校验、清除与界面见 [docs/4zreport.md](4zreport.md)。
 
-**世界知识**分两层：内置条目随二进制分发，启动时物化到 `kb/builtin`；操作员与模型的条目在 `kb/entries`，同 id 覆盖内置。每次派发把合并后的快照复制进案例目录的 `.zrcin/kb`，执行者直接读副本；指挥官经项目面 `GET /api/kb` 检索。模型经参与者面提交晋升候选（`POST /api/kb/candidates`），必须写明为什么这条知识可以跨项目使用，由操作员发布。语义检索需要单独的 embedding 连接（环境变量 `ZRCIN_EMBEDDING_URL`、`ZRCIN_EMBEDDING_MODEL`、`ZRCIN_EMBEDDING_KEY`），未配置时语义接口回 501；索引经 `POST /api/retrieval/index` 分页建立，每次 embedding 调用记为一条 `purpose` 为 `embedding` 的 run。
+**世界知识**分三层，同 id 的优先级从低到高是内置 < 远端 < 本实例：内置条目由 `templates@4z/kb` 在构建期拉取并嵌入二进制，启动时物化到 `kb/builtin`；GitHub 知识源同步到 `kb/remote`；操作员与模型的条目在 `kb/entries`。构建期用 `make kb-fetch` 拉取，运行期经 `/api/kb/source` 热更新远端层，见 [世界知识](kb.md)。每次派发把合并后的快照复制进案例目录的 `.zrcin/kb`，执行者直接读副本；指挥官经项目面 `GET /api/kb` 检索。模型经参与者面提交晋升候选（`POST /api/kb/candidates`），必须写明为什么这条知识可以跨项目使用，由操作员发布。语义检索需要单独的 embedding 连接（环境变量 `ZRCIN_EMBEDDING_URL`、`ZRCIN_EMBEDDING_MODEL`、`ZRCIN_EMBEDDING_KEY`），未配置时语义接口回 501；索引经 `POST /api/retrieval/index` 分页建立，每次 embedding 调用记为一条 `purpose` 为 `embedding` 的 run。
 
-**规则库**、**通知中心**、**受管 webshell** 与**远程操作**各有专门的文档：
+**世界知识**、**规则库**、**通知中心**、**受管 webshell** 与**远程操作**各有专门的文档：
 
+- [世界知识](kb.md)：内置、GitHub 知识源与本实例三层，构建期全量拉取与运行期热更新。
 - [规则库](rules.md)：指纹、POC 与字典，本机节点热重载，GitHub 规则源同步。
 - [通知中心](notify.md)：把漏洞入库与节点异常推到钉钉、飞书、企业微信、Telegram、邮件或 Webhook。
 - [WebShell 契约](webshell.md)：受管 webshell 的台账、两套接口面与命令通道执行。

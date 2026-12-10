@@ -121,41 +121,41 @@ export function IntentPlanEditor({ intent, onSaved }: { intent: Intent; onSaved?
           正文 v{base.version}
         </Badge>
         {intent.edited_by && (
-          <span className="text-[11px] text-ink-3">最后由 {intent.edited_by} 编辑</span>
+          <span className="text-meta text-ink-3">最后由 {intent.edited_by} 编辑</span>
         )}
         <Button size="xs" variant="ghost" className="ml-auto" onClick={() => setOpen((value) => !value)}>
           {open ? '收起' : '编辑'}
         </Button>
       </div>
       {!open && (
-        <div className="mt-1 text-[11px] leading-relaxed text-ink-3">
+        <div className="mt-1 text-meta leading-relaxed text-ink-3">
           派发前可改标题、说明与验收标准；派发后正文随任务书归档，运行中的变更走插话或续话。
         </div>
       )}
       {open && (
         <div className="mt-2 space-y-2.5 border-t border-hairline pt-2.5">
           <div>
-            <div className="mb-1 text-[12px] font-medium text-ink-2">标题</div>
+            <div className="mb-1 text-caption font-medium text-ink-2">标题</div>
             <Input
               aria-label="意图标题"
               value={draft.title}
               onChange={(event) => setDraft((prev) => ({ ...prev, title: event.target.value }))}
-              className="h-8 text-[12px]"
+              className="h-8 text-caption"
             />
           </div>
           <div>
-            <div className="mb-1 text-[12px] font-medium text-ink-2">说明</div>
+            <div className="mb-1 text-caption font-medium text-ink-2">说明</div>
             <Textarea
               aria-label="意图说明"
               rows={4}
               value={draft.description}
               onChange={(event) => setDraft((prev) => ({ ...prev, description: event.target.value }))}
               placeholder="这一步要做什么；不规定具体打法"
-              className="text-[12px]"
+              className="text-caption"
             />
           </div>
           <div>
-            <div className="mb-1 text-[12px] font-medium text-ink-2">
+            <div className="mb-1 text-caption font-medium text-ink-2">
               验收标准
               <span className="ml-1 font-normal text-ink-3">怎样判断这一步完成；留空表示不设</span>
             </div>
@@ -165,7 +165,7 @@ export function IntentPlanEditor({ intent, onSaved }: { intent: Intent; onSaved?
               value={draft.eval}
               onChange={(event) => setDraft((prev) => ({ ...prev, eval: event.target.value }))}
               placeholder="例如：拿到 /admin 的 200 响应原文"
-              className="text-[12px]"
+              className="text-caption"
             />
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -175,7 +175,7 @@ export function IntentPlanEditor({ intent, onSaved }: { intent: Intent; onSaved?
             <Button size="sm" variant="ghost" disabled={busy || !dirty} onClick={() => setDraft(base)}>
               撤销修改
             </Button>
-            <span className="zrcin-nums font-mono text-[11px] text-ink-3">将以 v{base.version} 保存</span>
+            <span className="zrcin-nums font-mono text-meta text-ink-3">将以 v{base.version} 保存</span>
             {dirty && (
               <Badge size="sm" variant="warning">
                 未保存
@@ -187,18 +187,18 @@ export function IntentPlanEditor({ intent, onSaved }: { intent: Intent; onSaved?
               {error}
               {code === 'intent_edit_conflict' && (
                 <div className="mt-1.5">
-                  <div className="text-[11px]">正文已被他人修改。载入最新版本会保留你修改的字段，其余字段使用最新版。</div>
+                  <div className="text-meta">正文已被他人修改。载入最新版本会保留你修改的字段，其余字段使用最新版。</div>
                   <Button size="sm" variant="outline" className="mt-1.5" disabled={busy} onClick={() => void loadLatest()}>
                     载入最新版本（保留草稿）
                   </Button>
                 </div>
               )}
               {code === 'intent_not_editable' && (
-                <div className="mt-1 text-[11px]">这条意图已经派发，正文不能再改；运行中的变更用插话或续话。</div>
+                <div className="mt-1 text-meta">这条意图已经派发，正文不能再改；运行中的变更用插话或续话。</div>
               )}
             </Callout>
           )}
-          {note && <div className="text-[11px] text-ink-3">{note}</div>}
+          {note && <div className="text-meta text-ink-3">{note}</div>}
         </div>
       )}
     </div>

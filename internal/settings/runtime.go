@@ -319,6 +319,38 @@ func (s *Store) SharedRuntimeConfig(dir string) (string, error) {
 	return writeRuntimeDocument(dir, "shared", shared)
 }
 
+// AuditRuntimeConfig materialises the document the local audit process reads:
+// the model connection and nothing else. cyber-audit declares no product
+// section, so the same strict validator that rejects an undeclared section in
+// the Hub rejects the scan document there ("unknown configuration field
+// ioa.client") and the audit exits before its first model call.
+func (s *Store) AuditRuntimeConfig(dir string) (string, error) {
+	s.writeMu.Lock()
+	defer s.writeMu.Unlock()
+	root, err := s.runtimeDocument()
+	if err != nil {
+		return "", err
+	}
+	audit := projectAuditDocument(root)
+	return writeRuntimeDocument(dir, "audit", audit)
+}
+
+// projectAuditDocument keeps the llm root of the runtime document. It is the
+// one section audit needs from the operator's file: everything else a run uses
+// arrives as flags (workdir, report dir, data dir, timeout) or CYBER_* env.
+// llm is validated against the same Option struct the scan reads, so a key the
+// scan accepts is accepted here too.
+func projectAuditDocument(root *yaml.Node) *yaml.Node {
+	doc := documentRoot(root)
+	out := &yaml.Node{Kind: yaml.MappingNode, Tag: "!!map"}
+	if doc != nil && doc.Kind == yaml.MappingNode {
+		if llm := mapGet(doc, "llm"); llm != nil {
+			out.Content = append(out.Content, &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: "llm"}, llm)
+		}
+	}
+	return &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{out}}
+}
+
 // writeRuntimeDocument writes one content-addressed runtime file. Two different
 // documents (scan and hub) never collide because the digest names the bytes.
 func writeRuntimeDocument(dir, prefix string, root *yaml.Node) (string, error) {

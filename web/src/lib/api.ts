@@ -80,6 +80,8 @@ import type {
   RulePromotion,
   RuleSourceResponse,
   RuleSourceSyncResponse,
+  KBSourceResponse,
+  KBSourceSyncResponse,
   RuleUploadReport,
   RulesListing,
   RedlinesView,
@@ -412,6 +414,18 @@ export const api = {
   // The offline knowledge library is instance-level: every project reads the
   // same world knowledge, so it is not under /p/<id>/ either.
   kb: () => get<KBResponse>('/api/kb'),
+  kbSource: () => get<KBSourceResponse>('/api/kb/source'),
+  saveKBSource: (body: {
+    repo: string
+    ref: string
+    token?: string
+    clear_token?: boolean
+    proxy?: string
+    interval_hours: number
+  }) => put<KBSourceResponse>('/api/kb/source', body),
+  syncKBSource: () => post<KBSourceSyncResponse>('/api/kb/source/sync', {}),
+  cancelKBSource: () => post<KBSourceSyncResponse>('/api/kb/source/cancel', {}),
+  rollbackKBSource: () => post<KBSourceSyncResponse>('/api/kb/source/rollback', {}),
   kbCandidates: () => get<{candidates: KBCandidate[]}>('/api/kb/candidates').then(r => r.candidates),
   saveKBCandidate: (body: KBCandidateInput) => body.id
     ? put<KBCandidate>(`/api/kb/candidates/${encodeURIComponent(body.id)}`, body)

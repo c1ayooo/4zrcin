@@ -54,7 +54,7 @@ export function EvidenceView() {
       <Panel
         title="证据文件"
         extra={page && (
-          <span className="zrcin-nums font-mono text-[11px] text-ink-3">
+          <span className="zrcin-nums font-mono text-meta text-ink-3">
             {page.total} 个 · 合计 {fmtBytes(page.total_bytes)}
           </span>
         )}
@@ -70,15 +70,15 @@ export function EvidenceView() {
           })
           setCursors([''])
         }}>
-          <label className="text-[11px] text-ink-3">
+          <label className="text-meta text-ink-3">
             来源意图 ID
             <Input name="intent" className="mt-1 h-8" />
           </label>
-          <label className="text-[11px] text-ink-3">
+          <label className="text-meta text-ink-3">
             来源运行 ID
             <Input name="run" className="mt-1 h-8" />
           </label>
-          <label className="text-[11px] text-ink-3">
+          <label className="text-meta text-ink-3">
             事实引用
             <select name="referenced" className="mt-1 block h-8 rounded-md border border-hairline bg-card px-2 text-ink">
               <option value="">全部</option>
@@ -125,13 +125,13 @@ export function EvidenceView() {
                   >
                     <Eye className="mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-3" />
                     <span className="min-w-0 flex-1">
-                      <span className="zrcin-break block font-mono text-[13px] leading-5 text-ink">
+                      <span className="zrcin-break block font-mono text-ui leading-5 text-ink">
                         {e.name || e.uri.split('/').pop() || e.uri}
                       </span>
-                      <span className="zrcin-break mt-0.5 block font-mono text-[11px] leading-4 text-ink-3">
+                      <span className="zrcin-break mt-0.5 block font-mono text-meta leading-4 text-ink-3">
                         {e.uri}
                       </span>
-                      <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] leading-4 text-ink-3">
+                      <span className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-meta leading-4 text-ink-3">
                         <span className="zrcin-break">{e.mime || '未知类型'}</span>
                         <span className="zrcin-nums font-mono">{fmtBytes(e.size)}</span>
                         <span className="font-mono">意图 {shortID(e.intent_id)}</span>
@@ -139,7 +139,7 @@ export function EvidenceView() {
                     </span>
                   </button>
                   <div className="flex shrink-0 flex-col items-end gap-1">
-                    <span className="zrcin-nums whitespace-nowrap font-mono text-[11px] leading-4 text-ink-3">
+                    <span className="zrcin-nums whitespace-nowrap font-mono text-meta leading-4 text-ink-3">
                       {fmtTime(e.created_at)}
                     </span>
                     <Button asChild size="icon-xs" variant="ghost">
@@ -160,7 +160,7 @@ export function EvidenceView() {
         )}
 
         {(cursors.length > 1 || page?.next_cursor) && (
-          <div className="flex flex-wrap items-center gap-2 border-t border-hairline px-3 py-2.5 text-[11px] text-ink-3">
+          <div className="flex flex-wrap items-center gap-2 border-t border-hairline px-3 py-2.5 text-meta text-ink-3">
             <Button size="xs" variant="outline" disabled={busy || cursors.length === 1}
               onClick={() => setCursors(cursors.slice(0, -1))}>
               上一页

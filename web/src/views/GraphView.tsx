@@ -31,6 +31,7 @@ import {
   Pause,
   Play,
   Plus,
+  Radar,
   ScrollText,
   Server,
   ShieldCheck,
@@ -85,6 +86,7 @@ import { readViewMemory, writeViewMemory } from '@/lib/view-memory'
 const PANEL_LOADERS = {
   overview: () => import('@/views/Overview').then((m) => ({ default: m.Overview })),
   graph: () => import('@/components/graph/GraphPanel').then((m) => ({ default: m.GraphPanel })),
+  situation: () => import('@/views/Situation').then((m) => ({ default: m.Situation })),
   docs: () => import('@/views/Documents').then((m) => ({ default: m.Documents })),
   runs: () => import('@/console/ConsoleView').then((m) => ({ default: m.ConsoleView })),
   access: () => import('@/views/Access').then((m) => ({ default: m.Access })),
@@ -108,6 +110,7 @@ for (const id of Object.keys(PANEL_LOADERS) as PanelID[]) {
 
 const Overview = lazy(PANEL_LOADERS.overview)
 const GraphPanel = lazy(PANEL_LOADERS.graph)
+const Situation = lazy(PANEL_LOADERS.situation)
 const Documents = lazy(PANEL_LOADERS.docs)
 const ConsoleView = lazy(PANEL_LOADERS.runs)
 const Access = lazy(PANEL_LOADERS.access)
@@ -120,13 +123,14 @@ const ExecutionEnv = lazy(PANEL_LOADERS.runtime)
 const ProjectSettings = lazy(PANEL_LOADERS.settings)
 
 // ---------------------------------------------------------------------------
-// Navigation model (docs/34 §1.1, converged by docs/04 M3: 12 rail items in 3
+// Navigation model (docs/34 §1.1, converged by docs/04 M3: 13 rail items in 3
 // groups; the 会话 page is the console conversation surface, and 状态/通信
 // merged into it). Three of them are merged pages whose tabs live in `?tab=`.
 // ---------------------------------------------------------------------------
 const NAV = [
   { id: 'overview', label: '概览', icon: LayoutDashboard },
   { id: 'graph', label: '图谱', icon: Waypoints },
+  { id: 'situation', label: '运行态势', icon: Radar },
   { id: 'docs', label: '项目文档', icon: ScrollText },
   { id: 'runs', label: '会话', icon: Activity },
   { id: 'access', label: '访问与交接', icon: ShieldCheck },
@@ -142,7 +146,7 @@ const NAV = [
 type ViewID = (typeof NAV)[number]['id']
 
 const NAV_GROUPS: { label: string; items: readonly ViewID[] }[] = [
-  { label: '项目现场', items: ['overview', 'graph', 'docs', 'runs', 'access'] },
+  { label: '项目现场', items: ['overview', 'graph', 'situation', 'docs', 'runs', 'access'] },
   { label: '发现与证据', items: ['evidence', 'vulns', 'playbooks', 'reports'] },
   { label: '指挥与运行', items: ['commander', 'runtime', 'settings'] },
 ]
@@ -170,6 +174,7 @@ const GROUP_TABS: Record<GroupID, { tabs: readonly TabID[]; default: TabID }> = 
 const VIEW_ALIASES: Record<string, { view: ViewID; tab?: TabID }> = {
   overview: { view: 'overview' },
   graph: { view: 'graph' },
+  situation: { view: 'situation' },
   // 状态/通信 retired into the console conversation surface (docs/04 M3).
   state: { view: 'runs' },
   focus: { view: 'runs' },
@@ -409,6 +414,9 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
   // The runs poll lives in GraphPanel (it only feeds the map model); its error
   // is still part of the page chrome, so the panel reports it up.
   const [runsError, setRunsError] = useState<string>()
+  // 运行态势的应用内全屏：页面上报状态，外壳据此外侧栏——全屏时侧栏不渲染，
+  // 而不是被覆盖层挡住（覆盖层挡不住键盘焦点）。
+  const [situationImmersive, setSituationImmersive] = useState(false)
 
   const graph = useGraphSnapshot(graphActive, current)
 
@@ -680,6 +688,14 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
       />
     ) : view === 'evidence' ? (
       <EvidenceHub tab={tab as EvidenceTab} onTab={selectTab} />
+    ) : view === 'situation' ? (
+      <Situation
+        key={current}
+        board={board}
+        projectID={current}
+        projectName={projectName}
+        onImmersiveChange={setSituationImmersive}
+      />
     ) : view === 'vulns' ? (
       <Vulns lockedProject={current} />
     ) : view === 'runs' ? (
@@ -885,13 +901,14 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
   return (
     <div className="flex h-full w-full flex-col gap-3 overflow-hidden p-3 lg:flex-row">
       {/* ---- left rail ---- */}
+      {view === 'situation' && situationImmersive ? null : (
       <ConsoleRail
         title="项目工作区"
         active={view}
         context={
           <Select value={current} onValueChange={switchProject}>
             <SelectTrigger
-              className="h-9 w-full border-hairline bg-surface-2/60 text-[12px] text-ink-2"
+              className="h-9 w-full border-hairline bg-surface-2/60 text-caption text-ink-2"
               aria-label="切换项目"
               title={projects.find((p) => p.id === current)?.scope || '范围未指定'}
             >
@@ -899,7 +916,7 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
             </SelectTrigger>
             <SelectContent>
               {projects.map((p) => (
-                <SelectItem key={p.id} value={p.id} className="text-[12px]">
+                <SelectItem key={p.id} value={p.id} className="text-caption">
                   {p.name}
                 </SelectItem>
               ))}
@@ -947,6 +964,7 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
           ))}
         </nav>
       </ConsoleRail>
+      )}
 
       {/* ---- main ---- */}
       <div className="flex min-h-0 min-w-0 flex-1 flex-col">

@@ -430,7 +430,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
           }`}
         >
           <div className="flex items-center gap-2">
-            <span className="text-[13px] font-medium text-ink-1">指挥官</span>
+            <span className="text-ui font-medium text-ink-1">指挥官</span>
             {shownDrafts.length > 0 && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-primary" />}
           </div>
           {(shownDrafts.length > 0 || rounds.length > 0) && (
@@ -459,7 +459,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
                   <ChevronDown className="size-3 flex-none text-ink-3" aria-hidden="true" />
                 )}
                 <span className="zrcin-eyebrow">{GROUP_LABEL[key]}</span>
-                <span className="zrcin-nums ml-auto text-[11px] text-ink-3">{visible.length}</span>
+                <span className="zrcin-nums ml-auto text-meta text-ink-3">{visible.length}</span>
               </button>
               {!collapsed &&
                 visible.map(({ intent, runs: intentRuns }) =>
@@ -482,7 +482,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
                         <div className="truncate text-meta text-ink-2">
                           {intentProvenanceLine(intent) || GROUP_LABEL[key]}
                         </div>
-                        <div className="truncate text-[11px] text-ink-3">
+                        <div className="truncate text-meta text-ink-3">
                           创建于 {new Date(intent.created_at).toLocaleString()}
                         </div>
                       </button>
@@ -506,7 +506,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
                           <div className="truncate text-meta text-ink-2">
                             {r.id} · {r.events ?? 0} 条
                           </div>
-                          <div className="truncate text-[11px] text-ink-3">
+                          <div className="truncate text-meta text-ink-3">
                             {r.model || r.provider || r.node} · {runDuration(r)}
                           </div>
                         </button>
@@ -598,7 +598,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
               <MiniMarkdown text={sessionlessIntent.description} />
             </div>
           )}
-          <div className="border-t border-hairline px-3.5 py-1.5 text-[11px] text-ink-3">
+          <div className="border-t border-hairline px-3.5 py-1.5 text-meta text-ink-3">
             创建于 {new Date(sessionlessIntent.created_at).toLocaleString()}
           </div>
         </div>
@@ -608,7 +608,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
   const assistantCard =
     selected.kind === 'commander' ? (
       <section className="px-5 pb-1 pt-3.5">
-        <div className="text-[12px] text-ink-3">
+        <div className="text-caption text-ink-3">
           每回合携带：项目三份文档原文、账本摘要（意图 {allIntents.length} 条，草案 {shownDrafts.length} 条待确认）、@ 引用的意图全文。
         </div>
       </section>
@@ -671,7 +671,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
               </h1>
               {selected.kind === 'exec' && selectedRun && (
                 <span
-                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                  className={`rounded-full px-2.5 py-0.5 text-meta font-semibold ${
                     selectedRun.status === 'running' ? 'bg-success/10 text-success' : 'bg-surface-3 text-ink-2'
                   }`}
                 >
@@ -680,7 +680,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
               )}
               {/* 没有执行会话的意图：页头状态标签用所在分组的状态标签。 */}
               {selected.kind === 'intent' && sessionlessIntent && (
-                <span className="rounded-full bg-surface-3 px-2.5 py-0.5 text-[11px] font-semibold text-ink-2">
+                <span className="rounded-full bg-surface-3 px-2.5 py-0.5 text-meta font-semibold text-ink-2">
                   {GROUP_LABEL[groupOfIntent(sessionlessIntent)]}
                 </span>
               )}
@@ -701,9 +701,9 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
                   <MessageCircleQuestion aria-hidden="true" className="size-4" />
                 </button>
               )}
-              {streamStatus === 'live' && <span className="ml-auto whitespace-nowrap text-[11px] text-success">● SSE 已连接</span>}
-              {streamStatus === 'closed' && <span className="ml-auto whitespace-nowrap text-[11px] text-ink-3">● 已结束</span>}
-              {streamStatus === 'error' && <span className="ml-auto whitespace-nowrap text-[11px] text-destructive">● 流中断</span>}
+              {streamStatus === 'live' && <span className="ml-auto whitespace-nowrap text-meta text-success">● SSE 已连接</span>}
+              {streamStatus === 'closed' && <span className="ml-auto whitespace-nowrap text-meta text-ink-3">● 已结束</span>}
+              {streamStatus === 'error' && <span className="ml-auto whitespace-nowrap text-meta text-destructive">● 流中断</span>}
             </div>
 
           <div ref={scrollRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto">
@@ -747,7 +747,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
           {showJump && (selected.kind === 'commander' || selectedRun?.status === 'running') && (
             <button
               onClick={scrollToLatest}
-              className="absolute bottom-3 right-6 z-10 rounded-full border border-[var(--border)] bg-card px-3.5 py-1 text-[12px] font-semibold text-ink-2 shadow-lg hover:border-primary hover:text-ink-1"
+              className="absolute bottom-3 right-6 z-10 rounded-full border border-[var(--border)] bg-card px-3.5 py-1 text-caption font-semibold text-ink-2 shadow-lg hover:border-primary hover:text-ink-1"
             >
               ↓ 回到最新
             </button>
@@ -816,7 +816,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
 
 function Chip({ children }: { children: ReactNode }) {
   return (
-    <span className="rounded-full border border-hairline bg-surface-2 px-2 py-px text-[11px] text-ink-2">{children}</span>
+    <span className="rounded-full border border-hairline bg-surface-2 px-2 py-px text-meta text-ink-2">{children}</span>
   )
 }
 
@@ -874,14 +874,14 @@ function FlowView({
                 </div>
                 <div className="flex gap-1.5 opacity-0 transition-opacity group-hover:opacity-100">
                   <button
-                    className="rounded-full border border-[var(--border)] bg-surface-2 px-2.5 py-px text-[11px] text-ink-2 hover:border-primary hover:text-ink-1"
+                    className="rounded-full border border-[var(--border)] bg-surface-2 px-2.5 py-px text-meta text-ink-2 hover:border-primary hover:text-ink-1"
                     onClick={() => void navigator.clipboard?.writeText(text)}
                   >
                     复制
                   </button>
                   {commander && i === lastUserIndex && (
                     <button
-                      className="rounded-full border border-[var(--border)] bg-surface-2 px-2.5 py-px text-[11px] text-ink-2 hover:border-primary hover:text-ink-1"
+                      className="rounded-full border border-[var(--border)] bg-surface-2 px-2.5 py-px text-meta text-ink-2 hover:border-primary hover:text-ink-1"
                       title="取回输入框修改后重新发送"
                       onClick={() => onEditLast(text)}
                     >
@@ -913,8 +913,8 @@ function FlowView({
                 IOA
               </div>
               <div className="min-w-0 max-w-[min(72ch,78%)]">
-                <div className="rounded-[10px] rounded-bl-sm border border-dashed border-ai/25 bg-surface-2 px-3.5 py-2 text-[13px] text-ink-1">
-                  <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[11px] text-ink-3">
+                <div className="rounded-[10px] rounded-bl-sm border border-dashed border-ai/25 bg-surface-2 px-3.5 py-2 text-ui text-ink-1">
+                  <div className="mb-1 flex flex-wrap items-center gap-1.5 text-meta text-ink-3">
                     <span className="rounded-full bg-ai/10 px-2 py-px font-bold text-ai">同伴</span>
                     <span title={item.sender}>节点 {shortAddress(item.sender)}</span>
                     {item.time && <span>· {item.time}</span>}
@@ -930,7 +930,7 @@ function FlowView({
           // 交接内联：发生在哪两步之间一目了然（同伴消息 / 平台注入）。
           return (
             <div key={i} className="ml-9 flex gap-2 rounded-md border border-dashed border-ai/25 bg-surface-2 px-2.5 py-1.5">
-              <span className="h-fit flex-none whitespace-nowrap rounded-full bg-info/10 px-2 py-px text-[11px] font-semibold text-info">
+              <span className="h-fit flex-none whitespace-nowrap rounded-full bg-info/10 px-2 py-px text-meta font-semibold text-info">
                 {item.channel === 'peer' ? '同伴' : '注入'}
               </span>
               <p className="min-w-0 text-ui leading-relaxed text-ink-2">
@@ -948,8 +948,8 @@ function FlowView({
             >
               <span className={`flex-none ${row.withdrawn ? 'text-ink-3' : 'text-success'}`}>●</span>
               <span className="min-w-0 flex-1 truncate text-ui font-medium text-ink-1">{row.title}</span>
-              {row.withdrawn && <span className="flex-none text-[11px] italic text-ink-3">已撤回</span>}
-              <span className="flex-none text-[11px] text-success">{row.evidence} 条证据</span>
+              {row.withdrawn && <span className="flex-none text-meta italic text-ink-3">已撤回</span>}
+              <span className="flex-none text-meta text-success">{row.evidence} 条证据</span>
             </div>
           )
         }
@@ -974,7 +974,7 @@ function FlowView({
 function Avatar({ tone, children }: { tone: 'op' | 'exec' | 'cmd'; children: ReactNode }) {
   const cls = tone === 'op' ? 'bg-primary' : tone === 'cmd' ? 'bg-ai' : 'bg-success'
   return (
-    <div className={`mt-0.5 flex h-7 w-7 flex-none items-center justify-center rounded-full text-[12px] font-bold text-white ${cls}`}>
+    <div className={`mt-0.5 flex h-7 w-7 flex-none items-center justify-center rounded-full text-caption font-bold text-background ${cls}`}>
       {children}
     </div>
   )
@@ -988,8 +988,8 @@ function ToolBlock({ call, result }: { call: Event; result?: Event }) {
   const cmdFirst = toolCallSummary(call)
   return (
     <div className={`mt-1.5 overflow-hidden rounded-lg border text-ui ${ok === false ? 'border-destructive/50' : 'border-[var(--border)]'} bg-surface-2`}>
-      <button className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left font-mono text-[12px]" onClick={() => setOpen((v) => !v)}>
-        <span className="text-[11px] text-ink-3">{open ? '▾' : '▸'}</span>
+      <button className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left font-mono text-caption" onClick={() => setOpen((v) => !v)}>
+        <span className="text-meta text-ink-3">{open ? '▾' : '▸'}</span>
         <span className="font-bold text-ink-1">{tool}</span>
         <span className="text-ink-3">{dur}</span>
         <span className={ok === false ? 'text-destructive' : 'text-success'}>
@@ -1001,13 +1001,13 @@ function ToolBlock({ call, result }: { call: Event; result?: Event }) {
         <div className="border-t border-hairline">
           {call.text && (
             <>
-              <div className="px-2.5 pt-1.5 text-[11px] font-bold tracking-wider text-ink-3">输入</div>
+              <div className="px-2.5 pt-1.5 text-meta font-bold tracking-wider text-ink-3">输入</div>
               <pre className="overflow-x-auto px-2.5 py-1.5 font-mono text-meta leading-relaxed text-ink-2">{call.text}</pre>
             </>
           )}
           {result?.text && (
             <>
-              <div className="border-t border-dashed border-hairline px-2.5 pt-1.5 text-[11px] font-bold tracking-wider text-ink-3">输出</div>
+              <div className="border-t border-dashed border-hairline px-2.5 pt-1.5 text-meta font-bold tracking-wider text-ink-3">输出</div>
               <pre className="max-h-64 overflow-auto px-2.5 py-1.5 font-mono text-meta leading-relaxed text-ink-2">{result.text}</pre>
             </>
           )}
@@ -1036,7 +1036,7 @@ function DraftCard({
         <span className={`font-bold tracking-wide ${adopted ? 'text-success' : 'text-ai'}`}>
           {adopted ? '意图建议 · 已确认下发' : '意图建议 · 待确认'}
         </span>
-        <span className="ml-auto font-mono text-[11px] text-ink-3">{intent.id}</span>
+        <span className="ml-auto font-mono text-meta text-ink-3">{intent.id}</span>
       </div>
       <div className="px-3 pb-1.5 pt-2.5">
         <div className="text-body font-semibold text-ink-1">{intent.title}</div>
@@ -1047,16 +1047,16 @@ function DraftCard({
         )}
       </div>
       {adopted ? (
-        <div className="px-3 pb-2.5 text-[12px] text-success">✓ 已入待派发队列，等待执行者认领{intent.adopted_by ? ` · ${intent.adopted_by}` : ''}</div>
+        <div className="px-3 pb-2.5 text-caption text-success">✓ 已入待派发队列，等待执行者认领{intent.adopted_by ? ` · ${intent.adopted_by}` : ''}</div>
       ) : (
         <div className="flex flex-wrap items-center gap-2 px-3 pb-2.5 pt-1">
-          <button className="rounded-md bg-primary-solid px-3.5 py-1 text-[12px] font-semibold text-primary-foreground hover:opacity-90" onClick={onAdopt}>
+          <button className="rounded-md bg-primary-solid px-3.5 py-1 text-caption font-semibold text-primary-foreground hover:opacity-90" onClick={onAdopt}>
             确认下发
           </button>
-          <button className="rounded-md border border-[var(--border)] bg-surface-2 px-3 py-1 text-[12px] font-semibold text-ink-1" onClick={onRewrite}>
+          <button className="rounded-md border border-[var(--border)] bg-surface-2 px-3 py-1 text-caption font-semibold text-ink-1" onClick={onRewrite}>
             改写
           </button>
-          <button className="rounded-md border border-[var(--border)] bg-surface-2 px-3 py-1 text-[12px] font-semibold text-ink-1" onClick={onDrop}>
+          <button className="rounded-md border border-[var(--border)] bg-surface-2 px-3 py-1 text-caption font-semibold text-ink-1" onClick={onDrop}>
             放弃
           </button>
         </div>
@@ -1115,16 +1115,16 @@ function Composer({
         <div className="absolute bottom-full left-5 right-5 mb-1 overflow-hidden rounded-lg border border-[var(--border)] bg-card shadow-lg">
           <div className="zrcin-eyebrow px-3 pb-1 pt-2.5">引用意图</div>
           <div className="max-h-56 overflow-y-auto pb-1">
-            {mentionIntents.length === 0 && <div className="px-3 pb-2 text-[12px] text-ink-3">还没有任何意图</div>}
+            {mentionIntents.length === 0 && <div className="px-3 pb-2 text-caption text-ink-3">还没有任何意图</div>}
             {mentionIntents.map((it) => (
               <button
                 key={it.id}
                 className="flex w-full items-center gap-2 px-3 py-1.5 text-left hover:bg-surface-2"
                 onClick={() => onPickMention(it.id)}
               >
-                <span className="flex-none font-mono text-[11px] text-ink-3">{it.id}</span>
+                <span className="flex-none font-mono text-meta text-ink-3">{it.id}</span>
                 <span className="min-w-0 flex-1 truncate text-ui text-ink-1">{it.title}</span>
-                <span className="flex-none text-[11px] text-ink-3">{it.status}</span>
+                <span className="flex-none text-meta text-ink-3">{it.status}</span>
               </button>
             ))}
           </div>
@@ -1136,8 +1136,8 @@ function Composer({
           </button>
         </div>
       )}
-      {sending && <div className="mb-1.5 text-[11px] text-ink-3">● 助手思考中…</div>}
-      {error && <div className="mb-1.5 rounded-md bg-destructive/10 px-3 py-1.5 text-[12px] text-destructive">{error}</div>}
+      {sending && <div className="mb-1.5 text-meta text-ink-3">● 助手思考中…</div>}
+      {error && <div className="mb-1.5 rounded-md bg-destructive/10 px-3 py-1.5 text-caption text-destructive">{error}</div>}
       {attached.length > 0 && (
         <div className="mb-2 flex flex-wrap gap-1.5">
           {attached.map((f, i) => (
@@ -1146,7 +1146,7 @@ function Composer({
                 <img src={thumbs[f.path]} alt="" aria-hidden="true" className="h-6 w-6 flex-none rounded object-cover" />
               )}
               <span className="truncate">{f.name ?? f.path}</span>
-              <span className="flex-none font-mono text-[11px] text-ink-3">{f.bytes ? `${Math.round(f.bytes / 1024)}KB` : ''}</span>
+              <span className="flex-none font-mono text-meta text-ink-3">{f.bytes ? `${Math.round(f.bytes / 1024)}KB` : ''}</span>
               <button className="flex-none text-ink-3 hover:text-destructive" aria-label="移除附件" onClick={() => onRemoveAttachment(i)}>
                 <X className="size-3" aria-hidden="true" />
               </button>

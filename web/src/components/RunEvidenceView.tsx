@@ -35,7 +35,7 @@ export function RunEvidenceView({
     <div className="zrcin-inset space-y-2 rounded-md px-2.5 py-2" data-run-evidence>
       <div className="flex items-center gap-2">
         <span className="text-meta font-medium text-ink-3">本次运行读到的版本</span>
-        <span className="ml-auto min-w-0 truncate font-mono text-[11px] text-ink-3" title={run.id}>
+        <span className="ml-auto min-w-0 truncate font-mono text-meta text-ink-3" title={run.id}>
           {run.id}
         </span>
       </div>
@@ -62,14 +62,14 @@ export function RunEvidenceView({
       </div>
 
       <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-hairline bg-surface-2/40 px-2 py-1.5">
-        <span className="text-[12px] font-medium text-ink-2">计划正文</span>
+        <span className="text-caption font-medium text-ink-2">计划正文</span>
         <Badge size="sm" variant={run.intent_version ? 'primary' : 'muted'}>
           v{run.intent_version ?? 0}
         </Badge>
-        <span className="text-[11px] text-ink-3">派发时采用的意图正文版本；0 = 未编辑</span>
+        <span className="text-meta text-ink-3">派发时采用的意图正文版本；0 = 未编辑</span>
       </div>
 
-      <div className="border-t border-hairline pt-1.5 text-[11px] leading-relaxed text-ink-3">
+      <div className="border-t border-hairline pt-1.5 text-meta leading-relaxed text-ink-3">
         版本与事实内容在派发时冻结；之后修改事实不会改写这里。断言版本看断言是否还是同一句，记录版本看账本行是否被改过。
       </div>
     </div>
@@ -100,16 +100,16 @@ function VersionBlock({
   return (
     <div>
       <div className="flex items-center gap-2" title={evidenceVersionHint(kind)}>
-        <span className="text-[12px] font-medium text-ink-2">{title}</span>
+        <span className="text-caption font-medium text-ink-2">{title}</span>
         <Badge size="sm" variant="muted" className="zrcin-nums font-mono">{rows.length}</Badge>
-        {hint && <span className="truncate text-[11px] text-ink-3">{hint}</span>}
+        {hint && <span className="truncate text-meta text-ink-3">{hint}</span>}
       </div>
       {state === 'not_recorded' && (
-        <div className="mt-1 rounded border border-dashed border-hairline px-2 py-1 text-[11px] text-ink-3">
+        <div className="mt-1 rounded border border-dashed border-hairline px-2 py-1 text-meta text-ink-3">
           {absentNote}
         </div>
       )}
-      {state === 'empty' && <div className="mt-1 text-[11px] text-ink-3">{emptyNote}</div>}
+      {state === 'empty' && <div className="mt-1 text-meta text-ink-3">{emptyNote}</div>}
       {state === 'rows' && (
         <div className="mt-1 space-y-0.5">
           {rows.map((row) => (
@@ -118,13 +118,13 @@ function VersionBlock({
                 <button
                   type="button"
                   onClick={() => onSelectFact(row.id)}
-                  className="min-w-0 flex-1 truncate rounded text-left text-[12px] text-info transition-colors hover:bg-surface-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                  className="min-w-0 flex-1 truncate rounded text-left text-caption text-info transition-colors hover:bg-surface-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                   title={`查看事实 ${row.id}`}
                 >
                   {runEvidenceFactTitle(facts, row.id)}
                 </button>
               ) : (
-                <span className="min-w-0 flex-1 truncate text-[12px] text-ink-2">
+                <span className="min-w-0 flex-1 truncate text-caption text-ink-2">
                   {runEvidenceFactTitle(facts, row.id)}
                 </span>
               )}

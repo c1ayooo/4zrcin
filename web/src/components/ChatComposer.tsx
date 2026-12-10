@@ -144,7 +144,7 @@ function Composer({ onSent, paused, runningExecutors, autoFocus = false, compact
     }
   }
 
-  const choiceClass = compact ? 'h-7 px-1.5 text-[11px]' : 'h-8 px-2 text-[11px]'
+  const choiceClass = compact ? 'h-7 px-1.5 text-meta' : 'h-8 px-2 text-meta'
   const sendFromKeyboard = (e: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     // Safari dispatches the confirming Enter before `compositionend`, so
     // `isComposing` alone is not enough: keyCode 229 is the IME marker.
@@ -173,20 +173,20 @@ function Composer({ onSent, paused, runningExecutors, autoFocus = false, compact
         onValueChange={(value) => setIntentID(value)}
         disabled={busy || directions.length === 0}
       >
-        <SelectTrigger className={compact ? 'h-7 text-[11px]' : 'h-8 text-[12px]'} aria-label="选择下发意图">
+        <SelectTrigger className={compact ? 'h-7 text-meta' : 'h-8 text-caption'} aria-label="选择下发意图">
           <SelectValue placeholder={directions.length > 0 ? '选择意图' : '没有可选意图'} />
         </SelectTrigger>
         <SelectContent className="max-w-[calc(100vw-2rem)]">
           {directions.map((intent) => (
-            <SelectItem key={intent.id} value={intent.id} className="text-[12px]">
+            <SelectItem key={intent.id} value={intent.id} className="text-caption">
               <span className="truncate">{intent.title}</span>
-              <span className="ml-1.5 font-mono text-[11px] text-ink-3">{intent.id.slice(0, 12)}</span>
+              <span className="ml-1.5 font-mono text-meta text-ink-3">{intent.id.slice(0, 12)}</span>
             </SelectItem>
           ))}
         </SelectContent>
       </Select>
       {selected && (
-        <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-ink-3">
+        <div className="flex flex-wrap items-center gap-x-2 text-meta text-ink-3">
           <span className="font-mono">{selected.id}</span>
           <span>{statusLabel(selected.status)}</span>
         </div>
@@ -195,7 +195,7 @@ function Composer({ onSent, paused, runningExecutors, autoFocus = false, compact
   )
 
   const hintLine = (
-    <p id="composer-hint" className={compact ? 'text-[11px] leading-4 text-ink-3' : 'text-[11px] leading-4 text-ink-3'}>
+    <p id="composer-hint" className={compact ? 'text-meta leading-4 text-ink-3' : 'text-meta leading-4 text-ink-3'}>
       {hint()}
     </p>
   )
@@ -203,12 +203,12 @@ function Composer({ onSent, paused, runningExecutors, autoFocus = false, compact
   const tail = (
     <>
       {error && (
-        <div role="alert" className="text-[11px] leading-4 text-destructive">
+        <div role="alert" className="text-meta leading-4 text-destructive">
           {error}
         </div>
       )}
       {receipt && (
-        <p data-directive-receipt className={compact ? 'text-[11px] leading-5 text-ink-2' : 'text-[12px] leading-5 text-ink-2'}>
+        <p data-directive-receipt className={compact ? 'text-meta leading-5 text-ink-2' : 'text-caption leading-5 text-ink-2'}>
           {receipt}
         </p>
       )}
@@ -230,7 +230,7 @@ function Composer({ onSent, paused, runningExecutors, autoFocus = false, compact
             enterKeyHint="send"
             aria-describedby="composer-hint"
             placeholder={target === 'commander' ? '给指挥官写消息…' : '给选中的意图写消息…'}
-            className="h-12 min-h-[44px] min-w-0 flex-1 text-body leading-relaxed placeholder:text-ink-2 @sm:h-auto sm:text-[12px]"
+            className="h-12 min-h-[44px] min-w-0 flex-1 text-body leading-relaxed placeholder:text-ink-2 @sm:h-auto sm:text-caption"
             aria-label="下发内容"
           />
           <Button
@@ -246,10 +246,10 @@ function Composer({ onSent, paused, runningExecutors, autoFocus = false, compact
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <div className="flex items-center gap-1.5">
-            <span className="text-[11px] text-ink-3">对象</span>
+            <span className="text-meta text-ink-3">对象</span>
             {targetPicker}
           </div>
-          <span className="zrcin-nums ml-auto font-mono text-[11px] text-ink-3">{text.trim().length}/4000</span>
+          <span className="zrcin-nums ml-auto font-mono text-meta text-ink-3">{text.trim().length}/4000</span>
         </div>
         {directionPicker}
         {hintLine}
@@ -262,10 +262,10 @@ function Composer({ onSent, paused, runningExecutors, autoFocus = false, compact
     <div className="shrink-0 space-y-2 p-3" data-directive-composer>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
         <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-[11px] text-ink-3">对象</span>
+          <span className="text-meta text-ink-3">对象</span>
           {targetPicker}
         </div>
-        <span className="text-[11px] text-ink-3">给指挥官的会进入它下一轮；给意图的只到那个意图</span>
+        <span className="text-meta text-ink-3">给指挥官的会进入它下一轮；给意图的只到那个意图</span>
       </div>
       {directionPicker}
       <Textarea
@@ -279,11 +279,11 @@ function Composer({ onSent, paused, runningExecutors, autoFocus = false, compact
         enterKeyHint="send"
         aria-describedby="composer-hint"
         placeholder={placeholder}
-        className="min-h-[56px] text-[12px] leading-relaxed placeholder:text-ink-2"
+        className="min-h-[56px] text-caption leading-relaxed placeholder:text-ink-2"
         aria-label="下发内容"
       />
       <div className="flex items-center gap-2">
-        <span className="zrcin-nums font-mono text-[11px] text-ink-3">
+        <span className="zrcin-nums font-mono text-meta text-ink-3">
           {text.trim().length}/4000 · Enter 发送，Shift+Enter 换行
         </span>
         <Button

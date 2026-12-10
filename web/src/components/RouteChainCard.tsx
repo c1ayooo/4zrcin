@@ -425,7 +425,7 @@ function RecordCard({ group, current, busy, onEdit, onDelete, onEditKey, onDelet
           >
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="min-w-0 truncate text-ui font-medium text-ink">{row.key.label}</span>
-              <span className="zrcin-mono text-[11px] text-ink-3">{row.key.hint}</span>
+              <span className="zrcin-mono text-meta text-ink-3">{row.key.hint}</span>
               {row.state === 'current' && <Badge size="sm">当前</Badge>}
               {row.pin === 'manual' && (
                 <Badge size="sm" variant="outline" title="手动指定的号；被拒后照常冷却并顺延">手动</Badge>

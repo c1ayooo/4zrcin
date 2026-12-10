@@ -209,7 +209,7 @@ function GatewayPanel({ settings }: { settings: AsyncState<SettingsView> }) {
    外部 API 的进程内绑定：按实例名配置测绘源、搜索与代理的上游地址、kind 和凭据，<code className="rounded bg-surface-2 px-1 font-mono text-caption">cyberhub.proxy</code> 选择代理实例或填写代理 URL。
   </p>
   {gateway?.reason ? <Callout tone="warning">{gateway.reason}</Callout> : (
-   <dl className="grid grid-cols-1 gap-3 text-[12px] sm:grid-cols-2">
+   <dl className="grid grid-cols-1 gap-3 text-caption sm:grid-cols-2">
     <div>
      <dt className="text-ink-3">网关实例</dt>
      <dd className="text-ink-2">{!gateway || gateway.instances === 0 ? '未配置' : `${gateway.instances} 个实例，${gateway.enabled} 个启用`}</dd>
@@ -223,7 +223,7 @@ function GatewayPanel({ settings }: { settings: AsyncState<SettingsView> }) {
   {editable ? (
    <form noValidate onSubmit={(event) => { event.preventDefault(); void save() }} className="space-y-3">
     <div className="block space-y-1.5">
-     <label htmlFor={docID} className="block text-[12px] font-medium leading-4 text-ink-2">gateway 与 cyberhub.proxy（YAML）</label>
+     <label htmlFor={docID} className="block text-caption font-medium leading-4 text-ink-2">gateway 与 cyberhub.proxy（YAML）</label>
      <Textarea
       id={docID}
       aria-label="工具 API 网关配置"
@@ -239,12 +239,12 @@ function GatewayPanel({ settings }: { settings: AsyncState<SettingsView> }) {
       placeholder={'gateway:\n  fofa:\n    base_url: https://gateway.example/fofa\n    key: "***"\ncyberhub:\n  proxy: office'}
      />
      {error ? (
-      <span id={errorID} className="flex items-start gap-1 text-[11px] leading-4 text-destructive">
+      <span id={errorID} className="flex items-start gap-1 text-meta leading-4 text-destructive">
        <TriangleAlert aria-hidden="true" className="mt-0.5 h-3 w-3 shrink-0" />
        <span className="zrcin-break">{error}</span>
       </span>
      ) : (
-      <span id={hintID} className="block text-[11px] leading-4 text-ink-3">
+      <span id={hintID} className="block text-meta leading-4 text-ink-3">
        只接受 gateway 与 cyberhub.proxy 两段。key、url、proxy 读回为 ***，保存时保留已保存的值；删除整行即清除。保存前由执行节点做离线校验；有变更时会重启本机宿主并结束其当前会话。
       </span>
      )}
@@ -256,7 +256,7 @@ function GatewayPanel({ settings }: { settings: AsyncState<SettingsView> }) {
      {dirty && <span className="text-caption text-ink-3">有未保存的修改</span>}
     </div>
    </form>
-  ) : <p className="text-[11px] text-ink-3">配置由操作员直接写在 cyber.yaml。</p>}
+  ) : <p className="text-meta text-ink-3">配置由操作员直接写在 cyber.yaml。</p>}
   <div aria-live="polite" className="space-y-2">
    {apply && <Callout tone={apply.tone}>{apply.text}</Callout>}
   </div>
@@ -322,7 +322,7 @@ function EgressStatusPanel() {
     bodyClassName="@container space-y-3"
     data-testid="egress-status"
   >
-    <dl className="grid grid-cols-1 gap-2 text-[12px] sm:grid-cols-2">
+    <dl className="grid grid-cols-1 gap-2 text-caption sm:grid-cols-2">
       <div>
         <dt className="text-ink-3">当前出口</dt>
         <dd className="zrcin-break text-ink-2">{mode}</dd>
@@ -415,11 +415,11 @@ function SettingsField({ id, label, hint, hintID, error, errorID, children }: {
   <label htmlFor={id} className="block text-ui font-medium text-ink-2">{label}</label>
   {children}
   {error ? (
-   <span id={errorID} className="flex items-start gap-1 text-[11px] leading-4 text-destructive">
+   <span id={errorID} className="flex items-start gap-1 text-meta leading-4 text-destructive">
     <TriangleAlert aria-hidden="true" className="mt-0.5 h-3 w-3 shrink-0" />
     <span>{error}</span>
    </span>
-  ) : hint ? <span id={hintID} className="block text-[11px] leading-4 text-ink-3">{hint}</span> : null}
+  ) : hint ? <span id={hintID} className="block text-meta leading-4 text-ink-3">{hint}</span> : null}
  </div>
 }
 
@@ -495,7 +495,7 @@ export function ExtensionsPanel({ settings }: { settings: AsyncState<SettingsVie
   <form noValidate onSubmit={(event) => { event.preventDefault(); void save() }} className="space-y-4">
    <fieldset disabled={busy||settings.loading||!data} className="space-y-4">
     <div className="block space-y-1.5">
-     <label htmlFor={jsonID} className="block text-[12px] font-medium leading-4 text-ink-2">MCP 服务器（JSON）</label>
+     <label htmlFor={jsonID} className="block text-caption font-medium leading-4 text-ink-2">MCP 服务器（JSON）</label>
      <Textarea
       id={jsonID}
       aria-label="MCP 服务器 JSON"
@@ -511,12 +511,12 @@ export function ExtensionsPanel({ settings }: { settings: AsyncState<SettingsVie
       placeholder={'{\n  "playwright": {\n    "command": "npx",\n    "args": ["-y", "@playwright/mcp"],\n    "env": { "TOKEN": "***" }\n  }\n}'}
      />
      {error ? (
-      <span id={jsonErrorID} className="flex items-start gap-1 text-[11px] leading-4 text-destructive">
+      <span id={jsonErrorID} className="flex items-start gap-1 text-meta leading-4 text-destructive">
        <TriangleAlert aria-hidden="true" className="mt-0.5 h-3 w-3 shrink-0" />
        <span className="zrcin-break">{error}</span>
       </span>
      ) : (
-      <span id={jsonHintID} className="block text-[11px] leading-4 text-ink-3">
+      <span id={jsonHintID} className="block text-meta leading-4 text-ink-3">
        别名可用字母、数字、- 和 _。每个服务器填写 command 或 url 中的一项。留空或填写 {'{}'} 会清空配置，保留 *** 会沿用已保存的密钥。
       </span>
      )}
@@ -529,7 +529,7 @@ export function ExtensionsPanel({ settings }: { settings: AsyncState<SettingsVie
      </Callout>
     )}
     <div className="block space-y-1.5">
-     <label htmlFor={keyID} className="block text-[12px] font-medium leading-4 text-ink-2">Tavily 搜索 Key</label>
+     <label htmlFor={keyID} className="block text-caption font-medium leading-4 text-ink-2">Tavily 搜索 Key</label>
      <div className="flex flex-wrap gap-1.5">
       <div className="flex min-w-0 flex-1 gap-1.5">
        <Input
@@ -569,7 +569,7 @@ export function ExtensionsPanel({ settings }: { settings: AsyncState<SettingsVie
        <KeyRound className="h-3.5 w-3.5" aria-hidden="true" /> {clearKey ? '取消清除' : '清除已保存 Key'}
       </Button>
      </div>
-     <span id={keyHintID} className="block text-[11px] leading-4 text-ink-3">
+     <span id={keyHintID} className="block text-meta leading-4 text-ink-3">
       {clearKey ? '保存后会清除 Tavily Key。' : `${searchKeyStatus(data ?? { search_has_key: false })}。留空会保留当前密钥。`}
      </span>
     </div>
@@ -669,15 +669,15 @@ export function TrafficRetentionPanel({ settings }: { settings: AsyncState<Setti
       disabled={busy || settings.loading || !data}
       className="min-w-0 flex-1"
      />
-     <span className="shrink-0 text-[11px] text-ink-3">MiB</span>
+     <span className="shrink-0 text-meta text-ink-3">MiB</span>
     </div>
     {fieldError ? (
-     <span id={errorID} className="flex items-start gap-1 text-[11px] leading-4 text-destructive">
+     <span id={errorID} className="flex items-start gap-1 text-meta leading-4 text-destructive">
       <TriangleAlert aria-hidden="true" className="mt-0.5 h-3 w-3 shrink-0" />
       <span>{fieldError}</span>
      </span>
     ) : (
-     <span id={hintID} className="block text-[11px] leading-4 text-ink-3">
+     <span id={hintID} className="block text-meta leading-4 text-ink-3">
       范围为 {TRAFFIC_RETENTION_MIN_MIB}–1,048,576 MiB；留空恢复默认值（2{'\u00A0'}GiB）。
       <span className="zrcin-nums"> 当前：{retentionStatusText(storedBytes)}。</span>
      </span>
@@ -698,8 +698,8 @@ export function TrafficRetentionPanel({ settings }: { settings: AsyncState<Setti
     </Button>
    </div>
   </form>
-  <p className="text-[11px] leading-relaxed text-ink-3">
-   保存后需重启 scan 节点生效。单条正文默认上限 8 MiB，可通过 <code className="rounded bg-surface-2 px-1 font-mono text-[11px]">traffic.body_max_bytes</code> 调整。
+  <p className="text-meta leading-relaxed text-ink-3">
+   保存后需重启 scan 节点生效。单条正文默认上限 8 MiB，可通过 <code className="rounded bg-surface-2 px-1 font-mono text-meta">traffic.body_max_bytes</code> 调整。
   </p>
   <div aria-live="polite" className="space-y-2">
    {apply && <Callout tone={apply.tone}>{apply.text}</Callout>}
@@ -1567,7 +1567,7 @@ export function ReconCard({ settings }: { settings: AsyncState<SettingsView> }) 
        placeholder="socks5://host:port"
        className="font-mono text-caption"
       />
-      <span className="block text-[11px] leading-4 text-ink-3">留空保持不变，清空 = 直连；已存代理按 *** 显示，原样保存 *** 表示沿用。</span>
+      <span className="block text-meta leading-4 text-ink-3">留空保持不变，清空 = 直连；已存代理按 *** 显示，原样保存 *** 表示沿用。</span>
      </div>
      <div className="block space-y-1.5">
       <label htmlFor={`${uid}-limit`} className="block text-caption font-medium leading-4 text-ink-2">单次查询限额（可选）</label>
@@ -1594,7 +1594,7 @@ export function ReconCard({ settings }: { settings: AsyncState<SettingsView> }) 
         </Button>
        )}
       </div>
-      {!limitValid && <span className="block text-[11px] leading-4 text-destructive">限额是非负整数。</span>}
+      {!limitValid && <span className="block text-meta leading-4 text-destructive">限额是非负整数。</span>}
      </div>
     </section>
    </div>

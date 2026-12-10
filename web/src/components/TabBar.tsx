@@ -25,11 +25,14 @@ export function TabBar<T extends string>({
   tab,
   onTab,
   ariaLabel = '视图标签',
+  panelId,
 }: {
   tabs: readonly TabItem<T>[]
   tab: T
   onTab: (tab: T) => void
   ariaLabel?: string
+  /** Id of the single panel these tabs switch; callers put it on the panel wrapper. */
+  panelId: string
 }) {
   const listRef = useRef<HTMLDivElement | null>(null)
 
@@ -84,6 +87,8 @@ export function TabBar<T extends string>({
             key={item.id}
             type="button"
             role="tab"
+            id={`${panelId}-tab-${item.id}`}
+            aria-controls={panelId}
             aria-selected={active}
             tabIndex={active ? 0 : -1}
             data-testid={`tab-${item.id}`}

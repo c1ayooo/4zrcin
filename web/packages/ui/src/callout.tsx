@@ -55,7 +55,7 @@ export function Callout({ tone = 'info', icon, onDismiss, className, children }:
         <button
           type="button"
           onClick={onDismiss}
-          aria-label="Dismiss"
+          aria-label="关闭提示"
           className="-mr-1 shrink-0 rounded p-0.5 text-current opacity-50 transition hover:bg-foreground/10 hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
         >
           <X className="h-3.5 w-3.5" />

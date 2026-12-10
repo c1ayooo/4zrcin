@@ -31,7 +31,7 @@ export function NodeTerminal({
     setHint('连接中…')
     // The PTY is a dark console inside a themeable shell: read the live CSS
     // variables so the terminal canvas, the pane frame and the rest of the
-    // console never disagree (dark palette: background #0a0c10, ink #e7eaf0).
+    // console never disagree (dark palette: background #05070a, ink #d8e0ea).
     const root = typeof document !== 'undefined' ? getComputedStyle(document.documentElement) : null
     const token = (name: string, fallback: string) => root?.getPropertyValue(name).trim() || fallback
     // A blinking caret is a persistent animation: honour the motion preference
@@ -40,13 +40,13 @@ export function NodeTerminal({
     const term = new XTerm({
       convertEol: true,
       cursorBlink: !reduceMotion,
-      fontSize: 12,
+      fontSize: 13,
       fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
       theme: {
-        background: token('--background', '#0a0c10'),
-        foreground: token('--foreground', '#e7eaf0'),
-        cursor: token('--ink-1', '#e7eaf0'),
-        selectionBackground: 'rgba(242,85,77,0.30)',
+        background: token('--background', '#05070a'),
+        foreground: token('--foreground', '#d8e0ea'),
+        cursor: token('--ink-1', '#d8e0ea'),
+        selectionBackground: 'rgba(156,208,255,0.30)',
       },
     })
     const fit = new FitAddon()
@@ -135,9 +135,9 @@ export function NodeTerminal({
       className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-hairline bg-background"
     >
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-hairline bg-surface-1 px-4">
-        <span className="truncate font-mono text-[12px] text-ink">{node}</span>
-        <span className="text-[11px] text-ink-3">{mode === 'repl' ? 'scan REPL' : '节点 shell'}</span>
-        {hint && <span className="zrcin-break truncate text-[11px] text-ink-3">· {hint}</span>}
+        <span className="truncate font-mono text-caption text-ink">{node}</span>
+        <span className="text-meta text-ink-3">{mode === 'repl' ? 'scan REPL' : '节点 shell'}</span>
+        {hint && <span className="zrcin-break truncate text-meta text-ink-3">· {hint}</span>}
         {onClose && (
           <Button size="icon-sm" variant="ghost" className="ml-auto shrink-0" onClick={onClose} title="关闭终端" aria-label="关闭终端">
             <X className="h-4 w-4" />

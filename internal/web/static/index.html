@@ -4,21 +4,26 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="color-scheme" content="dark light" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0a0c10" />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#faf6ec" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#05070a" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2f5f9" />
     <title>4zrcin</title>
     <link rel="icon" type="image/svg+xml" href="/static/zrcin-favicon.svg" />
     <script>
-      // ThemeProvider 在挂载后才同步 .dark；先按已保存的选择定稿首帧，避免亮色
-      // 用户先看到一帧暗色。键名与 packages/theme/src/ThemeProvider.tsx 一致。
+      // ThemeProvider 在挂载后才同步 .dark 与 data-series；先按已保存的选择定稿
+      // 首帧，避免亮色用户先看到一帧暗色、或另一套系列先闪一下默认冰蓝。键名与
+      // packages/theme/src/ThemeProvider.tsx 一致。
       try {
         if (localStorage.getItem('aspect-theme') === 'light') {
           document.documentElement.classList.remove('dark')
         }
+        var series = localStorage.getItem('aspect-series')
+        if (series && 'ops spider neural factory nebula forge works ion park hq'.split(' ').indexOf(series) >= 0) {
+          document.documentElement.dataset.series = series
+        }
       } catch (error) {}
     </script>
-    <script type="module" crossorigin src="/static/assets/index-B8VrwZi-.js"></script>
-    <link rel="stylesheet" crossorigin href="/static/assets/index-CesHqlT-.css">
+    <script type="module" crossorigin src="/static/assets/index-DXSYcDCa.js"></script>
+    <link rel="stylesheet" crossorigin href="/static/assets/index-BxZNVCI5.css">
   </head>
   <body>
     <div id="root"></div>

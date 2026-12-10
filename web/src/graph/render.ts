@@ -427,6 +427,23 @@ export function pointOnCurve(c: EdgeCurve, t: number): { x: number; y: number } 
   }
 }
 
+/** At dot-level zoom the painter draws a straight centre-to-centre line.
+ *  Particles must ride that same line, not the full curve they no longer see. */
+export function straightEdgeCurve(s: GraphNode, t: GraphNode): EdgeCurve {
+  const thirdX = (t.x - s.x) / 3
+  const thirdY = (t.y - s.y) / 3
+  return {
+    sx: s.x,
+    sy: s.y,
+    c1x: s.x + thirdX,
+    c1y: s.y + thirdY,
+    c2x: t.x - thirdX,
+    c2y: t.y - thirdY,
+    tx: t.x,
+    ty: t.y,
+  }
+}
+
 // ---------------------------------------------------------------------------
 // Viewport clipping (docs/33 §4.3). These are pure helpers on purpose: the node
 // tests assert the draw filter with no canvas involved.
@@ -765,6 +782,19 @@ export function cachedEdgeCurve(
 
 const curveCache = new GeometryCache<EdgeCurve>()
 
+/** One frame's edge particles. Curves are borrowed from `curveCache`; paint is
+ *  not reentrant, so two module-owned buffers keep the hot path allocation-free. */
+interface FlowParticle {
+  curve: EdgeCurve
+  color: string
+  alpha: number
+  phase: number
+  size: number
+  hot: boolean
+}
+const flowParticles: FlowParticle[] = []
+const flowBacklog: FlowParticle[] = []
+
 // ---------------------------------------------------------------------------
 // Background: one 26×26 offscreen tile + createPattern instead of a double
 // fillRect loop per frame. Built lazily per context: the module top level must
@@ -837,6 +867,21 @@ function hashString(s: string): number {
     h = Math.imul(h, 16777619)
   }
   return (h >>> 0) / 4294967295
+}
+
+/** Fraction of quiet edges that get travelling light; the big screen also
+ *  streams a subset, not one comet per drawn line. */
+export const EDGE_FLOW_BG_CHANCE = 0.18
+/** At dot-level zoom the map is already dense: thin the stream further. */
+export const EDGE_FLOW_FAR_CHANCE = 0.06
+/** Bound the decorative work per frame even on a 5k-row engagement. */
+export const EDGE_FLOW_MAX_PARTICLES = 160
+
+/** Deterministic position on an edge at `time` (ms). No spawn state to desync
+ *  from a snapshot, and the same frame is stable for screenshots. */
+export function edgeFlowPhase(seed: number, time: number, duration: number): number {
+  const phase = (seed + time / Math.max(1, duration)) % 1
+  return phase < 0 ? phase + 1 : phase
 }
 
 const TAU = Math.PI * 2
@@ -1174,6 +1219,8 @@ export function paint(o: PaintOptions) {
   const reuse = o.settled
   curveCache.begin(edgeSetIdentity(edges, o.layered))
   if (!reuse) curveCache.clear()
+  flowParticles.length = 0
+  flowBacklog.length = 0
 
   for (const e of edgesInDrawOrder(edges)) {
     const s = byId.get(e.source)
@@ -1214,11 +1261,43 @@ export function paint(o: PaintOptions) {
       isHover ||
       chainEdge ||
       Boolean(o.focus && (o.focus.has(s.id) || o.focus.has(t.id)))
+    const running = intentEdge && e.status === 'running'
+    const style = edgeStyle(e, palette)
+
+    // Big-screen-like light rides the *same* curve the hit test and the line
+    // use. It is decoration only: no new edge, no selection state, no extra
+    // canvas surface. Quiet edges get a deterministic sparse stream; the
+    // running/chain lines get a brighter, faster one.
+    if (o.motion && alpha > 0.02) {
+      const hot = running || emphasized
+      const seed = hashString(e.id)
+      const threshold = level.shapes ? EDGE_FLOW_BG_CHANCE : EDGE_FLOW_FAR_CHANCE
+      if (hot || seed < threshold) {
+        const duration = running ? 1500 : emphasized ? 1900 : 2600 + seed * 1600
+        const count = hot ? 2 : 1
+        const flowAlpha = alpha * (running ? 0.9 : emphasized ? 0.68 : 0.32)
+        const size = (running ? 2 : emphasized ? 1.6 : 1.15) / Math.max(cam.k, 0.5)
+        // Hot lines bypass the budget; quiet ones fill what is left after the
+        // running/chain stream has been collected.
+        const target = hot ? flowParticles : flowBacklog
+        for (let i = 0; i < count; i += 1) {
+          if (!hot && flowParticles.length + flowBacklog.length >= EDGE_FLOW_MAX_PARTICLES) break
+          target.push({
+            curve: level.shapes ? curve : straightEdgeCurve(s, t),
+            color: style.color,
+            alpha: flowAlpha,
+            phase: edgeFlowPhase(seed, o.time + (i * duration) / count, duration),
+            size,
+            hot,
+          })
+        }
+      }
+    }
 
     if (!level.shapes) {
       // Dot-level zoom: one straight line, no curve, dashes, arrows or comets.
       ctx.globalAlpha = alpha
-      ctx.strokeStyle = edgeStyle(e, palette).color
+      ctx.strokeStyle = style.color
       ctx.lineWidth = (isSel || isHover ? 2.4 : 1.3) / Math.max(cam.k, 0.5)
       ctx.setLineDash([])
       ctx.lineDashOffset = 0
@@ -1229,7 +1308,6 @@ export function paint(o: PaintOptions) {
       continue
     }
 
-    const style = edgeStyle(e, palette)
     // 航道的光：只在被聚焦的那几条线上加一层宽而淡的描边，读起来像亮着的航道，
     // 而不是给 798 条边各画一遍光（那会直接吃掉每帧预算）。
     if (emphasized) {
@@ -1279,7 +1357,6 @@ export function paint(o: PaintOptions) {
       ctx.stroke()
       ctx.restore()
     }
-    const running = intentEdge && e.status === 'running'
     const dashed = style.dashed
     ctx.setLineDash(
       kind === 'reference'
@@ -1350,6 +1427,10 @@ export function paint(o: PaintOptions) {
   }
   ctx.setLineDash([])
   ctx.lineDashOffset = 0
+  // Quiet lines never outrank a running/chain line: append them only now that
+  // every edge has had its say, then draw all particles in one compositing pass.
+  for (const particle of flowBacklog) flowParticles.push(particle)
+  if (o.motion) drawEdgeFlow(ctx, o, flowParticles, palette.colors.ink)
 
   // ---- floating labels (intent steps + emphasised names) ----
   type Floating = {
@@ -2078,6 +2159,66 @@ function drawHelperSatellites(
     ctx.textAlign = 'left'
     ctx.textBaseline = 'middle'
     ctx.fillText(`助×${helpers.calls > 99 ? '99+' : helpers.calls}`, base.x + dots * 6 + 2, base.y + 0.5)
+  }
+  ctx.restore()
+}
+
+/** Short trail behind a moving particle, in curve parameter space. */
+function traceEdgeTrail(
+  ctx: CanvasRenderingContext2D,
+  curve: EdgeCurve,
+  phase: number,
+  span: number,
+): boolean {
+  let started = false
+  for (let i = 3; i >= 0; i -= 1) {
+    const t = phase - (i * span) / 3
+    if (t < 0) continue
+    const p = pointOnCurve(curve, t)
+    if (started) ctx.lineTo(p.x, p.y)
+    else {
+      ctx.moveTo(p.x, p.y)
+      started = true
+    }
+  }
+  return started
+}
+
+/**
+ * The map's version of the big screen's line light: a white head over a short
+ * coloured tail, composited additively. It reads on both dark and translucent
+ * lines without adding a second canvas, focus stop or hit surface.
+ */
+function drawEdgeFlow(
+  ctx: CanvasRenderingContext2D,
+  o: PaintOptions,
+  particles: readonly FlowParticle[],
+  coreColor: string,
+) {
+  if (particles.length === 0) return
+  ctx.save()
+  ctx.globalCompositeOperation = 'lighter'
+  ctx.lineCap = 'round'
+  for (const p of particles) {
+    const fade = Math.min(1, p.phase * 8, (1 - p.phase) * 10) * p.alpha
+    if (fade < 0.02) continue
+    ctx.strokeStyle = p.color
+
+    ctx.globalAlpha = fade * (p.hot ? 0.22 : 0.14)
+    ctx.lineWidth = p.size * (p.hot ? 3.4 : 2.6)
+    ctx.beginPath()
+    if (traceEdgeTrail(ctx, p.curve, p.phase, 0.06)) ctx.stroke()
+
+    ctx.globalAlpha = fade * 0.75
+    ctx.lineWidth = Math.max(0.6 / Math.max(o.cam.k, 0.5), p.size * 0.55)
+    ctx.beginPath()
+    if (traceEdgeTrail(ctx, p.curve, p.phase, 0.035)) ctx.stroke()
+
+    const head = pointOnCurve(p.curve, p.phase)
+    const r = Math.max(0.8 / Math.max(o.cam.k, 0.5), p.size * 0.5)
+    ctx.globalAlpha = fade * (p.hot ? 1 : 0.9)
+    ctx.fillStyle = coreColor
+    ctx.fillRect(head.x - r, head.y - r, r * 2, r * 2)
   }
   ctx.restore()
 }

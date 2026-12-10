@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { cloneElement, isValidElement, useId, type ReactElement, type ReactNode } from 'react'
 import { cn } from '@cyber/theme'
 
 export interface FieldProps {
@@ -20,14 +20,28 @@ export interface FieldProps {
  * hand-defined and used ~23×.
  */
 export function Field({ label, hint, error, className, children }: FieldProps) {
+  const descId = useId()
+  const described = error || hint ? descId : undefined
+  // 提示与错误必须作为控件的描述被读屏器读出；包装 label 只提供名字。
+  const control =
+    described && isValidElement(children)
+      ? cloneElement(children as ReactElement<{ 'aria-describedby'?: string }>, {
+          'aria-describedby': [
+            (children.props as { 'aria-describedby'?: string })['aria-describedby'],
+            described,
+          ]
+            .filter(Boolean)
+            .join(' '),
+        })
+      : children
   return (
     <label className={cn('block space-y-1.5', className)}>
       <span className="block text-caption font-medium leading-4 text-ink-2">{label}</span>
-      {children}
+      {control}
       {error ? (
-        <span className="block text-meta leading-4 text-destructive">{error}</span>
+        <span id={descId} className="block text-meta leading-4 text-destructive">{error}</span>
       ) : hint ? (
-        <span className="block text-meta leading-4 text-ink-3">{hint}</span>
+        <span id={descId} className="block text-meta leading-4 text-ink-3">{hint}</span>
       ) : null}
     </label>
   )

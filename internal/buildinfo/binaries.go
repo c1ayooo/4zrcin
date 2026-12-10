@@ -24,6 +24,7 @@ func collectHarness(root, harnessDir, binDir, exe string) HarnessIdentity {
 		Binaries: []Binary{
 			collectBinary(root, "cyber-harness", filepath.Join(binDir, "cyber-harness"+exe)),
 			collectBinary(root, "cyber-scan", filepath.Join(binDir, "cyber-scan"+exe)),
+			collectBinary(root, "cyber-audit", filepath.Join(binDir, "cyber-audit"+exe)),
 		},
 	}
 	if strings.TrimSpace(harnessDir) == "" {

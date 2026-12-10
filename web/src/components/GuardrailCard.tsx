@@ -103,12 +103,12 @@ export function GuardrailCard({
         ) : (
           <ShieldOff className="h-3.5 w-3.5 text-ink-3" aria-hidden="true" />
         )}
-        <span className="text-[12px] font-medium text-ink">工具审批</span>
+        <span className="text-caption font-medium text-ink">工具审批</span>
         <Badge size="sm" variant={partial ? 'warning' : guardrailStateVariant(state, count)}>
           {partial ? (count > 0 ? `已查到 ${count} 项待审批` : '部分会话未读到') : guardrailStateLabel(state, count)}
         </Badge>
         {session && (
-          <span className="font-mono text-[11px] text-ink-3" title={session}>
+          <span className="font-mono text-meta text-ink-3" title={session}>
             会话 {guardrailSessionShort(session)}
           </span>
         )}
@@ -128,7 +128,7 @@ export function GuardrailCard({
 
       {!requested ? (
         <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[11px] leading-relaxed text-ink-3">{reason}</span>
+          <span className="text-meta leading-relaxed text-ink-3">{reason}</span>
           <Button type="button" size="xs" variant="outline" onClick={() => setRequested(true)}>
             读取待审批项
           </Button>
@@ -144,13 +144,13 @@ export function GuardrailCard({
         </Callout>
       ) : data && data.state === 'available' ? (
         <>
-          {data.reason && <p className="zrcin-break text-[11px] leading-relaxed text-warning">{data.reason}</p>}
+          {data.reason && <p className="zrcin-break text-meta leading-relaxed text-warning">{data.reason}</p>}
           {!Array.isArray(data.pending) ? (
-            <p className="text-[11px] leading-relaxed text-ink-3">
+            <p className="text-meta leading-relaxed text-ink-3">
               待审批清单没读全：宿主回了 available，但没有条目清单，不能当成「没有待审批」。
             </p>
           ) : data.pending.length === 0 ? (
-            <p className="text-[11px] leading-relaxed text-ink-3">
+            <p className="text-meta leading-relaxed text-ink-3">
               {partial ? '已查到的会话暂无待审批，其余会话状态未知。' : '这次查询未返回待审批项。'}
             </p>
           ) : (
@@ -162,18 +162,18 @@ export function GuardrailCard({
                   <li key={guardrailItemKey(item)} className="rounded-lg border border-hairline bg-card/60 px-2.5 py-2">
                     <div className="flex flex-wrap items-center gap-1.5">
                       <Badge size="sm" variant={expiry.expired ? 'danger' : 'warning'}>{guardrailItemTitle(item)}</Badge>
-                      {item.kind && <span className="font-mono text-[11px] text-ink-3">{item.kind}</span>}
-                      {item.state && <span className="text-[11px] text-ink-3">状态 {item.state}</span>}
-                      <span className={`ml-auto text-[11px] ${expiry.expired ? 'font-medium text-destructive' : 'text-ink-3'}`}>{expiry.label}</span>
+                      {item.kind && <span className="font-mono text-meta text-ink-3">{item.kind}</span>}
+                      {item.state && <span className="text-meta text-ink-3">状态 {item.state}</span>}
+                      <span className={`ml-auto text-meta ${expiry.expired ? 'font-medium text-destructive' : 'text-ink-3'}`}>{expiry.label}</span>
                     </div>
-                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 font-mono text-[11px] text-ink-3">
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-2 font-mono text-meta text-ink-3">
                       <span title={item.session_id}>会话 {guardrailSessionShort(item.session_id)}</span>
                       <span className="zrcin-break">操作 {item.operation_id}</span>
                       {item.call_id && <span className="zrcin-break">调用 {item.call_id}</span>}
                     </div>
                     <details className="mt-1">
-                      <summary className="cursor-pointer select-none text-[11px] text-ink-3">参数（宿主转发的原始 JSON）</summary>
-                      <pre className="zrcin-inset zrcin-break mt-1 max-h-40 overflow-auto overscroll-contain whitespace-pre-wrap rounded p-2 font-mono text-[11px] leading-5 text-ink-2 [scrollbar-width:thin]">
+                      <summary className="cursor-pointer select-none text-meta text-ink-3">参数（宿主转发的原始 JSON）</summary>
+                      <pre className="zrcin-inset zrcin-break mt-1 max-h-40 overflow-auto overscroll-contain whitespace-pre-wrap rounded p-2 font-mono text-meta leading-5 text-ink-2 [scrollbar-width:thin]">
                         {guardrailArgumentsText(item)}
                       </pre>
                     </details>
@@ -208,7 +208,7 @@ export function GuardrailCard({
           )}
         </>
       ) : (
-        <p className="zrcin-break text-[11px] leading-relaxed text-ink-3">{reason}</p>
+        <p className="zrcin-break text-meta leading-relaxed text-ink-3">{reason}</p>
       )}
 
       <div aria-live="polite">
@@ -288,7 +288,7 @@ export function GuardrailApprovalButtons({
     )
   }
   if (item === null) {
-    return <span className="zrcin-break text-[11px] leading-relaxed text-ink-3">{message}</span>
+    return <span className="zrcin-break text-meta leading-relaxed text-ink-3">{message}</span>
   }
   return (
     <div className="flex flex-wrap items-center gap-1.5">
@@ -390,7 +390,7 @@ function GuardrailResolveDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <dl className="zrcin-inset grid grid-cols-1 gap-x-4 gap-y-1 rounded-lg p-3 font-mono text-[11px] leading-5 text-ink-3">
+        <dl className="zrcin-inset grid grid-cols-1 gap-x-4 gap-y-1 rounded-lg p-3 font-mono text-meta leading-5 text-ink-3">
           <div className="flex min-w-0 items-baseline gap-1.5">
             <dt>工具</dt>
             <dd className="zrcin-break min-w-0 text-ink-2">{guardrailItemTitle(item)}</dd>
@@ -416,14 +416,14 @@ function GuardrailResolveDialog({
         </dl>
 
         <details>
-          <summary className="cursor-pointer select-none text-[12px] text-ink-3">参数</summary>
-          <pre className="zrcin-inset zrcin-break mt-1 max-h-48 overflow-auto overscroll-contain whitespace-pre-wrap rounded-lg p-3 font-mono text-[11px] leading-5 text-ink-2 [scrollbar-width:thin]">
+          <summary className="cursor-pointer select-none text-caption text-ink-3">参数</summary>
+          <pre className="zrcin-inset zrcin-break mt-1 max-h-48 overflow-auto overscroll-contain whitespace-pre-wrap rounded-lg p-3 font-mono text-meta leading-5 text-ink-2 [scrollbar-width:thin]">
             {guardrailArgumentsText(item, 2000)}
           </pre>
         </details>
 
         <label className="block space-y-1.5">
-          <span className="block text-[12px] font-medium text-ink-2">审批备注（可选）</span>
+          <span className="block text-caption font-medium text-ink-2">审批备注（可选）</span>
           <Input
             value={reason}
             onChange={(e) => setReason(e.target.value)}

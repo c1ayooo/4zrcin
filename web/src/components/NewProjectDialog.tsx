@@ -223,7 +223,7 @@ export function NewProjectDialog({
                 </Button>
               ))}
             </div>
-            <p className="text-[11px] leading-4 text-ink-3">
+            <p className="text-meta leading-4 text-ink-3">
               选中一次只填起点与终点：不生成或改写内置约束，不改授权范围，也不改暂停语义。
             </p>
           </fieldset>
@@ -240,7 +240,7 @@ export function NewProjectDialog({
               aria-describedby={fieldErrors.name ? 'new-project-name-error' : undefined}
               placeholder="例如：NX 门户外网评估"
             />
-            {fieldErrors.name && <span id="new-project-name-error" className="block text-[11px] leading-4 text-destructive">{fieldErrors.name}</span>}
+            {fieldErrors.name && <span id="new-project-name-error" className="block text-meta leading-4 text-destructive">{fieldErrors.name}</span>}
           </Field>
 
           <Field
@@ -260,7 +260,7 @@ export function NewProjectDialog({
                 '只在工作时间测试，不碰与门户无关的资产。'
               }
             />
-            {fieldErrors.start && <span id="new-project-start-error" className="block text-[11px] leading-4 text-destructive">{fieldErrors.start}</span>}
+            {fieldErrors.start && <span id="new-project-start-error" className="block text-meta leading-4 text-destructive">{fieldErrors.start}</span>}
           </Field>
 
           <Field
@@ -277,7 +277,7 @@ export function NewProjectDialog({
               aria-describedby={fieldErrors.end ? 'new-project-end-error' : undefined}
               placeholder="例如：证明外网门户存在未授权访问或可复现的高危漏洞，并为每条结论留下可复核的原始证据"
             />
-            {fieldErrors.end && <span id="new-project-end-error" className="block text-[11px] leading-4 text-destructive">{fieldErrors.end}</span>}
+            {fieldErrors.end && <span id="new-project-end-error" className="block text-meta leading-4 text-destructive">{fieldErrors.end}</span>}
           </Field>
 
           <div className="rounded-lg border border-hairline bg-surface-2/40">
@@ -289,7 +289,7 @@ export function NewProjectDialog({
               />
               <label
                 htmlFor="builtin-constraints"
-                className="min-w-0 flex-1 cursor-pointer text-[12px] leading-relaxed text-ink-2"
+                className="min-w-0 flex-1 cursor-pointer text-caption leading-relaxed text-ink-2"
               >
                 <span className="block font-medium text-ink">内置约束文档（可编辑，可取消）</span>
                 约定测试范围、时间和目标数据保护，随项目进入派发与决策。可编辑或关闭；证据与结论的验收要求由账本与平台规则持续执行。
@@ -300,11 +300,11 @@ export function NewProjectDialog({
                 <Textarea
                   rows={10}
                   aria-label="内置约束文档"
-                  className="font-mono text-[12px]"
+                  className="font-mono text-caption"
                   value={constraints}
                   onChange={(e) => setConstraints(e.target.value)}
                 />
-                <div className="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-ink-3">
+                <div className="mt-2 flex flex-wrap items-center gap-2 text-meta text-ink-3">
                   <span className="zrcin-nums">
                     {constraintsEdited ? '已修改内置默认文本' : '内置默认文本'} · {constraints.trim().length} 字符
                   </span>
@@ -321,7 +321,7 @@ export function NewProjectDialog({
                 </div>
               </div>
             ) : (
-              <div className="border-t border-hairline px-3 py-2 text-[11px] text-ink-3">
+              <div className="border-t border-hairline px-3 py-2 text-meta text-ink-3">
                 已取消：本次创建不发送约束文档（项目描述为空）。
               </div>
             )}
@@ -332,8 +332,8 @@ export function NewProjectDialog({
               edit settings and resume to correct it. */}
           <div className="rounded-lg border border-hairline bg-surface-2/40">
             <div className="px-3 py-2.5">
-              <div className="text-[12px] font-medium text-ink">项目选项（创建时生效）</div>
-              <p className="mt-0.5 text-[11px] leading-relaxed text-ink-3">
+              <div className="text-caption font-medium text-ink">项目选项（创建时生效）</div>
+              <p className="mt-0.5 text-meta leading-relaxed text-ink-3">
                 留空即跟随实例默认；选项在首次派发之前写入这个项目。
               </p>
             </div>

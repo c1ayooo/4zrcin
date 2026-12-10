@@ -81,7 +81,7 @@ export function OperatorAlerts({projectID}:{projectID:string}) {
     return()=>{observer.disconnect();document.title=document.title.replace(/^\(\d+\) /,'')}
   },[unread.length])
   if(!unread.length||dismissed)return null
-  return <aside role="status" aria-live="polite" aria-atomic="true" style={{ bottom: 'max(1rem, env(safe-area-inset-bottom, 0px))', right: 'max(1rem, env(safe-area-inset-right, 0px))' }} className="fixed z-50 max-w-sm rounded-xl border border-primary/30 bg-card p-4 shadow-elevated">
+  return <aside role="status" aria-live="polite" aria-atomic="true" className="zrcin-operator-alert fixed z-50 max-w-sm rounded-xl border border-primary/30 bg-card p-4 shadow-elevated">
     <p className="text-body font-medium">收到 {unread.length} 条发给操作员的消息</p><p className="my-2 line-clamp-3 whitespace-pre-wrap text-caption text-ink-3">{unread[unread.length-1]?.text}</p>
     <div className="flex flex-wrap gap-2"><Button size="xs" onClick={()=>{navigate(`${window.location.pathname}?view=runs`);markRead()}}>打开运行页</Button><Button size="xs" variant="ghost" aria-label="收起提醒，稍后仍可在运行页查看" onClick={()=>setDismissed(true)}>收起提醒</Button>
       {permission==='default'&&<Button size="xs" variant="ghost" onClick={()=>void Notification.requestPermission().then(setPermission)}>开启桌面提醒</Button>}

@@ -26,135 +26,250 @@
  * utility, so the variable has to be a valid colour on its own.
  *
  * Colour budget (60-30-10):
- *   60%  canvas            --background  (near-black, blue-cold)
+ *   60%  canvas            --background  (near-black, blue-cold / cold white)
  *   30%  containers/surfaces --card / --surface-1..3 + hairlines
- *   10%  brand accent      --primary (vermillion), CTA + active marker only
+ *   10%  brand accent      --primary (ice blue), CTA + active marker only
  * Semantic colours (success/warning/caution/info/review/ai) are verdicts, never
- * decoration; they only appear as small tints + 1px borders. `review` (teal) is
- * the one non-verdict in the set: it means "an independent check is still
- * running", and it is deliberately not the blue gate/info hue. `stopped` (rose)
- * is the other: an intent held by an explicit stop is not a failed attempt, so
- * it gets its own hue instead of borrowing `ai`.
+ * decoration; they only appear as small tints + 1px borders, and each sits ≥30°
+ * away from the brand hue on the colour circle (pinned by test). `review`
+ * (indigo) is the one non-verdict in the set: it means "an independent check is
+ * still running", and it is deliberately not the gate/info blue. `stopped`
+ * (rose) is the other: an intent held by an explicit stop is not a failed
+ * attempt, so it gets its own hue instead of borrowing `ai`.
+ *
+ * --actor-1..8 encode *who* is running (executor identity on the situation
+ * page). They are identity, never verdicts: low-saturation hues, stable per
+ * intent id, never used for success/failure judgement.
  *
  * Text has four ink levels instead of one grey: --ink-1 (foreground),
  * --ink-2 (secondary copy), --ink-3 (captions/eyebrows), --ink-disabled.
  * Hierarchy comes from ink + weight + size, never from a single muted grey.
  */
 :root {
-  --radius: 0.5rem;
+  /* Square-line geometry: panels are framed by 1px hairlines, not rounded
+     boxes. 2px only takes the edge off inputs and buttons. */
+  --radius: 2px;
 
-  /* Ivory paper: warm off-white canvas, warm white cards. The light theme is a
-     daylight surface, not a desaturated version of the dark one — every surface
-     step keeps a little yellow so the greys never turn blue. */
-  --background: #faf6ec;
-  --foreground: #1a1815;
+  /* Big-screen scale: the FORGE board is a 1920×1080 square-line surface with
+     ~31px controls and a 4px spacing ladder. The console uses the same scale
+     instead of a separate desktop scale that made every page feel inflated. */
+  --zrcin-control: 32px;
+  --zrcin-control-sm: 28px;
+  --zrcin-control-pad: 12px;
+  --zrcin-control-pad-sm: 8px;
+  --zrcin-space-1: 4px;
+  --zrcin-space-2: 8px;
+  --zrcin-space-3: 12px;
+  --zrcin-space-4: 16px;
+  --zrcin-space-6: 24px;
+  --zrcin-space-8: 32px;
 
-  --surface-1: #f2ede1; /* rail / inset strip */
-  --surface-2: #fbf7ee; /* inner block, hover wash */
-  --surface-3: #e9e2d3; /* selected / pressed wash */
+  /* Cold daylight: a cold-white canvas, pure white cards. The light theme is a
+     daylight surface, not a desaturated version of the dark one — every neutral
+     step keeps a little blue so the greys never drift warm. */
+  --background: #f2f5f9;
+  --foreground: #101822;
 
-  --card: #fffdf6;
-  --card-foreground: #1a1815;
-  --popover: #fffdf6;
-  --popover-foreground: #1a1815;
+  --surface-1: #e9eef4; /* rail / inset strip */
+  --surface-2: #f6f9fc; /* inner block, hover wash */
+  --surface-3: #dde6ef; /* selected / pressed wash */
 
-  --primary: #c92a2a;
+  --card: #ffffff;
+  --card-foreground: #101822;
+  --popover: #ffffff;
+  --popover-foreground: #101822;
+
+  --primary: #0b5f8a;
   --primary-foreground: #ffffff;
-  /* Solid fill for CTAs. Same red, but the pair (fill + white label) is held at
-     AA contrast; --primary itself stays the lighter "ink on dark" accent. */
-  --primary-solid: #c92a2a;
-  --primary-solid-hover: #b32525;
+  /* Solid fill for CTAs. The deep ice blue holds a white label at AA contrast
+     on the cold canvas; --primary itself stays the accent ink / marker / ring. */
+  --primary-solid: #0b5f8a;
+  --primary-solid-hover: #084b6e;
 
-  --secondary: #efe9db;
-  --secondary-foreground: #1f1c18;
-  --muted: #f2ede1;
-  --muted-foreground: #5d564a;
-  --accent: #e7dfcf;
-  --accent-foreground: #1a1815;
+  --secondary: #eef2f7;
+  --secondary-foreground: #1b2530;
+  --muted: #edf1f6;
+  --muted-foreground: #55606d;
+  --accent: #e4ebf2;
+  --accent-foreground: #101822;
 
-  --destructive: #c92a2a;
+  --destructive: #b44a3f;
   --destructive-foreground: #ffffff;
 
-  --border: #ddd5c4;
-  --hairline: #ece5d7;
-  --input: #d4cbb9;
-  --ring: #c92a2a;
+  --border: #d3dce5;
+  --hairline: #e4eaf1;
+  --input: #bcc9d6;
+  --ring: #0b5f8a;
 
   /* Ink levels: the only four text colours the UI may use. */
-  --ink-1: #1a1815;
-  --ink-2: #45403a;
-  --ink-3: #6b6458;
+  --ink-1: #101822;
+  --ink-2: #46525f;
+  --ink-3: #5c6875;
 
-  --success: #147a41;
+  --success: #126b4a;
   --success-foreground: #ffffff;
-  --warning: #96660a;
+  --warning: #8a5600;
   --warning-foreground: #ffffff;
-  --caution: #b3520c;
+  --caution: #b3562f;
   --caution-foreground: #ffffff;
-  --info: #1f5fbf;
+  --info: #5a55d6;
   --info-foreground: #ffffff;
-  --review: #0f766e;
+  --review: #9a4b78;
   --review-foreground: #ffffff;
-  --ai: #6b3fc0;
-  --stopped: #8f3a5f;
+  --ai: #6b6a1f;
+  --stopped: #b44a3f;
   --stopped-foreground: #ffffff;
+
+  /* Executor identity (who, never a verdict): the situation screen's eight
+     actor hues, dropped to daylight luminance. */
+  --actor-1: #237a63;
+  --actor-2: #2f6cab;
+  --actor-3: #9a6a1e;
+  --actor-4: #a34f78;
+  --actor-5: #2f8b88;
+  --actor-6: #6a55b5;
+  --actor-7: #6b7a20;
+  --actor-8: #b0563f;
+
+  /* The big screen's hot/ok, in daylight luminance. They are signal roles —
+     "needs attention now" and "live/connected" — not extra decoration. */
+  --signal-attention: #8a5600;
+  --signal-live: #126b4a;
+
+  /* FORGE surfaces need translucent values, which --card cannot express.
+     Dark values match the big screen exactly; light keeps the same recipe. */
+  --forge-panel: rgba(255, 255, 255, 0.86);
+  --forge-card: rgba(255, 255, 255, 0.74);
+  --forge-line: rgba(16, 24, 34, 0.14);
+  --forge-line-2: rgba(20, 32, 45, 0.28);
+  --forge-ink-3: #5c6875;
+  --forge-on-accent: #f2f5f9;
 }
 
 .dark {
-  --background: #0a0c10;
-  --foreground: #e7eaf0;
+  /* Deep-space canvas: the situation screen's ground. Cards are a step off the
+     canvas, panels a step off the cards; separation comes from hairlines, never
+     from shadow stacks. */
+  --background: #05070a;
+  --foreground: #d8e0ea;
 
-  /* Three deliberate elevation steps. Cards are separated by tint + hairline,
-     not by stacked drop shadows. */
-  --surface-1: #0d1015; /* rail, chrome strips            */
-  --surface-2: #161b23; /* inset blocks, row hover         */
-  --surface-3: #1d232e; /* pressed / selected wash         */
+  /* Three deliberate elevation steps, each pressed a little toward blue. */
+  --surface-1: #070a0f; /* rail, chrome strips: FORGE panel over canvas */
+  --surface-2: #0c1118; /* inset blocks, row hover         */
+  --surface-3: #141b24; /* pressed / selected wash         */
 
-  --card: #11151c;
-  --card-foreground: #e7eaf0;
-  --popover: #171c25;
-  --popover-foreground: #eceff4;
+  --card: #080b10;
+  --card-foreground: #d8e0ea;
+  --popover: #0b1118;
+  --popover-foreground: #dfe6ee;
 
-  --primary: #f2554d;
-  --primary-foreground: #fff8f7;
+  /* The situation screen's ice blue owns the accent: it is the hue the big
+     screen paints its live labels with, so the console and the screen read as
+     one product. */
+  --primary: #9cd0ff;
+  --primary-foreground: #04121d;
   /* The accent is used two ways, and they need different luminances:
      --primary        accent ink / 2px marker / focus ring on the dark canvas
-     --primary-solid  CTA fill, dark enough for a white label (AA 4.9:1) */
-  --primary-solid: #c93430;
-  --primary-solid-hover: #d63a35;
+     --primary-solid  CTA fill: the ice blue with a deep ink label (AA) */
+  --primary-solid: #9cd0ff;
+  --primary-solid-hover: #b8ddff;
 
-  --secondary: #1a202a;
-  --secondary-foreground: #d9dee7;
-  --muted: #171c24;
-  --muted-foreground: #8b94a3;
-  --accent: #1e2531;
-  --accent-foreground: #eef1f6;
+  --secondary: #101823;
+  --secondary-foreground: #c6d1dd;
+  --muted: #0b1118;
+  --muted-foreground: #8b97a6;
+  --accent: #121a25;
+  --accent-foreground: #e2e9f1;
 
-  --destructive: #ff5c5c;
-  --destructive-foreground: #200404;
+  --destructive: #ff9f8c;
+  --destructive-foreground: #1a0708;
 
-  --border: #242c38;
-  --hairline: #1b2129;
-  --input: #2e3846;
-  --ring: #f2554d;
+  --border: #1a2331;
+  --hairline: #111823;
+  --input: #222f3f;
+  --ring: #9cd0ff;
 
-  --ink-1: #e7eaf0;
-  --ink-2: #a9b2c1;
-  --ink-3: #788294;
+  --ink-1: #d8e0ea;
+  --ink-2: #97a3b2;
+  --ink-3: #6f7b8a;
 
-  --success: #3dd68c;
-  --success-foreground: #04170d;
-  --warning: #e5b53c;
-  --warning-foreground: #180f00;
-  --caution: #f0883e;
-  --caution-foreground: #1a0b00;
-  --info: #6cb6ff;
-  --info-foreground: #03101d;
-  --review: #2dd4bf;
-  --review-foreground: #03110f;
-  --ai: #b388ff;
-  --stopped: #de93b2;
-  --stopped-foreground: #1a0710;
+  --success: #86e3b6;
+  --success-foreground: #04160e;
+  --warning: #ffad5e;
+  --warning-foreground: #1a1200;
+  --caution: #ff9f8c;
+  --caution-foreground: #1a0708;
+  --info: #b9a6ff;
+  --info-foreground: #060a24;
+  --review: #f0a6c4;
+  --review-foreground: #1a0710;
+  --ai: #d6df7c;
+  --stopped: #ff9f8c;
+  --stopped-foreground: #1a0708;
+
+  /* Executor identity (who, never a verdict): the situation screen's eight
+     actor hues, so a run keeps one colour across the canvas and the ledger. */
+  --actor-1: #8fe3b9;
+  --actor-2: #8cc8ff;
+  --actor-3: #f2b872;
+  --actor-4: #f0a6c4;
+  --actor-5: #72d4d0;
+  --actor-6: #b9a6ff;
+  --actor-7: #d6df7c;
+  --actor-8: #ff9f8c;
+
+  /* The big screen's hot/ok at their source values: hot means "right now",
+     live means "connected"; neither is a verdict or a second CTA colour. */
+  --signal-attention: #ffad5e;
+  --signal-live: #86e3b6;
+
+  /* Exact FORGE surface values, kept as tokens so the big screen and the graph
+     overlays do not each carry their own copy of the recipe. */
+  --forge-panel: rgba(8, 11, 16, 0.82);
+  --forge-card: rgba(5, 7, 10, 0.74);
+  --forge-line: rgba(150, 180, 215, 0.13);
+  --forge-line-2: rgba(170, 200, 235, 0.28);
+  --forge-ink-3: #5b6674;
+  --forge-on-accent: #06080b;
+}
+
+/* Series identity: the ten palettes the big screen ships with, reduced to the
+   one thing the console can carry without repainting every surface — the
+   accent ladder (ink marker, CTA fill, focus ring) and the swatch shown in the
+   theme menu. Light and dark values are paired per series, so any combination
+   of 明/暗 × 系列 stays legible: light bullets are the deep ink that holds
+   white CTA labels, dark bullets the pale ink that holds dark labels.
+   `forge` is the default and repeats the base ice blue exactly. */
+[data-series='ops'] { --primary: #151515; --primary-solid: #151515; --primary-solid-hover: #303030; --ring: #151515; --series-swatch: #151515; }
+[data-series='spider'] { --primary: #b3237f; --primary-solid: #a01d70; --primary-solid-hover: #8a185f; --ring: #b3237f; --series-swatch: #ec4fae; }
+[data-series='neural'] { --primary: #3f6fb5; --primary-solid: #33609f; --primary-solid-hover: #2a5187; --ring: #3f6fb5; --series-swatch: #a9c7ff; }
+[data-series='factory'] { --primary: #8a5a00; --primary-solid: #7a4f00; --primary-solid-hover: #653f00; --ring: #8a5a00; --series-swatch: #ffc21a; }
+[data-series='nebula'] { --primary: #5a4bb8; --primary-solid: #4d3fa3; --primary-solid-hover: #41358b; --ring: #5a4bb8; --series-swatch: #b9a6ff; }
+[data-series='forge'] { --primary: #0b5f8a; --primary-solid: #0b5f8a; --primary-solid-hover: #084b6e; --ring: #0b5f8a; --series-swatch: #9cd0ff; }
+[data-series='works'] { --primary: #8a4b1f; --primary-solid: #7a3f17; --primary-solid-hover: #653312; --ring: #8a4b1f; --series-swatch: #ffc46b; }
+[data-series='ion'] { --primary: #b3301a; --primary-solid: #9c2915; --primary-solid-hover: #842210; --ring: #b3301a; --series-swatch: #ff5a3c; }
+[data-series='park'] { --primary: #3f6b2c; --primary-solid: #365c25; --primary-solid-hover: #2c4c1e; --ring: #3f6b2c; --series-swatch: #5e9a45; }
+[data-series='hq'] { --primary: #8a5a00; --primary-solid: #7a4f00; --primary-solid-hover: #653f00; --ring: #8a5a00; --series-swatch: #ffb547; }
+
+html.dark[data-series='ops'], html.dark [data-series='ops'] { --primary: #e8e6e0; --primary-solid: #e8e6e0; --primary-solid-hover: #f4f2ec; --ring: #e8e6e0; --series-swatch: #e8e6e0; }
+html.dark[data-series='spider'], html.dark [data-series='spider'] { --primary: #ff8ac8; --primary-solid: #ff8ac8; --primary-solid-hover: #ffa6d6; --ring: #ff8ac8; --series-swatch: #ec4fae; }
+html.dark[data-series='neural'], html.dark [data-series='neural'] { --primary: #a9c7ff; --primary-solid: #a9c7ff; --primary-solid-hover: #c4d9ff; --ring: #a9c7ff; --series-swatch: #a9c7ff; }
+html.dark[data-series='factory'], html.dark [data-series='factory'] { --primary: #ffc21a; --primary-solid: #ffc21a; --primary-solid-hover: #ffd15c; --ring: #ffc21a; --series-swatch: #ffc21a; }
+html.dark[data-series='nebula'], html.dark [data-series='nebula'] { --primary: #c9b8ff; --primary-solid: #c9b8ff; --primary-solid-hover: #dcd1ff; --ring: #c9b8ff; --series-swatch: #b9a6ff; }
+html.dark[data-series='forge'], html.dark [data-series='forge'] { --primary: #9cd0ff; --primary-solid: #9cd0ff; --primary-solid-hover: #b8ddff; --ring: #9cd0ff; --series-swatch: #9cd0ff; }
+html.dark[data-series='works'], html.dark [data-series='works'] { --primary: #ffcf9e; --primary-solid: #ffcf9e; --primary-solid-hover: #ffe0c2; --ring: #ffcf9e; --series-swatch: #ffc46b; }
+html.dark[data-series='ion'], html.dark [data-series='ion'] { --primary: #ff7a5c; --primary-solid: #ff7a5c; --primary-solid-hover: #ff9b84; --ring: #ff7a5c; --series-swatch: #ff5a3c; }
+html.dark[data-series='park'], html.dark [data-series='park'] { --primary: #9fd88a; --primary-solid: #9fd88a; --primary-solid-hover: #b8e6a8; --ring: #9fd88a; --series-swatch: #5e9a45; }
+html.dark[data-series='hq'], html.dark [data-series='hq'] { --primary: #ffc46b; --primary-solid: #ffc46b; --primary-solid-hover: #ffd79b; --ring: #ffc46b; --series-swatch: #ffb547; }
+
+.zrcin-series-dot {
+  display: inline-block;
+  inline-size: 10px;
+  block-size: 10px;
+  flex: none;
+  border-radius: 2px;
+  background: var(--series-swatch, #9cd0ff);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.28);
 }
 
 @theme inline {
@@ -208,38 +323,50 @@
   --color-ai: var(--ai);
   --color-stopped: var(--stopped);
   --color-stopped-foreground: var(--stopped-foreground);
+  --color-signal-attention: var(--signal-attention);
+  --color-signal-live: var(--signal-live);
 
-  --radius-sm: calc(var(--radius) - 2px);
-  --radius-md: var(--radius);
-  --radius-lg: calc(var(--radius) + 2px);
-  --radius-xl: calc(var(--radius) + 6px);
+  --color-actor-1: var(--actor-1);
+  --color-actor-2: var(--actor-2);
+  --color-actor-3: var(--actor-3);
+  --color-actor-4: var(--actor-4);
+  --color-actor-5: var(--actor-5);
+  --color-actor-6: var(--actor-6);
+  --color-actor-7: var(--actor-7);
+  --color-actor-8: var(--actor-8);
+
+  /* Square edges: hairlines carry the frame, radius only softens a control. */
+  --radius-sm: 0px;
+  --radius-md: 2px;
+  --radius-lg: 3px;
+  --radius-xl: 4px;
 
   /*
    * Type roles. One ramp for the whole console: eyebrow → page title.
-   * Body copy never drops below 12px; 11px is reserved for mono meta (IDs,
+   * Body copy never drops below 13px; 12px is reserved for mono meta (IDs,
    * counters), badges and quiet labels (`meta` is the tracking-free twin of
-   * `eyebrow`), and nothing renders smaller than 11px at all.
+   * `eyebrow`), and nothing renders smaller than 12px at all.
    */
-  --text-eyebrow: 11px;
-  --text-eyebrow--line-height: 16px;
+  --text-eyebrow: 12px;
+  --text-eyebrow--line-height: 17px;
   --text-eyebrow--letter-spacing: 0.08em;
-  --text-meta: 11px;
-  --text-meta--line-height: 16px;
-  --text-caption: 12px;
-  --text-caption--line-height: 18px;
-  --text-ui: 13px;
-  --text-ui--line-height: 20px;
-  --text-body: 14px;
-  --text-body--line-height: 22px;
-  --text-h4: 15px;
-  --text-h4--line-height: 22px;
-  --text-h3: 17px;
-  --text-h3--line-height: 25px;
-  --text-h2: 20px;
-  --text-h2--line-height: 28px;
-  --text-h1: 24px;
-  --text-h1--line-height: 32px;
-  --text-stat: 26px;
+  --text-meta: 12px;
+  --text-meta--line-height: 17px;
+  --text-caption: 13px;
+  --text-caption--line-height: 19px;
+  --text-ui: 14px;
+  --text-ui--line-height: 21px;
+  --text-body: 15px;
+  --text-body--line-height: 23px;
+  --text-h4: 16px;
+  --text-h4--line-height: 24px;
+  --text-h3: 18px;
+  --text-h3--line-height: 26px;
+  --text-h2: 22px;
+  --text-h2--line-height: 30px;
+  --text-h1: 26px;
+  --text-h1--line-height: 34px;
+  --text-stat: 30px;
   --text-stat--line-height: 1.1;
 
   --font-sans: "Inter", "MiSans", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui,
@@ -298,7 +425,7 @@
     background-color: var(--background);
     color: var(--ink-1);
     font-family: var(--font-sans);
-    font-size: 14px;
+    font-size: 15px;
     line-height: 1.55;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -383,6 +510,10 @@
 
   .zrcin-page-header {
     background: var(--card);
+    /* The board uses 24px outer gutters and an 8/12px row rhythm. Keep the
+       page chrome on that same ladder instead of Tailwind's 14px py-3.5. */
+    padding: var(--zrcin-space-4) var(--zrcin-space-4);
+    gap: var(--zrcin-space-2) var(--zrcin-space-6);
   }
 
   /* The one card recipe: hairline border on a card tint, no stacked shadows. */
@@ -410,22 +541,22 @@
 
   .zrcin-metric-grid > * {
     background: var(--card);
-    padding: clamp(0.65rem, 1.2vi, 1rem) clamp(0.5rem, 1.65vi, 1.25rem);
+    padding: var(--zrcin-space-4) var(--zrcin-space-3);
   }
 
   .zrcin-metric-grid > * > .zrcin-nums {
-    font-size: clamp(1.35rem, 1.15rem + 0.85vi, 1.9rem);
-    line-height: 1.1;
+    font-size: 1.3125rem; /* 21px: the FORGE telemetry figure */
+    line-height: 1.08;
   }
 
   .zrcin-metric-cards {
-    gap: clamp(0.375rem, 1vi, 0.875rem);
+    gap: var(--zrcin-space-3);
     background: transparent;
   }
 
   .zrcin-metric-cards > * {
     border: 1px solid var(--border);
-    border-radius: var(--radius-xl);
+    border-radius: 0;
     background: var(--card);
   }
 
@@ -539,6 +670,86 @@
     scrollbar-gutter: stable;
   }
 
+  /*
+   * --------------------------------------------------------------- HUD 框架
+   * 运行态势页专用（UI DESIGN.md §5.5 登记的合法变体）：方角细线面板、骑在
+   * 边框上的等宽 eyebrow 标题、格间细线。只服务于这一页的仪表观感，其他
+   * 页面一个像素都不受影响。
+   */
+
+  /* 方角细线面板：1px border-border + radius-sm，无阴影。 */
+  .zrcin-hud {
+    position: relative;
+    min-width: 0;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+  }
+
+  /* 面板标题：等宽 eyebrow，骑在上边框上（负 top + 页面底色截断边线）。 */
+  .zrcin-hud-title,
+  .zrcin-hud-count {
+    position: absolute;
+    top: -8px;
+    padding-inline: 6px;
+    background: var(--card);
+    font-family: var(--font-mono);
+    font-size: 11px;
+    line-height: 16px;
+    font-weight: 500;
+    letter-spacing: 0.08em;
+    color: var(--ink-3);
+    white-space: nowrap;
+  }
+  .zrcin-hud-title {
+    inset-inline-start: 10px;
+  }
+  .zrcin-hud-count {
+    inset-inline-end: 10px;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: normal;
+  }
+
+  /* 计数条：格与格之间竖细线（1px 缝 + card 底色，换行也成立）。 */
+  .zrcin-hud-metrics {
+    display: grid;
+    gap: 1px;
+    background: var(--hairline);
+  }
+  .zrcin-hud-metrics > * {
+    background: var(--card);
+    padding: var(--zrcin-space-3) var(--zrcin-space-4);
+    min-width: 0;
+  }
+
+  /* 面板内部行：hairline 细线分隔。 */
+  .zrcin-hud-rows > * + * {
+    border-block-start: 1px solid var(--hairline);
+  }
+
+  /* 页面网格的列宽变量：应用内全屏时左右列放宽到 320px。 */
+  .zrcin-hud-page {
+    --zrcin-hud-left: 280px;
+    --zrcin-hud-right: 300px;
+  }
+  .zrcin-hud-page.zrcin-hud-wide {
+    --zrcin-hud-left: 320px;
+    --zrcin-hud-right: 320px;
+  }
+
+  /* 执行者身份色的 DOM 用法：行内通过 style 写 --zrcin-actor:
+     var(--actor-N)（token 引用，无字面量），这些类消费它。没有归属的行
+     不写变量，回落灰阶。 */
+  .zrcin-actor-dot {
+    background: var(--zrcin-actor, var(--ink-3));
+  }
+  .zrcin-actor-edge {
+    box-shadow: inset 2px 0 0 var(--zrcin-actor, var(--ink-3));
+  }
+  .zrcin-actor-text {
+    color: var(--zrcin-actor, var(--ink-2));
+  }
+
   .zrcin-wordmark {
     aspect-ratio: 443 / 265;
     background-color: var(--ink-1);
@@ -613,31 +824,31 @@
    event or toolbar cannot stretch the vertical stream beyond the viewport. */
 @media (width >= 1440px) {
   :root {
-    --zrcin-control: 38px;
-    --zrcin-control-sm: 34px;
+    --zrcin-control: 34px;
+    --zrcin-control-sm: 30px;
   }
 }
 @media (width >= 2200px) {
   :root {
-    --zrcin-control: 40px;
-    --zrcin-control-sm: 36px;
+    --zrcin-control: 36px;
+    --zrcin-control-sm: 32px;
   }
 }
 
-/* 态势页内容工具条：本页控件统一 40px（窄屏也一致）。只覆盖 token，控件本身
-   仍读 --zrcin-control，不在组件里写死高度。全局页头高度不受影响。 */
+/* 态势页工具条沿用大屏的同一档紧凑控件，不再单独放大到 40px。只覆盖
+   token，控件本身仍读 --zrcin-control，不在组件里写死高度。 */
 .zrcin-dashboard-toolbar {
-  --zrcin-control: 40px;
-  --zrcin-control-sm: 40px;
+  --zrcin-control: 32px;
+  --zrcin-control-sm: 32px;
 }
-/* 态势页指标卡：固定刻度——16px 内边距、26px 数值、11px 标签与说明，
-   不随视口用 clamp 漂移（其它页的 fluid 版本保持不变）。 */
+/* 态势页指标卡：固定刻度——16px 内边距、21px 数值、11px 标签与说明，
+   与 FORGE 遥测数值同一档；不随视口用 clamp 漂移。 */
 .zrcin-dashboard-metrics > * {
-  padding: 1rem;
+  padding: var(--zrcin-space-4);
 }
 .zrcin-dashboard-metrics > * > .zrcin-nums {
-  font-size: 1.625rem;
-  line-height: 1.1;
+  font-size: 1.3125rem;
+  line-height: 1.08;
 }
 
 .zrcin-settings .zrcin-panel-header {
@@ -789,6 +1000,85 @@
 .zrcin-graph-grip:active {
   background: var(--surface-2);
   color: var(--ink-1);
+}
+
+/* Ambient particle canvas. It sits above the map canvas but below every
+   overlay card; it is inert for pointer and assistive technology. */
+.zrcin-graph-fx {
+  display: block;
+  pointer-events: none;
+  user-select: none;
+}
+
+/*
+ * Graph overlays use the big screen's panel recipe: translucent instrument
+ * background, hairline border and two 9px cold corner ticks. No keyframes are
+ * added here — the map's own canvas owns both the simulation and the edge
+ * particles, and the ambient layer above stays a static-looking texture when
+ * motion is reduced.
+ */
+.zrcin-graph-stage {
+  --graph-panel: var(--forge-panel);
+  --graph-card: var(--forge-card);
+  --graph-line: var(--forge-line);
+  --graph-line-2: var(--forge-line-2);
+}
+.zrcin-graph-stage .zrcin-graph-filter,
+.zrcin-graph-stage .zrcin-graph-toolbar,
+.zrcin-graph-stage .zrcin-graph-timeline,
+.zrcin-graph-stage .zrcin-graph-minimap > div,
+.zrcin-graph-stage .zrcin-graph-panel,
+.zrcin-graph-stage .zrcin-graph-stack > .zrcin-scroll > * {
+  position: relative;
+  border: 1px solid var(--graph-line);
+  border-radius: 0;
+  box-shadow: none;
+  background-color: var(--graph-panel);
+  background-image: none;
+}
+.zrcin-graph-stage .zrcin-graph-stack > .zrcin-scroll > * {
+  background-color: var(--graph-card);
+}
+.zrcin-graph-stage .zrcin-graph-filter::before,
+.zrcin-graph-stage .zrcin-graph-toolbar::before,
+.zrcin-graph-stage .zrcin-graph-timeline::before,
+.zrcin-graph-stage .zrcin-graph-minimap > div::before,
+.zrcin-graph-stage .zrcin-graph-panel::before,
+.zrcin-graph-stage .zrcin-graph-stack > .zrcin-scroll > *::before,
+.zrcin-graph-stage .zrcin-graph-filter::after,
+.zrcin-graph-stage .zrcin-graph-toolbar::after,
+.zrcin-graph-stage .zrcin-graph-timeline::after,
+.zrcin-graph-stage .zrcin-graph-minimap > div::after,
+.zrcin-graph-stage .zrcin-graph-panel::after,
+.zrcin-graph-stage .zrcin-graph-stack > .zrcin-scroll > *::after {
+  content: "";
+  position: absolute;
+  width: 9px;
+  height: 9px;
+  border: 1px solid var(--graph-line-2);
+  pointer-events: none;
+}
+.zrcin-graph-stage .zrcin-graph-filter::before,
+.zrcin-graph-stage .zrcin-graph-toolbar::before,
+.zrcin-graph-stage .zrcin-graph-timeline::before,
+.zrcin-graph-stage .zrcin-graph-minimap > div::before,
+.zrcin-graph-stage .zrcin-graph-panel::before,
+.zrcin-graph-stage .zrcin-graph-stack > .zrcin-scroll > *::before {
+  top: -1px;
+  left: -1px;
+  border-right: 0;
+  border-bottom: 0;
+}
+.zrcin-graph-stage .zrcin-graph-filter::after,
+.zrcin-graph-stage .zrcin-graph-toolbar::after,
+.zrcin-graph-stage .zrcin-graph-timeline::after,
+.zrcin-graph-stage .zrcin-graph-minimap > div::after,
+.zrcin-graph-stage .zrcin-graph-panel::after,
+.zrcin-graph-stage .zrcin-graph-stack > .zrcin-scroll > *::after {
+  right: -1px;
+  bottom: -1px;
+  border-left: 0;
+  border-top: 0;
 }
 
 /* The dock's left edge is a pointer target: 8px is right for a cursor, but a
@@ -976,5 +1266,40 @@
   .zrcin-graph-timeline-actions button {
     inline-size: 30px;
     padding-inline: 0;
+  }
+}
+
+/* Operator unread alert: desktop stays out of the bottom-left content; on a
+   phone the bottom-right corner belongs to the situation page's stat block, so
+   the alert moves under the page title instead of covering those numbers. */
+.zrcin-operator-alert {
+  bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+  right: max(1rem, env(safe-area-inset-right, 0px));
+}
+@media (max-width: 759px), (max-aspect-ratio: 21/20) {
+  .zrcin-operator-alert {
+    top: max(4.25rem, calc(env(safe-area-inset-top, 0px) + 3rem));
+    bottom: auto;
+    left: max(1rem, env(safe-area-inset-left, 0px));
+    right: max(1rem, env(safe-area-inset-right, 0px));
+    max-width: none;
+  }
+}
+
+/* Sidebar view changes are committed synchronously; only the newly mounted
+   workspace fades in. Opacity never touches layout, so the graph canvas keeps
+   its cached hit box, and no keyframe animation is added to the shell. */
+.zrcin-view-enter {
+  opacity: 1;
+  transition: opacity 140ms ease-out;
+}
+@starting-style {
+  .zrcin-view-enter {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .zrcin-view-enter {
+    transition: none;
   }
 }

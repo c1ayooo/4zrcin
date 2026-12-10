@@ -14,6 +14,13 @@ func TestEntriesAreClean(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The repository no longer stores entry JSON: they live in templates'
+	// 4z/kb branch and reach this directory through make kb-fetch. An offline
+	// checkout has nothing to validate here; the fetch tool's tests cover the
+	// downloaded set.
+	if n == 0 {
+		t.Skip("没有构建期内置条目；先运行 make kb-fetch KB_COMMIT=1")
+	}
 	items, err := os.ReadDir(filepath.Join(dir, BuiltinDir))
 	if err != nil {
 		t.Fatal(err)
@@ -132,9 +139,18 @@ func TestLocalEntryWinsAndSurvivesEnsure(t *testing.T) {
 	if b, err := os.ReadFile(local); err != nil || !strings.Contains(string(b), "现场条目") {
 		t.Fatalf("local entry was rewritten: %q, %v", b, err)
 	}
+	// The repository no longer ships entries, so seed the builtin layer after
+	// the last Ensure: this isolates the merge rule from the changing bundle.
+	if err := writeJSONAtomic(filepath.Join(dir, BuiltinDir, "kb001.json"),
+		Entry{ID: "kb001", Title: "内置条目", Description: "内置摘要", Detail: "内置正文", Source: "fixture"}); err != nil {
+		t.Fatal(err)
+	}
 	lib, err := Open(dir)
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !lib.hasBuiltin("kb001") {
+		t.Fatal("builtin fixture was not loaded")
 	}
 	found := 0
 	for _, e := range lib.Entries() {

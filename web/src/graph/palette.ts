@@ -1,20 +1,30 @@
 // The standalone renderer also runs without a DOM. The console reads the same
-// roles from app.css before drawing either canvas.
+// roles from app.css before drawing either canvas. The hex values mirror the
+// dark theme tokens (the product face); executor identity slots come from the
+// same tokens (--actor-1..8) and carry no verdict meaning.
 export const CANVAS = {
-  background: '#0a0c10',
-  surface: '#11151c',
-  hairline: '#1b2129',
-  ink: '#e7eaf0',
-  ink2: '#a9b2c1',
-  ink3: '#788294',
-  primary: '#f2554d',
-  success: '#3dd68c',
-  warning: '#e5b53c',
-  caution: '#f0883e',
-  info: '#6cb6ff',
-  review: '#2dd4bf',
-  ai: '#b388ff',
-  stopped: '#de93b2',
+  background: '#05070a',
+  surface: '#080b10',
+  hairline: '#111823',
+  ink: '#d8e0ea',
+  ink2: '#97a3b2',
+  ink3: '#6f7b8a',
+  primary: '#9cd0ff',
+  success: '#86e3b6',
+  warning: '#ffad5e',
+  caution: '#ff9f8c',
+  info: '#b9a6ff',
+  review: '#f0a6c4',
+  ai: '#d6df7c',
+  stopped: '#ff9f8c',
+  actor1: '#8fe3b9',
+  actor2: '#8cc8ff',
+  actor3: '#f2b872',
+  actor4: '#f0a6c4',
+  actor5: '#72d4d0',
+  actor6: '#b9a6ff',
+  actor7: '#d6df7c',
+  actor8: '#ff9f8c',
 }
 
 const tokens: Record<keyof typeof CANVAS, string> = {
@@ -32,6 +42,14 @@ const tokens: Record<keyof typeof CANVAS, string> = {
   review: '--review',
   ai: '--ai',
   stopped: '--stopped',
+  actor1: '--actor-1',
+  actor2: '--actor-2',
+  actor3: '--actor-3',
+  actor4: '--actor-4',
+  actor5: '--actor-5',
+  actor6: '--actor-6',
+  actor7: '--actor-7',
+  actor8: '--actor-8',
 }
 
 export function readGraphPalette(style: Pick<CSSStyleDeclaration, 'getPropertyValue'>): GraphPalette {
@@ -60,6 +78,10 @@ function graphPalette(colors: typeof CANVAS) {
     colors,
     facts,
     intents,
+    actors: [
+      colors.actor1, colors.actor2, colors.actor3, colors.actor4,
+      colors.actor5, colors.actor6, colors.actor7, colors.actor8,
+    ],
     edges: {
       produced: translucent(colors.primary, 45),
       brief: translucent(colors.ink3, 65),

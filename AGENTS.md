@@ -40,6 +40,7 @@
 
 - 改 `web/` 界面（建页、改组件、调样式）前读根目录 `UI DESIGN.md`：本仓库控制台的界面规范，含令牌、组件边界、状态规则与验收清单；规则按证据分级，引用已退役文件的条目按 `[待确认]` 对待。批量质量核对可用 impeccable skill（`~/.codebuddy/skills/impeccable`，来自 github.com/pbakaus/impeccable，Apache 2.0）：改界面前读其 `reference/craft-floor.md` 质量底线，系统性核对用 `reference/audit.md` 五维清单；引擎二进制不可用时按该 skill 自带的回退直接读项目文档、用本地浏览器截图核验，发现的问题登记进 `UI DESIGN.md` §14。
 - 改运行页与控制台对话（`web/src/console/`、`internal/api/console.go`）前读 `docs/04-unified-console.md`：意图建议与确认、助手回合、事件流与上传的现状。
+- 改世界知识条目、知识源或构建期拉取前读 `docs/kb.md`：条目维护在 `templates@4z/kb`，本仓只保留构建暂存；三层归属与两种拉取方式都在那里。
 - 改 webshell 或远程操作前读 `docs/webshell.md`、`docs/ops.md`：外壳这一侧的台账、接口面与执行通道。
 - 搭建环境、提交前跑 gate、改前端后重建嵌入产物时读 `CONTRIBUTING.md` 的「开发环境与检查」：那里有检查清单与 harness 检出的取得方式。
 - 写工具、改工具定义或提示词前读 `docs/prompt-and-tool-contract.md`：工具契约写在 Go 类型里，提示词只写判断规则；守卫测试与验收顺序也在里面。

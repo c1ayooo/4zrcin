@@ -45,7 +45,7 @@ export function FreshnessPill({
     <span
       role="group"
       title={freshness.detail}
-      className="flex min-w-0 items-center gap-1.5 px-1 py-0.5 text-[11px] leading-relaxed text-ink-3"
+      className="flex min-w-0 items-center gap-1.5 px-1 py-0.5 text-meta leading-relaxed text-ink-3"
       data-testid="freshness-pill"
       data-tone={freshness.tone}
     >

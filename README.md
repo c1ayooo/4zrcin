@@ -32,6 +32,7 @@
 - 证据原件留存、结论记录与渗透测试报告交付；
 - 意图、事实与证据的账本，独立核验记录，项目导出为 `.twproj`；
 - 实例级规则库（指纹、POC、字典，保存后节点热重载）、GitHub 规则源同步，并镜像到远端节点；
+- 实例级世界知识（内置、GitHub 知识源热更新与本实例发布三层），条目源自 `templates@4z/kb`，支持构建期全量拉取与运行期同步；
 - 范围围栏：项目范围规则表、实例红线与每会话出口代理，随每一轮下发给节点；影子模式的规则只打「范围内外」的标，不拦截；
 - 操作员直接下发的扫描作业：Hub 挑扫描节点执行，可查进度、取消、把产物拉回并导入为资产；
 - 节点管理：本地与远端 scan 节点接入；不共享案例目录的节点以输入播种与证据回传工作；Hub 会话列表与删除、子会话查看与停止；
@@ -82,7 +83,7 @@ flowchart LR
 | --- | --- |
 | 所有项目的运行与指挥官进度 | 态势 |
 | 新建、导入、导出与删除项目 | 项目 |
-| 实例共享的知识条目与晋升候选 | 世界知识 |
+| 实例共享的知识条目、晋升候选与 GitHub 知识源同步 | 世界知识 |
 | 实例级漏洞库（项目删除后保留） | 漏洞库 |
 | 规则库与规则源同步 | 规则库 |
 | 通知通道与投递历史 | 通知中心 |
@@ -90,7 +91,7 @@ flowchart LR
 
 模型账号链配置后显示在项目页头：点一行手动切换账号、调整链内顺序、停用或添加 Key。
 
-会话页的行为见[会话页](docs/04-unified-console.md)，规则库见[规则库](docs/rules.md)，通知见[通知中心](docs/notify.md)。项目暂停后，派发与运行停止；因控制面重启而暂停的项目在对账后自动恢复。
+会话页的行为见[会话页](docs/04-unified-console.md)，世界知识见[世界知识](docs/kb.md)，规则库见[规则库](docs/rules.md)，通知见[通知中心](docs/notify.md)。项目暂停后，派发与运行停止；因控制面重启而暂停的项目在对账后自动恢复。
 
 ## 环境要求
 
@@ -100,7 +101,9 @@ flowchart LR
 | 修改并重建 Web 控制台 | Node.js 24 或更高版本、pnpm |
 | 浏览控制台 | 现代浏览器 |
 
-仓库已包含 Go 构建所需的前端产物。控制面在编译时链接引擎与两个伴生模块，`go.mod` 的 `replace` 指向与本仓库同级的三个检出：`../cyber-harness`（`c1ayooo/cyber-harness` 的 `tianwu/fixes` 分支）、`../4zops`、`../4zwebshell`，缺任何一个 `go build` 都无法解析依赖。完整实例还需要 harness 的 Hub（`cyber-harness`）与 scan（`cyber-scan`）二进制，默认从 zrcin 同目录及 PATH 查找，也可用 `--harness`、`--scan` 指定。部署边界见[安全策略](SECURITY.md)。
+仓库已包含 Go 构建所需的前端产物。控制面在编译时链接引擎与两个伴生模块，`go.mod` 的 `replace` 指向与本仓库同级的三个检出：`../cyber-harness`（`c1ayooo/cyber-harness` 的 `tianwu/fixes` 分支）、`../4zops`、`../4zwebshell`，缺任何一个 `go build` 都无法解析依赖。完整实例还需要 harness 的 Hub（`cyber-harness`）与 scan（`cyber-scan`）二进制，默认从 zrcin 同目录及 PATH 查找，也可用 `--harness`、`--scan` 指定。`make harness` 一并构建源码审计执行器 `cyber-audit`（在 `nodes.json` 里登记 `"audit": true` 节点后即可派发审计意图，见[架构文档](docs/01-architecture.md)）。部署边界见[安全策略](SECURITY.md)。
+
+世界知识条目不在本仓库，发布二进制前先运行 `make kb-fetch KB_COMMIT=1` 拉到构建暂存；未拉取时仍可编译和启动，内置层为空，运行期可通过知识源同步远端条目。见[世界知识](docs/kb.md)。
 
 ## Windows 用法
 

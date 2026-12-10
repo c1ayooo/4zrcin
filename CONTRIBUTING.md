@@ -55,7 +55,7 @@ gate 串行执行并逐步打印耗时，在第一个失败的步骤停下：
 3. `go test ./cmd/... ./internal/... -count=1`（默认 `-timeout 20m`；Windows 脚本入口默认再加 `-p 1` 串行）
 4. 前端 `pnpm --dir web typecheck`、`test`、`build`，并比较嵌入产物
 5. `node scripts/check-docs.mjs`
-6. 从独立检出构建 `cyber-harness` 与 `cyber-scan`
+6. 从独立检出构建 `cyber-harness`、`cyber-scan` 与 `cyber-audit`（cyber-audit 的工具包首次生成会从 GitHub 下载约 31 MB，之后读检出内的缓存；需要外网时代理走标准 `https_proxy`）
 7. 构建 `bin/zrcin` 与 `bin/zrcin-repair`
 8. 写构建清单 `.build/build-manifest.json`（字段说明见 [README](README.md#构建清单)）
 
@@ -66,6 +66,17 @@ Go 命令不用 `./...`：默认数据目录 `./data` 在模块内，一次真�
 gate 默认对 active provider 发一次 `max_tokens=1` 的模型请求以记录真实 model id。模型配置来自 `--harness-config` / `ZRCIN_HARNESS_CONFIG` / `~/.cyber/cyber.yaml`；无配置或探测失败只记录原因，不使 gate 失败。清单只记录是否设置了 API key，不写入 key 本身；它记录本机路径，不提交。
 
 前端测试包含纯函数和真实 React 组件的状态回归，不需要运行控制面或调用模型。前端测试直接执行 `.ts`，需要 Node 运行时启用 TypeScript 支持：`node -p "process.config.variables.node_use_amaro"` 应为 `true`，否则改用官方 Node 二进制包。`internal/web/static` 是入库的嵌入产物，前端源码修改后必须重新构建并一并提交；gate 在构建前后比较该目录，只有本次重建新产生的差异才算失败（工作树原本就脏不算失败）。资源不足时可用 `go test -p 1 ./cmd/... ./internal/...`。在 WSL 中直接跑 Windows 上的 checkout 时先执行 `git config --global core.autocrlf true`（与 Git for Windows 默认一致），否则 git 会把整棵树当作已修改。
+
+### 世界知识内置条目
+
+条目数据在 `c1ayooo/templates` 的 `4z/kb` 分支（`entries/<id>.json`），本仓不保存这些 JSON。`internal/kb/assets/entries` 只是构建暂存，`*.json` 被 `.gitignore` 忽略；需要内置层时先拉取，再构建：
+
+```bash
+make kb-fetch
+make kb-fetch KB_COMMIT=1
+```
+
+预览会打印提交、条目数与将被删除的过期 JSON，不改文件；`KB_COMMIT=1` 才写入，并删除远端已不存在的 `.json`，保留 `README.md`。运行期热更新不写这里，走控制台的 `/api/kb/source`，写入实例数据目录的远端层。手工增改条目在 `templates@4z/kb` 完成；两层的归属与接口见[世界知识](docs/kb.md)。
 
 ### 数据竞争检测
 
@@ -83,9 +94,9 @@ Windows 上没有 gcc 时，可先用 winget 安装 MinGW-w64（`winget install 
 
 ### harness
 
-harness 独立维护在 `c1ayooo/cyber-harness` 的 `tianwu/fixes` 分支。构建 Hub 与 scan 使用 `scripts/build-harness.ps1`（`-HarnessDir`）或 `scripts/build-harness.sh`（环境变量 `HARNESS_DIR`），默认读 `.build/harness-src`。gate 与 `zrcin-manifest` 按以下顺序找 harness 源码：`-harness-dir` 参数、环境变量 `HARNESS_DIR`、`.build/harness-src`、同级的 `../cyber-harness`。不要把 harness 源码或二进制复制进本仓库。这个查找顺序只决定从哪里构建 Hub 与 scan 二进制；编译控制面本身仍然需要上面的同级检出。
+harness 独立维护在 `c1ayooo/cyber-harness` 的 `tianwu/fixes` 分支。构建 Hub、scan 与 cyber-audit 使用 `scripts/build-harness.ps1`（`-HarnessDir`）或 `scripts/build-harness.sh`（环境变量 `HARNESS_DIR`），默认读 `.build/harness-src`。gate 与 `zrcin-manifest` 按以下顺序找 harness 源码：`-harness-dir` 参数、环境变量 `HARNESS_DIR`、`.build/harness-src`、同级的 `../cyber-harness`。不要把 harness 源码或二进制复制进本仓库。这个查找顺序只决定从哪里构建 Hub 与 scan 二进制；编译控制面本身仍然需要上面的同级检出。cyber-audit 的构建配方在 harness 仓 Makefile 的 `audit` 目标里，本仓三处入口（`make harness`、构建脚本、gate）逐字复制它；工具包资产缓存在检出的 `cmd/audit/internal/toolchain/assets`（不入库），首次生成需要外网。
 
-需要宿主集成测试时，显式设置 `ZRCIN_HARNESS_BIN` 和 `ZRCIN_SCAN_BIN`，分别指向 Hub 与 scan 二进制；未设置时相关测试跳过。它们不替代 gate 的 harness 重建与清单记录。隔离验证及浏览器脚本见[验收说明](scripts/acceptance/README.md)。
+需要宿主集成测试时，显式设置 `ZRCIN_HARNESS_BIN` 和 `ZRCIN_SCAN_BIN`，分别指向 Hub 与 scan 二进制；未设置时相关测试跳过。设置 `ZRCIN_AUDIT_BIN` 可用 cyber-audit 自己的严格解析器校验为审计生成的运行文档（同跳过规则）。它们不替代 gate 的 harness 重建与清单记录。隔离验证及浏览器脚本见[验收说明](scripts/acceptance/README.md)。
 
 ### 协议
 
@@ -95,7 +106,7 @@ AOP 协议只有一份：`internal/aop` 只 import 引擎包（`github.com/chain
 
 - 为行为修复添加覆盖真实失败模式的回归测试；协议、授权与数据模型改动需说明兼容性和失败模式。
 - `internal/aop` 只 import 引擎协议包：协议改动在 harness fork 做，本仓不复制生成代码，`internal/ioa` 的别名层不保留第二套校验。
-- 修改行为时同步更新对应文档：系统边界与组件职责见[架构文档](docs/01-architecture.md)，持久化契约与恢复细节见[关键机制详解](docs/02-key-mechanisms.md)；运行页见[统一运行页](docs/04-unified-console.md)，规则库见[规则库](docs/rules.md)，通知中心见[通知中心](docs/notify.md)，webshell 与远程操作见 [WebShell 契约](docs/webshell.md)与[远程操作契约](docs/ops.md)。
+- 修改行为时同步更新对应文档：系统边界与组件职责见[架构文档](docs/01-architecture.md)，持久化契约与恢复细节见[关键机制详解](docs/02-key-mechanisms.md)；运行页见[统一运行页](docs/04-unified-console.md)，世界知识见[世界知识](docs/kb.md)，规则库见[规则库](docs/rules.md)，通知中心见[通知中心](docs/notify.md)，webshell 与远程操作见 [WebShell 契约](docs/webshell.md)与[远程操作契约](docs/ops.md)。
 - 一个 PR 聚焦一个问题，描述触发条件、前后行为与验证结果。
 - 不提交 `data/`、`.build/`、`bin/`、`logs/` 或数据快照。发布前用仓库的 `.gitleaks.toml` 扫描待发布内容。
 - 不重启正在使用的控制面或宿主，不修改运行中的项目数据。验证使用临时目录与本地假模型。

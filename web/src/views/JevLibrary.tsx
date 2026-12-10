@@ -69,11 +69,11 @@ export function JevLibrary() {
                 <span className="text-caption text-ink-2">接管：{jevModeLabel(library.mode)}</span>
                 {library.learning && <span className="text-caption text-ink-2">{jevLearningLabel(library.learning)}</span>}
                 {library.revision && (
-                  <span className="zrcin-nums shrink-0 font-mono text-[11px] text-ink-3" title="库内容摘要">
+                  <span className="zrcin-nums shrink-0 font-mono text-meta text-ink-3" title="库内容摘要">
                     rev {library.revision.slice(0, 12)}
                   </span>
                 )}
-                <span className="zrcin-nums ml-auto shrink-0 font-mono text-[11px] text-ink-3">
+                <span className="zrcin-nums ml-auto shrink-0 font-mono text-meta text-ink-3">
                   经会话 {view.session_id} · {fmtTime(view.checked_at)}
                 </span>
               </div>
@@ -97,9 +97,9 @@ export function JevLibrary() {
                     <ListRow key={claim.id} className="min-h-[52px] gap-2.5 px-2.5 py-2.5">
                       <span className="flex min-w-0 items-center gap-2">
                         <Badge size="sm" variant="secondary" className="shrink-0">{jevClaimTypeLabel(claim.type)}</Badge>
-                        <span className="zrcin-break min-w-0 text-[13px] text-ink">{jevClaimSummary(claim)}</span>
+                        <span className="zrcin-break min-w-0 text-ui text-ink">{jevClaimSummary(claim)}</span>
                       </span>
-                      <span className="mt-0.5 block shrink-0 font-mono text-[11px] text-ink-3">{claim.id}</span>
+                      <span className="mt-0.5 block shrink-0 font-mono text-meta text-ink-3">{claim.id}</span>
                     </ListRow>
                   ))}
                 </div>
@@ -121,17 +121,17 @@ export function JevLibrary() {
                         <Badge size="sm" variant={reflex.archived ? 'muted' : 'success'} className="shrink-0">
                           {jevReflexStateLabel(reflex)}
                         </Badge>
-                        <span className="zrcin-break min-w-0 text-[13px] text-ink">{jevReflexSummary(reflex)}</span>
+                        <span className="zrcin-break min-w-0 text-ui text-ink">{jevReflexSummary(reflex)}</span>
                       </span>
                       <span className="mt-1 flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
-                        <span className="shrink-0 font-mono text-[11px] text-ink-3">{reflex.id}</span>
+                        <span className="shrink-0 font-mono text-meta text-ink-3">{reflex.id}</span>
                         {reflex.claim_ids?.length ? (
-                          <span className="zrcin-break min-w-0 font-mono text-[11px] text-ink-3">
+                          <span className="zrcin-break min-w-0 font-mono text-meta text-ink-3">
                             依据 {reflex.claim_ids.join('、')}
                           </span>
                         ) : null}
                         {reflex.archived && reflex.archive_reason && (
-                          <span className="zrcin-break min-w-0 text-[11px] text-ink-3">归档：{reflex.archive_reason}</span>
+                          <span className="zrcin-break min-w-0 text-meta text-ink-3">归档：{reflex.archive_reason}</span>
                         )}
                       </span>
                     </ListRow>

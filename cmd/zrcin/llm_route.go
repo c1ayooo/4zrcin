@@ -155,7 +155,7 @@ func (a routePushAdapter) Push(ctx context.Context, m settings.Model, rejectWind
 	if local == nil || !local.Status().Online {
 		return errors.New("本机宿主不在线")
 	}
-	hubArgs, scanArgs, err := runtimeHarnessArgs(a.st, a.h.DataDir, m)
+	hubArgs, scanArgs, _, err := runtimeHarnessArgs(a.st, a.h.DataDir, m)
 	if err != nil {
 		return err
 	}

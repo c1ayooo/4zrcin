@@ -113,19 +113,19 @@ test('the overview allocates both rows 2:1 and keeps no 3:2 split', async () => 
   assert.match(overview, /<FactCompositionChart board=\{board\}/)
 })
 
-test('the toolbar controls get 40px from a token override, not from hardcoded heights', async () => {
+test('the toolbar controls get the compact big-screen token, not hardcoded heights', async () => {
   const css = await read('app.css')
   const toolbar = css.match(/\.zrcin-dashboard-toolbar\s*\{([^}]*)\}/)?.[1] ?? ''
-  assert.match(toolbar, /--zrcin-control:\s*40px/)
-  assert.match(toolbar, /--zrcin-control-sm:\s*40px/)
+  assert.match(toolbar, /--zrcin-control:\s*32px/)
+  assert.match(toolbar, /--zrcin-control-sm:\s*32px/)
   const insights = await read('components/OverviewInsights.tsx')
   assert.doesNotMatch(insights, /h-\[40px\]|height:\s*40px/)
 })
 
-test('the metric card uses the fixed padding and the 26px mono value', async () => {
+test('the metric card uses the fixed padding and the 21px mono value', async () => {
   const css = await read('app.css')
-  assert.match(css, /\.zrcin-dashboard-metrics > \* \{\s*padding: 1rem;/)
-  assert.match(css, /\.zrcin-dashboard-metrics > \* > \.zrcin-nums \{\s*font-size: 1\.625rem;/)
+  assert.match(css, /\.zrcin-dashboard-metrics > \* \{\s*padding: var\(--zrcin-space-4\);/)
+  assert.match(css, /\.zrcin-dashboard-metrics > \* > \.zrcin-nums \{\s*font-size: 1\.3125rem;/)
   const overview = await read('views/Overview.tsx')
   assert.match(overview, /zrcin-metric-grid zrcin-dashboard-metrics/)
 })

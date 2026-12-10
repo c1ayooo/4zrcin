@@ -78,7 +78,7 @@ export function FactClaimDetail({
       {needsAttention ? (
         <Callout tone="warning">{summary.detail}</Callout>
       ) : summary.detail ? (
-        <div className="text-[12px] leading-relaxed text-ink-2">{summary.detail}</div>
+        <div className="text-caption leading-relaxed text-ink-2">{summary.detail}</div>
       ) : null}
 
       {fact.withdrawn && (
@@ -89,7 +89,7 @@ export function FactClaimDetail({
         </Callout>
       )}
 
-      <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-[12px]">
+      <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-caption">
         <ClaimMeta
           label="声明"
           value={fact.declaration_id || '未记录'}
@@ -118,7 +118,7 @@ export function FactClaimDetail({
       <div className="flex flex-wrap items-center gap-2 border-t border-hairline pt-2.5">
         <span className="zrcin-eyebrow">核验记录（{sortedReviews.length}）</span>
         {summary.proved && (
-          <span className="font-mono text-[11px] zrcin-nums text-ink-3" title="最近一次通过结论所证明的断言版本">
+          <span className="font-mono text-meta zrcin-nums text-ink-3" title="最近一次通过结论所证明的断言版本">
             最近通过 {reviewVersionLabel(summary.proved.review)}
           </span>
         )}
@@ -139,7 +139,7 @@ export function FactClaimDetail({
         )}
       </div>
       {sortedReviews.length === 0 ? (
-        <div className="text-[12px] text-ink-3">没有核验记录</div>
+        <div className="text-caption text-ink-3">没有核验记录</div>
       ) : (
         <div className="space-y-1.5">
           {sortedReviews.map((review) => {
@@ -168,17 +168,17 @@ export function FactClaimDetail({
                       旧断言
                     </Badge>
                   )}
-                  <span className="ml-auto font-mono text-[11px] zrcin-nums text-ink-3">
+                  <span className="ml-auto font-mono text-meta zrcin-nums text-ink-3">
                     {fmtTime(review.created_at)}
                   </span>
                 </div>
                 {review.notes && (
-                  <div className="zrcin-break mt-1 text-[12px] leading-relaxed text-ink-2">
+                  <div className="zrcin-break mt-1 text-caption leading-relaxed text-ink-2">
                     {review.notes}
                   </div>
                 )}
                 {review.verifier_run && (
-                  <div className="truncate font-mono text-[11px] text-ink-3" title={review.verifier_run}>
+                  <div className="truncate font-mono text-meta text-ink-3" title={review.verifier_run}>
                     复核 run {review.verifier_run}
                   </div>
                 )}
@@ -268,11 +268,11 @@ function ClaimMeta({
 }) {
   return (
     <>
-      <span className="text-[11px] leading-5 text-ink-3" title={title}>
+      <span className="text-meta leading-5 text-ink-3" title={title}>
         {label}
       </span>
       <span
-        className={`zrcin-break min-w-0 text-[12px] leading-5 text-ink-2 ${mono ? 'font-mono' : ''}`}
+        className={`zrcin-break min-w-0 text-caption leading-5 text-ink-2 ${mono ? 'font-mono' : ''}`}
         title={title}
       >
         {value}

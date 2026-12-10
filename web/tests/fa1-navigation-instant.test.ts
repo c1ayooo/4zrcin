@@ -13,6 +13,8 @@
 // fade to every click on a data-dense page.
 import { afterEach, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 import { navigate, subscribeLocation } from '../src/lib/navigation.ts'
 
 const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window')
@@ -119,4 +121,16 @@ test('selecting a graph node is a hash-only commit, so the map is not re-rooted'
   assert.deepEqual(state.calls.slice(before), [{ mode: 'replace', url: '/p/demo/?view=graph#s%3Aintent_7' }])
   assert.equal(state.transitions, 0)
   assert.equal(state.events, 2)
+})
+
+test('only the mounted workspace carries the CSS-only enter class', () => {
+  // The class is an opacity transition on a freshly mounted Page/Situation
+  // root. It must not appear on the skeleton or turn navigate() asynchronous.
+  const page = readFileSync(fileURLToPath(new URL('../src/components/Page.tsx', import.meta.url)), 'utf8')
+  const situation = readFileSync(fileURLToPath(new URL('../src/views/Situation.tsx', import.meta.url)), 'utf8')
+  const skeleton = readFileSync(fileURLToPath(new URL('../src/components/PageSkeleton.tsx', import.meta.url)), 'utf8')
+  assert.match(page, /className="zrcin-view-enter flex h-full/)
+  assert.match(situation, /zrcin-view-enter fixed inset-0/)
+  assert.match(situation, /zrcin-view-enter relative h-full w-full/)
+  assert.equal(skeleton.includes('zrcin-view-enter'), false, 'the loading skeleton stays still')
 })

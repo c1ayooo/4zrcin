@@ -23,7 +23,10 @@ import { fileURLToPath, URL } from 'node:url'
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   esbuild: false,
-  base: '/static/',
+  // Production serves project pages at /p/<id>/ with assets under /static/.
+  // In dev the page itself lives at /, so set ZRCIN_DEV_BASE=/ to keep the
+  // console's own routes (/p/<id>/, /g/) working under the Vite server.
+  base: process.env.ZRCIN_DEV_BASE || '/static/',
   resolve: {
     alias: [
       {
@@ -55,11 +58,15 @@ export default defineConfig({
   server: {
     host: '127.0.0.1',
     port: 5173,
-    // `go run ./cmd/zrcin` owns the API; the dev server owns the page. Only the
-    // per-project API calls are forwarded, so /p/<id>/ still renders here.
+    // `go run ./cmd/zrcin` listens on 8080 by default; set ZRCIN_API when the
+    // local instance runs elsewhere (ZRCIN_API=http://127.0.0.1:8090 pnpm dev).
     proxy: {
-      '/api': 'http://127.0.0.1:8080',
-      '^/p/[^/]+/api': 'http://127.0.0.1:8080',
+      '/api': process.env.ZRCIN_API || 'http://127.0.0.1:8080',
+      '^/p/[^/]+/api': process.env.ZRCIN_API || 'http://127.0.0.1:8080',
+      // The login page and its form POST are served by the Go process; proxying
+      // them keeps the dev origin's cookie usable for both /p/ and /api/.
+      '/login': process.env.ZRCIN_API || 'http://127.0.0.1:8080',
+      '/logout': process.env.ZRCIN_API || 'http://127.0.0.1:8080',
     },
   },
 })

@@ -119,10 +119,12 @@ web/src/console/
 
 ## 9. 导航
 
-项目内导航是 11 项。原「状态」与「通信」两页并入本页：
+项目内导航是 13 项。原「状态」与「通信」两页并入本页；运行态势（`?view=situation`）是并列的第十三项，不占用会话页的任何别名。当前实现是 agent-display「FORGE 视界熔炉」的 React 复刻：`web/src/views/Situation.tsx` 外包 `<Page title="运行态势">` 提供全站统一页头；大屏版式为 1920×1080 设计画布按容器等比缩放的中央星核 + 左右侧卡片 + 底部四块遥测 + 状态条，原大屏顶部标题/统计行与星核标注卡已移除，顶部只留全屏按钮；面板由 `web/src/situation/forge/ForgeSituation.tsx` 直接渲染，星核由 `ForgeCore.tsx` 画 2D 画布（左右卡片端口驱动线束），样式在 `forge.css`。数据每 5 秒从 `board`、`changes`、`usage` 经 `situation/forge-data.ts` 映射成 `ForgePayload`，不再走 iframe 与 `postMessage`。`web/public/agent-display/` 保留为设计来源与许可说明（PolyForm Noncommercial 1.0.0），页面不再加载它。旧账本 HUD 实现保留在 `web/src/views/SituationLedger.tsx` 与 `web/src/situation/`，不是当前界面：
 
 - 旧别名 `state`、`focus`、`messages`、`inbox`、`workers`、`actions` 都指向 `runs`；`?run`、`?session`、`?intent`、`?participant` 可直达对应会话。`?run_group`、`?call`、`?goal` 在外壳层也归到会话页，但不会改变页面选中的会话。
 - 本页只消费 run / session / intent / participant 四个参数；参与者 id 是指挥官时打开助手会话，否则打开该意图最近一次执行。
+
+（运行态势的数据口径：`recent_facts` 结果零件落在右侧结果卡片，星核上不再叠加标注卡；底部四块分别是 `changes` 事件流、`usage` 的 Token 分项、`facts.by_kind` 事实构成与 Token/漏洞/事实/完成意图遥测；未上报的 Token 行显示「—」，不补零。）
 
 ## 10. 边界与已知限制
 

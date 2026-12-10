@@ -104,7 +104,7 @@ export function CreateGoalDialog({
             disabled={busy}
           />
           {invalid && (
-            <span id="create-goal-statement-error" className="block text-[11px] leading-4 text-destructive">
+            <span id="create-goal-statement-error" className="block text-meta leading-4 text-destructive">
               终点不能为空：它要能判断真假
             </span>
           )}

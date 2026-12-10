@@ -95,7 +95,7 @@ export function GraphViewPanel({
 }: GraphViewProps) {
   return (
     <>
-      <div className="px-1.5 pb-1 pt-0.5 text-[11px] uppercase tracking-wide text-ink-3">布局</div>
+      <div className="px-1.5 pb-1 pt-0.5 text-meta uppercase tracking-wide text-ink-3">布局</div>
       <div className="flex gap-1">
         <Button
           size="sm"
@@ -118,12 +118,12 @@ export function GraphViewPanel({
           <Network className="h-3.5 w-3.5" /> 力导向
         </Button>
       </div>
-      <p className="px-1.5 pb-1.5 pt-0.5 text-[11px] leading-4 text-ink-3">
+      <p className="px-1.5 pb-1.5 pt-0.5 text-meta leading-4 text-ink-3">
         链路树按依赖顺序读一条链；力导向按连接关系铺开，看整体形状与离群节点。
       </p>
 
       <div className="border-t border-hairline" />
-      <div className="px-1.5 pb-0.5 pt-1.5 text-[11px] uppercase tracking-wide text-ink-3">显示</div>
+      <div className="px-1.5 pb-0.5 pt-1.5 text-meta uppercase tracking-wide text-ink-3">显示</div>
       <Button
         size="sm"
         variant="ghost"
@@ -133,7 +133,7 @@ export function GraphViewPanel({
         onClick={onToggleLabels}
       >
         <Tags className="h-3.5 w-3.5" /> 意图标签
-        <span className="ml-auto text-[11px] text-ink-3">{showLabels ? '开' : '关'}</span>
+        <span className="ml-auto text-meta text-ink-3">{showLabels ? '开' : '关'}</span>
       </Button>
       {/* 时间轴：原先在条上单独占一个时钟键，收进这里；展开时 footer 才存在。 */}
       <Button
@@ -151,7 +151,7 @@ export function GraphViewPanel({
         onClick={onToggleTimeline}
       >
         <Clock className="h-3.5 w-3.5" /> 时间轴
-        <span className="ml-auto text-[11px] text-ink-3">{timelineOpen ? '开' : '关'}</span>
+        <span className="ml-auto text-meta text-ink-3">{timelineOpen ? '开' : '关'}</span>
       </Button>
       {/* 悬停预览：默认开，这个开关用来关掉——指针扫过就高亮是常态，不想被「碰」
           打扰时才关。开着时悬停与点击用同一套集合（整条主干 + 一跳旁支）。 */}
@@ -168,7 +168,7 @@ export function GraphViewPanel({
         onClick={onToggleHoverPreview}
       >
         <MousePointer className="h-3.5 w-3.5" /> 悬停预览
-        <span className="ml-auto text-[11px] text-ink-3">{hoverPreview ? '开' : '关'}</span>
+        <span className="ml-auto text-meta text-ink-3">{hoverPreview ? '开' : '关'}</span>
       </Button>
       <Button
         size="sm"

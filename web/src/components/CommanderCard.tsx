@@ -86,22 +86,22 @@ export function CommanderCard({
       bodyClassName="zrcin-scroll zrcin-commander-body space-y-2 overflow-y-auto border-t border-hairline px-3 py-2"
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[12px] font-medium text-ink">
+        <span className="text-caption font-medium text-ink">
           {dec?.rounds ? `第 ${fmtInt(dec.rounds)} 轮` : "决策轮"}
         </span>
         {active && activity?.since && (
-          <span className="zrcin-nums font-mono text-[11px] text-info">
+          <span className="zrcin-nums font-mono text-meta text-info">
             本阶段 {fmtDuration(activity.since, undefined, now)}
           </span>
         )}
         {!active && dec?.uptime_seconds ? (
-          <span className="zrcin-nums ml-auto font-mono text-[11px] text-ink-3">
+          <span className="zrcin-nums ml-auto font-mono text-meta text-ink-3">
             已跑 {fmtUptime(dec.uptime_seconds)}
           </span>
         ) : null}
       </div>
 
-      <div className="flex items-center gap-1.5 text-[11px] text-ink-3">
+      <div className="flex items-center gap-1.5 text-meta text-ink-3">
         {activity?.wake && (
           <Badge
             variant="outline"
@@ -118,7 +118,7 @@ export function CommanderCard({
 
       {running.length > 0 && (
         <div className="space-y-1.5 border-t border-hairline pt-2">
-          <div className="flex items-center justify-between text-[11px] text-ink-3">
+          <div className="flex items-center justify-between text-meta text-ink-3">
             <span>
               在跑{" "}
               <span className="zrcin-nums font-mono font-semibold text-ink-2">
@@ -136,14 +136,14 @@ export function CommanderCard({
             const events = item.pulse?.events ?? 0;
             return (
               <div key={item.id} className="space-y-0.5">
-                <div className="flex items-center gap-1.5 text-[11px]">
+                <div className="flex items-center gap-1.5 text-meta">
                   <span
                     className={`h-1 w-1 shrink-0 rounded-full ${idle > 180 ? "bg-warning" : "bg-success"}`}
                   />
                   <span className="truncate text-ink-2" title={item.title}>
                     {item.title}
                   </span>
-                  <span className="zrcin-nums ml-auto shrink-0 font-mono text-[11px] text-ink-3">
+                  <span className="zrcin-nums ml-auto shrink-0 font-mono text-meta text-ink-3">
                     静默 {idle}s · {events} 事件
                   </span>
                 </div>
@@ -163,7 +163,7 @@ export function CommanderCard({
       {/* Single-hour run tokens are retired (docs/34 §3): the project total
               lives on the graph page header; this card keeps the decider's own
               measured spend and the way to its log. */}
-      <div className="flex items-center gap-1.5 border-t border-hairline pt-2 text-[11px] text-ink-3">
+      <div className="flex items-center gap-1.5 border-t border-hairline pt-2 text-meta text-ink-3">
         <span className="zrcin-nums font-mono">
           决策 {fmtInt(dec?.tokens_total)} tok
         </span>

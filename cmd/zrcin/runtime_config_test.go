@@ -27,7 +27,7 @@ func TestRuntimeHarnessArgsSplitHubAndScanDocuments(t *testing.T) {
 	}
 	m := h.settings.Effective()
 	m.ContextWindow, m.MaxTokens = 32000, 8192
-	hubArgs, scanArgs, err := runtimeHarnessArgs(h.settings, t.TempDir(), m)
+	hubArgs, scanArgs, _, err := runtimeHarnessArgs(h.settings, t.TempDir(), m)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,6 +71,47 @@ func TestRuntimeHarnessArgsSplitHubAndScanDocuments(t *testing.T) {
 	}
 }
 
+// 审计是第三个 harness 进程：cyber-audit 不声明产品段，scan 的文档它在启动时就
+// 拒掉（unknown configuration field），一次审计都跑不起来。给它的参数必须指向
+// 只有模型连接的那份文档。数据目录也要固定到实例的 harness 数据目录（scan 用的
+// 同一个）：不固定时它按「工作目录下的 .cyber 优先」解析，case 里有 .cyber 的
+// 那几次会把一百多兆的工具解压进 case，scan 和工具页都看不到。
+func TestRuntimeHarnessArgsAuditDocument(t *testing.T) {
+	h, source := singleModelHub(t)
+	raw, err := os.ReadFile(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := string(raw) + "mcp:\n    mcpServers:\n        ida:\n            command: ida-mcp\nioa.client:\n    url: http://127.0.0.1:9\n"
+	if err := os.WriteFile(source, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	dataDir := t.TempDir()
+	_, scanArgs, auditArgs, err := runtimeHarnessArgs(h.settings, dataDir, h.settings.Effective())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(auditArgs) != 4 || auditArgs[0] != "--config" || !filepath.IsAbs(auditArgs[1]) || auditArgs[1] == source ||
+		auditArgs[2] != "--data-dir" || auditArgs[3] != filepath.Join(dataDir, ".cyber") {
+		t.Fatalf("audit arguments=%v", auditArgs)
+	}
+	if auditArgs[1] == scanArgs[1] {
+		t.Fatal("audit shares the scan document; cyber-audit rejects its product sections")
+	}
+	data, err := os.ReadFile(auditArgs[1])
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, forbidden := range []string{"mcpServers", "ioa.client"} {
+		if strings.Contains(string(data), forbidden) {
+			t.Fatalf("audit document carries the scan-only root %s:\n%s", forbidden, data)
+		}
+	}
+	if !strings.Contains(string(data), "fast-model") || !strings.Contains(string(data), "fast-secret") {
+		t.Fatalf("audit document lost the model binding:\n%s", data)
+	}
+}
+
 // A legacy `extensions:` envelope is promoted to flat root sections on the way
 // into the generated runtime documents; the harness removed the envelope.
 func TestRuntimeHarnessArgsFlattenLegacyExtensions(t *testing.T) {
@@ -94,7 +135,7 @@ func TestRuntimeHarnessArgsFlattenLegacyExtensions(t *testing.T) {
 	if err := os.WriteFile(source, append(raw, []byte(legacy)...), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	_, scanArgs, err := runtimeHarnessArgs(h.settings, t.TempDir(), h.settings.Effective())
+	_, scanArgs, _, err := runtimeHarnessArgs(h.settings, t.TempDir(), h.settings.Effective())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +180,7 @@ func TestRuntimeHarnessConfigStrictParser(t *testing.T) {
 	if st, err := os.Stat(scan); err != nil || st.IsDir() {
 		t.Skip("set ZRCIN_SCAN_BIN (or put cyber-scan next to ZRCIN_HARNESS_BIN) for the strict parser check")
 	}
-	hubArgs, scanArgs, err := runtimeHarnessArgs(h.settings, dir, h.settings.Effective())
+	hubArgs, scanArgs, _, err := runtimeHarnessArgs(h.settings, dir, h.settings.Effective())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -148,5 +189,30 @@ func TestRuntimeHarnessConfigStrictParser(t *testing.T) {
 	}
 	if out, err := validate(scan, scanArgs); err != nil {
 		t.Fatalf("%s rejected the scan runtime configuration: err=%v output=%s", filepath.Base(scan), err, out)
+	}
+}
+
+// Same check for the third document, with cyber-audit's own strict parser and
+// no model request. This is the parser that rejected the scan document on a
+// real instance ("unknown configuration field ioa.client"), so the file
+// 4zrcin generates for audit is verified against the binary that reads it.
+func TestRuntimeHarnessConfigStrictParserAudit(t *testing.T) {
+	audit := strings.TrimSpace(os.Getenv("ZRCIN_AUDIT_BIN"))
+	if audit == "" {
+		t.Skip("set ZRCIN_AUDIT_BIN to validate with the real cyber-audit parser")
+	}
+	h, _ := singleModelHub(t)
+	dir := t.TempDir()
+	_, _, auditArgs, err := runtimeHarnessArgs(h.settings, dir, h.settings.Effective())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, audit, append(auditArgs, "config", "validate")...)
+	cmd.Dir = dir
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("cyber-audit rejected the audit runtime configuration: err=%v output=%s", err, out)
 	}
 }

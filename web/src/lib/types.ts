@@ -2025,6 +2025,62 @@ export interface RuleSourceSyncResponse {
   status?: RuleSourceStatus
 }
 
+/** The GitHub world-knowledge source. The two sources are independent; the
+ *  shapes match the rule source so the console renders them the same way. */
+export interface KBSourceSettings {
+  repo: string
+  ref: string
+  token_set: boolean
+  proxy?: string
+  interval_hours: number
+}
+
+export interface KBSourceResult {
+  at: string
+  commit?: string
+  rollback?: string
+  status: 'synced' | 'unchanged' | 'failed' | 'canceled'
+  added: number
+  updated: number
+  deleted: number
+  skipped: number
+  skipped_files?: { path: string; reason: string }[]
+  error?: string
+  audit_error?: string
+  note?: string
+}
+
+export interface KBSourceState {
+  repo?: string
+  ref?: string
+  commit?: string
+  previous_commit?: string
+  synced_at?: string
+  last_check_at?: string
+  files?: { path: string; sha256: string }[]
+  last_result?: KBSourceResult
+}
+
+export interface KBSourceStatus {
+  running: boolean
+  phase?: string
+  started_at?: string
+  state: KBSourceState
+  state_error?: string
+}
+
+export interface KBSourceResponse {
+  settings: KBSourceSettings
+  status: KBSourceStatus
+}
+
+export interface KBSourceSyncResponse {
+  started: boolean
+  canceled?: boolean
+  rollback?: string
+  status?: KBSourceStatus
+}
+
 /** The latest verifier verdict on a mirrored vuln row. The library keeps only
  *  the newest review per entry (the full history stays on the source fact), so
  *  a row can explain why it did not pass without a second request.
@@ -2939,10 +2995,11 @@ export interface KBEntry {
   applicability?: string
   source_refs?: string[]
   updated_at?: string
-  /** Which layer served this copy. Built-in entries ship in the binary; instance
-   *  entries live only in <data>/kb. Candidate payloads have no layer. */
-  origin?: 'builtin' | 'instance'
-  /** Instance entry shadowing a built-in entry with the same id. */
+  /** Which layer served this copy. Built-in entries ship in the binary; remote
+   *  entries come from the GitHub knowledge source; instance entries live only
+   *  in <data>/kb. Candidate payloads have no layer. */
+  origin?: 'builtin' | 'remote' | 'instance'
+  /** A remote or instance entry shadowing a built-in entry with the same id. */
   covers_builtin?: boolean
 }
 

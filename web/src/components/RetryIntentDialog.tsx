@@ -133,7 +133,7 @@ export function RetryIntentDialog({
 
           {data && (
             <>
-              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-3">
+              <div className="flex flex-wrap items-center gap-1.5 text-meta text-ink-3">
                 <span>当前状态</span>
                 <Badge size="sm" variant="secondary">
                   {statusLabel(data.status)}
@@ -150,7 +150,7 @@ export function RetryIntentDialog({
                 resumeDisabled,
                 () => setChoice('resume'),
                 <>
-                  <div className="flex items-center gap-2 text-[13px] font-medium text-ink">
+                  <div className="flex items-center gap-2 text-ui font-medium text-ink">
                     续跑原会话
                     {!resumeDisabled && (
                       <Badge size="sm" variant="primary">
@@ -161,11 +161,11 @@ export function RetryIntentDialog({
                   <div className="mt-0.5 text-meta leading-relaxed text-ink-3">
                     继续原 harness session：失败前的对话、工具结果与上下文都还在，适合“只差最后一步”的意图。
                   </div>
-                  <div className="mt-1 font-mono text-[11px] text-info">
+                  <div className="mt-1 font-mono text-meta text-info">
                     续跑后将重投 {data.resume_redeliver} 条可能未读消息
                   </div>
                   {resumeDisabled && (
-                    <div className="mt-1 text-[11px] text-destructive">
+                    <div className="mt-1 text-meta text-destructive">
                       不可用：{data.resume_error || '原会话已不可用'}
                     </div>
                   )}
@@ -177,7 +177,7 @@ export function RetryIntentDialog({
                 !data,
                 () => setChoice('new'),
                 <>
-                  <div className="flex items-center gap-2 text-[13px] font-medium text-ink">
+                  <div className="flex items-center gap-2 text-ui font-medium text-ink">
                     重派新会话
                     <Badge size="sm" variant="outline">
                       干净重来
@@ -186,7 +186,7 @@ export function RetryIntentDialog({
                   <div className="mt-0.5 text-meta leading-relaxed text-ink-3">
                     丢弃该 run 的会话记忆，从同一条意图重新开始；适合会话已损坏、或想换一条路径的意图。
                   </div>
-                  <div className="mt-1 font-mono text-[11px] text-warning">
+                  <div className="mt-1 font-mono text-meta text-warning">
                     将丢弃会话记忆，重投 {data.new_session_redeliver} 条未确认消息
                   </div>
                 </>,
@@ -201,7 +201,7 @@ export function RetryIntentDialog({
                     onChange={(e) => setNote(e.target.value)}
                     placeholder="例如：上次卡在登录后重定向，这次从 /portal/login 登录口继续"
                   />
-                  <div className="text-right font-mono text-[11px] text-ink-3">{note.length}/500</div>
+                  <div className="text-right font-mono text-meta text-ink-3">{note.length}/500</div>
                 </div>
               </Field>
             </>
@@ -220,16 +220,16 @@ export function RetryIntentDialog({
                   )}
                 </div>
                 {errorCode === 'resume_unavailable' && (
-                  <div className="text-[11px]">原会话已不可用，请改选「重派新会话」。</div>
+                  <div className="text-meta">原会话已不可用，请改选「重派新会话」。</div>
                 )}
                 {errorCode === 'retry_conflict' && (
-                  <div className="text-[11px]">这条意图正在跑或已被别的重试占用：刷新后再试。</div>
+                  <div className="text-meta">这条意图正在跑或已被别的重试占用：刷新后再试。</div>
                 )}
                 {errorCode === 'retry_refused' && (
-                  <div className="text-[11px]">后端拒绝重试（状态不允许）：先重开或处理上一个 run。</div>
+                  <div className="text-meta">后端拒绝重试（状态不允许）：先重开或处理上一个 run。</div>
                 )}
                 {errorCode === 'stopped_by_operator' && (
-                  <div className="text-[11px]">这条意图由操作员停止：需由操作员决定是否重试。</div>
+                  <div className="text-meta">这条意图由操作员停止：需由操作员决定是否重试。</div>
                 )}
               </div>
             </Callout>

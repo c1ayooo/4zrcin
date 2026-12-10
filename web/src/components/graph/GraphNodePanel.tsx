@@ -99,7 +99,7 @@ function IntentStatusChip({ status, intent }: { status?: string; intent?: Intent
   const label = stopped ? intentStopLabel(intent) || INTENT_STOPPED_LABEL : statusLabel(status)
   return (
     <span
-      className={`inline-flex shrink-0 items-center gap-1.5 rounded border px-2 py-0 text-[11px] font-medium leading-4 ${tint}`}
+      className={`inline-flex shrink-0 items-center gap-1.5 rounded border px-2 py-0 text-meta font-medium leading-4 ${tint}`}
       title={stopped ? intentStopDetail(intent) || '不会自动派发，需显式派发、重试或续跑' : undefined}
     >
       <span
@@ -125,10 +125,10 @@ function Prop({
 }) {
   return (
     <div className="flex items-baseline gap-2 py-0.5" title={title}>
-      <span className="w-14 shrink-0 text-[11px] leading-4 text-ink-3">{label}</span>
+      <span className="w-14 shrink-0 text-meta leading-4 text-ink-3">{label}</span>
       <span
         className={cn(
-          'min-w-0 flex-1 text-[13px] leading-5 text-ink-2',
+          'min-w-0 flex-1 text-ui leading-5 text-ink-2',
           mono ? 'zrcin-nums font-mono' : '',
         )}
       >
@@ -141,7 +141,7 @@ function Prop({
 /** Empty region copy: says what would appear here, not just "none". */
 function EmptyLine({ children }: { children: ReactNode }) {
   return (
-    <div className="rounded-lg border border-dashed border-hairline px-2.5 py-2 text-[12px] leading-relaxed text-ink-3">
+    <div className="rounded-lg border border-dashed border-hairline px-2.5 py-2 text-caption leading-relaxed text-ink-3">
       {children}
     </div>
   )
@@ -160,7 +160,7 @@ function IntentExecutor({ intentID, run, onOpenRun, onOpenConversation }: {
   return (
     <section aria-label="执行者" className="space-y-2 rounded-lg border border-hairline bg-surface-1/60 p-3">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-[12px] font-semibold text-ink">执行者</h3>
+        <h3 className="text-caption font-semibold text-ink">执行者</h3>
         {executor && onOpenConversation && (
           <Button size="xs" variant="ghost" onClick={() => onOpenConversation(executor.id)}>查看通信 →</Button>
         )}
@@ -174,9 +174,9 @@ function IntentExecutor({ intentID, run, onOpenRun, onOpenConversation }: {
           </>
         )}
         {roster.error ? (
-          <div role="status" className="text-[11px] text-warning">参与者名单读取失败 <Button size="xs" variant="ghost" onClick={roster.reload}>重试</Button></div>
+          <div role="status" className="text-meta text-warning">参与者名单读取失败 <Button size="xs" variant="ghost" onClick={roster.reload}>重试</Button></div>
         ) : !executor && (
-          <p className="text-[11px] text-ink-3">{roster.loading ? '正在读取参与者名单…' : '参与者名单中暂无此意图'}</p>
+          <p className="text-meta text-ink-3">{roster.loading ? '正在读取参与者名单…' : '参与者名单中暂无此意图'}</p>
         )}
       </div>
       {(run || rosterRunID) && <div className="zrcin-break border-t border-hairline pt-2">
@@ -562,10 +562,10 @@ function NodeWorkspace({
           scrolls vertically, so lay the ScrollArea content out as a block: it
           stays 100% of the 360px panel and text wraps. */}
       <ScrollArea className="min-h-0 flex-1 [&_[data-radix-scroll-area-viewport]>div]:!block">
-        <div className="min-w-0 space-y-4 p-4 text-[12px] leading-5">
+        <div className="min-w-0 space-y-4 p-4 text-caption leading-5">
           <div className="min-w-0">
             <div className="zrcin-break text-body font-semibold leading-5 text-ink">{node.label}</div>
-            {node.sub && <div className="zrcin-break mt-1 text-[12px] leading-relaxed text-ink-2">{node.sub}</div>}
+            {node.sub && <div className="zrcin-break mt-1 text-caption leading-relaxed text-ink-2">{node.sub}</div>}
           </div>
           {/* The plan text is fixed once dispatched; before that it can be
               corrected here without opening a separate dialog. */}
@@ -589,14 +589,14 @@ function NodeWorkspace({
           )}
           {showReadiness && (readiness.data || readiness.error) && (
             <Callout tone="info" className="leading-relaxed">
-              <div className="text-[12px] font-semibold">{readiness.error ? '暂时无法读取挂载事实的现状' : '挂载的事实'}</div>
-              <div className="mt-1 text-[11px] text-ink-3">按当前账本显示每条事实的现状。</div>
+              <div className="text-caption font-semibold">{readiness.error ? '暂时无法读取挂载事实的现状' : '挂载的事实'}</div>
+              <div className="mt-1 text-meta text-ink-3">按当前账本显示每条事实的现状。</div>
               <div className="mt-1 space-y-1">
                 {readinessPremises ? (
                   <>
-                    {readinessPremises.length === 0 && <div className="text-[12px]">授权首轮探测，没有挂载事实。</div>}
+                    {readinessPremises.length === 0 && <div className="text-caption">授权首轮探测，没有挂载事实。</div>}
                     {readinessPremises.map((p) => (
-                      <div key={p.id} className="text-[12px]">
+                      <div key={p.id} className="text-caption">
                         <button className="text-left underline underline-offset-2" onClick={() => onSelectFact(p.id)}>{p.title || p.id}</button>
                         <span> · {focusStatusLabel(p.status)} · 断言 v{p.claim_version ?? '?'} · 原件{integrityLabel(p.integrity)}</span>
                         {p.reason && <div className="text-warning">{p.reason}</div>}
@@ -606,7 +606,7 @@ function NodeWorkspace({
                     ))}
                   </>
                 ) : (
-                  <div className="text-[12px] text-warning">挂载事实清单没读全：服务端没有返回条目，这里不能说「没有挂载事实」。</div>
+                  <div className="text-caption text-warning">挂载事实清单没读全：服务端没有返回条目，这里不能说「没有挂载事实」。</div>
                 )}
               </div>
             </Callout>
@@ -699,7 +699,7 @@ function NodeWorkspace({
             >
               <pre
                 className={cn(
-                  'zrcin-mono zrcin-break overflow-auto whitespace-pre-wrap rounded-lg border border-hairline bg-surface-2 p-2 text-[11px] leading-relaxed',
+                  'zrcin-mono zrcin-break overflow-auto whitespace-pre-wrap rounded-lg border border-hairline bg-surface-2 p-2 text-meta leading-relaxed',
                   // Expanded is the default and stays readable: scroll inside the
                   // body rather than clipping it to a sliver. 收起 is the short view.
                   docCollapsed ? 'max-h-40' : 'max-h-[70vh]',
@@ -727,9 +727,9 @@ function NodeWorkspace({
                     className="flex min-w-0 flex-1 items-center gap-1.5 py-1.5 text-left"
                   >
                     <Eye className="h-3.5 w-3.5 shrink-0 text-ink-3" />
-                    <span className="zrcin-break min-w-0 flex-1 font-mono text-[11px] text-ink-2">{ev.uri}</span>
+                    <span className="zrcin-break min-w-0 flex-1 font-mono text-meta text-ink-2">{ev.uri}</span>
                   </button>
-                  <span className="zrcin-nums shrink-0 font-mono text-[11px] text-ink-3">
+                  <span className="zrcin-nums shrink-0 font-mono text-meta text-ink-3">
                     {fmtBytes(ev.size)}
                   </span>
                   <a
@@ -755,13 +755,13 @@ function NodeWorkspace({
                   key={`${ref.scheme}:${ref.locator}:${i}`}
                   className="flex items-center gap-1.5 rounded-lg border border-dashed border-hairline px-2 py-1.5"
                 >
-                  <span className="shrink-0 rounded bg-surface-2 px-1.5 font-mono text-[11px] text-ink-3">
+                  <span className="shrink-0 rounded bg-surface-2 px-1.5 font-mono text-meta text-ink-3">
                     {ref.scheme}
                   </span>
-                  <span className="zrcin-break min-w-0 flex-1 font-mono text-[11px] text-ink-2">{ref.locator}</span>
+                  <span className="zrcin-break min-w-0 flex-1 font-mono text-meta text-ink-2">{ref.locator}</span>
                 </div>
               ))}
-              <div className="text-[11px] leading-relaxed text-ink-3">
+              <div className="text-meta leading-relaxed text-ink-3">
                 出处只说明"从哪来"，不能当已证实——报告里它只会出现在范围与限制。
               </div>
             </Section>
@@ -794,27 +794,27 @@ function NodeWorkspace({
           )}
           {helpers && helpers.calls > 0 && (
             <Section title="本轮助手">
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[12px] text-ink-2">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-caption text-ink-2">
                 <span className="zrcin-nums">{`调用 ${fmtInt(helpers.calls)} 次`}</span>
                 <span className="zrcin-nums">{`活跃 ${fmtInt(helpers.active)}`}</span>
                 <span className="zrcin-nums">{`累计 ${helperDuration(helpers.durationMs)}`}</span>
               </div>
-              <div className="text-[11px] leading-relaxed text-ink-3">
+              <div className="text-meta leading-relaxed text-ink-3">
                 助手归父回合管理，不登记 run/usage、不产生事实；结论仍由本意图声明。
               </div>
             </Section>
           )}
           {(node.warnings?.length ?? 0) > 0 && (
             <details className="group rounded-lg border border-warning/25 bg-warning/[0.07] px-2.5 py-2">
-              <summary className="flex cursor-pointer select-none items-center gap-1.5 text-[12px] font-medium text-warning">
+              <summary className="flex cursor-pointer select-none items-center gap-1.5 text-caption font-medium text-warning">
                 <TriangleAlert className="size-3 shrink-0" aria-hidden="true" />
                 告警（{node.warnings!.length}）
-                <span className="ml-auto text-[11px] font-normal text-ink-3 group-open:hidden">展开</span>
-                <span className="ml-auto hidden text-[11px] font-normal text-ink-3 group-open:inline">收起</span>
+                <span className="ml-auto text-meta font-normal text-ink-3 group-open:hidden">展开</span>
+                <span className="ml-auto hidden text-meta font-normal text-ink-3 group-open:inline">收起</span>
               </summary>
               <div className="mt-1.5 space-y-1">
                 {node.warnings!.map((w, i) => (
-                  <div key={i} className="zrcin-break text-[12px] leading-relaxed text-ink-2">
+                  <div key={i} className="zrcin-break text-caption leading-relaxed text-ink-2">
                     {/subagent/i.test(w) && (
                       <Badge size="sm" variant="warning" className="mr-1">
                         原生 subagent
@@ -849,7 +849,7 @@ function NodeWorkspace({
               </Callout>
             )}
           {intent?.doc && (
-            <pre className="zrcin-mono zrcin-break max-h-32 overflow-auto whitespace-pre-wrap rounded-lg border border-hairline bg-surface-2 p-2.5 text-[11px] leading-relaxed text-ink-2">
+            <pre className="zrcin-mono zrcin-break max-h-32 overflow-auto whitespace-pre-wrap rounded-lg border border-hairline bg-surface-2 p-2.5 text-meta leading-relaxed text-ink-2">
               {intent.doc}
             </pre>
           )}
@@ -864,7 +864,7 @@ function NodeWorkspace({
               frozen at dispatch (Run.premise_claim_versions/context_fact_versions). */}
           {intent && latestRun && (
             <details className="group rounded-lg border border-hairline bg-surface-2/40 px-2.5 py-2">
-              <summary className="cursor-pointer text-[12px] font-medium text-ink-2 transition-colors hover:text-ink">
+              <summary className="cursor-pointer text-caption font-medium text-ink-2 transition-colors hover:text-ink">
                 本次运行读到的版本（{latestRun.id}）
               </summary>
               <div className="mt-1.5">
@@ -876,7 +876,7 @@ function NodeWorkspace({
           {usage.data && (
             <Section title="token 用量">
               {usageDirect ? (
-                <div className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-[12px] text-ink-2">
+                <div className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-caption text-ink-2">
                   <span className="zrcin-nums">直接 {fmtInt(usageDirect.total_tokens)} tok</span>
                   <span className="zrcin-nums">{usageDirect.runs} run</span>
                   {usageDirect.unknown_usage_runs > 0 && (
@@ -909,7 +909,7 @@ function NodeWorkspace({
                     value={handoffNote}
                     onChange={(e) => setHandoffNote(e.target.value)}
                     placeholder="交接说明（已确认事实、做过但无效的尝试、下一步）"
-                    className="h-8 text-[12px]"
+                    className="h-8 text-caption"
                   />
                   <div className="flex gap-1.5">
                     <Button size="xs" onClick={() => void doHandoff()} disabled={busy}>
@@ -934,19 +934,19 @@ function NodeWorkspace({
             <Section title={`备注（决策记录，${intent.notes.length}）`}>
               {intent.notes.map((n, i) => (
                 <div key={`${n.at}:${i}`} className="rounded-lg border border-hairline px-2.5 py-2">
-                  <div className="flex items-center gap-1.5 text-[11px] text-ink-3">
+                  <div className="flex items-center gap-1.5 text-meta text-ink-3">
                     <Badge size="sm" variant={n.kind === 'retry' || n.kind === 'restart' || n.kind === 'review' ? 'warning' : 'info'}>
                       {n.kind === 'retry' ? '重派' : n.kind === 'restart' ? '重启' : n.kind === 'steer' ? '续话' : n.kind === 'review' ? '复核' : n.kind}
                     </Badge>
                     <span className="zrcin-nums font-mono">{fmtTime(n.at)}</span>
                     {n.ref_fact && <span className="ml-auto truncate font-mono">依据 {n.ref_fact}</span>}
                   </div>
-                  <div className="zrcin-break mt-1 line-clamp-3 text-[12px] leading-relaxed text-ink-2" title={n.text}>
+                  <div className="zrcin-break mt-1 line-clamp-3 text-caption leading-relaxed text-ink-2" title={n.text}>
                     {n.text}
                   </div>
                 </div>
               ))}
-              <div className="text-[11px] leading-relaxed text-ink-3">
+              <div className="text-meta leading-relaxed text-ink-3">
                 这是操作员/指挥官给本轮的解释，不会进入执行者的约束段。
               </div>
             </Section>
@@ -956,7 +956,7 @@ function NodeWorkspace({
             <Section title={`插话记录（${intent.interjections.length}）`}>
               {intent.interjections.map((it, i) => (
                 <div key={`${it.at}:${i}`} className="rounded-lg border border-hairline px-2.5 py-2">
-                  <div className="flex items-center gap-1.5 text-[11px] text-ink-3">
+                  <div className="flex items-center gap-1.5 text-meta text-ink-3">
                     <span className="zrcin-nums font-mono">{fmtTime(it.at)}</span>
                     {it.interrupt && (
                       <Badge size="sm" variant="warning">
@@ -965,7 +965,7 @@ function NodeWorkspace({
                     )}
                     {it.message_id && <span className="ml-auto truncate font-mono">{it.message_id}</span>}
                   </div>
-                  <div className="zrcin-break mt-1 line-clamp-3 text-[12px] leading-relaxed text-ink-2" title={it.text}>
+                  <div className="zrcin-break mt-1 line-clamp-3 text-caption leading-relaxed text-ink-2" title={it.text}>
                     {it.text}
                   </div>
                 </div>
@@ -984,11 +984,11 @@ function NodeWorkspace({
             >
               <div className="zrcin-break text-ui font-medium leading-relaxed text-ink">{goal.statement}</div>
               {goal.start ? (
-                <div className="zrcin-break mt-1 whitespace-pre-wrap text-[12px] leading-relaxed text-ink-2">
+                <div className="zrcin-break mt-1 whitespace-pre-wrap text-caption leading-relaxed text-ink-2">
                   起点：{goal.start}
                 </div>
               ) : goal.quantified_target ? (
-                <div className="zrcin-break mt-1 whitespace-pre-wrap text-[12px] leading-relaxed text-ink-2">
+                <div className="zrcin-break mt-1 whitespace-pre-wrap text-caption leading-relaxed text-ink-2">
                   口径（旧记录）：{goal.quantified_target}
                 </div>
               ) : null}
@@ -1001,11 +1001,11 @@ function NodeWorkspace({
                 <div className="mt-1.5 space-y-1.5 border-t border-hairline pt-2">
                   <div className="text-meta font-medium text-ink-2">为什么达成</div>
                   {goal.note ? (
-                    <div className="zrcin-break whitespace-pre-wrap text-[12px] leading-relaxed text-ink-2">
+                    <div className="zrcin-break whitespace-pre-wrap text-caption leading-relaxed text-ink-2">
                       {goal.note}
                     </div>
                   ) : (
-                    <div className="text-[12px] italic text-ink-3">达成理由未记录（旧数据）</div>
+                    <div className="text-caption italic text-ink-3">达成理由未记录（旧数据）</div>
                   )}
                   <div className="text-meta font-medium text-ink-2">
                     依据{goalRefs.legacy ? '（证据所在结论）' : ''}
@@ -1020,15 +1020,15 @@ function NodeWorkspace({
                           className="flex w-full items-start gap-1.5 rounded px-1.5 py-1 text-left transition-colors hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                           title={refFact ? `${id} · ${refFact.title}` : `${id}（事实不在当前列表）`}
                         >
-                          <span className="shrink-0 pt-px font-mono text-[11px] leading-relaxed text-info">{id}</span>
-                          <span className="zrcin-break min-w-0 flex-1 text-[12px] text-ink-2">
+                          <span className="shrink-0 pt-px font-mono text-meta leading-relaxed text-info">{id}</span>
+                          <span className="zrcin-break min-w-0 flex-1 text-caption text-ink-2">
                             {refFact?.title ?? '事实不在当前列表'}
                           </span>
                         </button>
                       ))}
                     </div>
                   ) : (
-                    <div className="font-mono text-[11px] text-ink-3">
+                    <div className="font-mono text-meta text-ink-3">
                       {goal.evidence_id ? `证据 ${goal.evidence_id}` : '未记录依据'}
                     </div>
                   )}
@@ -1038,18 +1038,18 @@ function NodeWorkspace({
                       `met` would erase the proof the operator already accepted. */}
                   {goal.receipt_stale && (
                     <Callout tone="warning" className="mt-1.5 leading-relaxed">
-                      <div className="text-[12px] font-semibold">
+                      <div className="text-caption font-semibold">
                         收据过时：所依据事实已更新，需重新判断（历史完成证明保留）
                       </div>
                       {(goal.receipt_changed ?? []).length > 0 && (
-                        <div className="mt-1 flex flex-wrap items-center gap-1 text-[11px]">
+                        <div className="mt-1 flex flex-wrap items-center gap-1 text-meta">
                           <span className="text-ink-3">变更事实</span>
                           {goal.receipt_changed!.map((fid) => (
                             <button
                               key={fid}
                               type="button"
                               onClick={() => onSelectFact(fid)}
-                              className="rounded border border-warning/40 bg-warning/10 px-1.5 font-mono text-[11px] leading-4 text-warning transition-colors hover:border-warning/70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                              className="rounded border border-warning/40 bg-warning/10 px-1.5 font-mono text-meta leading-4 text-warning transition-colors hover:border-warning/70 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                               title={`在图谱中打开事实 ${fid}`}
                             >
                               {fid}
@@ -1057,7 +1057,7 @@ function NodeWorkspace({
                           ))}
                         </div>
                       )}
-                      <div className="mt-1 text-[11px] text-ink-3">
+                      <div className="mt-1 text-meta text-ink-3">
                         目标仍记为已达成；历史盖章不会被自动撤销。
                       </div>
                     </Callout>
@@ -1186,17 +1186,17 @@ function NodeWorkspace({
                     ? '例如：停止铺路径字典，收窄到登录口'
                     : '例如：先停，换到 /portal/login 登录口做单变量差分'
                 }
-                className="h-8 text-[12px]"
+                className="h-8 text-caption"
                 maxLength={500}
               />
               <Input
                 value={refFact}
                 onChange={(e) => setRefFact(e.target.value)}
                 placeholder="依据事实 id（可选，如 f_xxx）"
-                className="h-8 font-mono text-[11px]"
+                className="h-8 font-mono text-meta"
               />
               {interveneMode === 'say' && (
-                <label className="flex items-center gap-2 text-[12px] text-ink-2">
+                <label className="flex items-center gap-2 text-caption text-ink-2">
                   <input
                     type="checkbox"
                     className="h-3.5 w-3.5 accent-primary"
@@ -1210,7 +1210,7 @@ function NodeWorkspace({
                 <Button size="xs" disabled={busy || !interveneText.trim()} onClick={sendIntervene}>
                   {interveneMode === 'say' ? '发送到当前 run' : '中断并续话'}
                 </Button>
-                <span className="text-[11px] text-ink-3">
+                <span className="text-meta text-ink-3">
                   {interveneMode === 'say'
                     ? `${intent.say_count ?? 0} 次（不限）`
                     : `${intent.steer_count ?? 0}/3`}
@@ -1225,7 +1225,7 @@ function NodeWorkspace({
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 placeholder="为什么这条不成立（必填）"
-                className="h-8 text-[12px]"
+                className="h-8 text-caption"
               />
               <Button
                 size="xs"
@@ -1248,7 +1248,7 @@ function NodeWorkspace({
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 placeholder="为什么这条记录不应保留（必填）"
-                className="h-8 text-[12px]"
+                className="h-8 text-caption"
               />
               <Button
                 size="xs"
@@ -1272,7 +1272,7 @@ function NodeWorkspace({
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 placeholder="停放理由（必填）"
-                className="h-8 text-[12px]"
+                className="h-8 text-caption"
               />
               <Button
                 size="xs"
@@ -1295,7 +1295,7 @@ function NodeWorkspace({
             </div>
           )}
 
-          {note && <div className="rounded-lg border border-hairline bg-surface-2/50 px-2.5 py-2 text-[12px] leading-relaxed text-ink-2">{note}</div>}
+          {note && <div className="rounded-lg border border-hairline bg-surface-2/50 px-2.5 py-2 text-caption leading-relaxed text-ink-2">{note}</div>}
         </div>
       </ScrollArea>
 

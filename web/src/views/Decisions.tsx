@@ -18,8 +18,8 @@ export function Decisions({ board }: { board?: BoardResponse }) {
       meta={
         d?.enabled ? (
           <>
-            <span className="zrcin-nums font-mono text-[11px] text-ink-3">{fmtInt(d.rounds)} 轮</span>
-            <span className="zrcin-nums font-mono text-[11px] text-ink-3">{fmtInt(d.tokens_total)} tokens</span>
+            <span className="zrcin-nums font-mono text-meta text-ink-3">{fmtInt(d.rounds)} 轮</span>
+            <span className="zrcin-nums font-mono text-meta text-ink-3">{fmtInt(d.tokens_total)} tokens</span>
           </>
         ) : undefined
       }
@@ -59,7 +59,7 @@ export function Decisions({ board }: { board?: BoardResponse }) {
       {rows.length > 0 && (
         <Panel
           title="决策记录"
-          extra={<span className="zrcin-nums font-mono text-[11px] text-ink-3">{fmtInt(rows.length)} 条 · 最近在前</span>}
+          extra={<span className="zrcin-nums font-mono text-meta text-ink-3">{fmtInt(rows.length)} 条 · 最近在前</span>}
           bodyClassName="p-0"
         >
           <ul role="list" className="divide-y divide-hairline" aria-label="决策记录">
@@ -70,15 +70,15 @@ export function Decisions({ board }: { board?: BoardResponse }) {
               >
                 {/* Row head: round → wake → time … cost. Numbers are mono. */}
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="zrcin-nums font-mono text-[12px] font-medium text-ink">#{r.round}</span>
+                  <span className="zrcin-nums font-mono text-caption font-medium text-ink">#{r.round}</span>
                   <Badge size="sm" variant="secondary">
                     {r.wake}
                   </Badge>
-                  <span className="zrcin-nums font-mono text-[11px] text-ink-3">{fmtTime(r.at)}</span>
+                  <span className="zrcin-nums font-mono text-meta text-ink-3">{fmtTime(r.at)}</span>
                   {r.session_rounds ? (
-                    <span className="zrcin-nums font-mono text-[11px] text-ink-3">会话 {r.session_rounds}</span>
+                    <span className="zrcin-nums font-mono text-meta text-ink-3">会话 {r.session_rounds}</span>
                   ) : null}
-                  <span className="zrcin-nums ml-auto shrink-0 font-mono text-[11px] text-ink-3">
+                  <span className="zrcin-nums ml-auto shrink-0 font-mono text-meta text-ink-3">
                     {r.ms}ms · {fmtInt(r.tokens)} tok
                   </span>
                 </div>
@@ -86,16 +86,16 @@ export function Decisions({ board }: { board?: BoardResponse }) {
                 {/* Why this round woke: the reasoning record, recessed. */}
                 {(r.attention ?? []).length > 0 && (
                   <div className="zrcin-inset mt-2 rounded-md px-2.5 py-2" data-attention-reasons>
-                    <div className="mb-1 text-[11px] font-medium leading-4 text-ink-3">本轮为何启动</div>
-                    <ul className="space-y-1 text-[12px] leading-relaxed text-ink-2">
+                    <div className="mb-1 text-meta font-medium leading-4 text-ink-3">本轮为何启动</div>
+                    <ul className="space-y-1 text-caption leading-relaxed text-ink-2">
                       {r.attention!.slice(0, 6).map((reason, j) => (
                         <li key={`${reason.kind}-${reason.id}-${j}`} className="zrcin-break">
                           {reason.detail}
-                          {reason.intent_id && <span className="ml-1 font-mono text-[11px] text-ink-3">· {reason.intent_id}</span>}
+                          {reason.intent_id && <span className="ml-1 font-mono text-meta text-ink-3">· {reason.intent_id}</span>}
                         </li>
                       ))}
                     </ul>
-                    <div className="mt-1.5 border-t border-hairline pt-1.5 text-[11px] leading-4 text-ink-3">
+                    <div className="mt-1.5 border-t border-hairline pt-1.5 text-meta leading-4 text-ink-3">
                       {r.attention_delivered ? '本轮事件已交付；上下文确认与动作结果分别记录。' : '事件交付未完成，保留原记录等待恢复；不据此重放外部动作。'}
                     </div>
                   </div>
@@ -119,14 +119,14 @@ export function Decisions({ board }: { board?: BoardResponse }) {
                 )}
 
                 {r.error && (
-                  <div role="alert" className="zrcin-break mt-2 rounded-md border border-destructive/25 bg-destructive/[0.07] px-2.5 py-1.5 text-[12px] leading-relaxed text-destructive">
+                  <div role="alert" className="zrcin-break mt-2 rounded-md border border-destructive/25 bg-destructive/[0.07] px-2.5 py-1.5 text-caption leading-relaxed text-destructive">
                     {r.error}
                   </div>
                 )}
 
                 {/* Tools queried, then free-form notes: quieter than actions. */}
                 {(r.tools ?? []).length > 0 && (
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-hairline pt-2 text-[11px] text-ink-3">
+                  <div className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-hairline pt-2 text-meta text-ink-3">
                     <span>查询</span>
                     {(r.tools ?? []).map((t, j) => (
                       <Badge key={j} size="sm" variant={t.error ? 'danger' : 'outline'} className="font-mono">
@@ -142,7 +142,7 @@ export function Decisions({ board }: { board?: BoardResponse }) {
                   <span>新增事实 {r.new_facts ?? '—'}</span>
                 </div>}
                 {(r.notes ?? []).length > 0 && (
-                  <ul className="mt-2 list-disc space-y-0.5 border-t border-hairline pl-4 pt-2 text-[12px] leading-relaxed text-ink-2">
+                  <ul className="mt-2 list-disc space-y-0.5 border-t border-hairline pl-4 pt-2 text-caption leading-relaxed text-ink-2">
                     {r.notes!.map((n, j) => (
                       <li key={j} className="zrcin-break">{n}</li>
                     ))}
@@ -174,7 +174,7 @@ export function Decisions({ board }: { board?: BoardResponse }) {
 /** Decider counters: model, rounds, tokens, stall run and the last digest. */
 function DeciderStatusLine({ d }: { d: NonNullable<BoardResponse['decider']> }) {
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-hairline px-4 py-2.5 text-[11px] text-ink-3">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-hairline px-4 py-2.5 text-meta text-ink-3">
       <StatusIndicator compact status="online" label={d.model ?? '模型'} />
       <span className="zrcin-nums font-mono">{fmtInt(d.rounds)} 轮</span>
       <span className="zrcin-nums font-mono">{fmtInt(d.tokens_total)} tokens</span>

@@ -36,7 +36,7 @@ export function SearchField({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         aria-label={ariaLabel}
-        className="h-8 pl-7 text-[12px]"
+        className="h-8 pl-7 text-caption"
         type={search ? 'search' : undefined}
         inputMode={search ? 'search' : undefined}
         enterKeyHint={search ? 'search' : undefined}

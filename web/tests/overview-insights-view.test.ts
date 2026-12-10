@@ -1,4 +1,4 @@
-// 三个读数件的渲染契约：工具条 40px 靠类名与 token，趋势图给读屏摘要，
+// 三个读数件的渲染契约：工具条 32px 靠类名与 token，趋势图给读屏摘要，
 // 构成图把计数与强调色分配给同一行数据。
 import { after, before, test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -37,7 +37,7 @@ function visibleText(node: any): string {
   return visibleText(node.children)
 }
 
-test('the toolbar owns the 40px token class and marks exactly one window', async () => {
+test('the toolbar owns the compact token class and marks exactly one window', async () => {
   await act(async () => {
     renderer = create(React.createElement(DashboardToolbar, {
       windowDays: 30, onWindowChange: () => {}, onRefresh: () => {}, refreshing: false,

@@ -51,7 +51,7 @@ export function Traffic() {
     >
       <div className="flex h-full min-h-0 flex-col">
         <div className="shrink-0 space-y-2 border-b border-hairline p-3 sm:px-5">
-          <p className="text-[12px] leading-relaxed text-ink-3">
+          <p className="text-caption leading-relaxed text-ink-3">
             记录经过 harness 出口且已开启捕获的 HTTP／HTTPS。HTTPS 明文需要 MITM 与证书信任；绕过代理的程序、隧道内部和其他 TCP 流量不一定可见。正文默认只保留最多 4 KiB 的预览（标记「仅预览」）；宿主配置 traffic.body_storage=disk 后才会保存完整正文（单条上限 8 MiB、磁盘预算 2 GiB），超过限制的正文标记「已截断」。
           </p>
           <SearchField
@@ -113,7 +113,7 @@ export function Traffic() {
                         )}
                       >
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-mono text-[11px] font-semibold leading-4 text-ink">{row.method}</span>
+                          <span className="font-mono text-meta font-semibold leading-4 text-ink">{row.method}</span>
                           <Badge variant={row.status >= 500 || row.error ? 'warning' : 'muted'} size="sm">
                             <span className="zrcin-nums font-mono">{row.status || '无响应'}</span>
                           </Badge>
@@ -128,7 +128,7 @@ export function Traffic() {
                             />
                           )}
                           {flags.partial && (
-                            <span className="text-[11px] font-medium text-warning" title={capturePreviewNote(flags)}>
+                            <span className="text-meta font-medium text-warning" title={capturePreviewNote(flags)}>
                               {capturePreviewBadge(flags)}
                             </span>
                           )}
@@ -138,10 +138,10 @@ export function Traffic() {
                             </span>
                           )}
                           <FlowVerdictBadge verdict={row.verdict} />
-                          <time className="zrcin-nums ml-auto whitespace-nowrap font-mono text-[11px] leading-4 text-ink-3">{fmtTime(row.at)}</time>
+                          <time className="zrcin-nums ml-auto whitespace-nowrap font-mono text-meta leading-4 text-ink-3">{fmtTime(row.at)}</time>
                         </div>
-                        <p className="zrcin-break mt-1 font-mono text-[12px] leading-5 text-ink">{row.url}</p>
-                        <p className="zrcin-break mt-0.5 font-mono text-[11px] leading-4 text-ink-3">
+                        <p className="zrcin-break mt-1 font-mono text-caption leading-5 text-ink">{row.url}</p>
+                        <p className="zrcin-break mt-0.5 font-mono text-meta leading-4 text-ink-3">
                           {row.run_id} · 响应 <span className="zrcin-nums">{bytes}</span> B{!row.complete ? ' · 记录不完整' : ''}
                         </p>
                       </button>
@@ -158,7 +158,7 @@ export function Traffic() {
                 />
               )}
             </div>
-            <div className="flex items-center gap-2 border-t border-hairline p-2.5 text-[11px] text-ink-3" role="group" aria-label="流量分页">
+            <div className="flex items-center gap-2 border-t border-hairline p-2.5 text-meta text-ink-3" role="group" aria-label="流量分页">
               <span role="status" aria-live="polite" className="zrcin-nums font-mono">共 {page?.total ?? 0} 条 · 第 {pageIndex} 页</span>
               <Button size="xs" variant="ghost" className="ml-auto" disabled={offset === 0} onClick={() => { setSelected(''); setOffset(Math.max(0, offset - 100)) }}>
                 上一页
@@ -194,12 +194,12 @@ export function Traffic() {
                   )}
                   <a
                     href={api.httpFlowURL(current.record.ref)}
-                    className="ml-auto inline-flex items-center gap-1 rounded text-[12px] text-ink-2 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                    className="ml-auto inline-flex items-center gap-1 rounded text-caption text-ink-2 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                   >
                     <Download className="h-3.5 w-3.5" /> 下载原始记录
                   </a>
                 </div>
-                <dl className="zrcin-inset grid grid-cols-1 gap-x-4 gap-y-1.5 rounded-lg p-3 font-mono text-[11px] leading-5 text-ink-3 sm:grid-cols-2">
+                <dl className="zrcin-inset grid grid-cols-1 gap-x-4 gap-y-1.5 rounded-lg p-3 font-mono text-meta leading-5 text-ink-3 sm:grid-cols-2">
                   <div className="flex min-w-0 items-baseline gap-1.5"><dt>运行</dt><dd className="zrcin-break min-w-0 text-ink-2">{current.record.run_id}</dd></div>
                   <div className="flex min-w-0 items-baseline gap-1.5"><dt>意图</dt><dd className="zrcin-break min-w-0 text-ink-2">{current.record.intent_id || '—'}</dd></div>
                   <div className="flex min-w-0 items-baseline gap-1.5"><dt>会话</dt><dd className="zrcin-break min-w-0 text-ink-2">{current.record.session_id || '未提供'}</dd></div>
@@ -276,13 +276,13 @@ function Exchange({title, start, headers = [], body = ''}: {title: string; start
     <Panel title={title} bodyClassName="space-y-2">
       {/* 正文块自己滚（max-h + overflow-auto），但不拦截滚动链：指针停在报文上时，
           块内到底后滚轮必须继续带动外层详情面板，否则整页看起来「滑不动」。 */}
-      <pre className="zrcin-inset zrcin-break overflow-auto whitespace-pre-wrap rounded-lg p-3 font-mono text-[11px] leading-5 text-ink-2 [scrollbar-width:thin]">
+      <pre className="zrcin-inset zrcin-break overflow-auto whitespace-pre-wrap rounded-lg p-3 font-mono text-meta leading-5 text-ink-2 [scrollbar-width:thin]">
         {start}{'\n'}{headers.map(h => `${h.name}: ${h.value}`).join('\n')}
       </pre>
-      <pre className="zrcin-inset zrcin-break max-h-[420px] overflow-auto whitespace-pre-wrap rounded-lg p-3 font-mono text-[11px] leading-5 text-ink-2 [scrollbar-width:thin]">
+      <pre className="zrcin-inset zrcin-break max-h-[420px] overflow-auto whitespace-pre-wrap rounded-lg p-3 font-mono text-meta leading-5 text-ink-2 [scrollbar-width:thin]">
         {preview.text || '（空正文）'}
       </pre>
-      <p className="zrcin-nums text-[11px] leading-4 text-ink-3">
+      <p className="zrcin-nums text-meta leading-4 text-ink-3">
         {preview.size.toLocaleString()} B
         {preview.binary ? ' · 二进制，十六进制预览' : ''}
         {preview.truncated ? ' · 界面只解码前 64 KiB；这不是服务端的截断标记，下载原始记录查看全部已保存字节' : ''}

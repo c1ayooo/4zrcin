@@ -62,17 +62,17 @@ export function BrowserOccupancy({ entry, busy, onChange }: {
       </div>
 
       {lease ? (
-        <dl className="mt-2.5 grid grid-cols-1 gap-x-4 gap-y-1 text-[12px] leading-relaxed sm:grid-cols-2">
+        <dl className="mt-2.5 grid grid-cols-1 gap-x-4 gap-y-1 text-caption leading-relaxed sm:grid-cols-2">
           <div className="flex min-w-0 items-baseline gap-1.5">
-            <dt className="shrink-0 text-[11px] text-ink-3">持有者</dt>
-            <dd className="zrcin-break min-w-0 font-mono text-[11px] text-ink-2">
+            <dt className="shrink-0 text-meta text-ink-3">持有者</dt>
+            <dd className="zrcin-break min-w-0 font-mono text-meta text-ink-2">
               {lease.owner}
               {lease.generation ? ` · 第 ${lease.generation} 代` : ''}
             </dd>
           </div>
           <div className="flex min-w-0 items-baseline gap-1.5">
-            <dt className="shrink-0 text-[11px] text-ink-3">领取于</dt>
-            <dd className="zrcin-break min-w-0 font-mono text-[11px] text-ink-2">
+            <dt className="shrink-0 text-meta text-ink-3">领取于</dt>
+            <dd className="zrcin-break min-w-0 font-mono text-meta text-ink-2">
               <span className="zrcin-nums">{fmtTime(lease.acquired_at)}</span>
               {lease.run_id && (
                 <>
@@ -89,19 +89,19 @@ export function BrowserOccupancy({ entry, busy, onChange }: {
           </div>
           {lease.note && (
             <div className="flex min-w-0 items-baseline gap-1.5 sm:col-span-2">
-              <dt className="shrink-0 text-[11px] text-ink-3">说明</dt>
-              <dd className="zrcin-break min-w-0 whitespace-pre-wrap text-[12px] text-ink-2">{lease.note}</dd>
+              <dt className="shrink-0 text-meta text-ink-3">说明</dt>
+              <dd className="zrcin-break min-w-0 whitespace-pre-wrap text-caption text-ink-2">{lease.note}</dd>
             </div>
           )}
         </dl>
       ) : (
-        <p className="mt-2 text-[12px] leading-relaxed text-ink-2">
+        <p className="mt-2 text-caption leading-relaxed text-ink-2">
           现场空闲：需要操作时先领取。
         </p>
       )}
 
       {lease && !canOperateBrowser(entry) && (
-        <p className="mt-2 text-[11px] leading-relaxed text-ink-3">
+        <p className="mt-2 text-meta leading-relaxed text-ink-3">
           {lease.busy
             ? '浏览器操作进行中，当前不能归还、恢复或删除现场。'
             : lease.state === 'recovery'
@@ -120,9 +120,9 @@ export function BrowserOccupancy({ entry, busy, onChange }: {
             disabled={busy}
             value={note}
             onChange={event => setNote(event.target.value)}
-            className="text-[12px]"
+            className="text-caption"
           />
-          <label className="flex items-start gap-2 text-[12px] leading-relaxed text-ink-2">
+          <label className="flex items-start gap-2 text-caption leading-relaxed text-ink-2">
             <input
               type="checkbox"
               className="mt-0.5 accent-primary"

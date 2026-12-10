@@ -45,9 +45,24 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'Hub build failed' }
     go build -tags $tags -o $ScanOut ./cmd/cyber-scan
     if ($LASTEXITCODE -ne 0) { throw 'scan node build failed' }
+    # cyber-audit 与上游发布版同构（arsenal_embed）：三个审计工具打进二进制，
+    # 运行期不再联网下载。工具包首次生成时从 GitHub 发布页下载（约 31 MB），之后
+    # 缓存在 harness 检出的 cmd/audit/internal/toolchain/assets（不入库）。配方与
+    # harness 仓 Makefile 的 audit 目标逐字一致（4zdesign/19 §7 的转发约定）。
+    $hostOS = (& go env GOOS).Trim(); $hostArch = (& go env GOARCH).Trim()
+    $env:GOOS = $hostOS; $env:GOARCH = $hostArch
+    go run github.com/chainreactors/crtm/cmd/crtm-bundle -config cmd/audit/bundle.yaml -target "$hostOS/$hostArch" -output cmd/audit/internal/toolchain -package toolchain
+    if ($LASTEXITCODE -ne 0) { throw 'audit toolchain bundle failed' }
+    $env:GOOS = ''; $env:GOARCH = ''
+    $auditOut = Join-Path (Split-Path -Parent $ScanOut) 'cyber-audit.exe'
+    $env:CGO_ENABLED = '0'; $env:GOWORK = 'off'
+    go -C cmd/audit build -trimpath -buildvcs=false -ldflags "-s -w" -tags "arsenal_embed" -o $auditOut .
+    $env:CGO_ENABLED = ''; $env:GOWORK = ''
+    if ($LASTEXITCODE -ne 0) { throw 'cyber-audit build failed' }
 } finally {
     Pop-Location
 }
 Write-Host "ok: $Out"
 & $Out --version
 & $ScanOut --version
+& (Join-Path (Split-Path -Parent $ScanOut) 'cyber-audit.exe') --version

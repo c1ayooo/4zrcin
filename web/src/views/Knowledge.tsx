@@ -17,6 +17,7 @@ import {
   useConfirm,
 } from '@cyber/ui'
 import { Page, Panel } from '@/components/Page'
+import { KBSourcePanel } from '@/components/KBSourcePanel'
 import { SearchField } from '@/components/SearchField'
 import { api } from '@/lib/api'
 import { useDebounced, useLoad } from '@/lib/hooks'
@@ -25,10 +26,12 @@ import type { KBCandidate, KBEntry, Playbook } from '@/lib/types'
 const blank = (): KBEntry => ({id: '', title: '', description: '', detail: '', source: '', tags: [], source_refs: []})
 const lines = (s: string) => s.split('\n').map(v => v.trim()).filter(Boolean)
 
-// Built-in entries ship in the binary and belong to the repository; instance
-// entries live only in this instance's data directory. An instance entry may
-// reuse a built-in id, which shadows the built-in text for this instance only.
-function layerBadge(entry: KBEntry): { label: string; variant: 'muted' | 'primary' | 'warning' } {
+// Built-in entries ship in the binary and belong to the repository; remote
+// entries come from the configured GitHub knowledge source; instance entries
+// live only in this instance's data directory. A later layer reusing an id
+// shadows the earlier text for this instance only.
+function layerBadge(entry: KBEntry): { label: string; variant: 'muted' | 'primary' | 'warning' | 'info' } {
+  if (entry.origin === 'remote') return {label: entry.covers_builtin ? '远端覆盖内置' : '远端', variant: 'info'}
   if (entry.origin === 'builtin') return {label: '内置', variant: 'muted'}
   if (entry.covers_builtin) return {label: '实例覆盖内置', variant: 'warning'}
   return {label: '实例', variant: 'primary'}
@@ -44,7 +47,7 @@ export function Knowledge() {
   const list = useLoad(api.kb, [])
   const drafts = useLoad(api.kbCandidates, [])
   const [tab, setTab] = useState<'published' | 'candidates'>('published')
-  const [layer, setLayer] = useState<'all' | 'builtin' | 'instance'>('all')
+  const [layer, setLayer] = useState<'all' | 'builtin' | 'remote' | 'instance'>('all')
   const [q, setQ] = useState('')
   const query = useDebounced(q, 150)
   const [tag, setTag] = useState<string | null>(null)
@@ -56,7 +59,8 @@ export function Knowledge() {
   const entries = list.data?.entries ?? []
   const candidates = drafts.data ?? []
   const builtinCount = entries.filter(entry => entry.origin === 'builtin').length
-  const instanceCount = entries.length - builtinCount
+  const remoteCount = entries.filter(entry => entry.origin === 'remote').length
+  const instanceCount = entries.length - builtinCount - remoteCount
   const published = layer === 'all' ? entries : entries.filter(entry => entry.origin === layer)
   const rows = tab === 'published' ? published.map(entry => ({key: entry.id, entry, candidate: undefined as KBCandidate | undefined})) : candidates.map(candidate => ({key: candidate.id, entry: candidate.entry, candidate}))
   const filtered = rows.filter(row => (!tag || row.entry.tags?.includes(tag)) && JSON.stringify(row.entry).toLowerCase().includes(query.trim().toLowerCase()))
@@ -111,11 +115,11 @@ export function Knowledge() {
       className="@container"
       meta={
         <>
-          <span className="text-[11px] text-ink-3">
-            已发布 <span className="font-mono zrcin-nums">{entries.length}</span>（内置 <span className="font-mono zrcin-nums">{builtinCount}</span> · 实例 <span className="font-mono zrcin-nums">{instanceCount}</span>）
+          <span className="text-meta text-ink-3">
+            已发布 <span className="font-mono zrcin-nums">{entries.length}</span>（内置 <span className="font-mono zrcin-nums">{builtinCount}</span> · 远端 <span className="font-mono zrcin-nums">{remoteCount}</span> · 实例 <span className="font-mono zrcin-nums">{instanceCount}</span>）
           </span>
-          <span aria-hidden="true" className="text-[11px] text-ink-3/40">·</span>
-          <span className="text-[11px] text-ink-3">
+          <span aria-hidden="true" className="text-meta text-ink-3/40">·</span>
+          <span className="text-meta text-ink-3">
             待晋升 <span className="font-mono zrcin-nums">{pendingCandidates}</span>
           </span>
         </>
@@ -141,24 +145,24 @@ export function Knowledge() {
           <div className="flex flex-wrap items-center gap-2">
             <Tabs value={tab} onValueChange={(value) => { setTab(value as 'published' | 'candidates'); setSelected(''); setEditing(null) }}>
               <TabsList className="h-8">
-                <TabsTrigger value="published" className="h-6 gap-1.5 px-2.5 text-[12px]" disabled={busy}>
-                  已发布知识 <span className="zrcin-nums font-mono text-[11px] text-ink-3">{entries.length}</span>
+                <TabsTrigger value="published" className="h-6 gap-1.5 px-2.5 text-caption" disabled={busy}>
+                  已发布知识 <span className="zrcin-nums font-mono text-meta text-ink-3">{entries.length}</span>
                 </TabsTrigger>
-                <TabsTrigger value="candidates" className="h-6 gap-1.5 px-2.5 text-[12px]" disabled={busy}>
-                  晋升候选 <span className="zrcin-nums font-mono text-[11px] text-ink-3">{pendingCandidates}</span>
+                <TabsTrigger value="candidates" className="h-6 gap-1.5 px-2.5 text-caption" disabled={busy}>
+                  晋升候选 <span className="zrcin-nums font-mono text-meta text-ink-3">{pendingCandidates}</span>
                 </TabsTrigger>
               </TabsList>
             </Tabs>
             {tab === 'published' && (
               <div className="flex items-center gap-1" role="group" aria-label="按来源筛选">
-                {([['all', '全部', entries.length], ['builtin', '内置', builtinCount], ['instance', '实例', instanceCount]] as const).map(([value, label, count]) => (
+                {([['all', '全部', entries.length], ['builtin', '内置', builtinCount], ['remote', '远端', remoteCount], ['instance', '实例', instanceCount]] as const).map(([value, label, count]) => (
                   <Chip
                     key={value}
                     active={layer === value}
                     onClick={() => { setLayer(value); setSelected(''); setEditing(null) }}
-                    className="h-7 px-2 text-[11px]"
+                    className="h-7 px-2 text-meta"
                   >
-                    {label} <span className="zrcin-nums font-mono text-[11px] text-ink-3">{count}</span>
+                    {label} <span className="zrcin-nums font-mono text-meta text-ink-3">{count}</span>
                   </Chip>
                 ))}
               </div>
@@ -170,7 +174,7 @@ export function Knowledge() {
               placeholder="搜索知识、适用条件、来源"
               ariaLabel="搜索知识"
             />
-            <span className="zrcin-nums shrink-0 font-mono text-[11px] text-ink-3">
+            <span className="zrcin-nums shrink-0 font-mono text-meta text-ink-3">
               显示 {filtered.length} / {rows.length}
             </span>
             <Button size="sm" variant="ghost" disabled={busy} onClick={refresh}>刷新列表</Button>
@@ -178,12 +182,12 @@ export function Knowledge() {
           {tags.length > 0 && (
             <div className="mt-2 flex max-h-16 flex-wrap gap-1 overflow-auto">
               {tag && (
-                <Chip active onClick={() => setTag(null)} className="text-[11px]">
+                <Chip active onClick={() => setTag(null)} className="text-meta">
                   全部
                 </Chip>
               )}
               {tags.map(t => (
-                <Chip key={t} active={tag === t} onClick={() => setTag(tag === t ? null : t)} className="text-[11px]">
+                <Chip key={t} active={tag === t} onClick={() => setTag(tag === t ? null : t)} className="text-meta">
                   {t}
                 </Chip>
               ))}
@@ -207,7 +211,7 @@ export function Knowledge() {
                     className={`mb-1 min-h-[56px] gap-2.5 px-2.5 py-2.5 ${index >= 8 ? '[contain-intrinsic-size:auto_4.5rem] [content-visibility:auto]' : ''}`}
                   >
                     <span className="flex min-w-0 items-center gap-2">
-                      <span className="truncate text-[13px] font-medium text-ink">{row.entry.title}</span>
+                      <span className="truncate text-ui font-medium text-ink">{row.entry.title}</span>
                       {row.candidate ? (
                         <Badge variant={row.candidate.published ? 'success' : 'warning'} size="sm" className="shrink-0">
                           {row.candidate.published ? '已发布' : '候选'}
@@ -216,8 +220,8 @@ export function Knowledge() {
                         <Badge variant={layerBadge(row.entry).variant} size="sm" className="shrink-0">{layerBadge(row.entry).label}</Badge>
                       )}
                     </span>
-                    <span className="mt-1 line-clamp-2 text-[12px] leading-5 text-ink-2">{row.entry.description}</span>
-                    <span className="mt-1 block truncate font-mono text-[11px] text-ink-3">{row.entry.id}</span>
+                    <span className="mt-1 line-clamp-2 text-caption leading-5 text-ink-2">{row.entry.description}</span>
+                    <span className="mt-1 block truncate font-mono text-meta text-ink-3">{row.entry.id}</span>
                   </ListRow>
                 )
               })}
@@ -234,7 +238,7 @@ export function Knowledge() {
                 />
               )}
             </div>
-            <div className="flex shrink-0 items-center gap-2 border-t border-hairline px-3 py-2 text-[11px] text-ink-3">
+            <div className="flex shrink-0 items-center gap-2 border-t border-hairline px-3 py-2 text-meta text-ink-3">
               <span role="status" aria-live="polite" className="zrcin-nums font-mono">显示 {filtered.length} / {rows.length}</span>
               <Button size="xs" variant="ghost" disabled={busy} onClick={refresh} className="ml-auto">刷新列表</Button>
             </div>
@@ -255,10 +259,10 @@ export function Knowledge() {
                 </div>
               )}
               {source.data && (
-                <details className="rounded-lg border border-hairline bg-surface-2/40 p-3 text-[12px] leading-6">
+                <details className="rounded-lg border border-hairline bg-surface-2/40 p-3 text-caption leading-6">
                   <summary className="cursor-pointer font-medium text-ink">来源战场知识：{source.data.title}（仅供编辑参考）</summary>
                   <p className="mt-2 text-ink-2">{source.data.when}</p>
-                  <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words text-[12px] text-ink-2">{source.data.doc}</pre>
+                  <pre className="mt-2 max-h-64 overflow-auto whitespace-pre-wrap break-words text-caption text-ink-2">{source.data.doc}</pre>
                   <p className="mt-2 text-ink-3">请人工提取通用事实、补齐来源和适用条件。原文不会自动进入世界 KB。</p>
                 </details>
               )}
@@ -267,7 +271,7 @@ export function Knowledge() {
                 <Panel title={editing.id ? '编辑晋升候选' : '提名世界知识'} extra={<Badge variant="outline">保存后仍是候选</Badge>}>
                   <form onSubmit={save}>
                     <fieldset disabled={busy} className="min-w-0 space-y-4">
-                      <p className="text-[12px] leading-5 text-ink-3">
+                      <p className="text-caption leading-5 text-ink-3">
                         保留通用事实、适用条件与来源。项目凭据、临时环境状态和工具教程留在原处。
                       </p>
                       {editing.entry.origin === 'builtin' && (
@@ -282,7 +286,7 @@ export function Knowledge() {
                             value={editing.entry.id}
                             onChange={e => setEditing({...editing, base_revision:list.data?.deleted_revisions?.[e.target.value] ?? '', entry: {...editing.entry, id:e.target.value}})}
                             placeholder="例如 protocol-example"
-                            className="font-mono text-[12px]"
+                            className="font-mono text-caption"
                           />
                         </Field>
                         <Field label="标题">
@@ -307,7 +311,7 @@ export function Knowledge() {
                         <Textarea
                           rows={3}
                           aria-label="来源引用"
-                          className="font-mono text-[12px]"
+                          className="font-mono text-caption"
                           value={(editing.entry.source_refs ?? []).join('\n')}
                           onChange={e => setEditing({...editing, entry: {...editing.entry, source_refs:e.target.value.split('\n')}})}
                         />
@@ -355,40 +359,42 @@ export function Knowledge() {
                   <div className="flex min-w-0 flex-wrap items-center gap-2">
                     <Badge variant="muted" className="font-mono sm:hidden">{current.entry.id}</Badge>
                     {current.entry.tags?.map(t => (
-                      <Chip key={t} active={tag === t} onClick={() => setTag(tag === t ? null : t)} className="h-6 px-2 text-[11px]">{t}</Chip>
+                      <Chip key={t} active={tag === t} onClick={() => setTag(tag === t ? null : t)} className="h-6 px-2 text-meta">{t}</Chip>
                     ))}
                   </div>
                   {!current.candidate && (
-                    <p className="flex flex-wrap items-center gap-2 text-[12px] leading-6 text-ink-3">
+                    <p className="flex flex-wrap items-center gap-2 text-caption leading-6 text-ink-3">
                       <Badge variant={layerBadge(current.entry).variant} size="sm">{layerBadge(current.entry).label}</Badge>
                       {current.entry.origin === 'builtin'
                         ? '随 zrcin 二进制发布，由仓库作者维护；本页的编辑与删除只作用于当前实例。'
-                        : current.entry.covers_builtin
-                          ? '当前实例对内置条目的覆盖，只在本实例生效；内置文本与仓库资产不变。'
-                          : '只属于当前实例，不会进入仓库内置知识。'}
+                        : current.entry.origin === 'remote'
+                          ? '来自配置的 GitHub 知识源，下次同步会刷新；本页的发布与删除作为实例覆盖优先于它。'
+                          : current.entry.covers_builtin
+                            ? '当前实例对内置条目的覆盖，只在本实例生效；内置文本与仓库资产不变。'
+                            : '只属于当前实例，不会进入仓库内置知识。'}
                     </p>
                   )}
-                  <p className="text-[13px] leading-6 text-ink-2">{current.entry.description}</p>
+                  <p className="text-ui leading-6 text-ink-2">{current.entry.description}</p>
                   {current.entry.applicability && (
                     <div className="rounded-lg border border-primary/20 bg-primary/[0.05] p-4">
                       <h3 className="text-meta mb-2 font-medium text-ink-3">适用范围与前提条件</h3>
-                      <p className="whitespace-pre-wrap break-words text-[13px] leading-6 text-ink-2">{current.entry.applicability}</p>
+                      <p className="whitespace-pre-wrap break-words text-ui leading-6 text-ink-2">{current.entry.applicability}</p>
                     </div>
                   )}
-                  <p className="whitespace-pre-wrap break-words text-[13px] leading-7 text-ink-2">{current.entry.detail}</p>
+                  <p className="whitespace-pre-wrap break-words text-ui leading-7 text-ink-2">{current.entry.detail}</p>
                   {current.entry.commands?.map((cmd, i) => (
-                    <pre key={i} className="zrcin-break overflow-auto rounded-lg border border-hairline bg-surface-2/50 p-3 font-mono text-[12px] text-ink-2">{cmd}</pre>
+                    <pre key={i} className="zrcin-break overflow-auto rounded-lg border border-hairline bg-surface-2/50 p-3 font-mono text-caption text-ink-2">{cmd}</pre>
                   ))}
                   {current.candidate && (
-                    <div className="rounded-lg border border-hairline bg-surface-2/40 p-4 text-[12px] leading-6">
+                    <div className="rounded-lg border border-hairline bg-surface-2/40 p-4 text-caption leading-6">
                       <p className="font-medium text-ink">晋升理由</p>
                       <p className="mt-1 whitespace-pre-wrap break-words text-ink-2">{current.candidate.reason}</p>
-                      <p className="mt-2 break-all font-mono text-[11px] text-ink-3">
+                      <p className="mt-2 break-all font-mono text-meta text-ink-3">
                         {current.candidate.origin} · 候选 v{current.candidate.version}
                       </p>
                     </div>
                   )}
-                  <footer className="space-y-2 border-t border-hairline pt-4 text-[12px] leading-6 text-ink-3">
+                  <footer className="space-y-2 border-t border-hairline pt-4 text-caption leading-6 text-ink-3">
                     <p className="whitespace-pre-wrap break-words">{current.entry.source || '来源见引用'}</p>
                     {current.entry.source_refs?.map((ref, i) => <p key={i} className="break-all font-mono">{ref}</p>)}
                   </footer>
@@ -403,9 +409,15 @@ export function Knowledge() {
                 </div>
               )}
 
-              <p className="rounded-lg border border-hairline bg-surface-2/40 p-3 text-[12px] leading-6 text-ink-3">
-                内置条目随 zrcin 二进制发布，只有仓库作者维护 <code className="font-mono text-[11px] text-ink-2">internal/kb/assets/entries</code>；本页的发布和删除只写当前实例的 <code className="font-mono text-[11px] text-ink-2">&lt;data&gt;/kb</code>，不会进入仓库，也没有导入脚本。
-              </p>
+              <details className="rounded-lg border border-hairline bg-surface-2/40 p-3 text-caption leading-6 text-ink-3">
+                <summary className="cursor-pointer font-medium text-ink">远端知识源</summary>
+                <p className="mt-2">
+                  内置条目随二进制发布；远端条目由 GitHub 知识源同步，实例发布与删除优先于两者。本页只写当前实例的 <code className="font-mono text-meta text-ink-2">&lt;data&gt;/kb</code>。
+                </p>
+                <div className="mt-3">
+                  <KBSourcePanel />
+                </div>
+              </details>
             </div>
           </section>
         </div>

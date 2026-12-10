@@ -136,7 +136,7 @@ export function OperatorInboxCard({
   // waiting for hours needs to say at a glance.
   const timeChip = (at: string) =>
     at ? (
-      <span className="ml-auto shrink-0 font-mono zrcin-nums text-[11px] text-ink-3" title="待处理行按这个时间倒序混排">
+      <span className="ml-auto shrink-0 font-mono zrcin-nums text-meta text-ink-3" title="待处理行按这个时间倒序混排">
         {fmtTime(at)}
         <span className="px-1" aria-hidden="true">·</span>
         {fmtAgo(at)}
@@ -212,7 +212,7 @@ export function OperatorInboxCard({
           title={item.request.request}
         >
           <span className="flex items-center gap-1.5">
-            <span className="line-clamp-1 block min-w-0 text-[12px] font-medium text-ink" title={item.title}>
+            <span className="line-clamp-1 block min-w-0 text-caption font-medium text-ink" title={item.title}>
               {item.title}
             </span>
             {timeChip(row.at)}
@@ -234,7 +234,7 @@ export function OperatorInboxCard({
           title={item.statement}
         >
           <span className="flex items-center gap-1.5">
-            <span className="line-clamp-1 block min-w-0 text-[12px] font-medium text-ink">目标完成依据已变化</span>
+            <span className="line-clamp-1 block min-w-0 text-caption font-medium text-ink">目标完成依据已变化</span>
             {timeChip(row.at)}
           </span>
           <span className="line-clamp-2 block text-meta leading-relaxed text-ink-2">{item.statement}</span>
@@ -251,7 +251,7 @@ export function OperatorInboxCard({
         title={item.warnings[0]}
       >
         <span className="flex items-center gap-1.5">
-          <span className="line-clamp-1 block min-w-0 text-[12px] font-medium text-ink">
+          <span className="line-clamp-1 block min-w-0 text-caption font-medium text-ink">
             运行 {item.run} 有交接告警
           </span>
           {timeChip(row.at)}
@@ -285,18 +285,18 @@ export function OperatorInboxCard({
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-2">
-            <h2 className="text-[13px] font-semibold text-ink">{actionable ? '待你处理' : '操作员收件箱'}</h2>
+            <h2 className="text-ui font-semibold text-ink">{actionable ? '待你处理' : '操作员收件箱'}</h2>
             {/* Same number as the rail badge: an exact total only when every
                 category answered; otherwise the rows below are a lower bound. */}
             {actionable && (
               <span
-                className="font-mono zrcin-nums text-[11px] text-ink-3"
+                className="font-mono zrcin-nums text-meta text-ink-3"
                 title={inbox.summary && !inbox.summary.countable ? '有类别没读到：这是已知的下限，不是精确总数' : undefined}
               >
                 {inbox.summary && !inbox.summary.countable ? `${inbox.summary.total}+` : inbox.total}
               </span>
             )}
-            {!actionable && <span className="text-[11px] text-ink-3">当前没有需要你决定的请求</span>}
+            {!actionable && <span className="text-meta text-ink-3">当前没有需要你决定的请求</span>}
           </div>
 
           {inbox.guardrail && (
@@ -312,7 +312,7 @@ export function OperatorInboxCard({
                 return (
                   <div key={`${row.section}:${row.kind}:${row.order}`} className="space-y-1.5">
                     {heading && (
-                      <div className="flex items-center gap-1.5 text-[12px] font-medium text-ink">
+                      <div className="flex items-center gap-1.5 text-caption font-medium text-ink">
                         {row.section === 'authorization' ? (
                           <>
                             <KeyRound className="h-3.5 w-3.5 text-warning" /> 需要你授权
@@ -348,7 +348,7 @@ export function OperatorInboxCard({
             </div>
           )}
 
-          {notice && (            <div className="mt-2 text-[11px] leading-relaxed text-ink-3" role="status">
+          {notice && (            <div className="mt-2 text-meta leading-relaxed text-ink-3" role="status">
               {notice}
             </div>
           )}

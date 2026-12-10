@@ -283,11 +283,11 @@ export function Vulns({
   }
 
   const meta = locked ? (
-    <span className="text-[11px] text-ink-3">已入库 <span className="font-mono zrcin-nums">{matched}</span> 条</span>
+    <span className="text-meta text-ink-3">已入库 <span className="font-mono zrcin-nums">{matched}</span> 条</span>
   ) : (
     // 页头 meta 是唯一计数出口；筛选计数带 live 语义，筛选变化时读屏播报
     // 结果数，替掉了删掉的「显示 x / y」工具条状态区。
-    <span role="status" aria-live="polite" className="text-[11px] text-ink-3">
+    <span role="status" aria-live="polite" className="text-meta text-ink-3">
       全库 <span className="font-mono zrcin-nums">{total}</span> 条
       {matched !== total && (
         <>
@@ -352,7 +352,7 @@ export function Vulns({
             value={project || ALL_PROJECTS}
             onValueChange={(v) => pickProject(v === ALL_PROJECTS ? '' : v)}
           >
-            <SelectTrigger className="h-8 w-[170px] text-[12px]" aria-label="按项目过滤">
+            <SelectTrigger className="h-8 w-[170px] text-caption" aria-label="按项目过滤">
               <SelectValue placeholder="全部项目" />
             </SelectTrigger>
             <SelectContent>
@@ -715,7 +715,7 @@ function VulnSheet({
                   </Badge>
                 )}
               </div>
-              <div className="zrcin-break flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] leading-4 text-ink-3">
+              <div className="zrcin-break flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-meta leading-4 text-ink-3">
                 <span>id {vuln.id}</span>
                 <span className="zrcin-nums">入库 {fmtTime(vuln.created_at)}</span>
                 <span className="zrcin-nums">更新 {fmtTime(vuln.updated_at)}</span>
@@ -1002,7 +1002,7 @@ function VulnSheet({
                   )}
                 </div>
                 {verifyEligible && (
-                  <p className="text-[11px] leading-relaxed text-ink-3">
+                  <p className="text-meta leading-relaxed text-ink-3">
                     核验是真实模型 run（消耗 token）：跑完后判定、理由和复核 run id 会写进上面的核验记录；事实行本身不变。
                   </p>
                 )}
@@ -1059,11 +1059,11 @@ function MetaItem({
 }) {
   return (
     <div className="min-w-0" title={title}>
-      <dt className="text-[11px] font-medium leading-4 text-ink-3">{label}</dt>
+      <dt className="text-meta font-medium leading-4 text-ink-3">{label}</dt>
       <dd
         className={cn(
-          'zrcin-break mt-1 text-[12px] leading-5 text-ink-2',
-          mono && 'font-mono text-[11px]',
+          'zrcin-break mt-1 text-caption leading-5 text-ink-2',
+          mono && 'font-mono text-meta',
         )}
       >
         {children}

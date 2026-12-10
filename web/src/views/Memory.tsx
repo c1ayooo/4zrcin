@@ -54,7 +54,7 @@ export function Memory() {
   return (
     <Page
       title="指挥官记忆"
-      meta={<span className="inline-block min-w-0 max-w-[16rem] truncate font-mono text-[11px] text-ink-3" title={state.data?.path ?? 'state.md'}>{state.data?.path ?? 'state.md'}</span>}
+      meta={<span className="inline-block min-w-0 max-w-[16rem] truncate font-mono text-meta text-ink-3" title={state.data?.path ?? 'state.md'}>{state.data?.path ?? 'state.md'}</span>}
       actions={
         <Button size="sm" onClick={save} disabled={!dirty || !state.data || !!conflict} loading={busy} loadingLabel="保存中…">
           <Save className="h-3.5 w-3.5" aria-hidden="true" />
@@ -100,8 +100,8 @@ export function Memory() {
                   未保存的修改
                 </Badge>
               )}
-              <span className="zrcin-nums font-mono text-[11px] text-ink-3">{fmtBytes(bytes)}</span>
-              <span className="text-[11px] text-ink-3">v{state.data.version} · {state.data.receipt?.writer || '尚无回执'}{state.data.receipt?.round ? ` · 第 ${state.data.receipt.round} 轮` : ''}</span>
+              <span className="zrcin-nums font-mono text-meta text-ink-3">{fmtBytes(bytes)}</span>
+              <span className="text-meta text-ink-3">v{state.data.version} · {state.data.receipt?.writer || '尚无回执'}{state.data.receipt?.round ? ` · 第 ${state.data.receipt.round} 轮` : ''}</span>
             </span>
           }
         >
@@ -114,15 +114,15 @@ export function Memory() {
               setDirty(true)
             }}
             spellCheck={false}
-            className="zrcin-mono min-h-[420px] text-[13px] leading-relaxed"
+            className="zrcin-mono min-h-[420px] text-ui leading-relaxed"
           />
           <div className="mt-2.5 space-y-1">
-            <p className="text-[12px] leading-relaxed text-ink-2">
+            <p className="text-caption leading-relaxed text-ink-2">
               笔记保存判断与未决线索，事实用 ID 引用。保存时核对版本；写入者和轮次可沿回执追溯。
             </p>
-            {!!state.data.stale_fact_refs?.length && <p className="text-[12px] text-warning">引用已变化，使用判断前请核对：{state.data.stale_fact_refs.join('、')}</p>}
+            {!!state.data.stale_fact_refs?.length && <p className="text-caption text-warning">引用已变化，使用判断前请核对：{state.data.stale_fact_refs.join('、')}</p>}
             {note && (
-              <p role="status" aria-live="polite" className="text-[11px] leading-4 text-ink-3">
+              <p role="status" aria-live="polite" className="text-meta leading-4 text-ink-3">
                 {note}
               </p>
             )}

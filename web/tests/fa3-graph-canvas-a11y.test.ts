@@ -23,6 +23,7 @@ const original = {
 
 let server: Awaited<ReturnType<typeof createTestServer>>
 let GraphCanvas: React.ComponentType<any>
+let GraphFx: React.ComponentType<any>
 let renderer: ReactTestRenderer | undefined
 
 const model = {
@@ -95,6 +96,7 @@ function restoreHostStubs() {
 before(async () => {
   server = await createTestServer({ root: fileURLToPath(new URL('..', import.meta.url)) })
   GraphCanvas = (await server.ssrLoadModule('/src/components/GraphCanvas.tsx')).GraphCanvas
+  GraphFx = (await server.ssrLoadModule('/src/components/graph/GraphFx.tsx')).GraphFx
   installHostStubs()
 })
 
@@ -171,4 +173,16 @@ test('a polite live region reports the keyboard ring position', async () => {
 test('the selected node is reflected in the canvas name', async () => {
   await mountCanvas({ selected: 's:in_1' })
   assert.match(canvasProps()['aria-label'], /当前选中：验证边界/)
+})
+
+test('the ambient particle canvas never becomes a graph surface', async () => {
+  await act(async () => {
+    renderer = create(React.createElement(GraphFx, { palette: {} }))
+  })
+  const props = canvasProps()
+  assert.equal(props['aria-hidden'], 'true', 'decoration stays out of the accessibility tree')
+  assert.equal(props.tabIndex, undefined, 'particles never join the focus order')
+  assert.equal(props['data-testid'], undefined, 'only the map canvas is graph-canvas')
+  assert.equal(props.role, undefined, 'no second application surface')
+  assert.match(props.className, /pointer-events-none/, 'pointer input still reaches the map')
 })

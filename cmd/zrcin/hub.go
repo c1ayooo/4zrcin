@@ -39,6 +39,7 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/host"
 	"github.com/c1ayooo/4zrcin/internal/ioa"
 	"github.com/c1ayooo/4zrcin/internal/kb"
+	"github.com/c1ayooo/4zrcin/internal/kbsource"
 	"github.com/c1ayooo/4zrcin/internal/llmroute"
 	"github.com/c1ayooo/4zrcin/internal/model"
 	"github.com/c1ayooo/4zrcin/internal/modelclient"
@@ -141,6 +142,9 @@ type hub struct {
 	// ruleSource is the remote rule source manager (rules_source_api.go); nil
 	// when the library or the instance settings are unavailable.
 	ruleSource *rulesource.Manager
+	// kbSource is the remote world-knowledge source manager (kb_source_api.go);
+	// nil when the knowledge library or the instance settings are unavailable.
+	kbSource *kbsource.Manager
 	// rulesSync mirrors the instance rule library into full-engine nodes and
 	// keeps one result per node. nil when the instance has no registry or no
 	// library (tests, fleet-only starts): the status projection then reports
@@ -277,6 +281,21 @@ func newHub(ctx context.Context, cfg hubConfig, mgr *project.Manager,
 		} else {
 			h.ruleSource = m
 			go m.Run(ctx, h.ruleSourceConfig)
+		}
+	}
+	// The remote knowledge source (docs/kb.md): mounted at /api/kb/source.
+	// It writes through the knowledge library's validated remote-layer batch;
+	// the merged snapshot (and every case copy) picks the entries up at once.
+	// Audit lines land in the instance operator-actions.jsonl, like the rule
+	// source. A nil library (tests, reduced starts) leaves it unavailable.
+	if cfg.KB != nil && st != nil {
+		m, err := kbsource.New(ctx, cfg.KB, filepath.Join(cfg.DataDir, "kb-source"),
+			func(action, note string) error { return settings.RecordOperatorAction(cfg.DataDir, action, note) })
+		if err != nil {
+			log.Printf("kb-source: %v", err)
+		} else {
+			h.kbSource = m
+			go m.Run(ctx, h.kbSourceConfig)
 		}
 	}
 	// The account-chain switch manager. Its precondition and dormancy live in
@@ -1264,6 +1283,14 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.rollbackRuleSource(w, r)
 	case r.URL.Path == "/api/kb":
 		h.serveKB(w, r)
+	case r.URL.Path == "/api/kb/source":
+		h.serveKBSource(w, r)
+	case r.URL.Path == "/api/kb/source/sync" || r.URL.Path == "/api/kb/source/check":
+		h.syncKBSource(w, r)
+	case r.URL.Path == "/api/kb/source/cancel":
+		h.cancelKBSource(w, r)
+	case r.URL.Path == "/api/kb/source/rollback":
+		h.rollbackKBSource(w, r)
 	case strings.HasPrefix(r.URL.Path, "/api/kb/"):
 		h.serveKBManagement(w, r)
 	// The global shell: projects, the vulnerability library, the rule library and settings.
@@ -1724,16 +1751,19 @@ func (h *hub) applyModelPath(m settings.Model, onlineFirst bool, restartReason s
 	m = h.clampMaxTokens(m)
 	modelArgs := m.Args()
 	hubArgs, args := modelArgs, modelArgs
+	// Audit runs take their flags per run (SetLLM below); the scan document
+	// would be rejected by cyber-audit at startup.
+	auditArgs := auditArgsFor("", h.cfg.DataDir, modelArgs)
 	if h.settings != nil && (h.cfg.Nodes != nil || h.cfg.LocalHost != nil) {
 		var err error
-		hubArgs, args, err = runtimeHarnessArgs(h.settings, h.cfg.DataDir, m)
+		hubArgs, args, auditArgs, err = runtimeHarnessArgs(h.settings, h.cfg.DataDir, m)
 		if err != nil {
 			return "", false, "", err
 		}
 	}
 	restartRequired := strings.TrimSpace(restartReason) != ""
 	if onlineFirst && !restartRequired {
-		if applied, reason := h.applyModelOnline(m, hubArgs, args); applied {
+		if applied, reason := h.applyModelOnline(m, hubArgs, args, auditArgs); applied {
 			h.applyModelState(m)
 			h.wakeAll("settings")
 			return "online", false, "", nil
@@ -1744,7 +1774,7 @@ func (h *hub) applyModelPath(m settings.Model, onlineFirst bool, restartReason s
 		}
 	}
 	if h.cfg.Nodes != nil {
-		h.cfg.Nodes.SetLLM(m.Env(), args)
+		h.cfg.Nodes.SetLLM(m.Env(), auditArgs)
 	}
 	restarting := false
 	if h.cfg.LocalHost != nil {
@@ -1810,7 +1840,7 @@ func (h *hub) applyModelState(m settings.Model) {
 // confirms its agent picked it up. On success the next launch's env/args are
 // staged (not applied): the live child keeps its sessions, a crash restart still
 // comes up on the saved connection.
-func (h *hub) applyModelOnline(m settings.Model, hubArgs, args []string) (bool, string) {
+func (h *hub) applyModelOnline(m settings.Model, hubArgs, args, auditArgs []string) (bool, string) {
 	local := h.cfg.LocalHost
 	if local == nil {
 		return false, "本机没有受管宿主"
@@ -1832,7 +1862,7 @@ func (h *hub) applyModelOnline(m settings.Model, hubArgs, args []string) (bool, 
 	}
 	local.StageConfig(hostEnv(m.Env(), h.cfg.SessionEnv, h.otelEnv()), hubArgs, args)
 	if h.cfg.Nodes != nil {
-		h.cfg.Nodes.SetLLM(m.Env(), args)
+		h.cfg.Nodes.SetLLM(m.Env(), auditArgs)
 	}
 	return true, ""
 }

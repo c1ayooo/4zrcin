@@ -15,7 +15,7 @@ const NodeTerminal = lazy(() =>
 function TerminalFallback() {
   return (
     <div className="zrcin-panel flex h-full min-h-[160px] flex-col gap-3 rounded-xl p-4" aria-busy="true">
-      <span className="text-[12px] text-ink-2">终端内核加载中…</span>
+      <span className="text-caption text-ink-2">终端内核加载中…</span>
       <SkeletonList count={4} />
     </div>
   )
@@ -53,7 +53,7 @@ function TerminalPage({ mode }: { mode: 'shell' | 'repl' }) {
       actions={
         nodes.length > 1 ? (
           <Select value={node} onValueChange={setNode}>
-            <SelectTrigger className="h-[var(--zrcin-control-sm,32px)] w-40 text-[12px]" aria-label="选择终端节点">
+            <SelectTrigger className="h-[var(--zrcin-control-sm,32px)] w-40 text-caption" aria-label="选择终端节点">
               <SelectValue placeholder="选择节点" />
             </SelectTrigger>
             <SelectContent>
@@ -65,7 +65,7 @@ function TerminalPage({ mode }: { mode: 'shell' | 'repl' }) {
             </SelectContent>
           </Select>
         ) : node ? (
-          <span className="zrcin-break font-mono text-[12px] text-ink-3">{node}</span>
+          <span className="zrcin-break font-mono text-caption text-ink-3">{node}</span>
         ) : undefined
       }
     >
@@ -91,7 +91,7 @@ function TerminalPage({ mode }: { mode: 'shell' | 'repl' }) {
               icon={SquareTerminal}
               title="没有可开终端的节点"
             >
-              <p className="max-w-[420px] text-[12px] leading-relaxed text-ink-2">
+              <p className="max-w-[420px] text-caption leading-relaxed text-ink-2">
                 执行节点由 Hub 发现的 <span className="font-mono">cyber-scan</span> 提供，正常情况下列表里至少有一个节点。
                 为空说明本机宿主没起来或没有 scan 连接——看控制台日志里的「host:」，或者这台只做平台（
                 <span className="font-mono">--no-local-host</span>）。
@@ -109,7 +109,7 @@ function TerminalPage({ mode }: { mode: 'shell' | 'repl' }) {
               </Suspense>
             </div>
             {current && (
-              <p className="zrcin-break px-1 font-mono text-[11px] leading-4 text-ink-3">
+              <p className="zrcin-break px-1 font-mono text-meta leading-4 text-ink-3">
                 {`AOP 宿主 ${current.endpoint ?? ''} 上的 ${repl ? 'scan REPL' : 'shell'}`}
               </p>
             )}

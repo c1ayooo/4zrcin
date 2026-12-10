@@ -11,6 +11,9 @@ import {
   BoxGrid,
   CANVAS,
   EDGE_COLORS,
+  EDGE_FLOW_BG_CHANCE,
+  EDGE_FLOW_FAR_CHANCE,
+  EDGE_FLOW_MAX_PARTICLES,
   FACT_COLORS,
   FOCUS_COLD_ALPHA,
   GeometryCache,
@@ -18,19 +21,23 @@ import {
   LOD_SHAPES_K,
   VIEWPORT_MARGIN,
   cachedEdgeCurve,
+  chainDimAlpha,
   clipNodes,
   dotRadius,
   edgeCurve,
+  edgeFlowPhase,
   edgeSetIdentity,
   edgeStyle,
   fitText,
-  chainDimAlpha,
   focusAlpha,
   focusColdAlpha,
   isEdgeVisible,
   isNodeVisible,
   lod,
   nodeColor,
+  paint,
+  pointOnCurve,
+  straightEdgeCurve,
   viewportOf,
   wrapText,
 } from '../src/graph/render.ts'
@@ -557,4 +564,85 @@ test('the cold dim is a switch, and the chain highlight does not depend on it', 
   // 没有选中：两种状态都不压暗。
   assert.equal(chainDimAlpha('f:other', { coldDim: true }), 1)
   assert.equal(chainDimAlpha('f:other', { coldDim: false }), 1)
+})
+
+// --- travelling edge light ------------------------------------------------
+
+test('edge flow phase is deterministic, bounded, and thins out at dot zoom', () => {
+  assert.equal(edgeFlowPhase(0.25, 0, 1000), 0.25)
+  assert.equal(edgeFlowPhase(0.25, 1000, 1000), 0.25, 'a full period returns to the same point')
+  assert.ok(Math.abs(edgeFlowPhase(0.9, 200, 1000) - 0.1) < 1e-9, 'phase wraps at 1')
+  assert.equal(edgeFlowPhase(-0.1, 0, 1000), 0.9, 'a negative seed still lands inside [0,1)')
+  assert.ok(EDGE_FLOW_FAR_CHANCE > 0 && EDGE_FLOW_FAR_CHANCE < EDGE_FLOW_BG_CHANCE)
+  assert.ok(EDGE_FLOW_BG_CHANCE < 1 && EDGE_FLOW_MAX_PARTICLES > 0)
+
+  // Dot-zoom particles ride the straight line the painter actually draws.
+  const mid = pointOnCurve(straightEdgeCurve(fact('f:a', 20, 10), fact('f:b', 140, 70)), 0.5)
+  assert.deepEqual(mid, { x: 80, y: 40 })
+})
+
+test('the paint pass adds additive edge light only when motion is enabled', () => {
+  // A regression that moved the stream to a second canvas would keep this
+  // assertion green while stealing hit testing, so the light is drawn inside
+  // paint(), on the same curve and camera transform as the line itself.
+  const source = fact('f:s', 0, 0)
+  const target = fact('f:t', 140, 0)
+  const selected = { ...edge('e:flow', source.id, target.id, 'intent'), status: 'done' }
+  const byId = new Map([[source.id, source], [target.id, target]])
+
+  function recordingCtx() {
+    const ops: string[] = []
+    const state: Record<string | symbol, unknown> = {
+      measureText: (text: string) => ({ width: text.length * 6 }),
+      createLinearGradient: () => ({ addColorStop() {} }),
+      createPattern: () => null,
+    }
+    const ctx = new Proxy(state, {
+      get(obj, prop) {
+        if (prop in obj) return obj[prop]
+        return (..._args: unknown[]) => {
+          ops.push(String(prop))
+          return undefined
+        }
+      },
+      set(obj, prop, value) {
+        if (prop === 'globalCompositeOperation') ops.push(`set:${String(value)}`)
+        obj[prop] = value
+        return true
+      },
+    }) as unknown as CanvasRenderingContext2D
+    return { ctx, ops }
+  }
+
+  function frame(ctx: CanvasRenderingContext2D, motion: boolean) {
+    paint({
+      ctx,
+      width: 400,
+      height: 300,
+      dpr: 1,
+      cam: { x: 0, y: 0, k: 1 },
+      nodes: [source, target],
+      edges: [selected],
+      byId,
+      selected: selected.id,
+      hovered: null,
+      matches: null,
+      focus: null,
+      showLabels: false,
+      time: 1234,
+      layered: true,
+      motion,
+      appear: new Map(),
+      bands: [],
+      settled: true,
+    })
+  }
+
+  const animated = recordingCtx()
+  frame(animated.ctx, true)
+  assert.ok(animated.ops.includes('set:lighter'), 'selected lines carry a moving light')
+
+  const reduced = recordingCtx()
+  frame(reduced.ctx, false)
+  assert.equal(reduced.ops.includes('set:lighter'), false, 'reduced motion leaves the line static')
 })

@@ -210,11 +210,11 @@ export function Playbooks() {
       className="@container"
       meta={tab === 'library' ? undefined : (
         <>
-          <span className="text-[11px] text-ink-3">已载 <span className="font-mono zrcin-nums">{entries.length}/{list.data?.total ?? 0}</span> 条</span>
-          <span aria-hidden="true" className="text-[11px] text-ink-3/40">·</span>
-          <span className="text-[11px] text-ink-3">已确认 <span className="font-mono zrcin-nums">{counts.confirmed ?? 0}</span></span>
-          <span aria-hidden="true" className="text-[11px] text-ink-3/40">·</span>
-          <span className="text-[11px] text-ink-3">候选 <span className="font-mono zrcin-nums">{counts.candidate ?? 0}</span></span>
+          <span className="text-meta text-ink-3">已载 <span className="font-mono zrcin-nums">{entries.length}/{list.data?.total ?? 0}</span> 条</span>
+          <span aria-hidden="true" className="text-meta text-ink-3/40">·</span>
+          <span className="text-meta text-ink-3">已确认 <span className="font-mono zrcin-nums">{counts.confirmed ?? 0}</span></span>
+          <span aria-hidden="true" className="text-meta text-ink-3/40">·</span>
+          <span className="text-meta text-ink-3">候选 <span className="font-mono zrcin-nums">{counts.candidate ?? 0}</span></span>
         </>
       )}
     >
@@ -222,10 +222,10 @@ export function Playbooks() {
         <div className="shrink-0 border-b border-hairline px-4 py-2 sm:px-5">
           <Tabs value={tab} onValueChange={(value) => setTab(value as 'playbooks' | 'library')}>
             <TabsList className="h-8">
-              <TabsTrigger value="playbooks" className="h-6 gap-1.5 px-2.5 text-[12px]">
-                打法知识 <span className="zrcin-nums font-mono text-[11px] text-ink-3">{entries.length}</span>
+              <TabsTrigger value="playbooks" className="h-6 gap-1.5 px-2.5 text-caption">
+                打法知识 <span className="zrcin-nums font-mono text-meta text-ink-3">{entries.length}</span>
               </TabsTrigger>
-              <TabsTrigger value="library" className="h-6 gap-1.5 px-2.5 text-[12px]">
+              <TabsTrigger value="library" className="h-6 gap-1.5 px-2.5 text-caption">
                 经验库
               </TabsTrigger>
             </TabsList>
@@ -274,7 +274,7 @@ export function Playbooks() {
             <Chip
               active={status === 'all'}
               onClick={() => setStatus('all')}
-              className="h-8 rounded-md px-2.5 text-[12px]"
+              className="h-8 rounded-md px-2.5 text-caption"
             >
               全部
               <span className="zrcin-nums font-mono opacity-60">{Object.values(counts).reduce((sum, count) => sum + count, 0)}</span>
@@ -284,7 +284,7 @@ export function Playbooks() {
                 key={s}
                 active={status === s}
                 onClick={() => setStatus(status === s ? 'all' : s)}
-                className="h-8 rounded-md px-2.5 text-[12px]"
+                className="h-8 rounded-md px-2.5 text-caption"
                 title={STATUS[s]?.hint}
               >
                 {STATUS[s]?.label ?? s}
@@ -292,12 +292,12 @@ export function Playbooks() {
               </Chip>
             ))}
             <Select value={sort} onValueChange={(v) => setSort(v as SortMode)}>
-              <SelectTrigger className="ml-auto h-8 w-[104px] shrink-0 border-hairline bg-transparent px-2 text-[12px] text-ink-3" aria-label="排序">
+              <SelectTrigger className="ml-auto h-8 w-[104px] shrink-0 border-hairline bg-transparent px-2 text-caption text-ink-3" aria-label="排序">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="updated" className="text-[12px]">最近更新</SelectItem>
-                <SelectItem value="title" className="text-[12px]">按名称</SelectItem>
+                <SelectItem value="updated" className="text-caption">最近更新</SelectItem>
+                <SelectItem value="title" className="text-caption">按名称</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -309,13 +309,13 @@ export function Playbooks() {
               className="flex max-h-24 shrink-0 flex-wrap items-center gap-1.5 overflow-y-auto border-b border-hairline px-3 py-1.5"
             >
               <span
-                className="shrink-0 text-[11px] leading-7 text-ink-3"
+                className="shrink-0 text-meta leading-7 text-ink-3"
                 title="标签和后面的数字只统计已经载入到列表里的这些条目，不是全库计数；往下多载入一些会跟着变"
               >
                 标签 · 已载入 {entries.length} 条内
               </span>
               {tag !== null && (
-                <Chip active onClick={() => setTag(null)} aria-label="清除标签筛选" title="清除标签筛选" className="h-7 rounded-md px-2 text-[11px]">
+                <Chip active onClick={() => setTag(null)} aria-label="清除标签筛选" title="清除标签筛选" className="h-7 rounded-md px-2 text-meta">
                   全部
                 </Chip>
               )}
@@ -325,7 +325,7 @@ export function Playbooks() {
                   active={tag === name}
                   onClick={() => setTag(tag === name ? null : name)}
                   title={`已载入的 ${entries.length} 条里有 ${count} 条带这个标签；点一下按它筛选，会重新查服务端`}
-                  className="h-7 max-w-full rounded-md px-2 text-[11px]"
+                  className="h-7 max-w-full rounded-md px-2 text-meta"
                 >
                   <span className="min-w-0 zrcin-break">{name}</span>
                   <span className="zrcin-nums shrink-0 rounded bg-muted px-1 font-mono text-ink-3">{count}</span>
@@ -389,12 +389,12 @@ export function Playbooks() {
                     }`}
                   >
                     <div className="flex items-center gap-2">
-                      <span className="min-w-0 truncate text-[13px] font-medium text-ink">{p.title}</span>
+                      <span className="min-w-0 truncate text-ui font-medium text-ink">{p.title}</span>
                       <Badge size="sm" variant={st.variant} className="ml-auto shrink-0">
                         {st.label}
                       </Badge>
                     </div>
-                    <div className="mt-0.5 line-clamp-2 text-[12px] leading-relaxed text-ink-2">
+                    <div className="mt-0.5 line-clamp-2 text-caption leading-relaxed text-ink-2">
                       {p.when}
                     </div>
                     <div className="mt-1 flex items-center gap-2">
@@ -410,7 +410,7 @@ export function Playbooks() {
                           </Badge>
                         )}
                       </div>
-                      <span className="shrink-0 font-mono text-[11px] text-ink-3">{fmtTime(p.updated_at).slice(5)}</span>
+                      <span className="shrink-0 font-mono text-meta text-ink-3">{fmtTime(p.updated_at).slice(5)}</span>
                     </div>
                   </button>
                   </li>
@@ -422,7 +422,7 @@ export function Playbooks() {
             </p>
           </div>
 
-          <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-hairline px-3 py-2 text-[11px] text-ink-3">
+          <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-hairline px-3 py-2 text-meta text-ink-3">
             <span className="zrcin-nums font-mono">已载入 {entries.length} / {list.data?.total ?? 0} 条</span>
             {nextCursor && (
               <Button size="xs" variant="ghost" className="ml-auto" disabled={!!busy || list.loading} onClick={() => void more()}>
@@ -445,7 +445,7 @@ export function Playbooks() {
               ) : entries.length === 0 ? (
                 /* The list column already explains the empty library; a second
                    full empty state here would read as two errors. */
-                <span className="text-[12px] text-ink-3">选中左侧条目查看详情</span>
+                <span className="text-caption text-ink-3">选中左侧条目查看详情</span>
               ) : (
                 <EmptyState
                   icon={BookMarked}
@@ -470,7 +470,7 @@ export function Playbooks() {
                     </Badge>
                   )
                 })()}
-                <span className="ml-auto flex flex-wrap items-center gap-2 text-[11px] text-ink-3">
+                <span className="ml-auto flex flex-wrap items-center gap-2 text-meta text-ink-3">
                   <span>{originLabel(current.origin)}</span>
                   {current.intent_id && <span className="font-mono">· {current.intent_id}</span>}
                   <span>· 更新于 {fmtTime(current.updated_at)}</span>
@@ -478,12 +478,12 @@ export function Playbooks() {
                 </span>
               </header>
 
-              <p className="mt-1.5 text-[13px] leading-relaxed text-ink-2">{current.when}</p>
+              <p className="mt-1.5 text-ui leading-relaxed text-ink-2">{current.when}</p>
 
               {current.source_changed && (
                 <Callout tone="warning" className="mt-3" data-testid="playbook-source-changed">
                   <div className="font-medium">来源已变化，原确认保留</div>
-                  <p className="mt-1 text-[12px] leading-relaxed">
+                  <p className="mt-1 text-caption leading-relaxed">
                     {current.source_change || '确认时引用的事实断言已经更新。'}
                     旧条目和确认历史不会被改写；需要执行者按新版本重新引用这条打法，才会恢复确认。
                   </p>
@@ -506,13 +506,13 @@ export function Playbooks() {
                 <div className="mt-5">
                   <div className="zrcin-eyebrow mb-1.5">命令 / 判据 / 坑</div>
                   <div className="relative">
-                    <pre className="zrcin-inset zrcin-break overflow-x-auto whitespace-pre-wrap rounded-md px-2.5 py-2 pr-20 font-mono text-[12px] leading-relaxed text-ink-2">
+                    <pre className="zrcin-inset zrcin-break overflow-x-auto whitespace-pre-wrap rounded-md px-2.5 py-2 pr-20 font-mono text-caption leading-relaxed text-ink-2">
                       {current.doc}
                     </pre>
                     <Button
                       size="xs"
                       variant="ghost"
-                      className="absolute right-1 top-1 h-7 gap-1 text-[11px]"
+                      className="absolute right-1 top-1 h-7 gap-1 text-meta"
                       onClick={() => void copy(current.doc ?? '', current.id)}
                       title={copyFeedback?.key === current.id && copyFeedback.status === 'failed' ? '复制失败：请手动选择上面的文本' : '复制战场知识'}
                     >
@@ -523,7 +523,7 @@ export function Playbooks() {
                     </Button>
                   </div>
                   {copyFeedback?.key === current.id && copyFeedback.status === 'failed' && (
-                    <span role="status" className="mt-1 block text-[11px] leading-relaxed text-destructive">
+                    <span role="status" className="mt-1 block text-meta leading-relaxed text-destructive">
                       剪贴板不可用；上面这段文本可以直接选中手工复制。
                     </span>
                   )}
@@ -537,7 +537,7 @@ export function Playbooks() {
                       key={t}
                       active={tag === t}
                       onClick={() => setTag(tag === t ? null : t)}
-                      className="min-h-7 min-w-0 max-w-full rounded-md px-2 text-left text-[11px]"
+                      className="min-h-7 min-w-0 max-w-full rounded-md px-2 text-left text-meta"
                     >
                       <span className="zrcin-break min-w-0">{t}</span>
                     </Chip>
@@ -561,12 +561,12 @@ export function Playbooks() {
 
               {(current.confirmations ?? []).length > 0 && (
                 <details className="mt-3 rounded-lg border border-hairline" data-testid="playbook-confirmations">
-                  <summary className="cursor-pointer list-none px-3 py-2 text-[11px] text-ink-2 [&::-webkit-details-marker]:hidden">
+                  <summary className="cursor-pointer list-none px-3 py-2 text-meta text-ink-2 [&::-webkit-details-marker]:hidden">
                     确认历史（{(current.confirmations ?? []).length} 次）：只追加，不改写旧回执
                   </summary>
                   <ul className="space-y-1.5 border-t border-hairline px-3 py-2">
                     {(current.confirmations ?? []).map((c, index) => (
-                      <li key={`${c.at}:${index}`} className="text-[11px] leading-5 text-ink-2">
+                      <li key={`${c.at}:${index}`} className="text-meta leading-5 text-ink-2">
                         <span className="text-ink-3">{fmtTime(c.at)}</span>
                         {c.source_run_id && <> · 运行 <span className="font-mono">{c.source_run_id}</span></>}
                         {c.from_fact_ids?.length ? (
@@ -587,7 +587,7 @@ export function Playbooks() {
               )}
 
               {current.source_run_id && (
-                <div className="mt-3 text-[11px] text-ink-3">
+                <div className="mt-3 text-meta text-ink-3">
                   最近声明运行：<a className="font-mono underline decoration-hairline underline-offset-2 hover:text-ink" href={`?view=runs&run=${encodeURIComponent(current.source_run_id)}`}>{current.source_run_id}</a>
                 </div>
               )}
@@ -598,7 +598,7 @@ export function Playbooks() {
                 </Callout>
               )}
 
-              <footer className="mt-6 flex flex-wrap items-center gap-2 border-t border-hairline pt-3 text-[11px] text-ink-3">
+              <footer className="mt-6 flex flex-wrap items-center gap-2 border-t border-hairline pt-3 text-meta text-ink-3">
                 <span>项目私有知识：不是事实、不进报告、不算覆盖。</span>
                 <span className="ml-auto flex items-center gap-1.5">
                   {current.status === 'confirmed' && <Sparkles className="h-3.5 w-3.5" />}
@@ -632,13 +632,13 @@ export function Playbooks() {
                 </Button>
               </footer>
               {history?.id === current.id && (
-                <div className="mt-3 space-y-2 border-t border-hairline pt-2 text-[11px]">
+                <div className="mt-3 space-y-2 border-t border-hairline pt-2 text-meta">
                   {history.rows.map((h, i) => (
                     <details key={`${h.version}:${i}`} className="rounded-md border border-hairline bg-surface-2/40 px-2.5 py-1.5">
                       <summary className="cursor-pointer select-none text-ink-3 hover:text-ink">
                         <span className="zrcin-nums font-mono">v{h.version}</span> · {h.operation} · {fmtTime(h.at)}
                       </summary>
-                      <pre className="zrcin-break mt-1 whitespace-pre-wrap font-mono text-[11px] text-ink-2">{JSON.stringify(h.value, null, 2)}</pre>
+                      <pre className="zrcin-break mt-1 whitespace-pre-wrap font-mono text-meta text-ink-2">{JSON.stringify(h.value, null, 2)}</pre>
                     </details>
                   ))}
                   {history.next && <Button size="xs" variant="ghost" disabled={!!busy} onClick={() => void readHistory(current, history.next)}>继续读取历史</Button>}

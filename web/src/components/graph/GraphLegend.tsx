@@ -92,7 +92,7 @@ function CrossedDot({ color, crossColor }: { color: string; crossColor: string }
       style={{ background: color }}
       aria-hidden="true"
     >
-      <span className="text-[11px] font-bold leading-none" style={{ color: crossColor }}>
+      <span className="text-meta font-bold leading-none" style={{ color: crossColor }}>
         ×
       </span>
     </span>
@@ -136,11 +136,11 @@ function Row({ children, title }: { children: React.ReactNode; title?: string })
 }
 
 function GroupTitle({ children }: { children: React.ReactNode }) {
-  return <div className="mb-1 mt-2.5 border-t border-hairline pt-2 text-[11px] font-semibold text-ink first:mt-0 first:border-0 first:pt-0">{children}</div>
+  return <div className="mb-1 mt-2.5 border-t border-hairline pt-2 text-meta font-semibold text-ink first:mt-0 first:border-0 first:pt-0">{children}</div>
 }
 
 function Hint({ children }: { children: React.ReactNode }) {
-  return <div className="mt-1.5 text-[11px] leading-relaxed text-ink-3">{children}</div>
+  return <div className="mt-1.5 text-meta leading-relaxed text-ink-3">{children}</div>
 }
 
 export function GraphLegend({
@@ -188,7 +188,7 @@ export function GraphLegend({
           </span>
         )}
         {!open && (
-          <span className="ml-auto hidden items-center gap-2 whitespace-nowrap text-[11px] text-ink-3 @sm/graph:flex">
+          <span className="ml-auto hidden items-center gap-2 whitespace-nowrap text-meta text-ink-3 @sm/graph:flex">
             <span className="flex items-center gap-1"><Dot color={colors.info} />事实</span>
             <span className="flex items-center gap-1"><span className="h-2 w-3 rounded-full border" style={{ borderColor: intents.running }} aria-hidden="true" />意图</span>
           </span>
@@ -279,7 +279,7 @@ export function GraphLegend({
           <div className="space-y-0.5">
             <Row title="选中节点后，画布用 1、2、3…… 标出主干顺序">
               <span
-                className="zrcin-nums flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border text-[11px] font-semibold"
+                className="zrcin-nums flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border text-meta font-semibold"
                 style={{ borderColor: colors.info, color: colors.ink }}
                 aria-hidden="true"
               >
@@ -377,7 +377,7 @@ export function GraphLegend({
             </Row>
             <Row title="该意图的 run 记录了非致命告警，悬停看详情">
               <span
-                className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full text-[11px] font-bold"
+                className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full text-meta font-bold"
                 style={{ background: colors.warning, color: colors.background }}
                 aria-hidden="true"
               >

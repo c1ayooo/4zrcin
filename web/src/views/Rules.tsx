@@ -321,7 +321,7 @@ export function Rules() {
         {nodeSummary && <StatusIndicator status={nodeSummary.status} label={nodeSummary.label} compact />}
       </>}
       meta={
-        <span className="text-[11px] text-ink-3">
+        <span className="text-meta text-ink-3">
           {searching ? '搜索结果 ' : ''}
           <span className="font-mono zrcin-nums">{matched}</span> 条
         </span>
@@ -401,7 +401,7 @@ export function Rules() {
                 <div className="space-y-1">
                   <div className="font-medium">交接未完成</div>
                   {handoffs.map(row => (
-                    <div key={row.engine} className="zrcin-break text-[12px] leading-5">
+                    <div key={row.engine} className="zrcin-break text-caption leading-5">
                       <span className="font-medium">{row.label}</span>
                       {row.at ? ` · ${row.at}` : ''}：{row.reason}
                     </div>
@@ -415,7 +415,7 @@ export function Rules() {
             title={`规则 · ${currentKind?.label ?? ''}`.trim()}
             extra={(
               <span className="flex items-center gap-1.5">
-                <span className="font-mono text-[11px] text-ink-3">{builtin.label}</span>
+                <span className="font-mono text-meta text-ink-3">{builtin.label}</span>
                 {fallback && <Badge size="sm" variant="outline">库内嵌兜底</Badge>}
               </span>
             )}
@@ -461,13 +461,13 @@ export function Rules() {
                           : <FileCode2 className="h-4 w-4 shrink-0 text-ink-3" aria-hidden="true" />}
                         <div className="min-w-0 flex-1">
                           <div className="flex min-w-0 items-center gap-2">
-                            <span className="truncate text-[13px] font-medium leading-5 text-ink">{rule.name}</span>
+                            <span className="truncate text-ui font-medium leading-5 text-ink">{rule.name}</span>
                             {rule.kind === 'pocs' && rule.severity && (
                               <Badge size="sm" variant={severityVariant(rule.severity)} className="shrink-0">{severityLabel(rule.severity)}</Badge>
                             )}
                             {rule.promoted && <Badge size="sm" variant="muted" className="shrink-0">已转正</Badge>}
                           </div>
-                          <div className="mt-0.5 truncate font-mono text-[11px] leading-4 text-ink-3">
+                          <div className="mt-0.5 truncate font-mono text-meta leading-4 text-ink-3">
                             {rule.id ? `${rule.id} · ` : ''}{rule.path ?? rule.kind}
                             {rule.lines ? ` · ${rule.lines} 条` : ''}
                           </div>
@@ -495,7 +495,7 @@ export function Rules() {
                       </div>
                       {openNodes === key && nodeRows.length > 0 && (
                         <div id="rule-node-panel" data-testid="rule-node-panel" className="border-t border-hairline bg-surface-2/40 px-3 py-2">
-                          <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-3">
+                          <div className="mb-1 flex flex-wrap items-center justify-between gap-2 text-meta text-ink-3">
                             <span>节点同步</span>
                             {nodeSummary && <span>{nodeSummary.label}</span>}
                           </div>
@@ -503,7 +503,7 @@ export function Rules() {
                             {nodeRows.map(row => {
                               const state = nodeSyncState(row)
                               return (
-                                <li key={row.node} className="flex flex-wrap items-center gap-2 text-[11px]">
+                                <li key={row.node} className="flex flex-wrap items-center gap-2 text-meta">
                                   <span className="font-mono text-ink-2">{row.node}</span>
                                   <Badge size="sm" variant={RULE_BADGE[state.status]}>{state.label}</Badge>
                                   {row.conflicts && row.conflicts.length > 0 && (
@@ -526,7 +526,7 @@ export function Rules() {
 
           {matched > PAGE_SIZE && (
             <div className="flex flex-wrap items-center justify-between gap-2" role="group" aria-label="规则分页">
-              <span className="zrcin-nums font-mono text-[11px] text-ink-3">第 {page} / {pageCount} 页</span>
+              <span className="zrcin-nums font-mono text-meta text-ink-3">第 {page} / {pageCount} 页</span>
               <div className="flex items-center gap-1.5">
                 <Button size="xs" variant="outline" disabled={!hasPrev} onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>
                   <ChevronLeft className="h-3.5 w-3.5" /> 上一页
@@ -557,7 +557,7 @@ export function Rules() {
                   <Input
                     value={draft.name}
                     onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                    className="font-mono text-[12px]"
+                    className="font-mono text-caption"
                     placeholder="words"
                     disabled={busy}
                     aria-label="规则文件名"
@@ -569,7 +569,7 @@ export function Rules() {
                   <Input
                     value={draft.category}
                     onChange={(e) => setDraft({ ...draft, category: e.target.value })}
-                    className="font-mono text-[12px]"
+                    className="font-mono text-caption"
                     disabled={busy}
                     aria-label="指纹分类"
                   />
@@ -596,13 +596,13 @@ export function Rules() {
                   value={draft.content}
                   onChange={(e) => setDraft({ ...draft, content: e.target.value })}
                   rows={18}
-                  className="zrcin-break font-mono text-[12px] leading-5"
+                  className="zrcin-break font-mono text-caption leading-5"
                   disabled={busy}
                   aria-label="规则内容"
                   spellCheck={false}
                 />
               </Field>
-              {currentKind?.layout && <p className="text-[11px] leading-4 text-ink-3">{currentKind.layout}</p>}
+              {currentKind?.layout && <p className="text-meta leading-4 text-ink-3">{currentKind.layout}</p>}
               <div className="flex flex-wrap items-center justify-end gap-2">
                 <Button
                   size="sm"
@@ -649,32 +649,32 @@ export function Rules() {
                     {current.kind === 'pocs' && current.severity && (
                       <Badge size="sm" variant={severityVariant(current.severity)} className="shrink-0">{severityLabel(current.severity)}</Badge>
                     )}
-                    {current.protocol && <span className="font-mono text-[11px] text-ink-3">{current.protocol}</span>}
+                    {current.protocol && <span className="font-mono text-meta text-ink-3">{current.protocol}</span>}
                     {current.tags?.map(tag => <Badge key={tag} size="sm" variant="outline">{tag}</Badge>)}
                   </div>
-                  <div className="zrcin-break font-mono text-[11px] leading-4 text-ink-3">
+                  <div className="zrcin-break font-mono text-meta leading-4 text-ink-3">
                     {current.id ? `${current.id} · ` : ''}{current.path ?? current.kind}
                     {current.size ? ` · ${fmtBytes(current.size)}` : ''}
                     {current.lines ? ` · ${current.lines} 条` : ''}
                   </div>
                   {current.generated_by && (
-                    <p className="text-[12px] leading-5 text-ink-2">
+                    <p className="text-caption leading-5 text-ink-2">
                       {`来源：${generatedByText(current.generated_by)}`}
                     </p>
                   )}
-                  {current.reason && <p className="zrcin-break text-[12px] leading-5 text-ink-2">{current.reason}</p>}
+                  {current.reason && <p className="zrcin-break text-caption leading-5 text-ink-2">{current.reason}</p>}
                   {current.kind === 'pocs' && (
                     // What the scan pipeline selects this POC by. No built-in POC
                     // names a fingerprint, so this line matters most for a rule
                     // the operator has just added.
-                    <p className="text-[12px] leading-5 text-ink-2">
+                    <p className="text-caption leading-5 text-ink-2">
                       {current.fingers?.length
                         ? <>对命中这些指纹的目标运行：{current.fingers.join('、')}</>
                         : '未绑定指纹，scan 不会自动选它，只有直接调用 neutron 时才跑'}
                     </p>
                   )}
                   {!contentEnabled && (
-                    <p className="text-[12px] leading-5 text-ink-3">这个种类的内置内容只列名字与条数，没有正文。</p>
+                    <p className="text-caption leading-5 text-ink-3">这个种类的内置内容只列名字与条数，没有正文。</p>
                   )}
                   {content.error && (
                     <div role="alert">
@@ -682,12 +682,12 @@ export function Rules() {
                     </div>
                   )}
                   {content.loading && !content.data && contentEnabled && (
-                    <div className="flex items-center gap-2 text-[12px] text-ink-3">
+                    <div className="flex items-center gap-2 text-caption text-ink-3">
                       <Spinner size="sm" className="h-3.5 w-3.5" />读取中
                     </div>
                   )}
                   {content.data && (
-                    <pre className="zrcin-break max-h-[60vh] overflow-auto rounded-lg bg-muted px-3 py-2 font-mono text-[12px] leading-5 whitespace-pre-wrap text-ink">
+                    <pre className="zrcin-break max-h-[60vh] overflow-auto rounded-lg bg-muted px-3 py-2 font-mono text-caption leading-5 whitespace-pre-wrap text-ink">
                       {content.data.content}
                     </pre>
                   )}
@@ -700,7 +700,7 @@ export function Rules() {
                       </Button>
                     )}
                     {rowKind?.per_call && (
-                      <p className="mr-auto text-[12px] leading-5 text-ink-2">
+                      <p className="mr-auto text-caption leading-5 text-ink-2">
                         按次使用，不进库{rowKind.per_call_hint ? `：${rowKind.per_call_hint}` : ''}
                       </p>
                     )}
@@ -733,7 +733,7 @@ export function Rules() {
                 onChange={(e) => { setUploadFile(e.target.files?.[0] ?? null); setUploadReport(null) }}
                 disabled={busy}
                 aria-label="规则文件"
-                className="text-[12px]"
+                className="text-caption"
               />
             </Field>
             <Field label="种类">
@@ -756,7 +756,7 @@ export function Rules() {
                   value={uploadCategory}
                   onChange={(e) => setUploadCategory(e.target.value)}
                   placeholder="custom"
-                  className="font-mono text-[12px]"
+                  className="font-mono text-caption"
                   disabled={busy}
                   aria-label="上传分类"
                 />
@@ -781,7 +781,7 @@ export function Rules() {
             {uploadReport && uploadReport.files.length > 0 && (
               <ul role="list" data-testid="rule-upload-report" className="space-y-1.5" aria-label="上传结果">
                 {uploadReport.files.map((f, i) => (
-                  <li key={i} className="flex items-start gap-2 text-[12px] leading-5">
+                  <li key={i} className="flex items-start gap-2 text-caption leading-5">
                     <Badge size="sm" variant={UPLOAD_BADGE[f.action]} className="shrink-0">{UPLOAD_LABEL[f.action]}</Badge>
                     <span className="min-w-0 zrcin-break">
                       <span className="font-mono text-ink-2">{f.source}</span>
@@ -811,7 +811,7 @@ export function Rules() {
                 value={importPath}
                 onChange={(e) => setImportPath(e.target.value)}
                 placeholder="templates/neutron"
-                className="font-mono text-[12px]"
+                className="font-mono text-caption"
                 disabled={busy}
                 aria-label="规则文件或目录"
               />

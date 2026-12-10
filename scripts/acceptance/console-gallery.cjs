@@ -69,6 +69,16 @@ const twoGoalsArg = argv.includes('--two-goals');
 // that cause still in effect, so the dialog's 「项目仍在暂停：…」 line can be
 // captured. Offline fixtures only: no live instance, no real project data.
 const pauseArg = argValue('pause');
+// --situation-running adds one running intent with a live pulse to the board
+// fixture, so the situation page captures with its left column and canvas
+// slots populated. Offline sample data only; no other page reads it.
+const situationRunningArg = argv.includes('--situation-running');
+// --situation-changes feeds the changes route a small real-shaped window, so
+// the situation canvas can be captured mid-flow (particles only exist for real
+// change rows; the default empty window draws the still core).
+const situationChangesArg = argv.includes('--situation-changes');
+// --reduced-motion emulates prefers-reduced-motion: reduce for the capture.
+const reducedMotionArg = argv.includes('--reduced-motion');
 const appendGoalArg = argValue('append-goal');
 const PAUSE_COPY = {
   restart_pause: '控制面重启：对账后自动恢复；若仍暂停，确认现场后点「继续项目」',
@@ -115,6 +125,10 @@ const PAGES = {
   workers: { route: '/p/fixture/?view=runs&tab=workers', expected: '核对账户访问边界', name: 'workers.png', height: 1000 },
   projects: { route: '/g/?view=projects', expected: '应用安全评估示例', name: 'projects.png', height: 640 },
   overview: { route: '/p/fixture/?view=overview', expected: '项目状态', name: 'overview.png', height: 900 },
+  // 运行态势：--situation-running 给 board 加一条带脉冲的运行意图（空闲态是
+  // 默认 fixture 本身：running_intents 为空、指挥官暂停）。画布在无头截图里
+  // 有真实 2D 上下文，空闲态没有事件所以是静止的核与槽位。
+  situation: { route: '/p/fixture/?view=situation', expected: '运行态势', name: 'situation.png', height: 900 },
   // 项目设置只汇总 shell 所在的这个项目：概览在上、派发默认值在下，没有项目列表。
   'settings-project': { route: '/p/fixture/?view=settings', expected: '派发默认值', name: 'settings-project.png', height: 900 },
   state: { route: '/p/fixture/?view=state', expected: '核对账户访问边界', name: 'state.png', height: 900 },
@@ -688,7 +702,18 @@ function api(url) {
       tool_roots_note: '根目录由实例自身的数据目录规则解析；目录存在不代表已进入当前宿主环境。',
     };
     case 'tools/runtime': return fixtureRuntimeTools;
-    case 'changes': return { changes: [], has_more: false, next_cursor: '', high_watermark: { epoch: 'e_fixture', seq: 0 }, pending: 0 };
+    case 'changes': return situationChangesArg ? {
+      // 真实变更行的窗口：事实（带来源意图映射）→ 画布从槽位汇入；意图进入
+      // 待派发 → 从核流出；复核记录不进画布、只在变更流里可见。离线样例。
+      changes: [
+        { seq: 21, kind: 'fact', id: 'f_1', at: '2026-12-09T10:00:00Z', operation: 'create' },
+        { seq: 22, kind: 'intent', id: 'in_run_1', at: '2026-12-09T10:00:30Z', operation: 'update', value: { status: 'running' } },
+        { seq: 23, kind: 'evidence', id: 'e_9', at: '2026-12-09T10:01:00Z', operation: 'create' },
+        { seq: 24, kind: 'intent', id: 'in_new', at: '2026-12-09T10:01:30Z', operation: 'update', value: { status: 'pending' } },
+        { seq: 25, kind: 'review', id: 'rv_2', at: '2026-12-09T10:02:00Z', operation: 'create' },
+      ],
+      has_more: false, next_cursor: '', high_watermark: { epoch: 'e_fixture', seq: 25 }, pending: 0,
+    } : { changes: [], has_more: false, next_cursor: '', high_watermark: { epoch: 'e_fixture', seq: 0 }, pending: 0 };
     case 'instructions': return { instructions: [], has_more: false, next_cursor: '' };
     case 'ioa/events': return { records: [], sessions: {} };
     case 'nodes': return { nodes: [], default: 'local' };
@@ -753,6 +778,20 @@ function api(url) {
             // engagement is parked with nothing left to resume on its own.
             ? { ...action, enabled: true, reason_code: appendGoalArg ? 'nothing_to_continue' : action.reason_code }
             : action) };
+      }
+      if (situationRunningArg) {
+        // One running direction with a live pulse, so the situation page can be
+        // captured with its left column and canvas slots populated. The first
+        // fact carries the intent id, so the change window's fact maps to a
+        // slot and its particle starts there. Offline sample data only; no
+        // other page reads running_intents or the fact's intent_id.
+        board.decider = { ...board.decider, paused: false, paused_reason: null, activity: { phase: 'model', round: 3 } };
+        board.running_intents = [{
+          id: 'in_run_1', title: '复核边界外主机访问', created_at: '2026-12-09T09:00:00Z',
+          pulse: { run: 'r_fixture', started_at: at, idle_seconds: 12, events: 48,
+            context_tokens: 42000, context_window: 200000, last_tool: 'http', declared_facts: 2 },
+        }];
+        board.recent_facts = board.recent_facts.map((fact, i) => (i === 0 ? { ...fact, intent_id: 'in_run_1' } : fact));
       }
       return board
     }
@@ -881,6 +920,9 @@ function api(url) {
       const width = viewportArg ? viewportWidth : 1440;
       const height = viewportArg ? viewportHeight : page.height;
       await call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+      // --reduced-motion emulates the OS preference so still-motion paths can be
+      // captured (the situation canvas draws a static frame under it).
+      await call('Emulation.setEmulatedMedia', { features: reducedMotionArg ? [{ name: 'prefers-reduced-motion', value: 'reduce' }] : [] });
       await call('Page.navigate', { url: 'http://zrcin.test' + page.route });
       let ready = false;
       for (let i = 0; i < 100 && !ready; i++) {

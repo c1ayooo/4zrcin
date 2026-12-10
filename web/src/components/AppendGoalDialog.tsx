@@ -164,9 +164,9 @@ export function AppendGoalDialog({
           <div className="space-y-3" data-testid="append-goal-success">
             <Callout tone="success">
               <div className="font-medium">{outcome.title}</div>
-              {outcome.note && <div className="mt-1 text-[12px] leading-relaxed">{outcome.note}</div>}
+              {outcome.note && <div className="mt-1 text-caption leading-relaxed">{outcome.note}</div>}
             </Callout>
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-ink-3">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-ink-3">
               {outcome.resumed ? (
                 <span>
                   已恢复派发（来自「{pauseKindLabel(outcome.resumedFrom)}」）
@@ -220,17 +220,17 @@ export function AppendGoalDialog({
             {failure && (
               <div id="append-goal-error" role="alert" data-testid="append-goal-error">
                 <Callout tone="destructive">
-                  <div className="text-[12px] font-medium">{failure.message}</div>
+                  <div className="text-caption font-medium">{failure.message}</div>
                   {failure.pauseReason && (
-                    <div className="mt-1 text-[11px] opacity-90">暂停原因：{failure.pauseReason}</div>
+                    <div className="mt-1 text-meta opacity-90">暂停原因：{failure.pauseReason}</div>
                   )}
                   {failure.needsHuman && (
-                    <div className="mt-1 text-[11px] opacity-90">
+                    <div className="mt-1 text-meta opacity-90">
                       需要人工修复：先修复外部模型网关，再重试。
                     </div>
                   )}
-                  {failure.hint && <div className="mt-1 text-[11px] opacity-90">{failure.hint}</div>}
-                  <details className="mt-1 text-[11px] opacity-80"><summary>技术详情</summary><div className="font-mono">
+                  {failure.hint && <div className="mt-1 text-meta opacity-90">{failure.hint}</div>}
+                  <details className="mt-1 text-meta opacity-80"><summary>技术详情</summary><div className="font-mono">
                     {failure.code || 'unknown'}
                     {failure.retryable
                       ? ' · 可安全重试'
@@ -242,7 +242,7 @@ export function AppendGoalDialog({
               </div>
             )}
 
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink-3">
+            <div className="flex flex-wrap items-center gap-1.5 text-meta text-ink-3">
               <span>提交遇到问题后可安全重试，不会重复创建同一目标。</span>
             </div>
           </div>

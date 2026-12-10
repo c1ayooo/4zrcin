@@ -1,10 +1,13 @@
 // Package kb is the offline technique/CVE library: the thing a run consults
 // when it is stuck and there is no web search.
 //
-// The entries are embedded so a binary carries its own library. At startup they
-// are materialised to <data>/kb/builtin; an operator can add their own entries
-// under <data>/kb/entries without a rebuild. Both are loaded, a local entry with
-// the same id wins, and the merged set is copied into each case under
+// The entries are embedded so a binary carries its own library. The JSON is
+// fetched from templates@4z/kb into the build staging directory before a
+// release build; an unstaged checkout keeps only the README placeholder, so
+// the embedded set can be empty. At startup entries are materialised to
+// <data>/kb/builtin; an operator can add their own entries under
+// <data>/kb/entries without a rebuild. Both are loaded, a local entry with the
+// same id wins, and the merged set is copied into each case under
 // .zrcin/kb/entries so an executor can grep it with the shell it already has. The
 // commander searches the same set through the instance-level /api/kb endpoint;
 // the case copy is sandbox visibility, not a second library.
@@ -26,17 +29,23 @@ import (
 //go:embed assets/entries
 var assets embed.FS
 
-// The two layers of an instance's library. BuiltinDir is owned by the binary:
-// Ensure rewrites it on every start. LocalDir is owned by the operator:
-// startup leaves it alone (except the explicit legacy layout migration),
-// while operator publication/deletion writes instance overrides there.
+// The three layers of an instance's library, lowest priority first:
+// BuiltinDir is owned by the binary (Ensure rewrites it on every start);
+// RemoteDir is owned by the GitHub knowledge source (the sync rewrites it);
+// LocalDir is owned by the operator (publication/deletion writes overrides
+// there). A later layer with the same id shadows an earlier one, so operator
+// overrides always win over synced and built-in text.
 const (
 	BuiltinDir = "builtin"
+	RemoteDir  = "remote"
 	LocalDir   = "entries"
 	// OriginBuiltin marks an entry served from the bundle embedded in this
-	// binary. It is repository content: only the maintainer's hand-edited
-	// internal/kb/assets/entries ships there, never an instance publication.
+	// binary. It is repository content: only entries under
+	// internal/kb/assets/entries ship there.
 	OriginBuiltin = "builtin"
+	// OriginRemote marks an entry synced from the GitHub knowledge source into
+	// <data>/kb/remote. It is refreshed by the source, not by publication.
+	OriginRemote = "remote"
 	// OriginInstance marks an entry this instance published under <data>/kb.
 	// It is instance state and has no packaging path into the repository.
 	OriginInstance = "instance"
@@ -132,10 +141,14 @@ func (l *Library) snapshotEntries() []Entry {
 
 // Ensure writes the embedded entries under dir/builtin, rewriting a file only
 // when its content differs, prunes built-in files that no longer exist in this
-// binary, and makes dir/entries for the operator's own entries. It returns how
-// many built-in entries exist afterwards.
+// binary, and makes dir/remote and dir/entries for the synced and operator
+// layers. It never touches remote/ or entries/ — those belong to the source
+// and the operator. It returns how many built-in entries exist afterwards.
 func Ensure(dir string) (int, error) {
 	if err := os.MkdirAll(filepath.Join(dir, LocalDir), 0o755); err != nil {
+		return 0, err
+	}
+	if err := os.MkdirAll(filepath.Join(dir, RemoteDir), 0o755); err != nil {
 		return 0, err
 	}
 	target := filepath.Join(dir, BuiltinDir)
@@ -236,10 +249,10 @@ func (l *Library) CopyTo(dstDir string) error {
 	return nil
 }
 
-// Open loads every *.json under dir/builtin and dir/entries. A local entry
-// replaces a built-in one with the same id and is reported as an instance
-// override. A missing directory is an empty library, not an error: the KB is
-// optional.
+// Open loads every *.json under dir/builtin, dir/remote and dir/entries, in
+// that priority order. A remote entry replaces a built-in one with the same
+// id; a local entry replaces either and is reported as an instance override.
+// A missing directory is an empty layer, not an error: the KB is optional.
 func Open(dir string) (*Library, error) {
 	return open(dir, false)
 }
@@ -248,13 +261,15 @@ func open(dir string, strict bool) (*Library, error) {
 	l := &Library{dir: filepath.Join(dir, LocalDir)}
 	for _, layer := range []struct{ sub, origin string }{
 		{BuiltinDir, OriginBuiltin},
+		{RemoteDir, OriginRemote},
 		{LocalDir, OriginInstance},
 	} {
 		if err := l.load(filepath.Join(dir, layer.sub), layer.origin, strict); err != nil {
 			return nil, err
 		}
 	}
-	// Dedupe by id, keeping the later (local) entry in the earlier slot.
+	// Dedupe by id, keeping the later (higher-priority) entry in the earlier
+	// slot: instance beats remote, remote beats builtin.
 	builtin := make(map[string]bool, len(l.entries))
 	for _, e := range l.entries {
 		if e.origin == OriginBuiltin {
@@ -272,7 +287,7 @@ func open(dir string, strict bool) (*Library, error) {
 		merged = append(merged, e)
 	}
 	for i := range merged {
-		if merged[i].origin == OriginInstance {
+		if merged[i].origin != OriginBuiltin {
 			merged[i].covers = builtin[merged[i].ID]
 		}
 	}

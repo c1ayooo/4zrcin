@@ -19,6 +19,13 @@ func newKBHub(t *testing.T) *hub {
 	if _, err := kb.Ensure(dir); err != nil {
 		t.Fatal(err)
 	}
+	// Entry JSON now lives in templates' 4z/kb branch; seed the builtin layer
+	// so origin/override behavior stays covered without depending on that data.
+	builtin := kb.Entry{ID: "builtin-fixture", Title: "内置 fixture", Description: "fixture", Detail: "builtin fact", Source: "fixture"}
+	b, _ := json.Marshal(builtin)
+	if err := os.WriteFile(filepath.Join(dir, kb.BuiltinDir, builtin.ID+".json"), b, 0600); err != nil {
+		t.Fatal(err)
+	}
 	for i := 0; i < 25; i++ {
 		e := kb.Entry{ID: fmt.Sprintf("fixture-%02d", i), Title: fmt.Sprintf("fixture knowledge %d", i), Description: "fixture", Detail: "fixture fact", Source: "fixture", Tags: []string{"cve"}}
 		if i == 0 {

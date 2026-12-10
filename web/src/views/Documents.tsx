@@ -141,9 +141,9 @@ function DocumentCard({
       }
       bodyClassName="space-y-2.5"
     >
-      <p className="text-[11px] leading-4 text-ink-3">{meta.hint}</p>
+      <p className="text-meta leading-4 text-ink-3">{meta.hint}</p>
       {otherOpenGoals > 0 && (
-        <p className="text-[11px] leading-4 text-ink-3">
+        <p className="text-meta leading-4 text-ink-3">
           另有 {otherOpenGoals} 条未收口目标，不在此处编辑。
           <a
             href="?view=overview"
@@ -154,7 +154,7 @@ function DocumentCard({
         </p>
       )}
       {!doc ? (
-        <p className="text-[12px] text-ink-3">这份文档没读到，刷新后再看。</p>
+        <p className="text-caption text-ink-3">这份文档没读到，刷新后再看。</p>
       ) : editing ? (
         <>
           <Textarea
@@ -166,7 +166,7 @@ function DocumentCard({
             className="min-h-[220px] text-ui leading-relaxed"
           />
           {error && (
-            <p role="alert" className="text-[11px] leading-4 text-destructive">
+            <p role="alert" className="text-meta leading-4 text-destructive">
               {error}
             </p>
           )}
@@ -177,7 +177,7 @@ function DocumentCard({
             <Button size="xs" variant="ghost" onClick={cancelEdit} disabled={busy}>
               <X className="h-3.5 w-3.5" /> 取消
             </Button>
-            <span className="text-[11px] text-ink-3">
+            <span className="text-meta text-ink-3">
               保存后立刻成为新的当前版；旧的这一版留在历史里。
             </span>
           </div>
@@ -187,7 +187,7 @@ function DocumentCard({
           <div className="zrcin-break max-h-[42vh] overflow-y-auto whitespace-pre-wrap rounded-lg border border-hairline bg-surface-2/40 px-3 py-2 text-ui leading-relaxed text-ink-2">
             {doc.text || '（空白）'}
           </div>
-          <div className="flex flex-wrap items-center gap-x-2 text-[11px] text-ink-3">
+          <div className="flex flex-wrap items-center gap-x-2 text-meta text-ink-3">
             <span>{documentRevisionNote(kind, doc)}</span>
             {doc.goal_id && <span className="font-mono">目标 {doc.goal_id}</span>}
             <span className="ml-auto">每轮按当前版读</span>
@@ -197,23 +197,23 @@ function DocumentCard({
 
       {showHistory && !editing && (
         <div className="space-y-1.5 border-t border-hairline pt-2">
-          {history.loading && <p className="text-[11px] text-ink-3">读历史中…</p>}
+          {history.loading && <p className="text-meta text-ink-3">读历史中…</p>}
           {history.error && (
-            <p className="text-[11px] text-destructive">历史没读到：{history.error}</p>
+            <p className="text-meta text-destructive">历史没读到：{history.error}</p>
           )}
           {(history.data?.revisions ?? []).map((revision, index) => (
             <details key={revision.revision} className="rounded-md border border-hairline px-2 py-1.5" open={index === 0}>
-              <summary className="cursor-pointer text-[11px] text-ink-2">
+              <summary className="cursor-pointer text-meta text-ink-2">
                 {revisionLine(revision)}
                 {index === 0 ? <span className="ml-2 text-ink-3">当前</span> : null}
               </summary>
-              <pre className="zrcin-break mt-1.5 max-h-56 overflow-auto whitespace-pre-wrap font-mono text-[11px] leading-relaxed text-ink-3">
+              <pre className="zrcin-break mt-1.5 max-h-56 overflow-auto whitespace-pre-wrap font-mono text-meta leading-relaxed text-ink-3">
                 {revision.diff ?? revision.text}
               </pre>
             </details>
           ))}
           {!history.loading && !history.error && (history.data?.revisions ?? []).length === 0 && (
-            <p className="text-[11px] text-ink-3">还没有历史版本。</p>
+            <p className="text-meta text-ink-3">还没有历史版本。</p>
           )}
         </div>
       )}

@@ -179,10 +179,10 @@ export function GraphListView({
     >
       <div className="flex items-center gap-2 border-b border-hairline bg-card/95 px-3 py-2.5">
         <span className="zrcin-section-title shrink-0">节点列表</span>
-        <span className="min-w-0 truncate text-[12px] text-ink-3">
+        <span className="min-w-0 truncate text-caption text-ink-3">
           <span className="zrcin-nums font-mono font-semibold text-ink-2">{ordered.length}</span> 个节点 · 画布的键盘等价入口
         </span>
-        <span className="zrcin-graph-list-hint ml-auto shrink-0 text-[11px] text-ink-3">
+        <span className="zrcin-graph-list-hint ml-auto shrink-0 text-meta text-ink-3">
           ↑↓ 选择 · Enter 打开 · Esc 返回画布
         </span>
         <Button
@@ -203,7 +203,7 @@ export function GraphListView({
           stays the accessible equivalent of the map. */}
       <div
         aria-hidden="true"
-        className="flex shrink-0 items-center gap-2 border-b border-hairline bg-card/80 px-2.5 py-1 text-[11px] uppercase tracking-wide text-ink-3/80"
+        className="flex shrink-0 items-center gap-2 border-b border-hairline bg-card/80 px-2.5 py-1 text-meta uppercase tracking-wide text-ink-3/80"
       >
         <span className="w-[112px] shrink-0">类型</span>
         <span className="min-w-0 flex-1">节点</span>
@@ -244,7 +244,7 @@ export function GraphListView({
                   onSelect(node.id)
                 }}
                 onMouseEnter={() => setActive(index)}
-                className={`flex h-9 cursor-pointer items-center gap-2 rounded-md px-2.5 text-[12px] transition-colors [contain-intrinsic-size:2.25rem] [content-visibility:auto] ${
+                className={`flex h-9 cursor-pointer items-center gap-2 rounded-md px-2.5 text-caption transition-colors [contain-intrinsic-size:2.25rem] [content-visibility:auto] ${
                   isSelected
                     ? 'bg-primary/[0.09] text-ink zrcin-selected'
                     : isActiveMatch
@@ -254,7 +254,7 @@ export function GraphListView({
                         : 'text-ink-2 hover:bg-surface-2/70 hover:text-ink'
                 }`}
               >
-                <span className="w-[112px] shrink-0 truncate font-mono text-[11px] text-ink-3">
+                <span className="w-[112px] shrink-0 truncate font-mono text-meta text-ink-3">
                   {typeText(node)}
                 </span>
                 <span className="min-w-0 flex-1 truncate">
@@ -263,17 +263,17 @@ export function GraphListView({
                     <Badge variant="info" size="sm" className="ml-1.5">命中</Badge>
                   )}
                 </span>
-                <span className="w-[76px] shrink-0 truncate text-right text-[11px] text-ink-3">
+                <span className="w-[76px] shrink-0 truncate text-right text-meta text-ink-3">
                   {stateText(node)}
                 </span>
                 <span
-                  className="w-[104px] shrink-0 truncate text-[11px] text-ink-3"
+                  className="w-[104px] shrink-0 truncate text-meta text-ink-3"
                   title={originText(node)}
                 >
                   {originText(node)}
                 </span>
                 <span
-                  className="zrcin-graph-list-id w-[136px] shrink-0 truncate font-mono text-[11px] text-ink-3/80"
+                  className="zrcin-graph-list-id w-[136px] shrink-0 truncate font-mono text-meta text-ink-3/80"
                   title={node.id}
                 >
                   {node.id}

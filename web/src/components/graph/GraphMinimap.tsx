@@ -554,7 +554,7 @@ export function GraphMinimap({
         <span className="whitespace-nowrap text-caption font-medium text-ink-2">{size.w >= 128 ? '全图缩略' : '缩略图'}</span>
         {size.w >= 128 && (
           <span
-            className="zrcin-nums whitespace-nowrap font-mono text-[11px] text-ink-3"
+            className="zrcin-nums whitespace-nowrap font-mono text-meta text-ink-3"
             title="当前视口覆盖图谱外接范围的面积比例"
           >
             视口 {coveragePct}%

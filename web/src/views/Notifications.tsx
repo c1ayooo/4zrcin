@@ -216,7 +216,7 @@ export function Notifications() {
         </>
       }
       meta={stats ? (
-        <span className="font-mono text-[11px] text-ink-3">
+        <span className="font-mono text-meta text-ink-3">
           待发 {stats.pending} · 已送达 {stats.sent} · 失败 {stats.failed}
           {stats.dropped > 0 ? ` · 队列溢出丢弃 ${stats.dropped}` : ''}
         </span>
@@ -236,7 +236,7 @@ export function Notifications() {
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="flex items-center gap-3">
               <Switch checked={settings.enabled} onCheckedChange={(v) => setSettings({ ...settings, enabled: v })} aria-label="启用通知推送" />
-              <span className="text-[13px]">启用推送</span>
+              <span className="text-ui">启用推送</span>
             </div>
             <Field label="汇总周期（分钟）">
               <Input type="number" min={1} max={1440} value={settings.digest_minutes}
@@ -257,7 +257,7 @@ export function Notifications() {
         </Panel>
       )}
 
-      <Panel title="通知通道" extra={<span className="text-[12px] text-ink-3">{channels.data?.length ?? 0} 个通道</span>}>
+      <Panel title="通知通道" extra={<span className="text-caption text-ink-3">{channels.data?.length ?? 0} 个通道</span>}>
         {note?.scope === 'channels' && (
           <Callout tone={note.tone === 'success' ? 'success' : 'destructive'} className="mb-3">
             {note.text}
@@ -272,13 +272,13 @@ export function Notifications() {
             {(channels.data ?? []).map((ch) => (
               <div key={ch.id} className="flex flex-col gap-3 py-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2 text-[13px] font-medium">
+                  <div className="flex flex-wrap items-center gap-2 text-ui font-medium">
                     {ch.name}
                     <Badge variant="outline" size="sm">{kindLabel(ch.kind)}</Badge>
                     <Badge variant={ch.mode === 'digest' ? 'info' : 'muted'} size="sm">{ch.mode === 'digest' ? '汇总' : '实时'}</Badge>
                     {!ch.enabled && <Badge variant="muted" size="sm">已停用</Badge>}
                   </div>
-                  <div className="mt-1 truncate text-[12px] text-ink-3">{eventsSummary(ch, eventKinds)}</div>
+                  <div className="mt-1 truncate text-caption text-ink-3">{eventsSummary(ch, eventKinds)}</div>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <Switch checked={ch.enabled} onCheckedChange={(v) => toggleChannel(ch, v)} disabled={busy} aria-label={`启用通道 ${ch.name}`} />
@@ -296,7 +296,7 @@ export function Notifications() {
         )}
       </Panel>
 
-      <Panel title="投递历史" extra={<span className="text-[12px] text-ink-3">最多保留 500 条 · 显示最近 100 条 · 随项目保存，项目删除才清除</span>}>
+      <Panel title="投递历史" extra={<span className="text-caption text-ink-3">最多保留 500 条 · 显示最近 100 条 · 随项目保存，项目删除才清除</span>}>
         {note?.scope === 'deliveries' && (
           <Callout tone={note.tone === 'success' ? 'success' : 'destructive'} className="mb-3">
             {note.text}
@@ -313,11 +313,11 @@ export function Notifications() {
               return (
                 <div key={d.id} className="flex items-start justify-between gap-3 py-3">
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2 text-[13px] font-medium">
+                    <div className="flex flex-wrap items-center gap-2 text-ui font-medium">
                       <Badge variant={badge.variant} size="sm">{badge.label}</Badge>
                       {d.title}
                     </div>
-                    <div className="mt-1 truncate text-[12px] text-ink-3">
+                    <div className="mt-1 truncate text-caption text-ink-3">
                       {`${d.event_label} · ${d.channel_name}${d.project ? ` · ${d.project}` : ''} · 尝试 ${d.attempts} 次${d.last_error ? ` · ${d.last_error}` : ''}`}
                     </div>
                   </div>
@@ -402,7 +402,7 @@ function ChannelDialog({ draft, setDraft, eventKinds, kindLabel, busy, onSave, o
           <Field label="接收的通知内容" hint="全部不勾 = 接收全部">
             <div className="grid gap-2 rounded-md border p-3 sm:grid-cols-2">
               {eventKinds.map((k) => (
-                <label key={k.id} className="flex items-center gap-2 text-[13px]">
+                <label key={k.id} className="flex items-center gap-2 text-ui">
                   <Checkbox
                     checked={draft.events.includes(k.id)}
                     onCheckedChange={(v) => toggleEvent(k.id, v === true)}
@@ -444,7 +444,7 @@ function ChannelDialog({ draft, setDraft, eventKinds, kindLabel, busy, onSave, o
           </div>
           <div className="flex items-center gap-3">
             <Switch checked={draft.enabled} onCheckedChange={(v) => patch({ enabled: v })} aria-label="启用通道" />
-            <span className="text-[13px]">启用通道</span>
+            <span className="text-ui">启用通道</span>
           </div>
         </div>
 

@@ -168,7 +168,7 @@ export function RouteList(props: {
     <div role="list" aria-label="LLM 账号链">
       {groups.map((group) => (
         <div key={group.connection.id} className="px-1.5 py-1">
-          <p className="text-[11px] leading-4 text-ink-3">
+          <p className="text-meta leading-4 text-ink-3">
             {group.connection.label}
             <span className="zrcin-mono"> · {group.connection.model}</span>
             {group.connection.disabled && <span>（已停用）</span>}
@@ -207,7 +207,7 @@ export function RouteList(props: {
             />
           </label>
           {view.strict_pin && (
-            <p className="px-1 pb-1 text-[11px] leading-4 text-ink-3">
+            <p className="px-1 pb-1 text-meta leading-4 text-ink-3">
               该号被拒或限流时只冷却它：凭据类照旧暂停项目，不会自动换号。
             </p>
           )}
@@ -241,7 +241,7 @@ function KeyRowItem(props: {
         row.state === 'disabled' && 'opacity-55',
       )}
     >
-      <span className="zrcin-mono w-4 text-center text-[11px] text-ink-3">{index + 1}</span>
+      <span className="zrcin-mono w-4 text-center text-meta text-ink-3">{index + 1}</span>
       <button
         type="button"
         className="min-w-0 flex-1 truncate rounded-md px-1 py-0.5 text-left text-ui text-ink hover:bg-surface-2/70 disabled:cursor-default disabled:opacity-40"
@@ -249,7 +249,7 @@ function KeyRowItem(props: {
         disabled={readonly || isCurrent || row.state === 'disabled'}
         title={title || undefined}
       >
-        {row.key.label} <span className="zrcin-mono text-[11px] text-ink-3">{row.key.hint}</span>
+        {row.key.label} <span className="zrcin-mono text-meta text-ink-3">{row.key.hint}</span>
       </button>
       {isCurrent && <Badge size="sm">当前</Badge>}
       {row.state === 'cooldown' && (

@@ -191,7 +191,7 @@ export function RuleSourcePanel() {
               value={form.repo}
               onChange={e => change({ repo: e.target.value })}
               placeholder="c1ayooo/templates"
-              className="font-mono text-[12px]"
+              className="font-mono text-caption"
               disabled={busy}
               aria-label="规则源仓库"
               autoComplete="off"
@@ -203,7 +203,7 @@ export function RuleSourcePanel() {
               value={form.ref}
               onChange={e => change({ ref: e.target.value })}
               placeholder="4z/rules"
-              className="font-mono text-[12px]"
+              className="font-mono text-caption"
               disabled={busy}
               aria-label="规则源分支或标签"
               autoComplete="off"
@@ -224,7 +224,7 @@ export function RuleSourcePanel() {
               value={form.token}
               onChange={e => change({ token: e.target.value, clearToken: false })}
               placeholder={settings.token_set ? '已设置' : '可选'}
-              className="font-mono text-[12px]"
+              className="font-mono text-caption"
               disabled={busy}
               aria-label="规则源令牌"
               autoComplete="new-password"
@@ -248,7 +248,7 @@ export function RuleSourcePanel() {
             value={form.proxy}
             onChange={e => change({ proxy: e.target.value })}
             placeholder="http://127.0.0.1:7890"
-            className="font-mono text-[12px]"
+            className="font-mono text-caption"
             disabled={busy}
             aria-label="规则源同步代理"
             autoComplete="off"
@@ -267,7 +267,7 @@ export function RuleSourcePanel() {
               const next = Number(e.target.value)
               change({ interval: Number.isFinite(next) ? next : 0 })
             }}
-            className="font-mono text-[12px]"
+            className="font-mono text-caption"
             disabled={busy}
             aria-label="规则源自动检查间隔"
           />
@@ -293,7 +293,7 @@ export function RuleSourcePanel() {
             </Callout>
           )}
           {running && (
-            <div className="flex flex-wrap items-center gap-2 text-[12px] text-ink-2" role="status" aria-busy="true">
+            <div className="flex flex-wrap items-center gap-2 text-caption text-ink-2" role="status" aria-busy="true">
               <Spinner size="sm" className="h-3.5 w-3.5" />
               <span className="min-w-0 zrcin-break">{`同步中：${status?.phase || '准备中'}`}</span>
               <Button size="xs" variant="outline" disabled={busy} onClick={cancel} data-testid="rule-source-cancel">
@@ -301,45 +301,45 @@ export function RuleSourcePanel() {
               </Button>
             </div>
           )}
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-ink-2">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-ink-2">
             <span className="inline-flex items-center gap-1">
               <Clock className="h-3.5 w-3.5 text-ink-3" aria-hidden="true" />
               {state?.last_check_at ? `上次检查 ${fmtTime(state.last_check_at)}` : '尚未检查'}
             </span>
             {state?.commit && (
-              <span className="font-mono text-[11px] text-ink-3">{`当前提交 ${shortCommit(state.commit)}`}</span>
+              <span className="font-mono text-meta text-ink-3">{`当前提交 ${shortCommit(state.commit)}`}</span>
             )}
           </div>
           {result ? (
             <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center gap-1.5 text-[12px]">
+              <div className="flex flex-wrap items-center gap-1.5 text-caption">
                 <Badge size="sm" variant={RESULT_BADGE[result.status]}>{RESULT_LABEL[result.status]}</Badge>
-                <span className="zrcin-nums font-mono text-[11px] text-ink-3">
+                <span className="zrcin-nums font-mono text-meta text-ink-3">
                   {`新增 ${result.added} · 更新 ${result.updated} · 删除 ${result.deleted} · 跳过 ${result.skipped}`}
                 </span>
               </div>
-              {result.note && <p className="zrcin-break text-[12px] leading-5 text-ink-2">{result.note}</p>}
+              {result.note && <p className="zrcin-break text-caption leading-5 text-ink-2">{result.note}</p>}
               {result.status === 'failed' && result.error && (
                 <Callout tone="destructive" icon={<TriangleAlert className="h-4 w-4" />}>
                   <span className="zrcin-break">{`同步失败：${result.error}`}</span>
                 </Callout>
               )}
-              {result.audit_error && <p className="zrcin-break text-[11px] text-ink-3">{result.audit_error}</p>}
+              {result.audit_error && <p className="zrcin-break text-meta text-ink-3">{result.audit_error}</p>}
               {result.skipped_files && result.skipped_files.length > 0 && (
                 <ul role="list" className="space-y-1" aria-label="同步跳过的文件">
                   {result.skipped_files.slice(0, 6).map(skip => (
-                    <li key={skip.path} className="zrcin-break text-[11px] leading-4 text-ink-3">
+                    <li key={skip.path} className="zrcin-break text-meta leading-4 text-ink-3">
                       <span className="font-mono text-ink-2">{skip.path}</span>：{skip.reason}
                     </li>
                   ))}
                   {result.skipped_files.length > 6 && (
-                    <li className="text-[11px] text-ink-3">{`另有 ${result.skipped_files.length - 6} 条`}</li>
+                    <li className="text-meta text-ink-3">{`另有 ${result.skipped_files.length - 6} 条`}</li>
                   )}
                 </ul>
               )}
             </div>
           ) : (
-            <p className="text-[12px] leading-5 text-ink-3">尚未同步。</p>
+            <p className="text-caption leading-5 text-ink-3">尚未同步。</p>
           )}
           <div className="flex flex-wrap items-center justify-end gap-2">
             {previous && (

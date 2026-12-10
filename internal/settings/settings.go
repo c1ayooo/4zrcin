@@ -70,6 +70,10 @@ type File struct {
 	// from (docs/rules.md). It is the console's own section: the harness never
 	// sees it. nil = the defaults in rules_source.go.
 	RuleSource *RuleSource `json:"rule_source,omitempty"`
+	// KBSource is the GitHub knowledge source the console syncs world knowledge
+	// from (docs/kb.md). Console-owned like RuleSource; nil = the defaults in
+	// kb_source.go.
+	KBSource *KBSource `json:"kb_source,omitempty"`
 	// OtelEnv is the OTLP export environment injected into the host child
 	// Console-owned like Runtime: the harness
 	// file never sees it. nil on a save keeps the stored pairs.
@@ -391,6 +395,13 @@ func (s *Store) Save(f File) error {
 	if f.Fence == nil {
 		s.mu.RLock()
 		f.Fence = s.f.Fence
+		s.mu.RUnlock()
+	}
+	// The knowledge source is console state the model save never edits: a save
+	// that carries none keeps the stored source instead of unfencing the sync.
+	if f.KBSource == nil {
+		s.mu.RLock()
+		f.KBSource = s.f.KBSource
 		s.mu.RUnlock()
 	}
 	if s.harness != "" {

@@ -137,7 +137,7 @@ export function CreateIntentDialog({
               placeholder="普通用户能否直接读取他人订单？"
             />
             {missing && (
-              <span id="create-intent-description-error" className="block text-[11px] leading-4 text-destructive">
+              <span id="create-intent-description-error" className="block text-meta leading-4 text-destructive">
                 标题或问题至少填一个
               </span>
             )}
@@ -149,7 +149,7 @@ export function CreateIntentDialog({
               value={evalText}
               onChange={(e) => setEvalText(e.target.value)}
               placeholder="例如：拿到 /admin 的 200 响应原文"
-              className="text-[12px]"
+              className="text-caption"
             />
           </Field>
           {availableSkills.length > 0 && (
@@ -183,12 +183,12 @@ export function CreateIntentDialog({
           ) : bound.length === 0 ? (
             <div className="space-y-2 text-caption"><p>尚未绑定执行节点，请检查本机宿主。</p><Button size="xs" variant="outline" onClick={() => { onOpenChange(false); navigate(`${window.location.pathname}?view=runtime&tab=nodes`) }}>打开执行环境</Button></div>
           ) : (
-            <div className="space-y-1.5 text-[12px] text-ink-3">
+            <div className="space-y-1.5 text-caption text-ink-3">
               <Select value={nodeID} onValueChange={setNodeID}><SelectTrigger><SelectValue placeholder="执行节点" /></SelectTrigger><SelectContent><SelectItem value="default">项目默认节点</SelectItem>{bound.map(n=><SelectItem key={n.id} value={n.id}>{n.name||n.note||n.id}{n.online===false?'（离线）':''}</SelectItem>)}</SelectContent></Select>
               {!nodeReady && <p role="alert" className="text-destructive">原执行节点已不可用，请重新选择节点。</p>}
             </div>
           )}
-          {error && <div role="alert" className="text-[12px] text-destructive">创建失败，输入已保留，可重试。<details><summary>错误详情</summary>{error}</details></div>}
+          {error && <div role="alert" className="text-caption text-destructive">创建失败，输入已保留，可重试。<details><summary>错误详情</summary>{error}</details></div>}
         </div>
         <p className="text-caption text-ink-3">Ctrl / ⌘ + Enter 创建 · 草稿会在当前标签页保留</p>
         <DialogFooter>
