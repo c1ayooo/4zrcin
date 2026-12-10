@@ -140,7 +140,7 @@ flowchart LR
 
 | 同级目录 | 内容 |
 | --- | --- |
-| `../cyber-harness` | 引擎：Hub、scan 与 `cyber-audit` 的源码；使用 `c1ayooo/cyber-harness` 的 `tianwu/fixes` 分支 |
+| `../cyber-harness` | 引擎：Hub、scan 与 `cyber-audit` 的源码；使用 `c1ayooo/cyber-harness` 的 `master` 分支 |
 | `../4zops` | 远程操作模块（SSH / 数据库连接、GitHub 检索与规则、审计门） |
 | `../4zwebshell` | 受管 webshell 模块 |
 | `../4znotify` | IM 通知、投递引擎、飞书知识库发布 |
@@ -153,7 +153,7 @@ flowchart LR
 ```text
 work/
 ├── 4zrcin/
-├── cyber-harness/     # git clone --branch tianwu/fixes
+├── cyber-harness/     # git clone --branch master
 ├── 4zops/
 ├── 4zwebshell/
 ├── 4znotify/
@@ -215,7 +215,7 @@ make run                    # 等价于 go run ./cmd/zrcin --addr 127.0.0.1:8080
 
 ```bash
 # 方式一：从源码构建 Hub、scan 与 cyber-audit
-git clone --branch tianwu/fixes https://github.com/c1ayooo/cyber-harness.git .build/harness-src
+git clone --branch master https://github.com/c1ayooo/cyber-harness.git .build/harness-src
 make harness HARNESS_DIR=.build/harness-src
 
 # 方式二：下载已构建的 Hub / scan 压缩包（可附 sha256）

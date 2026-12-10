@@ -22,7 +22,7 @@ pnpm install
 
 | 同级目录 | 内容 |
 | --- | --- |
-| `../cyber-harness` | 引擎：Hub 与 scan 节点的源码，使用 `c1ayooo/cyber-harness` 的 `tianwu/fixes` 分支 |
+| `../cyber-harness` | 引擎：Hub 与 scan 节点的源码，使用 `c1ayooo/cyber-harness` 的 `master` 分支 |
 | `../4zops` | 远程操作模块 |
 | `../4zwebshell` | 受管 webshell 模块 |
 | `../4znotify` | IM 通知与报告发布模块（渠道适配、投递引擎、飞书知识库发布） |
@@ -94,7 +94,7 @@ Windows 上没有 gcc 时，可先用 winget 安装 MinGW-w64（`winget install 
 
 ### harness
 
-harness 独立维护在 `c1ayooo/cyber-harness` 的 `tianwu/fixes` 分支。构建 Hub、scan 与 cyber-audit 使用 `scripts/build-harness.ps1`（`-HarnessDir`）或 `scripts/build-harness.sh`（环境变量 `HARNESS_DIR`），默认读 `.build/harness-src`。gate 与 `zrcin-manifest` 按以下顺序找 harness 源码：`-harness-dir` 参数、环境变量 `HARNESS_DIR`、`.build/harness-src`、同级的 `../cyber-harness`。不要把 harness 源码或二进制复制进本仓库。这个查找顺序只决定从哪里构建 Hub 与 scan 二进制；编译控制面本身仍然需要上面的同级检出。cyber-audit 的构建配方在 harness 仓 Makefile 的 `audit` 目标里，本仓三处入口（`make harness`、构建脚本、gate）逐字复制它；工具包资产缓存在检出的 `cmd/audit/internal/toolchain/assets`（不入库），首次生成需要外网。
+harness 独立维护在 `c1ayooo/cyber-harness` 的 `master` 分支。构建 Hub、scan 与 cyber-audit 使用 `scripts/build-harness.ps1`（`-HarnessDir`）或 `scripts/build-harness.sh`（环境变量 `HARNESS_DIR`），默认读 `.build/harness-src`。gate 与 `zrcin-manifest` 按以下顺序找 harness 源码：`-harness-dir` 参数、环境变量 `HARNESS_DIR`、`.build/harness-src`、同级的 `../cyber-harness`。不要把 harness 源码或二进制复制进本仓库。这个查找顺序只决定从哪里构建 Hub 与 scan 二进制；编译控制面本身仍然需要上面的同级检出。cyber-audit 的构建配方在 harness 仓 Makefile 的 `audit` 目标里，本仓三处入口（`make harness`、构建脚本、gate）逐字复制它；工具包资产缓存在检出的 `cmd/audit/internal/toolchain/assets`（不入库），首次生成需要外网。
 
 需要宿主集成测试时，显式设置 `ZRCIN_HARNESS_BIN` 和 `ZRCIN_SCAN_BIN`，分别指向 Hub 与 scan 二进制；未设置时相关测试跳过。设置 `ZRCIN_AUDIT_BIN` 可用 cyber-audit 自己的严格解析器校验为审计生成的运行文档（同跳过规则）。它们不替代 gate 的 harness 重建与清单记录。隔离验证及浏览器脚本见[验收说明](scripts/acceptance/README.md)。
 

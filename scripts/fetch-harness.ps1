@@ -1,5 +1,5 @@
 # Download a matched rc10 Hub + scan pair. 4zrcin needs its fork's session
-# workspace and scheduling extensions; use artifacts built from tianwu/fixes.
+# workspace and scheduling extensions; use artifacts built from master.
 param(
     [Parameter(Mandatory = $true)][string]$Url,
     [Parameter(Mandatory = $true)][string]$ScanUrl,

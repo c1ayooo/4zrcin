@@ -9,7 +9,7 @@ Harness and companion modules
 distributed outside this repository:
 
 - cyber-harness (the Hub and the scan node): c1ayooo/cyber-harness, branch
-  tianwu/fixes, a fork of chainreactors/cyber-harness.
+  master, a fork of chainreactors/cyber-harness.
 - 4zops (remote operations) and 4zwebshell (managed webshell): separate
   modules under c1ayooo.
 - 4znotify (IM notifications and report publishing), 4zassets (asset
