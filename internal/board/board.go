@@ -151,6 +151,15 @@ type FrontierItem struct {
 	// are what the evidence ladder keys on — not the attempt count.
 	LastStop string `json:"last_stop,omitempty"`
 	Declared int    `json:"last_declared,omitempty"`
+	// EvalPass / EvalReason / EvalRounds / EvalMaxRounds are the last verdict
+	// the previous run received, copied from model.Run so the commander sees the
+	// acceptance gap without a second run-API call. EvalPass stays a pointer:
+	// nil means "no verdict" (no eval, or the harness never reported eval_end),
+	// never "failed".
+	EvalPass      *bool  `json:"eval_pass,omitempty"`
+	EvalReason    string `json:"eval_reason,omitempty"`
+	EvalRounds    int    `json:"eval_rounds,omitempty"`
+	EvalMaxRounds int    `json:"eval_max_rounds,omitempty"`
 }
 
 // PortGroup is one port and the hosts that have a service fact on it. The
@@ -362,6 +371,7 @@ func ForPrompt(v View) View {
 	out.Stopped = promptItems(v.Stopped)
 	out.Waiting = promptItems(v.Waiting)
 	out.Running = promptItems(v.Running)
+	out.Frontier = promptFrontier(v.Frontier)
 	out.PromptDigest = promptDigest(out)
 	return out
 }
@@ -408,6 +418,21 @@ func promptItems(items []Item) []Item {
 	for i, it := range items {
 		it.Summary = promptClip(it.Summary, PromptSummaryRunes)
 		out[i] = it
+	}
+	return out
+}
+
+// promptFrontier copies each frontier item and clips the verdict reason to the
+// same one-line budget as the other prompt prose. The API/console view keeps
+// the full reason; the copy exists so clipping never mutates the input view.
+func promptFrontier(items []FrontierItem) []FrontierItem {
+	if len(items) == 0 {
+		return items
+	}
+	out := make([]FrontierItem, len(items))
+	copy(out, items)
+	for i := range out {
+		out[i].EvalReason = promptClip(out[i].EvalReason, PromptSummaryRunes)
 	}
 	return out
 }
@@ -607,6 +632,10 @@ func BuildFromDB(db store.DB, limit int) View {
 		if r, ok := runsByID[in.RunID]; ok {
 			fi.LastStop = r.StopReason
 			fi.Declared = r.DeclaredFacts
+			fi.EvalPass = r.EvalPass
+			fi.EvalReason = r.EvalReason
+			fi.EvalRounds = r.EvalRounds
+			fi.EvalMaxRounds = r.EvalMaxRounds
 		}
 		v.Frontier = append(v.Frontier, fi)
 	}
