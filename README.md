@@ -239,8 +239,8 @@ scripts/fetch-harness.sh <hub-zip-url> <scan-zip-url> [hub-sha256] [scan-sha256]
 | `-model` | `CYBER_MODEL` | 模型名 |
 | `-model-key` | `CYBER_API_KEY` | API key |
 | `-model-url` | `CYBER_BASE_URL` | OpenAI 兼容端点 |
-| `-max-runs` | `3` | 单项目并发意图运行数，0 为不限；项目可覆盖 |
-| `-max-workers` | `0` | 实例级并发运行上限，0 为不限；`purpose` 运行不计 |
+| `-max-runs` | `3` | 单项目并发意图运行数的实例默认值，0 为不限；项目可覆盖，实例默认值可在设置页「意图并发」在线调整 |
+| `-max-workers` | `0` | 实例级并发运行上限，0 为不限；`purpose` 运行不计；可在设置页「意图并发」在线调整 |
 | `-max-evidence` | `200` | 每次运行自动登记的证据文件数上限；交接声明的证据不受限 |
 | `-timeout` | `0` | 单次运行墙钟上限，0 为不限 |
 | `-idle-timeout` | `30m` | 无事件多久取消运行，0 关闭 |
@@ -518,6 +518,7 @@ go build -o bin/zrcin-repair ./cmd/zrcin-repair
 | [关键机制详解](docs/02-key-mechanisms.md) | 账本事务、证据核验、通信与观测、交接恢复、离线修复 |
 | [能力模块](docs/03-capability-modules.md) | 各仓分工、逐项现状、边界与未做的能力 |
 | [会话页](docs/04-unified-console.md) | 助手回合、意图建议与确认、事件流、附件、旁路提问、导航 |
+| [评估闭环与意图并发](docs/05-eval-loop-and-intent-concurrency.md) | harness 两层循环核对、评估循环的接线与裁决去向、意图并发的数据与读数、未做的改造与待定 |
 | [工具契约与提示词](docs/prompt-and-tool-contract.md) | 工具定义与提示词的职责划分、输入输出规范、验收与反模式 |
 | [GitHub 情报](docs/gh.md) | 数据目录、查询与基线、线索账、检测规则、令牌池、审计门、通知与接口 |
 | [规则库](docs/rules.md) | 目录与种类、三层来源、热重载、远程规则源、镜像与接口 |

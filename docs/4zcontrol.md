@@ -53,4 +53,4 @@ WAF 的识别与定点暂停在 `docs/01-architecture.md` 的 WAF 段；这里�
 | 运行窗口配置 | 项目设置页「运行窗口」面板（`web/src/components/RunWindowPanel.tsx`，挂 `web/src/views/ProjectSettings.tsx`；保存走 `api.updateProject`） | `internal/api/run_window_test.go`、`web/tests/run-window.test.ts` |
 | 暂停状态字段 | 页头徽标「窗口外」与分类文案、状态横幅（`web/src/lib/project-status.ts` 读 project_actions 合同的 `state`） | 同上两条 |
 | WAF 识别与减速配置 | 项目设置页「WAF 识别」面板（`web/src/components/WafPolicyPanel.tsx`：状态码两组、挑战页特征、出站最小间隔毫秒） | `internal/api/wafwatch_test.go`、`internal/wafwatch/slowdown_test.go`、`web/tests/waf-policy-panel.test.ts` |
-| WAF 停驻与减速呈现 | 等人工卡 WAF 徽标与「风险已解除，继续派发」（`web/src/views/Access.tsx`）；恢复轮运行摘要行「出站减速中」（`web/src/components/graph/RunSummaryLine.tsx`，读 `Run.waf_slowdown`） | `internal/api/wafslowdown_test.go` |
+| WAF 停驻与减速呈现 | 等人工卡 WAF 徽标与「风险已解除，继续派发」（`web/src/components/OperatorWaitCard.tsx`）；恢复轮运行摘要行「出站减速中」（`web/src/components/graph/RunSummaryLine.tsx`，读 `Run.waf_slowdown`） | `internal/api/wafslowdown_test.go` |
