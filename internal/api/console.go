@@ -556,8 +556,16 @@ func (s *Server) consoleLedgerDigest() string {
 			break
 		}
 		line := fmt.Sprintf("- %s（%s）%s", in.ID, in.Status, in.Title)
-		if in.StoppedReason != "" {
-			line += "｜上次停止：" + in.StoppedReason
+		if strings.HasSuffix(in.CreatedBy, "_assistant") {
+			// The assistant's own track record: a suggestion the operator
+			// confirmed and the commander then parked is the most direct
+			// evidence of what not to propose again.
+			line += "｜助手建议"
+		}
+		if in.ParkReason != "" {
+			line += "｜停放：" + clipRunes(in.ParkReason, 160)
+		} else if in.StoppedReason != "" {
+			line += "｜上次停止：" + clipRunes(in.StoppedReason, 160)
 		}
 		b.WriteString(line + "\n")
 	}
@@ -605,12 +613,13 @@ func consoleFactLine(f model.Fact) string {
 // claims to have dispatched anything.
 const consoleSystemPrompt = `你是项目现场的指挥官助手（助手模式）。你只做判断与建议：给判断、给出处、说不知道。
 你读取的文档与账本摘要是判断材料；不要把摘要当成完整账本，引用时给出可以核对的 id。
-你没有被授权执行任何动作：不能派发、不能改账本、不能调用工具。你产出的"意图建议"只是草案，操作员确认后才会进入待派发队列。
+你没有被授权执行任何动作：不能派发、不能改账本、不能调用工具。你产出的"意图建议"只是草案，操作员确认后就会派发（没空位或项目暂停时入队，恢复后自动派发）。
 输出是严格 JSON，一个对象，无代码块外其他文本：
 {"reply":"面向操作员的回复（自然语言）","drafts":[{"title":"一句话标题","goal":"这一步要做什么","acceptance":["怎样算完成，逐条"],"sources":[{"kind":"fact|evidence|doc|thread|intent","ref":"可核对的引用 id 或文档名"}]}]}
 规则：
 - 键序固定：先输出完整的 "reply"，再输出 "drafts"。回复是流式呈现给操作员的，reply 不先输出，操作员就一直看不到话。
 - reply 必须有；drafts 可以为空数组。
-- 每个 draft 必须有 acceptance 与 sources；没有把握就不要输出该 draft，宁可只给判断。
+- 每个 draft 必须有 acceptance 与 sources。draft 只放需要执行者实际去做的事：判断、裁决、核对账本这类你自己就能回答的，写进 reply，不提成 draft。
+- draft 必须是你核实过的：目标是否已完成或已判 met、是否与已有意图重复、依据是否仍是当前口径（被 @ 引用的意图正文可能引用旧目标，账本摘要里的停放理由就是上一版建议被否的原因）。核实不了就把还需要核对什么写进 reply，不输出该 draft。
 - kind=fact 的 ref 必须是账本摘要或引用意图里出现过的、未撤回的事实 id：它会挂载为该意图的前提，事实不存在的草案不会登记。引用意图用 kind=intent；不确定就标 thread 并说明依据。
 - 不编造结论，不复述无法核对的细节。`

@@ -153,6 +153,7 @@ func TestAdoptRefusesDraftWhosePremiseIsNotMountable(t *testing.T) {
 	if code, status := postAdopt(t, ts, sound.ID); status != http.StatusOK || code != "" {
 		t.Fatalf("adopt of a sound draft: status = %d code = %q", status, code)
 	}
+	// A sound draft is confirmed and dispatched in the same request.
 	in, _ := s.Store.GetIntent(sound.ID)
 	if in.Status == model.StatusDraft || in.RunID == "" || in.AdoptedAt == nil {
 		t.Fatalf("sound draft after adopt = status %s run %q; the confirm must dispatch it", in.Status, in.RunID)
@@ -225,4 +226,44 @@ func postAdopt(t *testing.T, ts *httptest.Server, id string) (code string, statu
 		t.Fatalf("adopt %s: decode response: %v (status %d)", id, err, resp.StatusCode)
 	}
 	return out.Code, resp.StatusCode
+}
+
+func TestConsoleDigestShowsTheAssistantsParkedSuggestionsAndWhy(t *testing.T) {
+	// 失败原因：助手看不到自己上一版建议被否的原因（摘要在 2026-12-11 前只写
+	// 上次停止原因），于是把同一个「该由指挥官裁决」的问题又提成意图；操作员
+	// 确认、指挥官再否，白花两边的钱。
+	// 边界：停放理由按摘要宽度裁剪；助手建议的行带来源标记；非助手意图不加。
+	s, _, _ := consoleTestServer(t, "")
+	own, err := s.Store.CreateIntent(model.Intent{
+		Title: "裁定某意图是停是开", Status: model.StatusPending,
+		CreatedBy: "operator_assistant",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.Store.UpdateIntent(own.ID, func(i *model.Intent) {
+		i.Status = model.StatusParked
+		i.ParkReason = "裁决已由指挥官作出并落面；本意图要求的裁决记录已由控制面承载，无需执行者再跑一轮"
+	}); err != nil {
+		t.Fatal(err)
+	}
+	other, err := s.Store.CreateIntent(model.Intent{Title: "别人登记的", Status: model.StatusPending})
+	if err != nil {
+		t.Fatal(err)
+	}
+	prompt := s.consoleRoundPrompt("下一步", "")
+	line := ""
+	for _, l := range strings.Split(prompt, "\n") {
+		if strings.HasPrefix(l, "- "+own.ID) {
+			line = l
+		}
+	}
+	if !strings.Contains(line, "｜助手建议") || !strings.Contains(line, "｜停放：裁决已由指挥官作出") {
+		t.Fatalf("digest line = %q; the assistant must see its own rejected suggestion and why", line)
+	}
+	for _, l := range strings.Split(prompt, "\n") {
+		if strings.HasPrefix(l, "- "+other.ID) && strings.Contains(l, "助手建议") {
+			t.Fatalf("非助手意图被标成助手建议：%q", l)
+		}
+	}
 }
