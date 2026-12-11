@@ -188,3 +188,18 @@ test('深链只应用一次：轮询换来新快照也不重选，手动选择�
   assert.match(takeover![1], /appliedDeepLink\.current =/, '手动选择把去参后的键记为已应用')
   assert.match(takeover![1], /navigate\([\s\S]*?, true\)/, '写地址用 replace，不新增历史条目')
 })
+
+test('意图建议卡只承诺确认做的事：入待派发队列，不承诺派发', async () => {
+  // 复现（2026-12-11）：按钮叫「确认下发」，确认后卡片写「已确认下发」
+  // 「等待执行者认领」，但确认只把草案放进待派发队列，派不派是指挥官决策
+  // 轮的事。操作员确认了三条建议，看到有空位却没有一条开跑，以为派发坏了。
+  // 边界：按钮只写「确认」；卡片的已确认态与卡片移走后留下的一行是同一句话。
+  const source = await read('console/ConsoleView.tsx')
+
+  assert.doesNotMatch(source, /确认下发|等待执行者认领/, '文案不再承诺派发')
+  assert.match(source, /const ADOPTED_NOTE = '已入待派发队列，是否派发由指挥官决定'/, '确认后的那句话只有一份')
+  assert.match(source, /\n\s+确认\n\s+<\/button>/, '按钮只写确认')
+  assert.match(source, /意图建议 · 已确认'/, '卡片的已确认态')
+  const uses = source.match(/\{ADOPTED_NOTE\}/g) ?? []
+  assert.equal(uses.length, 2, `卡片的已确认态与卡片移走后留下的一行都用它，实际 ${uses.length}`)
+})

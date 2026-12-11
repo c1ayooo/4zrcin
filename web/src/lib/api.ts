@@ -762,7 +762,10 @@ export const api = {
 
   // ---- console assistant round (docs/04) ----
   // Adoption is the operator's confirm on a draft: the only exit from draft,
-  // recorded with the operator identity. Non-draft is 409 intent_not_draft.
+  // recorded with the operator identity. It queues the intent; dispatching it
+  // stays with the commander's round or an explicit run. Non-draft is 409
+  // intent_not_draft; a premise that is absent or withdrawn is 400
+  // fact_ref_missing / fact_ref_unusable and the draft stays a draft.
   adoptIntent: (id: string) =>
     post<{ intent: Intent }>(`${pbase()}/api/intents/${encodeURIComponent(id)}/adopt`).then((r) => r.intent),
   // Dropping is the operator's rejection of a draft: the second exit from

@@ -890,7 +890,8 @@ func (s *Server) Register(mux *http.ServeMux) {
 	// lifetime choice, not a second panel (docs/06 D147).
 	mux.HandleFunc("POST /api/directives", s.operatorDirective)
 	// The console assistant round (docs/04): one operator message, one model
-	// round, draft suggestions. Dispatch happens only via adopt, never here.
+	// round, draft suggestions. Nothing here dispatches — adopt below only moves
+	// a draft into the pending queue.
 	mux.HandleFunc("POST /api/console/messages", s.consoleMessage)
 	mux.HandleFunc("POST /api/uploads", s.uploadAttachments)
 	mux.HandleFunc("GET /api/intents", s.listIntents)

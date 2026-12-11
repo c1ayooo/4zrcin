@@ -54,6 +54,10 @@ type Selection = { kind: 'commander' } | { kind: 'exec'; runID: string } | { kin
 
 export function ConsoleView({ participantID }: { participantID?: string }) {
   const runs = usePoll(api.runs, 5000)
+// 确认只把草案放进待派发队列，派不派是指挥官决策轮的事：这句话是卡片
+// 已确认态与卡片移走后留下那一行的唯一说法。
+const ADOPTED_NOTE = '已入待派发队列，是否派发由指挥官决定'
+
   const intents = usePoll(api.intents, 5000)
   const location = useConsoleLocation()
 
@@ -644,7 +648,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
     selected.kind === 'commander' ? (
       <section className="px-5 pb-1 pt-3.5">
         <div className="text-caption text-ink-3">
-          每回合携带：项目三份文档原文、账本摘要（意图 {allIntents.length} 条，草案 {shownDrafts.length} 条待确认）、@ 引用的意图全文。
+          每回合携带：项目三份文档原文、账本摘要（意图 {allIntents.length} 条、最近的事实；草案 {shownDrafts.length} 条待确认）、@ 引用的意图全文与其事实。
         </div>
       </section>
     ) : null
@@ -774,7 +778,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
                       onDrop={() => void dropDraft(d.id)}
                     />
                   ))}
-                {adoptedFlash && <div className="mt-1 text-center text-meta text-success">已确认下发</div>}
+                {adoptedFlash && <div className="mt-1 text-center text-meta text-success">已确认，{ADOPTED_NOTE}</div>}
               </div>
             )}
           </div>
@@ -1069,7 +1073,7 @@ function DraftCard({
     <div className={`mt-2 max-w-[min(72ch,86%)] overflow-hidden rounded-[10px] border ${adopted ? 'border-success' : 'border-ai'} bg-card`}>
       <div className={`flex items-center gap-2 px-3 py-1.5 text-meta ${adopted ? 'bg-success/10' : 'bg-ai/10'}`}>
         <span className={`font-bold tracking-wide ${adopted ? 'text-success' : 'text-ai'}`}>
-          {adopted ? '意图建议 · 已确认下发' : '意图建议 · 待确认'}
+          {adopted ? '意图建议 · 已确认' : '意图建议 · 待确认'}
         </span>
         <span className="ml-auto font-mono text-meta text-ink-3">{intent.id}</span>
       </div>
@@ -1082,11 +1086,17 @@ function DraftCard({
         )}
       </div>
       {adopted ? (
-        <div className="px-3 pb-2.5 text-caption text-success">✓ 已入待派发队列，等待执行者认领{intent.adopted_by ? ` · ${intent.adopted_by}` : ''}</div>
+        <div className="flex items-center gap-1.5 px-3 pb-2.5 text-caption text-success">
+          <Check className="size-3 shrink-0" aria-hidden="true" />
+          <span>
+            {ADOPTED_NOTE}
+            {intent.adopted_by ? ` · ${intent.adopted_by}` : ''}
+          </span>
+        </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2 px-3 pb-2.5 pt-1">
           <button className="rounded-md bg-primary-solid px-3.5 py-1 text-caption font-semibold text-primary-foreground hover:opacity-90" onClick={onAdopt}>
-            确认下发
+            确认
           </button>
           <button className="rounded-md border border-[var(--border)] bg-surface-2 px-3 py-1 text-caption font-semibold text-ink-1" onClick={onRewrite}>
             改写

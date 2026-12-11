@@ -47,7 +47,7 @@ type consoleMessageRequest struct {
 }
 
 type consoleDraftSource struct {
-	Kind string `json:"kind"` // fact | evidence | doc | thread
+	Kind string `json:"kind"` // fact | evidence | doc | thread | intent
 	Ref  string `json:"ref"`
 }
 
@@ -67,8 +67,21 @@ type consoleReplySchema struct {
 	Drafts []consoleDraftSchema `json:"drafts,omitempty"`
 }
 
+// adoptIntent is the operator's confirm on a draft: it moves the draft into
+// the pending queue and nothing else — what runs is still decided by the
+// commander's round or the operator's explicit /run. A draft whose premise is
+// absent or withdrawn (written before the round checked, or retracted since)
+// is refused the same way the registration endpoint refuses it, instead of
+// reaching the queue and failing when a dispatch prepares its input.
 func (s *Server) adoptIntent(w http.ResponseWriter, r *http.Request) {
-	in, err := s.Store.AdoptIntent(r.PathValue("id"), collab.OperatorID)
+	id := r.PathValue("id")
+	if in, ok := s.Store.GetIntent(id); ok && in.Status == model.StatusDraft {
+		if _, code, message := unmountableFactRef(s.Store, in.FromFactIDs); code != "" {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": message, "code": code})
+			return
+		}
+	}
+	in, err := s.Store.AdoptIntent(id, collab.OperatorID)
 	if err != nil {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "code": "intent_not_draft"})
 		return
@@ -204,9 +217,18 @@ func (s *Server) runConsoleRound(runID string, j *runJournal, client *modelclien
 	created := make([]model.Intent, 0, len(drafts))
 	var draftIDs []string
 	for _, d := range drafts {
-		in, err := s.Store.CreateIntent(d.toIntent())
+		in := d.toIntent()
+		// A fact source mounts as a premise. One the ledger does not have can
+		// never be dispatched — the run fails while preparing its input — so the
+		// draft is refused here, as the registration endpoint refuses such an
+		// intent, and the refusal names the id in the journal.
+		if _, _, message := unmountableFactRef(s.Store, in.FromFactIDs); message != "" {
+			appendLine(map[string]any{"kind": "warning", "at": nowStamp(), "text": "草案登记失败：" + d.Title + "：" + message})
+			continue
+		}
+		in, err := s.Store.CreateIntent(in)
 		if err != nil {
-			appendLine(map[string]any{"kind": "warning", "text": "草案登记失败：" + d.Title + "：" + err.Error()})
+			appendLine(map[string]any{"kind": "warning", "at": nowStamp(), "text": "草案登记失败：" + d.Title + "：" + err.Error()})
 			continue
 		}
 		created = append(created, in)
@@ -234,8 +256,9 @@ func (s *Server) runConsoleRound(runID string, j *runJournal, client *modelclien
 }
 
 // toIntent turns a schema draft into a draft intent. Fact-kind sources mount
-// as premise facts; doc/thread sources ride in the description, because the
-// ledger's fact graph only knows facts.
+// as premise facts; every other kind (evidence, doc, thread, intent) rides in
+// the description as provenance, because the ledger's fact graph only knows
+// facts.
 func (d consoleDraftSchema) toIntent() model.Intent {
 	in := model.Intent{
 		Title:       strings.TrimSpace(d.Title),
@@ -438,7 +461,8 @@ func normalizeJSONStructure(text string) (string, bool) {
 
 // consoleRoundPrompt assembles the round input: the three project documents
 // verbatim (same source the commander uses), the ledger digest, the operator's
-// cited intents, the operator message, and the attachment block.
+// cited intents with the facts they recorded, the operator message, and the
+// attachment block.
 func (s *Server) consoleRoundPrompt(text, attBlock string) string {
 	var b strings.Builder
 	b.WriteString(s.CommanderDocs())
@@ -458,6 +482,10 @@ func (s *Server) consoleRoundPrompt(text, attBlock string) string {
 				desc = append(desc[:1500], []rune("…（截断）")...)
 			}
 			fmt.Fprintf(&b, "\n### @%s（%s）%s\n%s\n", in.ID, in.Status, in.Title, string(desc))
+			// The facts a cited intent recorded are the citable part of "build
+			// on that": they ride in full whether or not they are still among
+			// the digest's newest.
+			writeConsoleFacts(&b, s.Store.ListFacts(in.ID, 0), consoleCitedFacts)
 		}
 		if len(missing) > 0 {
 			fmt.Fprintf(&b, "\n以下引用在账本中不存在：%s。不要把它们当作已核实的意图使用。\n", strings.Join(missing, "、"))
@@ -493,17 +521,30 @@ func citedIntentIDs(text string, max int) []string {
 	return ids
 }
 
-// consoleLedgerDigest is a bounded view of the ledger: intents with status and
-// stopped reasons, newest first. It is a summary for orientation, never a
-// substitute for the ledger itself — the assistant cites ids, the console
-// resolves them from the real endpoints.
+// The ledger digest lists the newest rows of each kind; a larger ledger is
+// counted, not listed.
+const (
+	consoleDigestIntents = 50
+	consoleDigestFacts   = 100
+	consoleCitedFacts    = 20
+)
+
+// consoleFactTitleRunes bounds one fact title in the digest.
+const consoleFactTitleRunes = 120
+
+// consoleLedgerDigest is a bounded view of the ledger, newest first: intents
+// with status and stop reasons, then facts with kind, title and the intent
+// that recorded them. It is a summary for orientation, never a substitute for
+// the ledger itself — the assistant cites ids, the console resolves them from
+// the real endpoints. Facts are listed because they are what a draft mounts:
+// given intents alone, the assistant cited intent ids as fact sources.
 func (s *Server) consoleLedgerDigest() string {
-	intents := s.Store.ListIntents()
-	const maxListed = 50
 	var b strings.Builder
+	intents := s.Store.ListIntents()
+	b.WriteString("### 意图\n")
 	for i, in := range intents {
-		if i >= maxListed {
-			fmt.Fprintf(&b, "…（其余 %d 条意图略）\n", len(intents)-maxListed)
+		if i >= consoleDigestIntents {
+			fmt.Fprintf(&b, "…（其余 %d 条意图略）\n", len(intents)-consoleDigestIntents)
 			break
 		}
 		line := fmt.Sprintf("- %s（%s）%s", in.ID, in.Status, in.Title)
@@ -515,7 +556,40 @@ func (s *Server) consoleLedgerDigest() string {
 	if len(intents) == 0 {
 		b.WriteString("（账本还没有意图）\n")
 	}
+	b.WriteString("### 事实\n")
+	facts := s.Store.ListFacts("", 0)
+	if len(facts) == 0 {
+		b.WriteString("（账本还没有事实）\n")
+	}
+	writeConsoleFacts(&b, facts, consoleDigestFacts)
 	return b.String()
+}
+
+// writeConsoleFacts lists facts newest first, at most max of them, and counts
+// the rest.
+func writeConsoleFacts(b *strings.Builder, facts []model.Fact, max int) {
+	for i, f := range facts {
+		if i >= max {
+			fmt.Fprintf(b, "…（其余 %d 条事实略）\n", len(facts)-max)
+			return
+		}
+		b.WriteString(consoleFactLine(f) + "\n")
+	}
+}
+
+// consoleFactLine is one fact as the assistant may cite it. A withdrawn fact
+// stays listed and marked: knowing an observation was retracted is judgment
+// material, while mounting it is refused.
+func consoleFactLine(f model.Fact) string {
+	kind := f.Kind
+	if f.Withdrawn() {
+		kind += "，已撤回"
+	}
+	line := fmt.Sprintf("- %s（%s）%s", f.ID, kind, clipRunes(f.Title, consoleFactTitleRunes))
+	if f.IntentID != "" {
+		line += "｜来自 " + f.IntentID
+	}
+	return line
 }
 
 // consoleSystemPrompt is the assistant-mode contract: a staff officer, not a
@@ -525,10 +599,10 @@ const consoleSystemPrompt = `你是项目现场的指挥官助手（助手模式
 你读取的文档与账本摘要是判断材料；不要把摘要当成完整账本，引用时给出可以核对的 id。
 你没有被授权执行任何动作：不能派发、不能改账本、不能调用工具。你产出的"意图建议"只是草案，操作员确认后才会进入待派发队列。
 输出是严格 JSON，一个对象，无代码块外其他文本：
-{"reply":"面向操作员的回复（自然语言）","drafts":[{"title":"一句话标题","goal":"这一步要做什么","acceptance":["怎样算完成，逐条"],"sources":[{"kind":"fact|evidence|doc|thread","ref":"可核对的引用 id 或文档名"}]}]}
+{"reply":"面向操作员的回复（自然语言）","drafts":[{"title":"一句话标题","goal":"这一步要做什么","acceptance":["怎样算完成，逐条"],"sources":[{"kind":"fact|evidence|doc|thread|intent","ref":"可核对的引用 id 或文档名"}]}]}
 规则：
 - 键序固定：先输出完整的 "reply"，再输出 "drafts"。回复是流式呈现给操作员的，reply 不先输出，操作员就一直看不到话。
 - reply 必须有；drafts 可以为空数组。
 - 每个 draft 必须有 acceptance 与 sources；没有把握就不要输出该 draft，宁可只给判断。
-- kind=fact 的 ref 必须来自账本摘要里出现过的意图或事实 id；不确定就标 thread 并说明依据。
+- kind=fact 的 ref 必须是账本摘要或引用意图里出现过的、未撤回的事实 id：它会挂载为该意图的前提，事实不存在的草案不会登记。引用意图用 kind=intent；不确定就标 thread 并说明依据。
 - 不编造结论，不复述无法核对的细节。`

@@ -31,6 +31,14 @@ import (
 
 func consoleTestServer(t *testing.T, modelReply string) (*Server, *httptest.Server, string) {
 	t.Helper()
+	return consoleTestServerFunc(t, func() string { return modelReply })
+}
+
+// consoleTestServerFunc is consoleTestServer with the reply evaluated when the
+// model is called, so a test can seed the ledger first and put the ids in the
+// reply.
+func consoleTestServerFunc(t *testing.T, modelReply func() string) (*Server, *httptest.Server, string) {
+	t.Helper()
 	dataDir := t.TempDir()
 	st, err := store.Open(filepath.Join(t.TempDir(), "ledger.sqlite"))
 	if err != nil {
@@ -43,7 +51,7 @@ func consoleTestServer(t *testing.T, modelReply string) (*Server, *httptest.Serv
 	modelSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		flusher := w.(http.Flusher)
-		runes := []rune(modelReply)
+		runes := []rune(modelReply())
 		const chunks = 3
 		size := (len(runes) + chunks - 1) / chunks
 		for start := 0; start < len(runes); start += size {
