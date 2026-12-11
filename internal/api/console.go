@@ -67,9 +67,8 @@ type consoleReplySchema struct {
 	Drafts []consoleDraftSchema `json:"drafts,omitempty"`
 }
 
-// adoptIntent is the operator's confirm on a draft: it moves the draft into
-// the pending queue and nothing else — what runs is still decided by the
-// commander's round or the operator's explicit /run. A draft whose premise is
+// adoptIntent is the operator's confirm on a draft, and that confirm is a
+// dispatch: the intent is queued and started in the same request. A draft whose premise is
 // absent or withdrawn (written before the round checked, or retracted since)
 // is refused the same way the registration endpoint refuses it, instead of
 // reaching the queue and failing when a dispatch prepares its input.
@@ -86,7 +85,16 @@ func (s *Server) adoptIntent(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "code": "intent_not_draft"})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"intent": in})
+	// The confirm is the operator's dispatch decision — the same act as pressing
+	// run — so it starts now instead of waiting for a commander round. A refused
+	// start (no slot, project paused) leaves the confirmed intent queued; the
+	// scheduler runs it when the refusal lifts.
+	runID, startErr := s.StartRun(id)
+	if startErr != nil {
+		writeJSON(w, http.StatusOK, map[string]any{"intent": in, "dispatched": false, "reason": startErr.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"intent": in, "dispatched": true, "run_id": runID})
 }
 
 // dropIntent is the operator's rejection of a suggestion: the second exit from

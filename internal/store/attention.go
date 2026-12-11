@@ -127,7 +127,9 @@ func (s *Store) CommanderAttentionAt(at time.Time) AttentionBatch {
 					detail += "。失败原因：" + reason
 				}
 				add("intent:"+in.ID, c, "unowned_result", detail, in.ID)
-			} else if in.Status == model.StatusPending && in.StoppedBy == "" && in.StoppedReason == "" && in.Wait == nil {
+			} else if in.Status == model.StatusPending && in.StoppedBy == "" && in.StoppedReason == "" && in.Wait == nil && in.AdoptedBy == "" {
+				// A confirmed suggestion is already dispatched or queued for a
+				// slot: there is no dispatch decision left for a round to make.
 				add("intent:"+in.ID, c, "unowned_work", "待推进意图没有局部承接者", in.ID)
 			} else {
 				out.Local++

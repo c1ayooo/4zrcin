@@ -243,7 +243,7 @@
 - `[已确认]` **GitHub 线索登记为连接**（`views/GitHub.tsx`）：候选解析结果只在确认弹窗里显示地址与认证摘要，不渲染凭据；操作员选项目、经 `useConfirm` 明确确认后，才用所选项目的 `/p/<id>/api/ops/connections` 登记，线索不会自动落地（`web/tests/api.test.ts`）。
 - `[已确认]` **GitHub 检测规则编辑**（`views/GitHub.tsx`，2026-12-10）：规则面板与查询/线索同构——`Panel` + 网格行（启用开关、名称/ID、类别、级别、正则、编辑/删除），`SearchField` 按 ID/名称/正则过滤，`builtin_changed` 用 `Callout tone="warning"` 提示并可同步新增；编辑弹窗为 `max-w-2xl`，正则用等宽 `Textarea`，下半区是样本试跑（命中只显示行号与原值片段，不写文件）。删除规则与「恢复内置」都走 `useConfirm({destructive:true})`。
 - `[已确认]` **反馈**：操作结果用 `Callout`（tone 语义见 §6）；按钮忙碌用 `Button` 的 `loading`/`loadingLabel`，按钮外的局部忙碌用 `Spinner`/`motion-safe:animate-spin`；实时状态点用 `StatusIndicator`/pulse。
-- `[已确认]` **动作与回执文案只承诺代码实际做的事**（2026-12-11）：按钮写动作名，回执写这个动作的结果和下一步归谁，不写之后可能发生的动作。会话页意图建议卡的确认只把草案放进待派发队列：按钮是「确认」，回执是「已入待派发队列，是否派发由指挥官决定」——曾写「确认下发 / 已确认下发 / 等待执行者认领」，操作员确认后见有空位却没有一条开跑，误判为派发故障（`web/src/console/ConsoleView.tsx` 的 `ADOPTED_NOTE`；回归测试 `web/tests/console-wiring.test.ts`）。
+- `[已确认]` **动作与回执文案只承诺代码实际做的事**（2026-12-11）：按钮写动作名，回执写这个动作的结果和下一步归谁，不写之后可能发生的动作。会话页意图建议卡的确认就是派发：按钮是「确认并派发」，回执按服务器的结果分两种——「已确认，已派发」或「已确认，暂未起跑：原因」——曾写「确认下发 / 已确认下发 / 等待执行者认领」，操作员确认后见有空位却没有一条开跑（实测还等了两分钟），误判为派发故障（`web/src/console/ConsoleView.tsx` 的 `ADOPTED_DISPATCHED` / `ADOPTED_QUEUED`；回归测试 `web/tests/console-wiring.test.ts`）。
 - `[已确认]` **危险操作**：全局确认 `useConfirm({ destructive: true })`（如删除项目 `DeleteProjectDialog` 外的一切确认）；破坏性按钮 `Button variant="destructive"`；待执行的危险操作进度条用 `.zrcin-progress-indeterminate`（全站唯一 keyframe，`app.css:590-597`）。
 
 ## 8. 加载、空数据、错误、成功、禁用和无权限状态

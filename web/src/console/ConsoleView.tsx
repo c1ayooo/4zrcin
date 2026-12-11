@@ -54,9 +54,10 @@ import { SubagentsCard } from './SubagentsCard'
 
 type Selection = { kind: 'commander' } | { kind: 'exec'; runID: string } | { kind: 'intent'; intentID: string }
 
-// 确认只把草案放进待派发队列，派不派是指挥官决策轮的事：这句话是卡片
-// 已确认态与卡片移走后留下那一行的唯一说法。
-const ADOPTED_NOTE = '已入待派发队列，是否派发由指挥官决定'
+// 确认就是操作员的派发决定：有空位直接起跑；没空位或项目暂停时入队，
+// 恢复后由调度器自动起跑。这两句是卡片已确认态与卡片移走后那一行的唯一说法。
+const ADOPTED_DISPATCHED = '已确认，已派发'
+const ADOPTED_QUEUED = '已确认，暂未起跑：'
 
 export function ConsoleView({ participantID }: { participantID?: string }) {
   const runs = usePoll(api.runs, 5000)
@@ -67,6 +68,8 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
   // 窄容器（<@3xl）下会话列表是 disclosure：默认收起，点开看列表，选中即收。
   const [listOpen, setListOpen] = useState(false)
   const [adoptedFlash, setAdoptedFlash] = useState<string>('')
+  // 确认后的回执：已派发，或没起跑的原因（并发已满、项目暂停）。
+  const [adoptedNote, setAdoptedNote] = useState('')
   // 刚回答过人工请求的意图：卡片撤下后留一行回执，换会话即清。
   const [answeredWait, setAnsweredWait] = useState('')
   const [roundEvents, setRoundEvents] = useState<Record<string, Event[]>>({})
@@ -283,9 +286,12 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
 
   const adoptDraft = async (id: string) => {
     try {
-      await api.adoptIntent(id)
+      const out = await api.adoptIntent(id)
       setAdoptedFlash(id)
+      setAdoptedNote(out.dispatched ? ADOPTED_DISPATCHED : `${ADOPTED_QUEUED}${out.reason ?? ''}`)
       await Promise.all([intents.reload(), runs.reload()])
+      // 派发了就跟着看这轮执行，不让操作员再找一遍。
+      if (out.dispatched && out.run_id) selectSession({ kind: 'exec', runID: out.run_id })
     } catch (e) {
       setComposerError(e instanceof ApiError ? e.message : '采用失败')
     }
@@ -790,6 +796,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
                       key={d.id}
                       intent={d}
                       adopted={adoptedFlash === d.id}
+                      note={adoptedNote}
                       onAdopt={() => adoptDraft(d.id)}
                       onRewrite={() => {
                         setText(`${d.title}\n${d.description ?? ''}`.trim())
@@ -797,7 +804,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
                       onDrop={() => void dropDraft(d.id)}
                     />
                   ))}
-                {adoptedFlash && <div className="mt-1 text-center text-meta text-success">已确认，{ADOPTED_NOTE}</div>}
+                {adoptedFlash && <div className="mt-1 text-center text-meta text-success">{adoptedNote}</div>}
               </div>
             )}
           </div>
@@ -1079,12 +1086,15 @@ function ToolBlock({ call, result }: { call: Event; result?: Event }) {
 function DraftCard({
   intent,
   adopted,
+  note,
   onAdopt,
   onRewrite,
   onDrop,
 }: {
   intent: Intent
   adopted: boolean
+  /** 确认后的回执：已派发，或没起跑的原因。 */
+  note: string
   onAdopt: () => void
   onRewrite: () => void
   onDrop: () => void
@@ -1109,14 +1119,14 @@ function DraftCard({
         <div className="flex items-center gap-1.5 px-3 pb-2.5 text-caption text-success">
           <Check className="size-3 shrink-0" aria-hidden="true" />
           <span>
-            {ADOPTED_NOTE}
+            {note}
             {intent.adopted_by ? ` · ${intent.adopted_by}` : ''}
           </span>
         </div>
       ) : (
         <div className="flex flex-wrap items-center gap-2 px-3 pb-2.5 pt-1">
           <button className="rounded-md bg-primary-solid px-3.5 py-1 text-caption font-semibold text-primary-foreground hover:opacity-90" onClick={onAdopt}>
-            确认
+            确认并派发
           </button>
           <button className="rounded-md border border-[var(--border)] bg-surface-2 px-3 py-1 text-caption font-semibold text-ink-1" onClick={onRewrite}>
             改写

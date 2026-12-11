@@ -123,8 +123,9 @@ func (s *Server) hasCapacity() bool {
 	return s.Lifecycle.HasCapacity()
 }
 
-// pump resumes paused intents and wakes intents whose condition is
-// satisfied or whose deadline has passed. It is safe to call from many places:
+// pump resumes paused intents, starts confirmed suggestions that are waiting
+// for a slot, and wakes intents whose condition is satisfied or whose deadline
+// has passed. It is safe to call from many places:
 // StartRun's claim and the MaxRuns check make a second scheduler a no-op.
 //
 // Both loops skip a stopped direction (stop fields set), one with an in-process
@@ -147,6 +148,22 @@ func (s *Server) pump() {
 		}
 		if err := s.continuePaused(in); err != nil {
 			log.Printf("scheduler: 恢复暂停中断的意图 %s 没起来：%v", in.ID, err)
+		}
+	}
+	// A confirmed suggestion carries its own dispatch decision (AdoptedBy): the
+	// scheduler starts it as soon as a slot is free, like resuming a paused
+	// direction. An intent nobody confirmed is not started here — registration
+	// alone is not a dispatch decision.
+	for _, in := range s.Store.ListIntents() {
+		if in.Status != model.StatusPending || in.AdoptedBy == "" || in.StoppedBy != "" || in.StoppedReason != "" ||
+			in.Wait != nil || s.intentReserved(in.ID) || in.HandoffOperation != "" {
+			continue
+		}
+		if !s.hasCapacity() {
+			return
+		}
+		if _, err := s.StartRun(in.ID); err != nil {
+			log.Printf("scheduler: 已确认的意图 %s 没起来：%v", in.ID, err)
 		}
 	}
 	for _, in := range s.Store.ListIntents() {

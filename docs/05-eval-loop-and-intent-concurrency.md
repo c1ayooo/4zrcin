@@ -97,7 +97,7 @@ history 回灌有测试：`TestRunWithEvalRunsWhileEvaluatorAsksToContinue` 断�
 - **并发上限在派发时读取，实例默认值可在线调整。** `maxRunsLimit`（`internal/api/api.go:1774`）每次调用现读，顺序是项目 manifest 的 `max_runs`、实例默认值、启动参数。实例默认值与 `max_workers` 存在 `settings.Runtime` 的 `max_runs`/`max_workers`（指针，nil 继承启动参数，0 = 不限），经 `/api/runtime-settings` 的 PUT 落盘后即时生效：hub 把它们包成 `Server` 的 `InstanceMaxRuns`/`InstanceMaxWorkers` 回调（`cmd/zrcin/hub.go:605`），派发时读，不需要重启。设置页「意图并发」面板两项留空表示继承。
 - **并发余量进轮次提示词。** hub 把 `Lifecycle.ProjectCapacity` 接到 runner 的 `Capacity` 回调（`cmd/zrcin/hub.go:876`），每轮读一次（`internal/decider/runner.go:1539`）；`CommanderRoundPrompt` 的「本轮」段末尾输出 `并发：上限 X，在跑 Y，空闲 Z`（`internal/decider/decider.go:206`）。上限 0 写「不限」，回调没接时不出这一行。数字是现场事实，不新增派满规则。
 - **调度是一个项目一个指挥官会话，一轮做一次决定。** 唤醒合并去抖，静默 3 秒，最长 15 秒（`internal/decider/runner.go:1294`）。心跳 5 分钟（`internal/decider/runner.go:224`），只在有未读变化，或运行中的意图出现新的失败、静默时才起轮（`:1181` 是 `heartbeatWorthwhile` 的判断）。
-- **普通的 pending 意图没有自动派发。** `pump()`（`internal/api/collab.go:134`）只自动恢复两类：被暂停或重启中断的，和等待条件已满足的。其余要等指挥官或操作员显式调 `/run`。控制台助手建议经操作员确认的意图也走这一条：确认只入队（[会话页](04-unified-console.md) §2）。
+- **普通的 pending 意图没有自动派发。** `pump()`（`internal/api/collab.go:134`）自动恢复被暂停或重启中断的、等待条件已满足的，以及操作员确认过、当时没空位的建议；其余要等指挥官或操作员显式调 `/run`。控制台助手建议经操作员确认即派发（[会话页](04-unified-console.md) §2）。
 - **单条意图内部可以并行。** 执行者和指挥官都能用 harness 原生 `subagent` 派生子会话（`docs/01-architecture.md:137`）。子会话用量计入所属 run，不占 `max_runs`。
 
 ### 3.2 数据
@@ -146,7 +146,7 @@ history 回灌有测试：`TestRunWithEvalRunsWhileEvaluatorAsksToContinue` 断�
 
 - 不在 4zrcin 里另写一个评估器。
 - 不引入数值化的残差或增益公式。两者都是用规则替换模型判断（`AGENTS.md` §1）。
-- 不做自动派发普通 pending 意图的调度器。那等于让登记变成执行授权（`AGENTS.md` §1）。
+- 不做自动派发普通 pending 意图的调度器。那等于让登记变成执行授权（`AGENTS.md` §1）；只有操作员确认过的建议例外，确认本身就是操作员的派发决定。
 - 不给指挥官设派满配额的规则。
 - 不因裁判未通过而拦截判完成或改意图状态（`AGENTS.md` §2）。
 

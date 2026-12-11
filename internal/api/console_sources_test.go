@@ -154,8 +154,8 @@ func TestAdoptRefusesDraftWhosePremiseIsNotMountable(t *testing.T) {
 		t.Fatalf("adopt of a sound draft: status = %d code = %q", status, code)
 	}
 	in, _ := s.Store.GetIntent(sound.ID)
-	if in.Status != model.StatusPending {
-		t.Fatalf("sound draft status = %s, want pending", in.Status)
+	if in.Status == model.StatusDraft || in.RunID == "" || in.AdoptedAt == nil {
+		t.Fatalf("sound draft after adopt = status %s run %q; the confirm must dispatch it", in.Status, in.RunID)
 	}
 }
 

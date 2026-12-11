@@ -761,13 +761,17 @@ export const api = {
     post<DirectiveResponse>(`${pbase()}/api/directives`, body),
 
   // ---- console assistant round (docs/04) ----
-  // Adoption is the operator's confirm on a draft: the only exit from draft,
-  // recorded with the operator identity. It queues the intent; dispatching it
-  // stays with the commander's round or an explicit run. Non-draft is 409
+  // Adoption is the operator's confirm on a draft — the operator's dispatch
+  // decision, so the server starts the intent in the same request
+  // (`dispatched` + `run_id`). A refused start (no slot, project paused)
+  // answers `dispatched: false` with the reason and leaves the intent queued;
+  // the scheduler runs it when the refusal lifts. Non-draft is 409
   // intent_not_draft; a premise that is absent or withdrawn is 400
   // fact_ref_missing / fact_ref_unusable and the draft stays a draft.
   adoptIntent: (id: string) =>
-    post<{ intent: Intent }>(`${pbase()}/api/intents/${encodeURIComponent(id)}/adopt`).then((r) => r.intent),
+    post<{ intent: Intent; dispatched?: boolean; run_id?: string; reason?: string }>(
+      `${pbase()}/api/intents/${encodeURIComponent(id)}/adopt`,
+    ),
   // Dropping is the operator's rejection of a draft: the second exit from
   // draft, a ledger state (dropped) so a reload cannot resurrect it.
   dropIntent: (id: string) =>

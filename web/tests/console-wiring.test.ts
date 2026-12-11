@@ -189,17 +189,20 @@ test('深链只应用一次：轮询换来新快照也不重选，手动选择�
   assert.match(takeover![1], /navigate\([\s\S]*?, true\)/, '写地址用 replace，不新增历史条目')
 })
 
-test('意图建议卡只承诺确认做的事：入待派发队列，不承诺派发', async () => {
-  // 复现（2026-12-11）：按钮叫「确认下发」，确认后卡片写「已确认下发」
-  // 「等待执行者认领」，但确认只把草案放进待派发队列，派不派是指挥官决策
-  // 轮的事。操作员确认了三条建议，看到有空位却没有一条开跑，以为派发坏了。
-  // 边界：按钮只写「确认」；卡片的已确认态与卡片移走后留下的一行是同一句话。
+test('意图建议卡只承诺确认做的事：确认即派发，起不来才入队', async () => {
+  // 复现（2026-12-11）：按钮曾叫「确认下发」，确认后写「已确认下发 / 等待
+  // 执行者认领」，但确认只把草案放进待派发队列，派不派是指挥官决策轮的
+  // 事。操作员确认三条、看着空位却没一条开跑（实测还等了 2 分钟），以为
+  // 派发坏了。现在确认就是派发决定：服务器在同一个请求里起跑，回执如实
+  // 说「已派发」或「暂未起跑：原因」。
   const source = await read('console/ConsoleView.tsx')
 
-  assert.doesNotMatch(source, /确认下发|等待执行者认领/, '文案不再承诺派发')
-  assert.match(source, /const ADOPTED_NOTE = '已入待派发队列，是否派发由指挥官决定'/, '确认后的那句话只有一份')
-  assert.match(source, /\n\s+确认\n\s+<\/button>/, '按钮只写确认')
+  assert.doesNotMatch(source, /确认下发|等待执行者认领|是否派发由指挥官决定/, '文案不再把派发推给指挥官')
+  assert.match(source, /const ADOPTED_DISPATCHED = '已确认，已派发'/, '派发回执只有一份')
+  assert.match(source, /const ADOPTED_QUEUED = '已确认，暂未起跑：'/, '排队回执只有一份')
+  assert.match(source, /out\.dispatched \? ADOPTED_DISPATCHED : `\$\{ADOPTED_QUEUED\}\$\{out\.reason \?\? ''\}`/, '回执按服务器的派发结果分两种')
+  assert.match(source, /if \(out\.dispatched && out\.run_id\) selectSession\(\{ kind: 'exec', runID: out\.run_id \}\)/, '派发后跟着看这轮执行')
+  assert.match(source, /\n\s+确认并派发\n\s+<\/button>/, '按钮写明确认即派发')
   assert.match(source, /意图建议 · 已确认'/, '卡片的已确认态')
-  const uses = source.match(/\{ADOPTED_NOTE\}/g) ?? []
-  assert.equal(uses.length, 2, `卡片的已确认态与卡片移走后留下的一行都用它，实际 ${uses.length}`)
+  assert.match(source, /<DraftCard[\s\S]{0,220}note=\{adoptedNote\}/, '卡片与卡片移走后那一行用同一份回执')
 })
