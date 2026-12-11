@@ -5,6 +5,7 @@ import { Badge, Button } from '@cyber/ui'
 import { api } from '@/lib/api'
 import { fmtAgo, fmtTime } from '@/lib/format'
 import { GuardrailCard } from '@/components/GuardrailCard'
+import { AuthorizationAnswer } from '@/components/AuthorizationAnswer'
 import type { OperatorInbox } from '@/lib/types'
 
 /** The three headings the card keeps. acceptance and warnings share the third
@@ -67,20 +68,6 @@ export function OperatorInboxCard({
     try {
       await api.requestOperatorDetails(id)
       setNotice('已请求指挥官补齐明细；它会在下一轮写入，不会自动执行动作。')
-      onChanged()
-    } catch (e) {
-      setNotice(e instanceof Error ? e.message : String(e))
-    } finally {
-      setBusy('')
-    }
-  }
-
-  async function resolve(id: string) {
-    setBusy(`resolve:${id}`)
-    setNotice('')
-    try {
-      await api.resolveOperatorRequest(id, '操作员已处理')
-      setNotice('请求已处理；指挥官会收到这条决定的消息并继续推进其他方向，不需要重启项目或等待心跳。')
       onChanged()
     } catch (e) {
       setNotice(e instanceof Error ? e.message : String(e))
@@ -189,14 +176,13 @@ export function OperatorInboxCard({
                 {req.detail_requested ? '已请求明细' : busy === `details:${req.id}` ? '请求中…' : '让指挥官列明细'}
               </Button>
             )}
-            <Button
-              size="xs"
-              variant="ghost"
-              disabled={busy !== ''}
-              onClick={() => void resolve(req.id)}
-            >
-              {busy === `resolve:${req.id}` ? '处理中…' : '标记已处理'}
-            </Button>
+            {/* The request asks for a decision: the answer is written here and
+                reaches the commander verbatim. */}
+            <AuthorizationAnswer
+              inline
+              request={req}
+              onResolved={() => { setNotice('已提交处理说明；指挥官会收到它并继续推进。'); onChanged() }}
+            />
           </div>
         </div>
       )

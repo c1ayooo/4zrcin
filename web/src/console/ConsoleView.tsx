@@ -7,6 +7,7 @@ import { useSessionState } from '@/lib/session-state'
 import { MiniMarkdown } from '@/components/MiniMarkdown'
 import { Page } from '@/components/Page'
 import { WorkspaceSidebar } from '@/components/WorkspaceSidebar'
+import { OperatorWaitCard } from '@/components/OperatorWaitCard'
 import { summarizeIntentFacts, type IntentFactsSummary } from '@/lib/intent-detail'
 import { shortAddress } from '@/lib/ioa'
 import type { ConsoleAttachment, Event, Intent } from '@/lib/types'
@@ -23,6 +24,7 @@ import {
   hhmm,
   intentProvenanceLine,
   groupOfIntent,
+  operatorWaitOf,
   runDuration,
   runForSession,
   toolCallSummary,
@@ -52,12 +54,12 @@ import { SubagentsCard } from './SubagentsCard'
 
 type Selection = { kind: 'commander' } | { kind: 'exec'; runID: string } | { kind: 'intent'; intentID: string }
 
-export function ConsoleView({ participantID }: { participantID?: string }) {
-  const runs = usePoll(api.runs, 5000)
 // 确认只把草案放进待派发队列，派不派是指挥官决策轮的事：这句话是卡片
 // 已确认态与卡片移走后留下那一行的唯一说法。
 const ADOPTED_NOTE = '已入待派发队列，是否派发由指挥官决定'
 
+export function ConsoleView({ participantID }: { participantID?: string }) {
+  const runs = usePoll(api.runs, 5000)
   const intents = usePoll(api.intents, 5000)
   const location = useConsoleLocation()
 
@@ -65,6 +67,8 @@ const ADOPTED_NOTE = '已入待派发队列，是否派发由指挥官决定'
   // 窄容器（<@3xl）下会话列表是 disclosure：默认收起，点开看列表，选中即收。
   const [listOpen, setListOpen] = useState(false)
   const [adoptedFlash, setAdoptedFlash] = useState<string>('')
+  // 刚回答过人工请求的意图：卡片撤下后留一行回执，换会话即清。
+  const [answeredWait, setAnsweredWait] = useState('')
   const [roundEvents, setRoundEvents] = useState<Record<string, Event[]>>({})
 
   const allRuns = runs.data ?? []
@@ -135,6 +139,8 @@ const ADOPTED_NOTE = '已入待派发队列，是否派发由指挥官决定'
   const selectedRun = selected.kind === 'exec' ? findRun(allRuns, selected.runID) : undefined
   const selectedIntent =
     selected.kind === 'exec' && selectedRun?.intent_id ? findIntent(allIntents, selectedRun.intent_id) : undefined
+  // 等人工：回执未交时这个执行会话还是一个待回答的问题，回答就放在会话里。
+  const operatorWait = selectedIntent ? operatorWaitOf(selectedIntent) : undefined
   // 意图选中态：没有执行会话的意图，右栏只读展示。
   const sessionlessIntent = selected.kind === 'intent' ? findIntent(allIntents, selected.intentID) : undefined
 
@@ -425,6 +431,7 @@ const ADOPTED_NOTE = '已入待派发队列，是否派发由指挥官决定'
   const selectSession = (next: Selection) => {
     setSelected(next)
     setListOpen(false)
+    setAnsweredWait('')
     const rest = new URLSearchParams(location.search)
     let dropped = false
     for (const key of ['run', 'session', 'intent', 'participant']) {
@@ -616,6 +623,18 @@ const ADOPTED_NOTE = '已入待派发队列，是否派发由指挥官决定'
             </div>
           )}
         </div>
+        {/* The inbox row and the unread alert both open this session, so the
+            answer sits here too: a direction held on the operator is answered
+            where its work can be read. */}
+        {operatorWait && (
+          <OperatorWaitCard
+            item={{ intent_id: selectedIntent.id, title: selectedIntent.title, status: selectedIntent.status, request: operatorWait }}
+            onComplete={() => { setAnsweredWait(selectedIntent.id); void intents.reload(); void runs.reload() }}
+          />
+        )}
+        {!operatorWait && answeredWait === selectedIntent.id && (
+          <p className="px-1 text-caption text-success" role="status">人工回执已提交，等待原意图恢复</p>
+        )}
         {/* Subagent instances live in the registry only while the run is
             going; after it ends the card would just occupy the space above
             the conclusion saying nothing is running. */}
@@ -862,6 +881,7 @@ function Chip({ children }: { children: ReactNode }) {
 function StatusDot({ group }: { group: GroupKey }) {
   const cls: Record<GroupKey, string> = {
     running: 'bg-success motion-safe:animate-pulse',
+    operator: 'bg-warning',
     waiting: 'bg-warning',
     pending: 'bg-ink-3 opacity-50',
     draft: 'bg-ai',

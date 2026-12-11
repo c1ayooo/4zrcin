@@ -38,7 +38,7 @@ test('updateProject accepts waf_policy beside the other settings', async () => {
 // badge and the wording), so no new API exists to wire.
 test('the wait card continues a WAF stop through the existing endpoint', async () => {
   const { readFileSync } = await import('node:fs')
-  const source = readFileSync(new URL('../src/views/Access.tsx', import.meta.url), 'utf8')
+  const source = readFileSync(new URL('../src/components/OperatorWaitCard.tsx', import.meta.url), 'utf8')
   assert.match(source, /api\.completeOperator\(item\.intent_id, item\.request\.id, response, skipping \? 'unavailable' : 'completed'\)/)
   assert.match(source, /wafReasonLabel\(item\.request\.reason\)/)
   assert.match(source, /风险已解除，继续派发/)

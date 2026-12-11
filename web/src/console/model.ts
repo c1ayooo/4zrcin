@@ -1,4 +1,4 @@
-import type { Event, Intent, Run } from '../lib/types'
+import type { Event, Intent, OperatorRequest, Run } from '../lib/types'
 import { parsePeerDelivery } from '../lib/ioa.ts'
 import type { IntentFactRow } from '../lib/intent-detail.ts'
 
@@ -6,12 +6,13 @@ import type { IntentFactRow } from '../lib/intent-detail.ts'
 // session list. The ledger endpoints stay the only truth; nothing here copies
 // fields the server did not send.
 
-export type GroupKey = 'running' | 'waiting' | 'pending' | 'draft' | 'dropped' | 'stopped' | 'done' | 'parked'
+export type GroupKey = 'running' | 'operator' | 'waiting' | 'pending' | 'draft' | 'dropped' | 'stopped' | 'done' | 'parked'
 
-export const GROUP_ORDER: GroupKey[] = ['running', 'waiting', 'pending', 'draft', 'dropped', 'stopped', 'done', 'parked']
+export const GROUP_ORDER: GroupKey[] = ['running', 'operator', 'waiting', 'pending', 'draft', 'dropped', 'stopped', 'done', 'parked']
 
 export const GROUP_LABEL: Record<GroupKey, string> = {
   running: '运行中',
+  operator: '等你操作',
   waiting: '等待结果',
   pending: '待派发',
   draft: '意图建议（待确认）',
@@ -46,13 +47,21 @@ const isExecRun = (r: Run) => !r.purpose || r.purpose === ''
 const isIntentStopped = (i: Intent) =>
   i.status === 'pending' && !!(i.stopped_by || i.stopped_reason)
 
+/** The operator wait a direction is still held on, if any: an answered wait
+ *  (completed_at set) is no longer a question, and a wait on children or a
+ *  deadline waits on the ledger, not on a person. */
+export function operatorWaitOf(intent: Intent): OperatorRequest['request'] | undefined {
+  if (intent.status !== 'waiting' || !intent.wait?.operator || intent.wait.operator.completed_at) return undefined
+  return intent.wait.operator
+}
+
 /** ProjectState's groupOf, reduced to the console's left column (docs/04 §4). */
 export function groupOfIntent(intent: Intent): GroupKey {
   switch (intent.status) {
     case 'running':
       return 'running'
     case 'waiting':
-      return 'waiting'
+      return operatorWaitOf(intent) ? 'operator' : 'waiting'
     case 'draft':
       return 'draft'
     case 'dropped':
