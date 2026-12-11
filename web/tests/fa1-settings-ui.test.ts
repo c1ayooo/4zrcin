@@ -69,7 +69,10 @@ async function mountSettings(saved: Record<string, unknown> = {}, egress: Record
   api.settings = async () => settings
   api.llmRoute = async () => route
   api.projectIndex = async () => ({ projects: [] })
-  api.runtimeSettings = async () => ({ auxiliary_concurrency: 1, max_auxiliary_concurrency: 8 })
+  api.runtimeSettings = async () => ({
+    auxiliary_concurrency: 1, max_auxiliary_concurrency: 8,
+    max_runs: null, max_runs_effective: 3, max_workers: null, max_workers_effective: 0,
+  })
   api.egress = async () => egress
   await act(async () => { renderer = create(React.createElement(ConfirmProvider, null, React.createElement(SettingsPage))) })
   return settings
@@ -309,6 +312,43 @@ test('runtime concurrency rejects an out-of-range value and focuses the field', 
   await act(async () => { field().props.onChange({ target: { value: '3' } }) })
   await act(async () => { await button('保存并发').props.onClick() })
   assert.deepEqual(writes, [{ auxiliary_concurrency: 3 }])
+})
+
+test('intent concurrency sends only the edited field: blank inherits, 0 stays uncapped', async () => {
+  const writes: any[] = []
+  api.saveRuntimeSettings = async (body: any) => {
+    writes.push(body)
+    return {
+      auxiliary_concurrency: 1, max_auxiliary_concurrency: 8,
+      max_runs: body.max_runs ?? null, max_runs_effective: body.max_runs ?? 3,
+      max_workers: body.max_workers ?? null, max_workers_effective: body.max_workers ?? 0,
+    }
+  }
+  await mountSettings()
+  const runs = () => renderer!.root.findByProps({ 'aria-label': '执行者并发默认' })
+  // Both concurrency panels label their button "保存并发", so the page-level
+  // finder cannot tell them apart: take the one inside this field's own form.
+  const save = () => {
+    let node: any = runs()
+    while (node && node.type !== 'form') node = node.parent
+    return node.findAllByType('button').find((b: any) => b.children.some((c: unknown) => String(c).trim() === '保存并发'))!
+  }
+
+  await act(async () => { runs().props.onChange({ target: { value: '-1' } }) })
+  await act(async () => { await save().props.onClick() })
+  assert.deepEqual(writes, [])
+  assert.equal(runs().props['aria-invalid'], true)
+
+  // 0 is a value, not "unset": it must reach the request as 0.
+  await act(async () => { runs().props.onChange({ target: { value: '0' } }) })
+  await act(async () => { await save().props.onClick() })
+  assert.deepEqual(writes, [{ max_runs: 0 }])
+
+  // Clearing the field is a request too: null hands the default back to the
+  // startup flag.
+  await act(async () => { runs().props.onChange({ target: { value: '' } }) })
+  await act(async () => { await save().props.onClick() })
+  assert.deepEqual(writes[1], { max_runs: null })
 })
 
 test('the egress panel separates the saved selection from the probe', async () => {

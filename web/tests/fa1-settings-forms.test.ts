@@ -2,7 +2,7 @@
 // field and route the focus. These are the pure rules the panel uses.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { concurrencyProblem, connectionProblems } from '../src/lib/settings.ts'
+import { concurrencyProblem, connectionProblems, optionalConcurrencyProblem } from '../src/lib/settings.ts'
 
 test('blank connection numbers mean "leave it to the gateway" and are accepted', () => {
   assert.deepEqual(connectionProblems({ context_window: '', max_tokens: '  ' }), [])
@@ -26,4 +26,14 @@ test('runtime concurrency accepts only 1..max integers', () => {
     assert.match(concurrencyProblem(raw, 8) ?? '', /1–8/)
   }
   assert.equal(concurrencyProblem('4', 8), null)
+})
+
+test('optional intent concurrency: blank inherits the startup flag, 0 is a real value', () => {
+  // Empty and 0 are different requests (null vs 0), so both must pass validation.
+  for (const raw of ['', '  ', '0', '12']) {
+    assert.equal(optionalConcurrencyProblem(raw), null, raw)
+  }
+  for (const raw of ['-1', '2.5', '1e3', 'NaN', 'many']) {
+    assert.match(optionalConcurrencyProblem(raw) ?? '', /非负整数/, raw)
+  }
 })

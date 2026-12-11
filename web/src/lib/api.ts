@@ -466,10 +466,11 @@ export const api = {
   // Operator-only; a harness session gets 404.
   egress: (mode: 'cached' | 'probe' = 'cached') => get<EgressStatus>(`/api/egress${mode === 'probe' ? '?probe=1' : ''}`),
   // The instance-level gate shared by verifier and report runs. It is not a
-  // project setting: one value bounds every project's auxiliary calls.
-  runtimeSettings: () => get<RuntimeSettings>('/api/runtime-settings'),  // Both fields are optional and independent: an omitted one keeps its stored
+  // project setting: one value bounds every project's auxiliary calls. The same
+  // endpoint retunes the instance defaults for intent concurrency.
+  runtimeSettings: () => get<RuntimeSettings>('/api/runtime-settings'),  // Every field is optional and independent: an omitted one keeps its stored
   // value (a PUT body is never a full replacement).
-  saveRuntimeSettings: (body: { auxiliary_concurrency?: number }) =>
+  saveRuntimeSettings: (body: { auxiliary_concurrency?: number; max_runs?: number | null; max_workers?: number | null }) =>
     put<RuntimeSettings>('/api/runtime-settings', body),
   // 技能库（实例级，操作员专属）：意图的 skills 字段按这里的目录名解析。
   // 重名上传返回 409 skill_exists，带上 overwrite=true 才整目录覆盖。

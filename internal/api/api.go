@@ -137,6 +137,12 @@ type Server struct {
 	// which sums the live runs of every project so the cap is a real instance
 	// cap, not a per-project one (docs/17 §3.5).
 	MaxWorkers int
+	// InstanceMaxRuns / InstanceMaxWorkers are the live runtime-settings
+	// overrides. When non-nil they win over the startup flags above, so a
+	// console save takes effect without a restart. A nil callback keeps the
+	// flag value (tests, standalone servers).
+	InstanceMaxRuns    func() int
+	InstanceMaxWorkers func() int
 	// GlobalRunning reports how many intent runs are live across the instance.
 	// nil means the server is not attached to a hub (tests), so only MaxRuns
 	// applies.
@@ -724,7 +730,7 @@ func newLifecycle(s *Server, st *store.Store) *lifecycle.Service {
 		InstanceDispatch:   func() *sync.Mutex { return s.InstanceDispatch },
 		ProjectLimit:       s.maxRunsLimit,
 		RunningIntentCount: s.runningIntentCount,
-		MaxWorkers:         func() int { return s.MaxWorkers },
+		MaxWorkers:         s.maxWorkersLimit,
 		GlobalRunning: func() int {
 			if s.GlobalRunning == nil {
 				return 0
@@ -1771,7 +1777,20 @@ func (s *Server) maxRunsLimit() int {
 			return v
 		}
 	}
+	if s.InstanceMaxRuns != nil {
+		return s.InstanceMaxRuns()
+	}
 	return s.MaxRuns
+}
+
+// maxWorkersLimit is the instance-wide cap read at admission time. The
+// runtime-settings callback wins when the hub wired one; otherwise the
+// --max-workers flag value applies.
+func (s *Server) maxWorkersLimit() int {
+	if s.InstanceMaxWorkers != nil {
+		return s.InstanceMaxWorkers()
+	}
+	return s.MaxWorkers
 }
 
 // runningIntentCount is the concurrency the cap applies to: verifier/report

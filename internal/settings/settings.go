@@ -47,12 +47,26 @@ type Model struct {
 // is the harness's own model configuration and must not gain these fields.
 type Runtime struct {
 	AuxiliaryConcurrency int `json:"auxiliary_concurrency,omitempty"`
+	// MaxRuns / MaxWorkers are the operator-tuned instance defaults for intent
+	// concurrency. A nil pointer means "inherit the startup flag"
+	// (--max-runs / --max-workers); a value (0 included) is the live override.
+	// They sit beside the auxiliary gate because they are console runtime state,
+	// not a project manifest field. Read at dispatch time, so a save takes
+	// effect without a restart.
+	MaxRuns    *int `json:"max_runs,omitempty"`
+	MaxWorkers *int `json:"max_workers,omitempty"`
 }
 
 // Validate rejects values the gate cannot honour.
 func (r Runtime) Validate() error {
 	if r.AuxiliaryConcurrency < 1 || r.AuxiliaryConcurrency > MaxAuxiliaryConcurrency {
 		return fmt.Errorf("auxiliary_concurrency 必须在 1..%d 之间", MaxAuxiliaryConcurrency)
+	}
+	if r.MaxRuns != nil && *r.MaxRuns < 0 {
+		return fmt.Errorf("max_runs 不能是负数（0 = 不限）")
+	}
+	if r.MaxWorkers != nil && *r.MaxWorkers < 0 {
+		return fmt.Errorf("max_workers 不能是负数（0 = 不限）")
 	}
 	return nil
 }
@@ -162,6 +176,14 @@ func (s *Store) RuntimeSettings() Runtime {
 	}
 	if rt.AuxiliaryConcurrency > MaxAuxiliaryConcurrency {
 		rt.AuxiliaryConcurrency = MaxAuxiliaryConcurrency
+	}
+	// A hand-edited negative is treated as "inherit the startup flag" rather
+	// than a cap that can never be met.
+	if rt.MaxRuns != nil && *rt.MaxRuns < 0 {
+		rt.MaxRuns = nil
+	}
+	if rt.MaxWorkers != nil && *rt.MaxWorkers < 0 {
+		rt.MaxWorkers = nil
 	}
 	return rt
 }

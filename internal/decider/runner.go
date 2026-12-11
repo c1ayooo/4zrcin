@@ -78,6 +78,12 @@ type Runner struct {
 	// pretending it is still working. It runs on the runner goroutine and must
 	// not block.
 	Settled func()
+	// Capacity reports the live intent-concurrency headroom the round prompt
+	// carries: running intent runs and the project cap (0 = uncapped). nil means
+	// the caller cannot answer, and the prompt omits the line instead of printing
+	// a made-up number. Read per round, so a runtime-settings change reaches the
+	// next prompt without a restart.
+	Capacity func() (running, limit int)
 
 	mu              sync.Mutex
 	runMu           sync.Mutex
@@ -1529,6 +1535,10 @@ func (r *Runner) Run(ctx context.Context, wake string, force bool) *Decision {
 	}
 	rc.NoteRead = d.NoteRead
 	rc.StaleNoteFacts = staleNoteFacts
+	if r.Capacity != nil {
+		running, limit := r.Capacity()
+		rc.Capacity = Capacity{Known: true, Running: running, Limit: limit}
+	}
 	r.mu.Lock()
 	if d.NoteRead != nil {
 		if r.last == nil {

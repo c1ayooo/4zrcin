@@ -2863,6 +2863,11 @@ export interface EgressProbe {
 export interface RuntimeSettings {
   auxiliary_concurrency: number
   max_auxiliary_concurrency: number
+  /** Instance intent-concurrency override; null inherits the startup flag. */
+  max_runs: number | null
+  max_runs_effective: number
+  max_workers: number | null
+  max_workers_effective: number
 }
 
 /** Response of POST /api/auth/account: the same shape as login — a fresh

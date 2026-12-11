@@ -178,3 +178,38 @@ func TestCommanderRoundPinsContinueToTheSameIntent(t *testing.T) {
 		}
 	}
 }
+
+// The round prompt carries live concurrency headroom when the round context
+// knows it, writes "不限" for an uncapped project, and omits the line entirely
+// when it does not. The runner that fills the context is covered by
+// TestRunnerFeedsRoundCapacityFromTheCallback.
+func TestCommanderPromptReportsCapacity(t *testing.T) {
+	p := CommanderRoundPrompt(board.View{}, "", "", ContextStatus{}, RoundContext{
+		Capacity: Capacity{Known: true, Running: 2, Limit: 3},
+	})
+	if !strings.Contains(p, "并发：上限 3，在跑 2，空闲 1。") {
+		t.Fatalf("capped capacity line missing:\n%s", p)
+	}
+
+	p = CommanderRoundPrompt(board.View{}, "", "", ContextStatus{}, RoundContext{
+		Capacity: Capacity{Known: true, Running: 4, Limit: 0},
+	})
+	if !strings.Contains(p, "并发：上限不限，在跑 4，空闲不限。") {
+		t.Fatalf("uncapped capacity line missing:\n%s", p)
+	}
+
+	p = CommanderRoundPrompt(board.View{}, "", "", ContextStatus{}, RoundContext{})
+	if strings.Contains(p, "并发：上限") {
+		t.Fatalf("unknown capacity must omit the line:\n%s", p)
+	}
+
+	// With a known context budget the line must close the round section, not
+	// trail the context section it used to be written after.
+	p = CommanderRoundPrompt(board.View{}, "", "", ContextStatus{Used: 50, Window: 128}, RoundContext{
+		Capacity: Capacity{Known: true, Running: 2, Limit: 3},
+	})
+	line, context := strings.Index(p, "并发：上限 3"), strings.Index(p, "## 上下文")
+	if line < 0 || context < 0 || line > context {
+		t.Fatalf("capacity line must precede the context section (line=%d, context=%d):\n%s", line, context, p)
+	}
+}

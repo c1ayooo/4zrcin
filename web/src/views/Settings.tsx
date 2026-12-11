@@ -14,6 +14,7 @@ import {
   hubCheckLine,
   hubConfigRows,
   mcpServersDraftText,
+  optionalConcurrencyProblem,
   optionalToolsPayload,
   optionalToolsProblem,
   otelEnvProblem,
@@ -141,6 +142,7 @@ export function SettingsPage() {
    <div role="tabpanel" id="settings-panel-ops" aria-labelledby="settings-tab-ops" hidden={tab !== 'ops'} className="grid items-start gap-4 @min-[70rem]:grid-cols-2">
     <SettingsColumn>
      <RuntimeConcurrencyPanel runtime={runtime} />
+     <RuntimeIntentConcurrencyPanel runtime={runtime} />
      {settings.data && <ObservabilityPanel settings={settings} />}
     </SettingsColumn>
     <SettingsColumn>
@@ -1266,6 +1268,128 @@ function RuntimeConcurrencyPanel({ runtime }: { runtime: AsyncState<RuntimeSetti
    <div aria-live="polite" className="space-y-2">
     {notice && <Callout tone="success">{notice}</Callout>}
     {runtime.error && <Callout tone="destructive">读取复核并发失败：{runtime.error}</Callout>}
+   </div>
+  </Panel>
+ )
+}
+
+/**
+ * Instance intent-concurrency defaults: the --max-runs / --max-workers values
+ * the console can retune without a restart. An empty field clears the override
+ * (inherit the startup flag); 0 means uncapped. A project's own max_runs still
+ * wins over these defaults.
+ */
+function RuntimeIntentConcurrencyPanel({ runtime }: { runtime: AsyncState<RuntimeSettings> }) {
+ const currentRuns = runtime.data ? (runtime.data.max_runs === null ? '' : String(runtime.data.max_runs)) : undefined
+ const currentWorkers = runtime.data ? (runtime.data.max_workers === null ? '' : String(runtime.data.max_workers)) : undefined
+ const runs = useSettingsDraft(currentRuns)
+ const workers = useSettingsDraft(currentWorkers)
+ const [runsError, setRunsError] = useState('')
+ const [workersError, setWorkersError] = useState('')
+ const [notice, setNotice] = useState('')
+ const uid = useId()
+ const runsID = `${uid}-runs`
+ const workersID = `${uid}-workers`
+ const dirty = runs.dirty || workers.dirty
+ const busy = runs.busy || workers.busy
+
+ async function save() {
+  if (!dirty) return
+  const runsProblem = optionalConcurrencyProblem(runs.draft)
+  const workersProblem = optionalConcurrencyProblem(workers.draft)
+  if (runsProblem || workersProblem) {
+   setRunsError(runsProblem ?? '')
+   setWorkersError(workersProblem ?? '')
+   setNotice('')
+   return
+  }
+  if (!runs.begin()) return
+  if (!workers.begin()) { runs.end(); return }
+  setRunsError(''); setWorkersError(''); setNotice('')
+  try {
+   const body: { max_runs?: number | null; max_workers?: number | null } = {}
+   if (runs.dirty) body.max_runs = runs.draft.trim() === '' ? null : Number(runs.draft)
+   if (workers.dirty) body.max_workers = workers.draft.trim() === '' ? null : Number(workers.draft)
+   const next = await api.saveRuntimeSettings(body)
+   runtime.setData(next)
+   runs.accept(next.max_runs === null ? '' : String(next.max_runs))
+   workers.accept(next.max_workers === null ? '' : String(next.max_workers))
+   setNotice('已保存，下一次派发立即按新上限生效，无需重启。')
+  } catch (e) {
+   const message = e instanceof Error ? e.message : String(e)
+   if (runs.dirty) { setRunsError(message) } else { setWorkersError(message) }
+  } finally {
+   runs.end(); workers.end()
+  }
+ }
+
+ return (
+  <Panel
+   title="意图并发"
+   extra={<Badge variant="outline" size="sm">实例级</Badge>}
+   bodyClassName="@container space-y-3"
+  >
+   <form noValidate onSubmit={(event) => { event.preventDefault(); void save() }} className="grid min-w-0 gap-3 @md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] @md:items-start">
+    <SettingsField
+     id={runsID}
+     label="执行者并发默认"
+     hintID={`${runsID}-hint`}
+     errorID={`${runsID}-error`}
+     error={runsError}
+     hint={runtime.loading ? '加载中…' : `生效 ${runtime.data?.max_runs_effective ?? '…'}；项目自己的设置优先，留空继承启动默认`}
+    >
+     <Input
+      id={runsID}
+      type="number"
+      min={0}
+      step={1}
+      inputMode="numeric"
+      enterKeyHint="done"
+      value={runs.draft}
+      onChange={e => { runs.setDraft(e.target.value); setRunsError('') }}
+      disabled={busy || !runtime.data}
+      aria-label="执行者并发默认"
+      placeholder="继承"
+      aria-invalid={runsError ? true : undefined}
+      data-user-invalid={runsError ? 'true' : undefined}
+      aria-describedby={runsError ? `${runsID}-error` : `${runsID}-hint`}
+     />
+    </SettingsField>
+    <SettingsField
+     id={workersID}
+     label="实例并发上限"
+     hintID={`${workersID}-hint`}
+     errorID={`${workersID}-error`}
+     error={workersError}
+     hint={runtime.loading ? '加载中…' : `生效 ${runtime.data?.max_workers_effective ?? '…'}；0 = 不限，留空继承启动默认`}
+    >
+     <Input
+      id={workersID}
+      type="number"
+      min={0}
+      step={1}
+      inputMode="numeric"
+      enterKeyHint="done"
+      value={workers.draft}
+      onChange={e => { workers.setDraft(e.target.value); setWorkersError('') }}
+      disabled={busy || !runtime.data}
+      aria-label="实例并发上限"
+      placeholder="继承"
+      aria-invalid={workersError ? true : undefined}
+      data-user-invalid={workersError ? 'true' : undefined}
+      aria-describedby={workersError ? `${workersID}-error` : `${workersID}-hint`}
+     />
+    </SettingsField>
+    <div className="flex flex-wrap items-center gap-2 @md:pt-[26px]">
+     <Button type="button" size="sm" variant="secondary" onClick={() => void save()} disabled={!runtime.data || !dirty} loading={busy} loadingLabel="保存中…">
+      保存并发
+     </Button>
+     {runtime.error && <Button type="button" size="xs" variant="outline" onClick={runtime.reload}>重试读取</Button>}
+    </div>
+   </form>
+   <div aria-live="polite" className="space-y-2">
+    {notice && <Callout tone="success">{notice}</Callout>}
+    {runtime.error && <Callout tone="destructive">读取意图并发失败：{runtime.error}</Callout>}
    </div>
   </Panel>
  )

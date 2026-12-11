@@ -200,6 +200,23 @@ func contextSection(c ContextStatus) string {
 	return sb.String()
 }
 
+// capacitySection is one line of live fact: the project's intent-run cap, how
+// many are running, and how many slots are free. Limit 0 means uncapped. It is
+// unknown when the caller has no lifecycle, in which case the line is omitted.
+func capacitySection(c Capacity) string {
+	if !c.Known {
+		return ""
+	}
+	if c.Limit <= 0 {
+		return fmt.Sprintf("并发：上限不限，在跑 %d，空闲不限。\n\n", c.Running)
+	}
+	free := c.Limit - c.Running
+	if free < 0 {
+		free = 0
+	}
+	return fmt.Sprintf("并发：上限 %d，在跑 %d，空闲 %d。\n\n", c.Limit, c.Running, free)
+}
+
 // noteOwnership is what both note branches say about the file itself. The note
 // is the commander's own memory of judgement and clues for the next decision —
 // not a chronological activity log, and not a second ledger of facts. A real
@@ -233,6 +250,15 @@ const handoffSection = "## 交接（本轮必做）\n" +
 // the prompt is built (D89). The zero value is the safe side: an unknown
 // session is treated as fresh, so the note is injected in full rather than
 // assumed to be in a context that may not exist.
+// Capacity is the live intent-concurrency headroom a round prompt carries:
+// limit 0 means uncapped. Known is false when the caller has no lifecycle (a
+// bare test server), so the prompt omits the line instead of inventing numbers.
+type Capacity struct {
+	Known   bool
+	Running int
+	Limit   int
+}
+
 type RoundContext struct {
 	NoteRead       *model.NoteRef
 	NoteChanged    bool
@@ -268,6 +294,9 @@ type RoundContext struct {
 	// legacy relative path.
 	StateAPI   string
 	StateToken string
+	// Capacity is this round's concurrency headroom, filled by the runner from
+	// the lifecycle. The zero value (Known false) omits the line.
+	Capacity Capacity
 }
 
 // StateFullHeader starts the full-note section of a round prompt. The control
@@ -465,6 +494,12 @@ func CommanderRoundPrompt(b board.View, stateText, docs string, ctx ContextStatu
 		sb.WriteString("这一轮的工作就是这一次决定：该查的查完、决定里的动作发完，本轮就结束了。" +
 			"执行者/复核的结果不在本轮的输入里——它们先写进账本，控制面在它们结束时唤醒下一轮，" +
 			"到那一轮你会在新的 board 和未读消息里看到。把本轮留着等结果，只会让那些唤醒排队。\n\n")
+	}
+	// The headroom belongs to this round's situation, so it precedes the
+	// context section: written after it, the line would trail the "## 上下文"
+	// heading and read as part of the context budget.
+	if line := capacitySection(rc.Capacity); line != "" {
+		sb.WriteString(line)
 	}
 	sb.WriteString(contextSection(ctx))
 	if ctx.Handoff() {

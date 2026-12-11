@@ -43,3 +43,38 @@ func TestInstanceMaxWorkersRejectsNewDispatch(t *testing.T) {
 	}
 	waitRun(t, p, runID2)
 }
+
+// The runtime-settings overrides are read at admission time, not cached: a
+// changed callback takes effect on the same server without a rebuild. A
+// project's own max_runs still wins over the instance default.
+func TestRuntimeConcurrencyOverridesAreLive(t *testing.T) {
+	s, p := newBindingServer(t)
+	s.MaxRuns = 3
+	s.MaxWorkers = 5
+	runs, workers := 1, 2
+	s.InstanceMaxRuns = func() int { return runs }
+	s.InstanceMaxWorkers = func() int { return workers }
+
+	if got := s.maxRunsLimit(); got != 1 {
+		t.Fatalf("maxRunsLimit = %d, want 1", got)
+	}
+	if got := s.maxWorkersLimit(); got != 2 {
+		t.Fatalf("maxWorkersLimit = %d, want 2", got)
+	}
+
+	// Raise both live; the same server now reports the new caps.
+	runs, workers = 0, 0
+	if got := s.maxRunsLimit(); got != 0 {
+		t.Fatalf("live maxRunsLimit = %d, want 0", got)
+	}
+	if got := s.maxWorkersLimit(); got != 0 {
+		t.Fatalf("live maxWorkersLimit = %d, want 0", got)
+	}
+
+	// The project's own max_runs overrides the instance default.
+	override := 2
+	p.MaxRuns = &override
+	if got := s.maxRunsLimit(); got != 2 {
+		t.Fatalf("project override = %d, want 2", got)
+	}
+}

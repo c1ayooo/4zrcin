@@ -60,6 +60,17 @@ export function concurrencyProblem(raw: string, max: number): string | null {
   return null
 }
 
+/** Instance intent concurrency: empty means "inherit the startup flag"; a
+ *  filled value must be a non-negative integer (0 = uncapped). */
+export function optionalConcurrencyProblem(raw: string): string | null {
+  const value = raw.trim()
+  if (value === '') return null
+  if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))) {
+    return '并发必须是非负整数，留空表示继承启动默认'
+  }
+  return null
+}
+
 export type ProjectSettingsDraft = {
   max_runs: string
   round_timeout: string

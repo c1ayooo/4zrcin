@@ -600,6 +600,10 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 	srv.Timeout = h.cfg.Timeout
 	srv.MaxRuns = h.cfg.MaxRuns
 	srv.MaxWorkers = h.cfg.MaxWorkers
+	// Live overrides: a console save changes these without a restart. A
+	// project's own max_runs still wins over InstanceMaxRuns.
+	srv.InstanceMaxRuns = h.effectiveMaxRuns
+	srv.InstanceMaxWorkers = h.effectiveMaxWorkers
 	srv.GlobalRunning = h.globalRunning
 	srv.InstanceDispatch = &h.dispatchMu
 	srv.IdleTimeout = h.cfg.IdleTimeout
@@ -865,6 +869,12 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 		r.Debounce = h.cfg.Debounce
 		r.Heartbeat = h.cfg.Heartbeat
 		r.RoundTimeout = h.commanderRoundTimeout(p)
+		// Live headroom for the round prompt: the project's own max_runs (or the
+		// runtime-settings default) and the running intent count are read at
+		// prompt time, so a settings change reaches the next round untouched.
+		if srv.Lifecycle != nil {
+			r.Capacity = srv.Lifecycle.ProjectCapacity
+		}
 		r.DispatchReady = func() error {
 			if h.cfg.Nodes == nil || h.cfg.Nodes.LocalID() == "" {
 				return errors.New("本机执行宿主未配置，无法派发")
@@ -1587,6 +1597,13 @@ func (h *hub) serveSettings(w http.ResponseWriter, r *http.Request) {
 type runtimeSettingsView struct {
 	AuxiliaryConcurrency    int `json:"auxiliary_concurrency"`
 	MaxAuxiliaryConcurrency int `json:"max_auxiliary_concurrency"`
+	// MaxRuns / MaxWorkers echo the stored instance override (nil = inherit the
+	// startup flag); Effective is what admission is enforcing now. They are the
+	// live defaults dispatch reads, not a project's own max_runs.
+	MaxRuns             *int `json:"max_runs"`
+	MaxRunsEffective    int  `json:"max_runs_effective"`
+	MaxWorkers          *int `json:"max_workers"`
+	MaxWorkersEffective int  `json:"max_workers_effective"`
 }
 
 // serveRuntimeSettings edits the instance-level knobs that live outside the
@@ -1603,6 +1620,8 @@ func (h *hub) serveRuntimeSettings(w http.ResponseWriter, r *http.Request) {
 	case http.MethodPut:
 		var in struct {
 			AuxiliaryConcurrency json.RawMessage `json:"auxiliary_concurrency"`
+			MaxRuns              json.RawMessage `json:"max_runs"`
+			MaxWorkers           json.RawMessage `json:"max_workers"`
 		}
 		dec := json.NewDecoder(r.Body)
 		dec.DisallowUnknownFields()
@@ -1631,8 +1650,26 @@ func (h *hub) serveRuntimeSettings(w http.ResponseWriter, r *http.Request) {
 			next.AuxiliaryConcurrency = n
 			changed = true
 		}
+		if len(in.MaxRuns) > 0 {
+			v, err := parseOptionalInt(in.MaxRuns)
+			if err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"error": "max_runs " + err.Error()})
+				return
+			}
+			next.MaxRuns = v
+			changed = true
+		}
+		if len(in.MaxWorkers) > 0 {
+			v, err := parseOptionalInt(in.MaxWorkers)
+			if err != nil {
+				writeJSON(w, http.StatusBadRequest, map[string]any{"error": "max_workers " + err.Error()})
+				return
+			}
+			next.MaxWorkers = v
+			changed = true
+		}
 		if !changed {
-			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "缺少要修改的字段：auxiliary_concurrency"})
+			writeJSON(w, http.StatusBadRequest, map[string]any{"error": "缺少要修改的字段：auxiliary_concurrency、max_runs 或 max_workers"})
 			return
 		}
 		if err := next.Validate(); err != nil {
@@ -1657,7 +1694,47 @@ func (h *hub) runtimeSettingsView() runtimeSettingsView {
 	return runtimeSettingsView{
 		AuxiliaryConcurrency:    rt.AuxiliaryConcurrency,
 		MaxAuxiliaryConcurrency: settings.MaxAuxiliaryConcurrency,
+		MaxRuns:                 rt.MaxRuns,
+		MaxRunsEffective:        h.effectiveMaxRuns(),
+		MaxWorkers:              rt.MaxWorkers,
+		MaxWorkersEffective:     h.effectiveMaxWorkers(),
 	}
+}
+
+// effectiveMaxRuns is the instance default dispatch uses: the runtime-settings
+// override when set, else the --max-runs flag. A project's own max_runs still
+// wins over this (maxRunsLimit reads it first).
+func (h *hub) effectiveMaxRuns() int {
+	if h.settings != nil {
+		if v := h.settings.RuntimeSettings().MaxRuns; v != nil {
+			return *v
+		}
+	}
+	return h.cfg.MaxRuns
+}
+
+// effectiveMaxWorkers is the live instance-wide cap; it follows the same
+// runtime-settings override as effectiveMaxRuns.
+func (h *hub) effectiveMaxWorkers() int {
+	if h.settings != nil {
+		if v := h.settings.RuntimeSettings().MaxWorkers; v != nil {
+			return *v
+		}
+	}
+	return h.cfg.MaxWorkers
+}
+
+// parseOptionalInt decodes an integer or null. null clears the override
+// (returns nil); a number must be non-negative.
+func parseOptionalInt(raw json.RawMessage) (*int, error) {
+	var p *int
+	if err := json.Unmarshal(raw, &p); err != nil {
+		return nil, errors.New("必须是整数或 null")
+	}
+	if p != nil && *p < 0 {
+		return nil, errors.New("不能是负数（0 = 不限）")
+	}
+	return p, nil
 }
 
 // serveIOAEvents returns the observer's append-only v1 record log. It is an
@@ -2061,7 +2138,7 @@ func (h *hub) info(p *project.Project) projectInfo {
 		Intents:          len(db.Intents),
 		Facts:            len(db.Facts),
 		Evidence:         len(db.Evidence),
-		MaxRunsEffective: h.cfg.MaxRuns,
+		MaxRunsEffective: h.effectiveMaxRuns(),
 	}
 	out.RoundTimeout = p.RoundTimeoutRaw()
 	out.RunWindow = p.RunWindow
@@ -2146,7 +2223,7 @@ func (h *hub) serveProjects(w http.ResponseWriter, r *http.Request) {
 			out = append(out, h.info(p))
 		}
 		writeJSON(w, http.StatusOK, map[string]any{
-			"projects": out, "max_runs": h.cfg.MaxRuns,
+			"projects": out, "max_runs": h.effectiveMaxRuns(),
 			// Directories that did not load ride along so the console can say
 			// which project is missing and why. The list is empty on a healthy
 			// instance; the instance keeps serving the projects that did load.

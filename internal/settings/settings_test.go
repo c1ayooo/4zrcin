@@ -444,3 +444,63 @@ func TestApplyViewPerField(t *testing.T) {
 		t.Fatalf("full replace = %+v", out)
 	}
 }
+
+// The intent-concurrency overrides ride the same runtime path as the auxiliary
+// gate: nil inherits the startup flag, 0 is a real "uncapped" value, and a
+// hand-edited negative reads back as inherit instead of an unreachable cap.
+func TestRuntimeSettingsIntentConcurrency(t *testing.T) {
+	dir := t.TempDir()
+	legacy := filepath.Join(dir, "settings.json")
+	harness := filepath.Join(dir, "cyber.yaml")
+	writeTestConfig(t, harness, "agent:\n    timeout: 60\n")
+	s, err := LoadAt(legacy, harness)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Absent means inherit: both pointers stay nil.
+	if rt := s.RuntimeSettings(); rt.MaxRuns != nil || rt.MaxWorkers != nil {
+		t.Fatalf("absent overrides = %+v, want nil pointers", rt)
+	}
+
+	zero, two := 0, 2
+	if err := s.SetRuntime(Runtime{AuxiliaryConcurrency: 1, MaxRuns: &two, MaxWorkers: &zero}); err != nil {
+		t.Fatal(err)
+	}
+	// The override survives a reload and keeps 0 distinct from nil.
+	reloaded, err := LoadAt(legacy, harness)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := reloaded.RuntimeSettings()
+	if got.MaxRuns == nil || *got.MaxRuns != 2 {
+		t.Fatalf("max_runs after reload = %v, want 2", got.MaxRuns)
+	}
+	if got.MaxWorkers == nil || *got.MaxWorkers != 0 {
+		t.Fatalf("max_workers after reload = %v, want 0 (uncapped)", got.MaxWorkers)
+	}
+
+	// A negative is rejected on write...
+	neg := -1
+	if err := s.SetRuntime(Runtime{AuxiliaryConcurrency: 1, MaxRuns: &neg}); err == nil {
+		t.Fatal("negative max_runs was accepted")
+	}
+	// ...and a hand-edited negative reads back as "inherit", not a cap.
+	writeTestConfig(t, legacy, `{"model":{},"runtime":{"auxiliary_concurrency":1,"max_runs":-3}}`)
+	s, err = LoadAt(legacy, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := s.RuntimeSettings().MaxRuns; got != nil {
+		t.Fatalf("negative max_runs read as %v, want nil", got)
+	}
+
+	// The override never leaks into the harness file.
+	hdata, err := os.ReadFile(harness)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(hdata), "max_runs") || strings.Contains(string(hdata), "max_workers") {
+		t.Fatalf("harness file gained a runtime setting:\n%s", hdata)
+	}
+}

@@ -45,8 +45,12 @@ func callRuntimeSettings(t *testing.T, h *hub, method, body string) *httptest.Re
 }
 
 type runtimeSettingsResponse struct {
-	AuxiliaryConcurrency    int `json:"auxiliary_concurrency"`
-	MaxAuxiliaryConcurrency int `json:"max_auxiliary_concurrency"`
+	AuxiliaryConcurrency    int  `json:"auxiliary_concurrency"`
+	MaxAuxiliaryConcurrency int  `json:"max_auxiliary_concurrency"`
+	MaxRuns                 *int `json:"max_runs"`
+	MaxRunsEffective        int  `json:"max_runs_effective"`
+	MaxWorkers              *int `json:"max_workers"`
+	MaxWorkersEffective     int  `json:"max_workers_effective"`
 }
 
 func decodeRuntimeSettings(t *testing.T, rec *httptest.ResponseRecorder) runtimeSettingsResponse {
@@ -149,5 +153,59 @@ func TestRuntimeSettingsUnavailableWithoutStore(t *testing.T) {
 	rec = callRuntimeSettings(t, h, http.MethodPut, `{"auxiliary_concurrency":2}`)
 	if rec.Code != http.StatusServiceUnavailable {
 		t.Fatalf("PUT = %d, want 503", rec.Code)
+	}
+}
+
+// Intent concurrency is a runtime setting too: PUT changes what admission uses
+// on the next dispatch, without a restart, and null restores the startup flag.
+func TestRuntimeSettingsEndpointControlsIntentConcurrency(t *testing.T) {
+	h, legacy := runtimeSettingsHub(t)
+	h.cfg.MaxRuns = 3
+
+	rec := callRuntimeSettings(t, h, http.MethodPut, `{"max_runs":2}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PUT max_runs = %d %s", rec.Code, rec.Body.String())
+	}
+	if got := h.effectiveMaxRuns(); got != 2 {
+		t.Fatalf("effective max_runs = %d, want 2", got)
+	}
+	if got := decodeRuntimeSettings(t, rec); got.MaxRuns == nil || *got.MaxRuns != 2 || got.MaxRunsEffective != 2 {
+		t.Fatalf("PUT max_runs body = %+v", got)
+	}
+
+	// 0 means uncapped and must stay distinct from an absent (inherit) value.
+	rec = callRuntimeSettings(t, h, http.MethodPut, `{"max_workers":0}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PUT max_workers = %d %s", rec.Code, rec.Body.String())
+	}
+	if got := h.effectiveMaxWorkers(); got != 0 {
+		t.Fatalf("effective max_workers = %d, want 0", got)
+	}
+
+	// null clears the override back to the startup flag.
+	rec = callRuntimeSettings(t, h, http.MethodPut, `{"max_runs":null}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("PUT null = %d %s", rec.Code, rec.Body.String())
+	}
+	if got := h.effectiveMaxRuns(); got != 3 {
+		t.Fatalf("max_runs after null = %d, want the flag 3", got)
+	}
+
+	// Persisted, so a restart keeps the last value.
+	reloaded, err := settings.LoadAt(legacy, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := reloaded.RuntimeSettings().MaxWorkers; got == nil || *got != 0 {
+		t.Fatalf("persisted max_workers = %v, want 0", got)
+	}
+
+	// A negative is rejected and changes neither the live value nor the file.
+	rec = callRuntimeSettings(t, h, http.MethodPut, `{"max_runs":-1}`)
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("PUT -1 = %d, want 400", rec.Code)
+	}
+	if got := h.effectiveMaxRuns(); got != 3 {
+		t.Fatalf("rejected PUT changed max_runs to %d", got)
 	}
 }
