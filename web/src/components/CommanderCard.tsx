@@ -67,7 +67,7 @@ export function CommanderCard({
       header={
         <>
           <Bot className="h-4 w-4 shrink-0 text-ai" aria-hidden="true" />
-          <span className="zrcin-section-title">指挥官</span>
+          <span className="zrcin-section-title">commander</span>
           <Badge variant="outline" className="zrcin-nums ml-auto min-w-0">
             <span
               className={`size-1.5 shrink-0 rounded-full ${dot}`}
@@ -80,7 +80,7 @@ export function CommanderCard({
         </>
       }
       bodyID={bodyID}
-      title={open ? "收起指挥官状态" : "展开指挥官状态"}
+      title={open ? "收起commander状态" : "展开commander状态"}
       expanded={open}
       onToggle={setOpen}
       bodyClassName="zrcin-scroll zrcin-commander-body space-y-2 overflow-y-auto border-t border-hairline px-3 py-2"

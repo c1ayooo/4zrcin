@@ -25,6 +25,7 @@ export interface AsyncState<T> {
   refreshing: boolean
   updatedAt?: number
   reload: () => void
+  revalidate: () => void
   setData: (next: T) => void
 }
 

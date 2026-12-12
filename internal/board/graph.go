@@ -113,11 +113,13 @@ type GraphIntent struct {
 	DoneRunIDs     []string `json:"done_run_ids,omitempty"`
 	DoneAt         string   `json:"done_at,omitempty"`
 	// DoneFactClaims freezes the receipt's stamped claim versions;
-	// DoneReceiptStale names a later change without rewriting the receipt. The
-	// node panel shows the stale marker beside 完成.
-	DoneFactClaims     map[string]uint64 `json:"done_fact_claims,omitempty"`
-	DoneReceiptStale   bool              `json:"done_receipt_stale,omitempty"`
-	DoneReceiptChanged []string          `json:"done_receipt_changed,omitempty"`
+	// DoneReceiptStale names a later change and DoneReceiptPartial names a
+	// claim whose material no longer proves it, without rewriting the receipt.
+	// The node panel shows both markers beside 完成.
+	DoneFactClaims     map[string]uint64       `json:"done_fact_claims,omitempty"`
+	DoneReceiptStale   bool                    `json:"done_receipt_stale,omitempty"`
+	DoneReceiptChanged []string                `json:"done_receipt_changed,omitempty"`
+	DoneReceiptPartial []model.ReceiptMaterial `json:"done_receipt_partial,omitempty"`
 }
 
 // GraphFact is one compact fact: the summary layer plus evidence URIs. The doc
@@ -396,6 +398,7 @@ func graphIntentOf(in model.Intent, runs map[string]model.Run) GraphIntent {
 	g.DoneFactClaims = in.DoneFactClaims
 	g.DoneReceiptStale = in.DoneReceiptStale
 	g.DoneReceiptChanged = append([]string(nil), in.DoneReceiptChanged...)
+	g.DoneReceiptPartial = append([]model.ReceiptMaterial(nil), in.DoneReceiptPartial...)
 	if in.DoneAt != nil {
 		g.DoneAt = in.DoneAt.Format(time.RFC3339)
 	}

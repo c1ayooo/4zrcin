@@ -9,8 +9,9 @@ import react from '@vitejs/plugin-react-swc'
 import { createTestServer } from './helpers/vite.ts'
 
 // Dialog is a Radix portal and needs a DOM; the surface only uses plain
-// primitives, so the stub renders native elements and lets the test drive
-// Checkbox's onCheckedChange directly.
+// primitives, so the stub renders native elements. TagPicker becomes one
+// toggle button per option (its Popover list needs a portal), and SubmitButton
+// renders its current phase label.
 const uiStub = {
   name: 'stub-cyber-ui-intent-skills',
   enforce: 'pre' as const,
@@ -29,7 +30,6 @@ const uiStub = {
       "export const Badge = ({ children }) => React.createElement('span', null, children)",
       "export const Button = ({ children, ...props }) => React.createElement('button', props, children)",
       "export const Callout = ({ children }) => React.createElement('div', null, children)",
-      "export const Checkbox = ({ checked, onCheckedChange, ...props }) => React.createElement('button', { ...props, 'data-checked': String(checked === true), onClick: () => onCheckedChange?.(!checked) })",
       "export const Dialog = ({ open, children }) => open ? React.createElement('div', { role: 'dialog' }, children) : null",
       "export const DialogContent = ({ children, ...props }) => React.createElement('div', props, children)",
       "export const DialogHeader = ({ children }) => React.createElement('div', null, children)",
@@ -43,6 +43,8 @@ const uiStub = {
       "export const SelectItem = ({ children }) => React.createElement('div', null, children)",
       "export const SelectTrigger = ({ children }) => React.createElement('div', null, children)",
       "export const SelectValue = () => null",
+      "export const TagPicker = ({ options, selected, onChange, label, disabled }) => React.createElement('div', { role: 'group', 'aria-label': label }, options.map((option) => { const active = selected.includes(option.value); return React.createElement('button', { key: option.value, type: 'button', disabled, 'aria-pressed': active, 'aria-label': '选择技能 ' + option.value, onClick: () => onChange(active ? selected.filter((item) => item !== option.value) : [...selected, option.value]) }, option.label) }))",
+      "export const SubmitButton = ({ phase = 'idle', idleLabel, loadingLabel, successLabel, disabled, onClick }) => React.createElement('button', { type: 'button', 'aria-busy': phase !== 'idle', disabled: disabled || phase !== 'idle', onClick }, phase === 'loading' ? loadingLabel : phase === 'success' ? successLabel : idleLabel)",
       "export const Textarea = (props) => React.createElement('textarea', props)",
     ].join('\n')
   },
@@ -110,9 +112,12 @@ test('选中的技能进入创建请求；库里已消失的残留选择被过�
     setValue('例如：验证 /admin 越权读取订单', '验证越权')
     setValue('普通用户能否直接读取他人订单？', '普通用户能否读他人订单')
 
-    const recon = renderer.root.findAll((n) => (n.props as any)?.['aria-label'] === '携带技能 recon-helper' && typeof (n.props as any)?.onCheckedChange === 'function')[0]
-    await act(async () => { await recon.props.onCheckedChange(true) })
+    const recon = renderer.root.findAll((n) => (n.props as any)?.['aria-label'] === '选择技能 recon-helper')[0]
+    assert.ok(recon, 'the skill library is offered as pickable options')
+    await act(async () => { recon.props.onClick() })
     await flush()
+    const picked = renderer.root.findAll((n) => (n.props as any)?.['aria-label'] === '选择技能 recon-helper')[0]
+    assert.equal(picked.props['aria-pressed'], true, 'the pick is shown as a selected tag')
 
     const submit = renderer.root.findAll((n) => n.type === 'button' && (n.props as any)?.children === '创建')[0]
     await act(async () => { await submit.props.onClick() })

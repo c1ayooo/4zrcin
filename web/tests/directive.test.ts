@@ -102,7 +102,7 @@ function result(over: Partial<DirectiveResponse>): DirectiveResponse {
 
 test('receipts say where the message went and never claim a boundary change', () => {
   const commander = directiveReceipt(result({ delivery: 'queued' }))
-  assert.match(commander, /已发给指挥官/)
+  assert.match(commander, /已发给commander/)
   assert.match(commander, /已排队/)
   assert.match(commander, /只影响它下一轮决策/)
   assert.doesNotMatch(commander, /持久指令|已记入授权链/)
@@ -113,13 +113,13 @@ test('receipts say where the message went and never claim a boundary change', ()
   )
   assert.match(escalated, /已送达该意图（in_x）/)
   assert.match(escalated, /宿主已接收/)
-  assert.match(escalated, /并已上报指挥官（esc_1）/)
+  assert.match(escalated, /并已上报commander（esc_1）/)
 
   // Without the server's escalation there is nothing to promise: the receipt
   // says the report is unconfirmed instead of inventing one.
   const notReported = directiveReceipt(result({ target: 'intent', intent_id: 'in_x', delivery: 'queued' }))
   assert.match(notReported, /上报回执未返回/)
-  assert.doesNotMatch(notReported, /并已上报指挥官/)
+  assert.doesNotMatch(notReported, /并已上报commander/)
   // No meta-talk about authorization anywhere: the operator asked for none.
   for (const line of [commander, escalated, notReported]) {
     assert.doesNotMatch(line, /授权|边界/)
@@ -145,7 +145,7 @@ test('server error codes map to actionable words, not generic failures', () => {
 })
 
 test('the composer hint distinguishes running and idle projects', () => {
-  assert.match(runningDirectionsHint(2), /在跑执行者 2 个/)
+  assert.match(runningDirectionsHint(2), /在跑executor 2 个/)
   assert.match(runningDirectionsHint(0), /没有在跑/)
 })
 

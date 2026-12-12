@@ -765,7 +765,9 @@ func TestBuildPromptTruncatesSourceFacts(t *testing.T) {
 	// The bound is the facts budget plus the fixed sections (identity, subtasks,
 	// discipline, evidence, handoff, playbook pointers). The slack covers those,
 	// not extra facts: the 40 big summaries would be ~16000 runes on their own.
-	if n := len([]rune(p)); n > factsBudget+6000 {
+	// The fixed sections measure ~6.1k after the 2026-12-12 evidence-file shape
+	// and missing write-up rules; the slack tracks them with some headroom.
+	if n := len([]rune(p)); n > factsBudget+6500 {
 		t.Fatalf("prompt not bounded: %d runes", n)
 	}
 }

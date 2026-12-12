@@ -19,7 +19,7 @@ const DEFERRED_LISTS = [
   ['views', 'Evidence.tsx'],
   ['views', 'Projects.tsx'],
   ['views', 'Decisions.tsx'],
-  ['views', 'Nodes.tsx'],
+  ['views', 'Executors.tsx'],
   ['views', 'Assets.tsx'],
   ['views', 'Rules.tsx'],
   ['views', 'Knowledge.tsx'],
@@ -78,7 +78,7 @@ test('animations are disabled under prefers-reduced-motion', async () => {
     ['views', 'Assets.tsx'],
     ['views', 'Evidence.tsx'],
     ['views', 'Memory.tsx'],
-    ['views', 'Nodes.tsx'],
+    ['views', 'Executors.tsx'],
     ['views', 'Overview.tsx'],
     ['views', 'Playbooks.tsx'],
     ['views', 'Toolbox.tsx'],
@@ -126,7 +126,7 @@ test('data-dense lists use list semantics and live status regions', async () => 
     ['views', 'Vulns.tsx'],
     ['views', 'Decisions.tsx'],
     ['views', 'Projects.tsx'],
-    ['views', 'Nodes.tsx'],
+    ['views', 'Executors.tsx'],
     ['views', 'Rules.tsx'],
     ['views', 'Playbooks.tsx'],
   ]
@@ -142,7 +142,7 @@ test('data-dense lists use list semantics and live status regions', async () => 
 test('scroll containers contain overscroll and style their scrollbar', async () => {
   const panes: [('views' | 'components'), string][] = [
     ['views', 'Traffic.tsx'],
-    ['views', 'Nodes.tsx'],
+    ['views', 'Executors.tsx'],
     ['views', 'Playbooks.tsx'],
     ['views', 'Knowledge.tsx'],
     ['views', 'Projects.tsx'],

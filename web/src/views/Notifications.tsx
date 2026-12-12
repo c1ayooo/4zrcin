@@ -24,6 +24,7 @@ import {
   useConfirm,
 } from '@cyber/ui'
 import { Page, Panel } from '@/components/Page'
+import { ImConfigPanel } from '@/components/ImConfigPanel'
 import { api } from '@/lib/api'
 import {
   CHANNEL_FIELDS,
@@ -207,9 +208,10 @@ export function Notifications() {
   }
 
   const stats = meta.data?.stats
+  // 合并进应用目录后仍是同一份实现；页级 tab 条由 Applications 提供。
   return (
     <Page
-      title="通知中心"
+      title="应用目录"
       actions={
         <>
           <Button size="sm" variant="outline" onClick={() => { channels.reload(); deliveries.reload(); meta.reload() }} disabled={channels.loading}>
@@ -262,6 +264,8 @@ export function Notifications() {
         </Panel>
       )}
 
+      <ImConfigPanel />
+
       <Panel title="通知通道" extra={<span className="text-caption text-ink-3">{channels.data?.length ?? 0} 个通道</span>}>
         {note?.scope === 'channels' && (
           <Callout tone={note.tone === 'success' ? 'success' : 'destructive'} className="mb-3">
@@ -301,7 +305,7 @@ export function Notifications() {
         )}
       </Panel>
 
-      <Panel title="投递历史" extra={<span className="text-caption text-ink-3">最多保留 500 条 · 显示最近 100 条 · 随项目保存，项目删除才清除</span>}>
+      <Panel title="投递历史">
         {note?.scope === 'deliveries' && (
           <Callout tone={note.tone === 'success' ? 'success' : 'destructive'} className="mb-3">
             {note.text}

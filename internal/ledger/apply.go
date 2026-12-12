@@ -78,6 +78,8 @@ func ApplyDeclaration(st *store.Store, intentID, runID string, df DeclaredFact, 
 			Summary:             summary,
 			Doc:                 df.Doc,
 			DeclaredConfidence:  df.Confidence,
+			ClaimForm:           df.ClaimForm,
+			AppliesTo:           df.AppliesTo,
 			Severity:            df.Severity,
 			SeverityNote:        df.SeverityNote,
 			Profile:             cloneProfile(df.Profile),
@@ -108,6 +110,8 @@ func ApplyDeclaration(st *store.Store, intentID, runID string, df DeclaredFact, 
 		f.Summary = next.Summary
 		f.Doc = next.Doc
 		f.DeclaredConfidence = next.DeclaredConfidence
+		f.ClaimForm = next.ClaimForm
+		f.AppliesTo = next.AppliesTo
 		f.Severity = next.Severity
 		f.SeverityNote = next.SeverityNote
 		f.Profile = next.Profile
@@ -149,6 +153,17 @@ func declarationUpdate(existing model.Fact, df DeclaredFact, declaredBy, summary
 	next.Summary = summary
 	next.Doc = df.Doc
 	next.DeclaredConfidence = df.Confidence
+	// Claim shape and scope follow omission-keeps, like SourceRef: a line that
+	// corrects the summary need not re-copy them, and an absent value must not
+	// erase an already declared shape. A present validated value updates.
+	next.ClaimForm = existing.ClaimForm
+	if df.ClaimForm != "" {
+		next.ClaimForm = df.ClaimForm
+	}
+	next.AppliesTo = existing.AppliesTo
+	if df.AppliesTo != "" {
+		next.AppliesTo = df.AppliesTo
+	}
 	// A grade, once declared, is not erased by a later line that omits it: the
 	// same rule SourceRef follows. Only a valid declared value updates it.
 	if df.Severity != "" {
@@ -222,8 +237,8 @@ func sameDeclarationFields(a, b model.Fact) bool {
 	if a.SourceRunID != b.SourceRunID || a.DeclarationRef != b.DeclarationRef ||
 		a.DeclarationID != b.DeclarationID || a.ExecutionContextRef != b.ExecutionContextRef ||
 		a.EntityRef != b.EntityRef || a.Summary != b.Summary || a.Doc != b.Doc ||
-		a.DeclaredConfidence != b.DeclaredConfidence || a.Severity != b.Severity ||
-		a.SeverityNote != b.SeverityNote ||
+		a.DeclaredConfidence != b.DeclaredConfidence || a.ClaimForm != b.ClaimForm ||
+		a.AppliesTo != b.AppliesTo || a.Severity != b.Severity || a.SeverityNote != b.SeverityNote ||
 		a.Proof != b.Proof || a.SourceRef != b.SourceRef ||
 		a.Origin != b.Origin {
 		return false

@@ -9,7 +9,8 @@
 // 4. 所有元素共用同一组对齐边：工具条、指标、两张图与外层内容列同一条
 //    内容边（外壳 p-3 + gap-3）与 gap-4，图内标签列宽固定。
 
-import { RefreshCw } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { Maximize2, Minimize2, RefreshCw } from 'lucide-react'
 import { Button } from '@cyber/ui'
 import { cn } from '@cyber/theme'
 import { Panel } from '@/components/Page'
@@ -44,6 +45,7 @@ export function DashboardToolbar({
           <Button
             key={days}
             variant="ghost"
+            className="zrcin-filter-tile"
             active={days === windowDays}
             aria-pressed={days === windowDays}
             onClick={() => onWindowChange(days)}
@@ -53,7 +55,6 @@ export function DashboardToolbar({
         ))}
       </div>
       <div className="ml-auto flex items-center gap-2">
-        <span className="text-meta text-ink-3">趋势与构成只读账本</span>
         <Button variant="outline" onClick={onRefresh} loading={refreshing}>
           <RefreshCw className="size-4" aria-hidden="true" />
           刷新
@@ -67,20 +68,24 @@ export function DashboardToolbar({
  * 运行趋势：一天一根柱，按 started_at 的本地日历日分桶。
  * 柱高按窗口内最大值归一，今天（最右一根）用唯一强调色；其余灰阶。
  */
-export function RunTrendChart({ runs, windowDays }: { runs: readonly Run[]; windowDays: TrendWindow }) {
+export function RunTrendChart({ runs, windowDays, focusAction }: { runs: readonly Run[]; windowDays: TrendWindow; focusAction?: ReactNode }) {
   const buckets = runTrend(runs, windowDays)
   const total = buckets.reduce((sum, bucket) => sum + bucket.total, 0)
   const peak = Math.max(1, ...buckets.map((bucket) => bucket.total))
   const middle = buckets[Math.floor(buckets.length / 2)]
   return (
     <Panel
+      className="zrcin-card-touch min-h-0 flex-1"
       title="运行趋势"
       extra={
-        <span className="text-meta text-ink-3">
-          近 {windowDays} 天 · 共 <span className="font-mono zrcin-nums text-ink-2">{fmtInt(total)}</span> 次
+        <span className="flex items-center gap-2">
+          <span className="text-meta text-ink-3">
+            近 {windowDays} 天 · 共 <span className="font-mono zrcin-nums text-ink-2">{fmtInt(total)}</span> 次
+          </span>
+          {focusAction}
         </span>
       }
-      bodyClassName="min-h-52"
+      bodyClassName="min-h-0"
     >
       {total === 0 ? (
         <div className="flex h-full min-h-44 items-center justify-center">
@@ -140,7 +145,7 @@ export function RunTrendChart({ runs, windowDays }: { runs: readonly Run[]; wind
  * 事实构成：账本事实按类型计数。最大一类用唯一强调色，其余灰阶；
  * 超过五行时余量合成「其余 N 类」，不把第 6 行以下悄悄丢掉。
  */
-export function FactCompositionChart({ board }: { board: BoardResponse }) {
+export function FactCompositionChart({ board, focusAction }: { board: BoardResponse; focusAction?: ReactNode }) {
   const { slices, total } = factComposition(board)
   const rows = slices.slice(0, 5)
   const rest = slices.slice(5)
@@ -148,9 +153,10 @@ export function FactCompositionChart({ board }: { board: BoardResponse }) {
   const peak = Math.max(1, ...slices.map((slice) => slice.count))
   return (
     <Panel
+      className="zrcin-card-touch min-h-0 flex-1"
       title="事实构成"
-      extra={<span className="text-meta text-ink-3">账本累计</span>}
-      bodyClassName="min-h-52"
+      extra={<span className="flex items-center gap-2"><span className="text-meta text-ink-3">账本累计</span>{focusAction}</span>}
+      bodyClassName="min-h-0"
     >
       {total === 0 ? (
         <div className="flex h-full min-h-44 items-center justify-center">
@@ -183,6 +189,59 @@ export function FactCompositionChart({ board }: { board: BoardResponse }) {
         </div>
       )}
     </Panel>
+  )
+}
+
+/**
+ * 两张参考图共用一行。点某张的放大按钮让它原位铺满整行，另一张收成底部
+ * 一条紧凑缩略项；点缩略项即切换，不写 URL、不触发导航。焦点是本地组件
+ * 状态：刷新后回到默认的两张并排，阅读位置仍由 Page 记忆。
+ */
+export function InsightFocusBoard({ runs, windowDays, board }: {
+  runs: readonly Run[]
+  windowDays: TrendWindow
+  board: BoardResponse
+}) {
+  const [focus, setFocus] = useState<'trend' | 'composition' | null>(null)
+  const focusButton = (key: 'trend' | 'composition', label: string) => (
+    <Button
+      size="icon-xs"
+      variant="ghost"
+      aria-label={focus === key ? `还原${label}` : `放大${label}`}
+      title={focus === key ? `还原${label}` : `放大${label}（原位，不跳转）`}
+      onClick={() => setFocus(focus === key ? null : key)}
+    >
+      {focus === key ? <Minimize2 className="size-3.5" aria-hidden="true" /> : <Maximize2 className="size-3.5" aria-hidden="true" />}
+    </Button>
+  )
+  const otherLabel = focus === 'trend' ? '事实构成' : '运行趋势'
+  return (
+    <div className="flex shrink-0 flex-col gap-4">
+      {/* 同排两张图等高：拉伸轨道 + 卡片填满，底边对齐；放大时仍是单列。 */}
+      <div className={cn('grid gap-4', focus ? 'grid-cols-1' : 'xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]')}>
+        {focus !== 'composition' && (
+          <div className={cn('relative flex min-w-0 flex-col', focus === 'trend' && 'zrcin-focus-expand')}>
+            <RunTrendChart runs={runs} windowDays={windowDays} focusAction={focusButton('trend', '运行趋势')} />
+          </div>
+        )}
+        {focus !== 'trend' && (
+          <div className={cn('relative flex min-w-0 flex-col', focus === 'composition' && 'zrcin-focus-expand')}>
+            <FactCompositionChart board={board} focusAction={focusButton('composition', '事实构成')} />
+          </div>
+        )}
+      </div>
+      {focus && (
+        <button
+          type="button"
+          className="zrcin-card-touch flex min-w-0 items-center gap-2 rounded-xl border border-hairline bg-card px-4 py-2 text-left text-caption text-ink-2 transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          onClick={() => setFocus(focus === 'trend' ? 'composition' : 'trend')}
+          aria-label={`切换到${otherLabel}`}
+        >
+          <Maximize2 className="size-3.5 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 truncate">缩略项 · 切换到{otherLabel}</span>
+        </button>
+      )}
+    </div>
   )
 }
 

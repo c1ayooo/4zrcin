@@ -10,7 +10,7 @@ import type { Intent } from './types'
 export function doneDeclaredByLabel(by?: string): string {
   switch (by) {
     case 'commander':
-      return '指挥官判定完成'
+      return 'commander判定完成'
     case 'operator':
       return '操作员判定完成'
     default:
@@ -19,11 +19,11 @@ export function doneDeclaredByLabel(by?: string): string {
 }
 
 /** The same fact in a tight row (roster line, graph list), where the full badge
- *  does not fit: "指挥官判定" still keeps it apart from a run-produced 完成. */
+ *  does not fit: "commander判定" still keeps it apart from a run-produced 完成. */
 export function doneDeclaredByShort(by?: string): string {
   switch (by) {
     case 'commander':
-      return '指挥官判定'
+      return 'commander判定'
     case 'operator':
       return '操作员判定'
     default:
@@ -44,6 +44,7 @@ export function doneDeclaredDetail(
     | 'done_fact_claims'
     | 'done_receipt_stale'
     | 'done_receipt_changed'
+    | 'done_receipt_partial'
   >,
 ): string {
   const lines: string[] = []
@@ -60,12 +61,43 @@ export function doneDeclaredDetail(
   if (done.done_at) lines.push(`判定于 ${fmtTime(done.done_at)}`)
   if (done.done_receipt_stale) {
     lines.push(`依据已变化：${(done.done_receipt_changed ?? []).join('，') || '引用的断言已更新'}；原回执保留，请按 ID 重读后重新确认`)
+  } else if (done.done_receipt_partial?.length) {
+    const items = done.done_receipt_partial.map((m) => `${m.fact}（${m.reason}）`)
+    lines.push(`材料不全：${items.join('，')}；原回执保留，请按 ID 重读后重新确认`)
+  } else if (done.done_fact_ids?.length) {
+    lines.push('材料完整：引用的断言仍在判定版本，且各自留有可核对的保全摘要；字节完整性按证据页复核')
   }
   return lines.join('\n')
 }
 
-/** A short marker for the chip itself, so a stale receipt is visible without
- *  hovering. Empty when the receipt still rests on what was accepted. */
-export function doneReceiptStaleLabel(done: Pick<Intent, 'done_receipt_stale'>): string {
-  return done.done_receipt_stale ? '依据已变' : ''
+/** The three grades a declared completion's material can be in, read from the
+ *  same two fields the store derives: a moved/withdrawn claim wins over
+ *  incomplete material, because it is the stronger observation. */
+export type DoneReceiptGrade = 'intact' | 'partial' | 'broken'
+
+export function doneReceiptGrade(done: Pick<Intent, 'done_receipt_stale' | 'done_receipt_partial'>): DoneReceiptGrade {
+  if (done.done_receipt_stale) return 'broken'
+  return done.done_receipt_partial?.length ? 'partial' : 'intact'
+}
+
+/** The grade as a short label. An intact receipt still says so: "no marker"
+ *  would leave the reader guessing whether anyone checked the material. */
+export function doneReceiptGradeLabel(
+  done: Pick<Intent, 'done_receipt_stale' | 'done_receipt_partial'>,
+): string {
+  switch (doneReceiptGrade(done)) {
+    case 'broken':
+      return '缺失或已撤回'
+    case 'partial':
+      return '材料不全'
+    default:
+      return '材料完整'
+  }
+}
+
+/** A short marker for tight rows: the grade unless it is intact. */
+export function doneReceiptMarker(
+  done: Pick<Intent, 'done_receipt_stale' | 'done_receipt_partial'>,
+): string {
+  return doneReceiptGrade(done) === 'intact' ? '' : doneReceiptGradeLabel(done)
 }

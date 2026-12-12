@@ -13,7 +13,7 @@ import { installFormElementShim } from './helpers/dom.ts'
 
 const read = (rel: string) => readFile(fileURLToPath(new URL(`../${rel}`, import.meta.url)), 'utf8')
 
-test('决策页挂第三个 tab：审批记录，URL 参数驱动，默认仍停在决策', async () => {
+test('决策页挂审批记录 tab：URL 参数驱动，默认仍停在决策', async () => {
   const commander = await read('src/views/CommanderView.tsx')
   assert.match(commander, /id: 'approvals'/, 'tab 列表里要有 approvals')
   assert.match(commander, /label: '审批记录'/, 'tab 文案是审批记录')
@@ -22,7 +22,7 @@ test('决策页挂第三个 tab：审批记录，URL 参数驱动，默认仍停
   const graph = await read('src/views/GraphView.tsx')
   // URL 是唯一状态源：tab 白名单必须收编新 id，否则 ?tab=approvals 会被当成
   // 非法值回落默认页签。
-  assert.match(graph, /COMMANDER_TABS = \['decisions', 'memory', 'approvals'\] as const satisfies readonly CommanderTab\[\]/)
+  assert.match(graph, /COMMANDER_TABS = \['decisions', 'inbox', 'memory', 'approvals'\] as const satisfies readonly CommanderTab\[\]/)
   // 旧 view id 别名与 decisions/memory 一并登记，直达链接才进得了这一页。
   assert.match(graph, /approvals: \{ view: 'commander', tab: 'approvals' \}/)
   // 默认页签不动：老用户打开决策页仍先看到决策。

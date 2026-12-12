@@ -13,12 +13,10 @@ import {
   connectionProblems,
   hubCheckLine,
   hubConfigRows,
-  mcpServersDraftText,
   optionalConcurrencyProblem,
   optionalToolsPayload,
   optionalToolsProblem,
   otelEnvProblem,
-  parseMCPServersDraft,
   retentionBytesFromDraft,
   retentionDraft,
   retentionProblem,
@@ -116,13 +114,13 @@ export function SettingsPage() {
      <Callout tone="destructive">读取设置失败：{settings.error}</Callout>
     </div>
    )}
-   <div role="tabpanel" id="settings-panel-model" aria-labelledby="settings-tab-model" hidden={tab !== 'model'} className="grid items-start gap-4 @min-[70rem]:grid-cols-2">
+   <div role="tabpanel" id="settings-panel-model" aria-labelledby="settings-tab-model" hidden={tab !== 'model'} className="grid gap-4 @min-[70rem]:grid-cols-2">
     {/* 模型半区由账号链卡承载：无链时它是预填当前连接的起始表单，有链时
         托管连接与账号（服务端拒绝模型字段直改）。页头面板负责运行中切换。 */}
     <RouteChainCard route={route} settings={settings} />
     <HubConfigPanel settings={settings} />
    </div>
-   <div role="tabpanel" id="settings-panel-tools" aria-labelledby="settings-tab-tools" hidden={tab !== 'tools'} className="grid items-start gap-4 @min-[70rem]:grid-cols-2">
+   <div role="tabpanel" id="settings-panel-tools" aria-labelledby="settings-tab-tools" hidden={tab !== 'tools'} className="grid gap-4 @min-[70rem]:grid-cols-2">
     <SettingsColumn>
      <ExtensionsPanel settings={settings} />
      {settings.data?.gateway && <GatewayPanel settings={settings} />}
@@ -132,14 +130,14 @@ export function SettingsPage() {
      <SkillsPanel />
     </SettingsColumn>
    </div>
-   <div role="tabpanel" id="settings-panel-recon" aria-labelledby="settings-tab-recon" hidden={tab !== 'recon'} className="grid items-start gap-4 @min-[70rem]:grid-cols-2">
+   <div role="tabpanel" id="settings-panel-recon" aria-labelledby="settings-tab-recon" hidden={tab !== 'recon'} className="grid gap-4 @min-[70rem]:grid-cols-2">
     <ReconCard settings={settings} />
    </div>
-   <div role="tabpanel" id="settings-panel-network" aria-labelledby="settings-tab-network" hidden={tab !== 'network'} className="grid items-start gap-4 @min-[70rem]:grid-cols-2">
+   <div role="tabpanel" id="settings-panel-network" aria-labelledby="settings-tab-network" hidden={tab !== 'network'} className="grid gap-4 @min-[70rem]:grid-cols-2">
     <EgressStatusPanel />
     {settings.data && <TrafficRetentionPanel settings={settings} />}
    </div>
-   <div role="tabpanel" id="settings-panel-ops" aria-labelledby="settings-tab-ops" hidden={tab !== 'ops'} className="grid items-start gap-4 @min-[70rem]:grid-cols-2">
+   <div role="tabpanel" id="settings-panel-ops" aria-labelledby="settings-tab-ops" hidden={tab !== 'ops'} className="grid gap-4 @min-[70rem]:grid-cols-2">
     <SettingsColumn>
      <RuntimeConcurrencyPanel runtime={runtime} />
      <RuntimeIntentConcurrencyPanel runtime={runtime} />
@@ -253,7 +251,7 @@ function GatewayPanel({ settings }: { settings: AsyncState<SettingsView> }) {
       </span>
      ) : (
       <span id={hintID} className="block text-meta leading-4 text-ink-3">
-       只接受 gateway 与 cyberhub.proxy 两段。key、url、proxy 读回为 ***，保存时保留已保存的值；删除整行即清除。保存前由执行节点做离线校验；有变更时会重启本机宿主并结束其当前会话。
+       只接受 gateway 与 cyberhub.proxy 两段。key、url、proxy 读回为 ***，保存时保留已保存的值；删除整行即清除。保存前由本机 scan 进程做离线校验；有变更时会重启本机宿主并结束其当前会话。
       </span>
      )}
     </div>
@@ -432,110 +430,47 @@ function SettingsField({ id, label, hint, hintID, error, errorID, children }: {
 }
 
 /**
- * 扩展工具: the scan node's product sections (MCP servers, Tavily search keys).
+ * Tavily 搜索 Key：scan 节点的产品级凭据配置。
  *
- * They are edited as JSON because the harness shape is nested (command/url,
- * args, env, headers, timeouts) and a row editor would still serialise it. The
- * secret semantics are the server's: env/header values read back as "***" and a
- * save keeps the stored value; a typed Tavily key is write-only (only has_key /
- * count are ever returned). Product sections are read when the scan starts, so
- * a changed save says "needs restart" instead of claiming it is already live.
+ * Key 是只写的——接口只回 has_key/count，明文永远不回读；保存后按回执提示
+ * 是否需要重启节点。MCP 服务器配置已迁到应用目录页（同一 mcp_servers 契约），
+ * 设置页不再出现 MCP。
  */
 export function ExtensionsPanel({ settings }: { settings: AsyncState<SettingsView> }) {
  const data = settings.data
- const { draft, setDraft, dirty: draftDirty, busy, accept, begin, end } = useSettingsDraft(data ? mcpServersDraftText(data.mcp_servers) : undefined)
- const [touched,setTouched] = useState(false)
+ const { busy, begin, end } = useSettingsDraft(undefined)
  const [searchKey,setSearchKey] = useState('')
  const [revealKey,setRevealKey] = useState(false)
  const [clearKey,setClearKey] = useState(false)
  const [error,setError] = useState('')
- const [warnings,setWarnings] = useState<string[]>([])
  const [apply,setApply] = useState<{tone:'success'|'warning'|'info';text:string}|null>(null)
  const uid = useId()
- const jsonID = `${uid}-mcp`
- const jsonHintID = `${uid}-mcp-hint`
- const jsonErrorID = `${uid}-mcp-error`
  const keyID = `${uid}-tavily`
  const keyHintID = `${uid}-tavily-hint`
- // Stored (masked) count, not the draft's: it reports what the scan will load.
- const mcpCount = Object.keys(data?.mcp_servers ?? {}).length
- const dirty = !!data && (touched || draftDirty || searchKey.trim() !== '' || clearKey)
+ const dirty = !!data && (searchKey.trim() !== '' || clearKey)
  async function save(){
   if(!data || !dirty) return
-  const parsed = parseMCPServersDraft(draft)
-  setWarnings(parsed.warnings)
-  if(parsed.error || parsed.value == null){
-   setError(parsed.error ?? 'MCP 服务器配置无效')
-   setApply(null)
-   return
-  }
   if(!begin()) return
   setError('');setApply(null)
   try{
    // A PUT applies the whole request view, so the model half must ride along:
    // sending only the product fields would clear the gateway connection.
-   const body: Partial<SettingsView> = { ...settingsModelPayload(data), mcp_servers: parsed.value }
+   const body: Partial<SettingsView> = { ...settingsModelPayload(data) }
    if(searchKey.trim()) body.search_tavily_key = searchKey.trim()
    if(clearKey) body.clear_search_key = true
    const next = await api.saveSettings(body)
    settings.setData(next)
-   accept(mcpServersDraftText(next.mcp_servers))
-   setTouched(false); setSearchKey(''); setClearKey(false)
+   setSearchKey(''); setClearKey(false)
    setApply(settingsApplyNotice(next))
   }catch(e){setError(e instanceof Error?e.message:String(e))}finally{end()}
  }
- return <Panel title="扩展工具" extra={<Badge variant="outline" size="sm">实例级</Badge>} bodyClassName="@container space-y-4">
+ return <Panel title="搜索凭据" extra={<Badge variant="outline" size="sm">实例级</Badge>} bodyClassName="@container space-y-4">
   <p className="text-body text-ink-2">
-   配置 scan 节点上的 MCP 服务器和 Tavily 搜索。节点启动时读取配置，保存后会提示是否需要重启。
+   配置 scan 节点上的 Tavily 搜索 Key。Key 只写不回读，留空保留已保存的值。
   </p>
-  {/* Visibility model: MCP is a process-level command registry on the scan
-      node. It is not a per-role switch, so the commander and executor sessions
-      on the same node see the same servers. */}
-  <div className="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-hairline bg-surface-2/30 px-3 py-2 text-caption text-ink-3">
-   <Badge size="sm" variant={mcpCount > 0 ? 'success' : 'muted'}>
-    {mcpCount > 0 ? `已配置 ${mcpCount} 个 MCP 服务器` : 'MCP 未启用'}
-   </Badge>
-   <span className="min-w-0 basis-60 grow">
-    同一 scan 节点上的指挥官和执行者共享这些服务器。
-   </span>
-  </div>
   {data?.product_error && <Callout tone="destructive">已保存的产品配置无法解析：<span className="zrcin-break">{data.product_error}</span></Callout>}
   <form noValidate onSubmit={(event) => { event.preventDefault(); void save() }} className="space-y-4">
    <fieldset disabled={busy||settings.loading||!data} className="space-y-4">
-    <div className="block space-y-1.5">
-     <label htmlFor={jsonID} className="block text-caption font-medium leading-4 text-ink-2">MCP 服务器（JSON）</label>
-     <Textarea
-      id={jsonID}
-      aria-label="MCP 服务器 JSON"
-      aria-describedby={[jsonHintID, error ? jsonErrorID : ''].filter(Boolean).join(' ')}
-      aria-invalid={error ? true : undefined}
-      data-user-invalid={error ? 'true' : undefined}
-      rows={8}
-      spellCheck={false}
-      autoComplete="off"
-      className="font-mono text-caption"
-      value={draft}
-      onChange={(e) => { setDraft(e.target.value); setTouched(true); setError('') }}
-      placeholder={'{\n  "playwright": {\n    "command": "npx",\n    "args": ["-y", "@playwright/mcp"],\n    "env": { "TOKEN": "***" }\n  }\n}'}
-     />
-     {error ? (
-      <span id={jsonErrorID} className="flex items-start gap-1 text-meta leading-4 text-destructive">
-       <TriangleAlert aria-hidden="true" className="mt-0.5 h-3 w-3 shrink-0" />
-       <span className="zrcin-break">{error}</span>
-      </span>
-     ) : (
-      <span id={jsonHintID} className="block text-meta leading-4 text-ink-3">
-       别名可用字母、数字、- 和 _。每个服务器填写 command 或 url 中的一项。留空或填写 {'{}'} 会清空配置，保留 *** 会沿用已保存的密钥。
-      </span>
-     )}
-    </div>
-    {warnings.length > 0 && (
-     <Callout tone="warning">
-      <ul role="list" className="space-y-0.5">
-       {warnings.map((warning) => <li key={warning} className="zrcin-break">{warning}</li>)}
-      </ul>
-     </Callout>
-    )}
     <div className="block space-y-1.5">
      <label htmlFor={keyID} className="block text-caption font-medium leading-4 text-ink-2">Tavily 搜索 Key</label>
      <div className="flex flex-wrap gap-1.5">
@@ -589,8 +524,8 @@ export function ExtensionsPanel({ settings }: { settings: AsyncState<SettingsVie
    {error && <Callout tone="destructive">{error}</Callout>}
   </div>
   <div className="zrcin-settings-actions flex flex-wrap items-center gap-2">
-   <Button onClick={() => void save()} disabled={!data||!dirty} loading={busy} loadingLabel="保存扩展工具">
-    保存扩展工具
+   <Button onClick={() => void save()} disabled={!data||!dirty} loading={busy} loadingLabel="保存搜索凭据">
+    保存搜索凭据
    </Button>
    <Button type="button" variant="outline" onClick={() => settings.reload()} disabled={busy||settings.refreshing}>
     刷新配置
@@ -994,7 +929,7 @@ function SkillsPanel() {
   data-testid="skills-settings"
  >
   <p className="text-body text-ink-2">
-   技能在派发时按名字随意图交给执行者。管理这里是实例级的技能库，内置技能随二进制提供。
+   技能在派发时按名字随意图交给executor。管理这里是实例级的技能库，内置技能随二进制提供。
   </p>
   <input
    ref={fileRef}
@@ -1263,7 +1198,7 @@ function RuntimeConcurrencyPanel({ runtime }: { runtime: AsyncState<RuntimeSetti
     </div>
    </form>
    <p className="text-caption text-ink-3">
-    复核与报告共享此上限。默认一次运行一项，执行者使用各项目自己的并发设置。
+    复核与报告共享此上限。默认一次运行一项，executor使用各项目自己的并发设置。
    </p>
    <div aria-live="polite" className="space-y-2">
     {notice && <Callout tone="success">{notice}</Callout>}
@@ -1332,7 +1267,7 @@ function RuntimeIntentConcurrencyPanel({ runtime }: { runtime: AsyncState<Runtim
    <form noValidate onSubmit={(event) => { event.preventDefault(); void save() }} className="grid min-w-0 gap-3 @md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] @md:items-start">
     <SettingsField
      id={runsID}
-     label="执行者并发默认"
+     label="executor并发默认"
      hintID={`${runsID}-hint`}
      errorID={`${runsID}-error`}
      error={runsError}
@@ -1348,7 +1283,7 @@ function RuntimeIntentConcurrencyPanel({ runtime }: { runtime: AsyncState<Runtim
       value={runs.draft}
       onChange={e => { runs.setDraft(e.target.value); setRunsError('') }}
       disabled={busy || !runtime.data}
-      aria-label="执行者并发默认"
+      aria-label="executor并发默认"
       placeholder="继承"
       aria-invalid={runsError ? true : undefined}
       data-user-invalid={runsError ? 'true' : undefined}
@@ -1809,7 +1744,7 @@ function SideQuestionPanel() {
      </Button>
      {saved && <span className="text-caption text-success">已保存</span>}
     </div>
-    <p className="text-caption text-ink-3">每个执行 run（每次派发）可提问的次数，续跑或重试是新预算；0 表示关闭，默认 10。这是成本停手线，不是判定。</p>
+    <p className="text-caption text-ink-3">每次派发独立预算；0 关闭，默认 10。</p>
     {error && <p className="text-caption text-destructive">{error}</p>}
    </div>
   </Panel>

@@ -145,6 +145,9 @@ type Meta struct {
 	// 端点同一口径（ReplayRequests）：列表与详情据此决定是否显示「复现包」
 	// 下载项，下载时再按同一口径组装，确实没有就 404。
 	HasReplay bool `json:"has_replay,omitempty"`
+	// Instructions 是操作员在生成前填写的附加要求原样留痕。它不是事实，不进
+	// 校验、不进正文逐字槽位；只让读报告的人能追溯这次写侧收到的额外要求。
+	Instructions string `json:"instructions,omitempty"`
 }
 
 // severityCounts 把事实等级按原值计数：空串 = 未标注等级，未知取值保持
@@ -232,8 +235,9 @@ type Generator struct {
 // 在几分钟后），所以每次异步运行读到的都是「手动、整项目」：自动报告会被
 // 暂停取消、从不发布，单漏洞报告出成整项目报告。
 type runSpec struct {
-	factID  string // 空 = 整项目报告
-	trigger trigger
+	factID      string // 空 = 整项目报告
+	trigger     trigger
+	instructions string // 操作员生成前附加要求；拼进写侧 prompt，并落进 report.json 留痕
 }
 
 // trigger 是报告的一次触发起态：登记通道与发布行为在类型里配死。可被暂停
@@ -319,7 +323,14 @@ var ErrBusy = errors.New("已有报告在生成中")
 
 // Start reserves the generator and persists a run before returning its receipt.
 func (g *Generator) Start(ctx context.Context, onError func(error)) (string, error) {
-	return g.start(ctx, runSpec{}, onError)
+	return g.StartWithInstructions(ctx, "", onError)
+}
+
+// StartWithInstructions is the manual entry with an operator's pre-generation
+// note. The note only adds to the writing brief; it never changes which facts
+// may land (that stays with the frozen snapshot) and is saved on the report.
+func (g *Generator) StartWithInstructions(ctx context.Context, instructions string, onError func(error)) (string, error) {
+	return g.start(ctx, runSpec{instructions: strings.TrimSpace(instructions)}, onError)
 }
 
 // StartEvalReport 以评测模式生成一份整项目报告：登记在「暂停不取消」通道上
@@ -375,6 +386,9 @@ func (g *Generator) Generate(ctx context.Context) (Meta, error) {
 // generateRun is the synchronous body of one run, for callers that need a
 // trigger other than manual without going through start's goroutine.
 func (g *Generator) generateRun(ctx context.Context, spec runSpec) (Meta, error) {
+	// 无论从哪个入口进来，纯空白要求都不落盘、也不进 prompt——空标题会让模型
+	// 猜「操作员要求了什么」。入口已 Trim；这里再收一次是核心不依赖调用方。
+	spec.instructions = strings.TrimSpace(spec.instructions)
 	if !g.reserve() {
 		return Meta{}, ErrBusy
 	}
@@ -484,6 +498,7 @@ func (g *Generator) generate(ctx context.Context, run model.Run, spec runSpec) (
 		RunID:          run.ID,
 		Title:          reportTitle(g.projectName(), createdAt),
 		SeverityCounts: severityCounts(facts),
+		Instructions:   spec.instructions,
 	}
 	// has_replay 与下载端点同口径：现在数一遍写死进 report.json，之后证据
 	// 目录不再重读两次。
@@ -550,6 +565,13 @@ func (g *Generator) generate(ctx context.Context, run model.Run, spec runSpec) (
 		if spec.factID != "" {
 			skillName = skills.VulnReport
 			prompt = BuildSinglePrompt(scope)
+		}
+		// 附加要求是操作员的写侧偏好，排在体例与材料之后、作为明确的一节附上。
+		// 它不能越过硬约束：只写快照里的事实、两个产物、逐字槽位与校验仍由上面
+		// 的体例和代码决定。空要求不写这一节，避免给模型一段空标题去猜。
+		if spec.instructions != "" {
+			prompt += "\n## 操作员的附加要求\n" + spec.instructions + "\n\n" +
+				"以上要求只调整写法与侧重；体例、产物、逐字槽位、授权范围与校验规则不变，仍以技能与前文为准。\n"
 		}
 		body, bodyErr := skills.Body(skillName)
 		if bodyErr != nil {

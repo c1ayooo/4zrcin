@@ -54,17 +54,22 @@ export function HubCard() {
       : '模型未配置'
     : ''
 
+  // Hub 自报的是本地 provider 状态，不代表节点实际推理模型可用性。
+  const localModel = status.data
+    ? status.data.llm_available
+      ? { status: 'success' as const, label: 'Hub 本地模型已加载' }
+      : { status: 'warning' as const, label: 'Hub 本地模型未加载' }
+    : null
+
   return (
     <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-hairline bg-surface-1 px-3.5 py-2 sm:px-6">
       <span className="zrcin-eyebrow">Hub</span>
       {status.loading && <Skeleton className="h-4 w-56" />}
       {!status.loading && status.data && (
         <>
-          <StatusIndicator
-            compact
-            status={status.data.llm_available ? 'success' : 'error'}
-            label={status.data.llm_available ? '模型可用' : '模型不可用'}
-          />
+          {localModel && (
+            <StatusIndicator compact status={localModel.status} label={localModel.label} />
+          )}
           <span className="zrcin-mono text-caption text-ink-2" title={model}>
             {model}
           </span>

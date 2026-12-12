@@ -50,7 +50,7 @@ export function AuthorizationAnswer({ request, inline = false, onResolved }: {
         rows={2}
         maxLength={2000}
         disabled={busy}
-        placeholder="写下你的决定，原话发给指挥官；留空则只标记已处理"
+        placeholder="写下你的决定，原话发给commander；留空则只标记已处理"
         value={text}
         onChange={e => setText(e.target.value)}
         className="text-caption"

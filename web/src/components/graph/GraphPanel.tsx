@@ -15,6 +15,7 @@ import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMe
 import { cn } from '@cyber/theme'
 import { BoardSummary, MetaRule } from '@/components/BoardCounters'
 import { CommanderCard } from '@/components/CommanderCard'
+import { PlannerCard } from '@/components/PlannerCard'
 import { GoalEditorDialog, type EditableGoal } from '@/components/GoalEditorDialog'
 import { GraphCanvas, type GraphControls } from '@/components/GraphCanvas'
 import { GraphChatDock } from '@/components/GraphChatDock'
@@ -921,8 +922,10 @@ export function GraphPanel({
       >
         <div className="zrcin-scroll flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto">
           {/* Order is deliberate: the target and the legend come first; the live
-              commander state sits at the bottom where it stays whole and pinned
-              while the legend's own body scrolls above it. */}
+              commander and planner state sit at the bottom where they stay
+              whole and pinned while the legend's own body scrolls above them.
+              The planner sits directly under the commander: its round is the
+              plan the commander's decisions read, not a second commander. */}
           {openGoals.length > 0 && (
             <div className="w-full shrink-0 rounded-xl border border-hairline bg-card px-3 py-2 shadow-lifted">
               <div className="flex items-center gap-1.5">
@@ -958,9 +961,9 @@ export function GraphPanel({
                   type="button"
                   className="mt-0.5 rounded text-left text-meta text-ink-3 transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                   onClick={() => onNavigate('runs')}
-                  title="打开运行页查看全部未达成目标"
+                  title="打开会话页查看全部未达成目标"
                 >
-                  另有 {openGoals.length - 2} 个未达成目标，去运行页查看 →
+                  另有 {openGoals.length - 2} 个未达成目标，去会话页查看 →
                 </button>
               )}
             </div>
@@ -969,6 +972,8 @@ export function GraphPanel({
           <GraphLegend palette={palette} foldedCount={foldedCount} />
 
           <CommanderCard board={board} key={String(compactMap)} compact={compactMap} onOpen={() => onNavigate('decisions')} />
+
+          <PlannerCard board={board} key={`planner-${compactMap}`} compact={compactMap} onRefresh={onRefresh} />
         </div>
       </div>
 
@@ -1073,7 +1078,6 @@ export function GraphPanel({
             <EmptyState
               icon={Crosshair}
               title="这个项目还是空的"
-              description="点「开始运行」让指挥官推进"
               action={
                 <div className="flex gap-2">
                   <Button size="sm" variant="outline" onClick={() => onNavigate('overview')}>
@@ -1093,7 +1097,7 @@ export function GraphPanel({
       {model.nodes.some((n) => n.type !== 'project') && (graph.data?.facts ?? []).length === 0 && (
         <div className="pointer-events-none absolute bottom-16 left-1/2 -translate-x-1/2 px-3">
           <div className="rounded-full border border-hairline bg-card/90 px-3.5 py-1.5 text-center text-meta text-ink-3 shadow-soft backdrop-blur">
-            执行者还没有交接事实：写 `.zrcin/facts.jsonl` 后，事实会以圆点出现在意图周围
+            还没有事实点
           </div>
         </div>
       )}

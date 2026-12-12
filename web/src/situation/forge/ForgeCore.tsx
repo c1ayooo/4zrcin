@@ -677,7 +677,7 @@ export function ForgeCore({ agents, parts, stage, leftPorts, rightPorts, reduced
       if (busOut) drawBus(c, busOut, curvesOut.length)
     }
 
-    // 取 agent 颜色（真实执行者标识色，缺省冰蓝）。
+    // 取 agent 颜色（真实executor标识色，缺省冰蓝）。
     let agsColor = (_i?: number) => ICE
     const setAgentColors = (ags: ForgeAgent[]) => {
       const map = ags.map((a) => a.color || ICE)

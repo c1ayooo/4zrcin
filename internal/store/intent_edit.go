@@ -30,6 +30,7 @@ type IntentPlanEdit struct {
 	Title       *string
 	Description *string
 	Eval        *string
+	Acceptance  *model.Acceptance
 	EvalRounds  *string
 }
 
@@ -78,6 +79,9 @@ func (s *Store) EditIntentPlan(id string, expected uint64, by string, edit Inten
 	}
 	if edit.Eval != nil {
 		in.Eval = strings.TrimSpace(*edit.Eval)
+	}
+	if edit.Acceptance != nil {
+		in.Acceptance = edit.Acceptance
 	}
 	if edit.EvalRounds != nil {
 		// Same plan text as eval: it rides the archived brief of the run it

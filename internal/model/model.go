@@ -33,6 +33,18 @@ func NormalizeSeverity(raw string) string {
 	return ""
 }
 
+// NormalizeClaimForm is the single write-time normaliser for the assertion
+// shape. Every declaration path goes through it, so a reader never has to
+// re-map a spelling. Anything outside the three forms becomes unshaped: a
+// writer cannot be silently upgraded from a witness to a universal claim.
+func NormalizeClaimForm(raw string) string {
+	switch v := strings.ToLower(strings.TrimSpace(raw)); v {
+	case ClaimObservation, ClaimGeneralization, ClaimHypothesis:
+		return v
+	}
+	return ""
+}
+
 // SeverityRank orders the grades for display and sorting; 0 is ungraded and
 // sorts last when the caller asks for severity order.
 func SeverityRank(sev string) int {
@@ -202,6 +214,68 @@ type IntentNote struct {
 	RefFact string    `json:"ref_fact,omitempty"`
 }
 
+// ClaimForm is the assertion shape of a fact. These are labels on the claim,
+// never a state and never a gate: they tell a reader how much a conclusion
+// asserts so a single observation is not mistaken for a universal rule.
+const (
+	ClaimObservation    = "observation"
+	ClaimGeneralization = "generalization"
+	ClaimHypothesis     = "hypothesis"
+)
+
+// AcceptanceMode selects how a manifest is answered. "all" is a universal
+// goal: every member gets a result and the denominator is the member count.
+// "any" is an existence goal ("found N results; total undefined") — it never
+// claims to enumerate a whole surface. The zero value means "all".
+type AcceptanceMode string
+
+const (
+	AcceptanceAll AcceptanceMode = "all"
+	AcceptanceAny AcceptanceMode = "any"
+)
+
+// AcceptanceStatus is the answer to one acceptance member, derived from the
+// ledger's facts and evidence. It is a checkable signal for the decider, never
+// a fact state and never a gate: no status blocks dispatch or forces a verdict.
+const (
+	AcceptanceResult       = "result"       // a backed result exists for this member
+	AcceptanceNoEvidence   = "no_evidence"  // referenced but no original evidence
+	AcceptanceUnattributed = "unattributed" // evidence exists but cannot be attributed to a result
+	AcceptanceExcluded     = "excluded"     // operator explicitly stopped/excluded this member
+	AcceptancePending      = "pending"      // not yet judged
+)
+
+// AcceptanceCriterion is one addressable member of an acceptance manifest.
+// ID is stable so a later answer can bind to the same member; Text is the
+// criterion as written by whoever registered the intent (untrusted prose).
+// Status and EvidenceRefs are filled from the ledger when the board is built —
+// they are not authoring fields and are recomputed, not persisted on the row.
+type AcceptanceCriterion struct {
+	ID           string   `json:"id"`
+	Text         string   `json:"text"`
+	Status       string   `json:"status,omitempty"`
+	EvidenceRefs []string `json:"evidence_refs,omitempty"`
+	Note         string   `json:"note,omitempty"`
+}
+
+// Acceptance is the structured acceptance manifest of an intent. Criteria is
+// bounded by MaxAcceptanceCriteria so a manifest cannot turn the round prompt
+// into a second ledger.
+type Acceptance struct {
+	Mode     AcceptanceMode        `json:"mode,omitempty"`
+	Criteria []AcceptanceCriterion `json:"criteria"`
+}
+
+// ReceiptMaterial names a cited record that still stands as a claim but can no
+// longer be shown to rest on an original: the fact is a note, cites no
+// evidence, or cites a row the ledger cannot verify. It is a read-side
+// observation, like DoneReceiptChanged: the receipt written at settlement is
+// never rewritten.
+type ReceiptMaterial struct {
+	Fact   string `json:"fact"`
+	Reason string `json:"reason"`
+}
+
 // Intent is one direction of offensive work.
 type Intent struct {
 	// ContextFactIDs are explicit references the direction reads: recorded
@@ -243,6 +317,15 @@ type Intent struct {
 	// evaluator (-e). Empty means "stop when the agent stops calling tools";
 	// a criterion lets a long run keep going until it is actually met.
 	Eval string `json:"eval,omitempty"`
+	// Acceptance is the structured acceptance manifest. It is the same criterion
+	// Eval carries, split into addressable members so the board can answer each
+	// one (result / no evidence / unattributed / excluded) instead of collapsing
+	// them into one bool. Mode all answers every member (denominator = member
+	// count); mode any is an existence goal and defines no total. The harness
+	// still receives a rendered Eval string — Acceptance never replaces that
+	// contract, it is the ledger-side structure the board reports against. A
+	// state field (status) is a checkable signal for the decider, never a gate.
+	Acceptance *Acceptance `json:"acceptance,omitempty"`
 	// EvalRounds is the optional pacing spec the harness hands its evaluator:
 	// a number is the hard round cap, prose is the "keep going" judgement. Empty
 	// means the harness default (cap 20, no extra guidance).
@@ -335,11 +418,18 @@ type Intent struct {
 	// stored receipt is left as stamped, and a cited claim that has since been
 	// corrected or withdrawn is named here so the console can ask for
 	// re-confirmation.
-	DoneReceiptStale   bool      `json:"done_receipt_stale,omitempty"`
-	DoneReceiptChanged []string  `json:"done_receipt_changed,omitempty"`
-	RunID              string    `json:"run_id,omitempty"`
-	CreatedAt          time.Time `json:"created_at"`
-	UpdatedAt          time.Time `json:"updated_at"`
+	DoneReceiptStale   bool     `json:"done_receipt_stale,omitempty"`
+	DoneReceiptChanged []string `json:"done_receipt_changed,omitempty"`
+	// DoneReceiptPartial is the middle grade: the cited claims still stand at
+	// the stamped versions, but some can no longer be shown to rest on a
+	// verifiable original. It is derived from the current ledger on read, not
+	// stored: an intact receipt has neither this nor DoneReceiptChanged, a
+	// changed/withdrawn one has DoneReceiptChanged, and a receipt with only
+	// incomplete material has this list.
+	DoneReceiptPartial []ReceiptMaterial `json:"done_receipt_partial,omitempty"`
+	RunID              string            `json:"run_id,omitempty"`
+	CreatedAt          time.Time         `json:"created_at"`
+	UpdatedAt          time.Time         `json:"updated_at"`
 }
 
 // DoneDeclared reports a completion written by a person/commander judgement
@@ -360,6 +450,7 @@ func (in *Intent) ClearDoneDeclared() {
 	in.DoneFactClaims = nil
 	in.DoneReceiptStale = false
 	in.DoneReceiptChanged = nil
+	in.DoneReceiptPartial = nil
 }
 
 // Wait is the persisted condition a direction yielded on. Evaluation, the
@@ -577,7 +668,17 @@ type Fact struct {
 	// the attack, "static" replays the command over the same artifact. A static
 	// finding has no live surface to attack, so re-running an exploit would
 	// reject it for the wrong reason (D35).
-	Proof       string   `json:"proof,omitempty"` // dynamic|static
+	Proof string `json:"proof,omitempty"` // dynamic|static
+	// ClaimForm is the assertion shape of this fact: observation (witnessed),
+	// generalization (a universal conclusion, needs enumerated evidence), or
+	// hypothesis (an inference, never counts as coverage). Empty is the legacy
+	// default with no shape declared. It is part of the assertion: a changed
+	// form starts a new claim version.
+	ClaimForm string `json:"claim_form,omitempty"`
+	// AppliesTo is the scope of the claim: endpoint/prefix/host plus a concrete
+	// path or host identity. A narrow observation is not a whole-host premise.
+	// Empty means no scope was declared. Part of the assertion.
+	AppliesTo   string   `json:"applies_to,omitempty"`
 	EvidenceIDs []string `json:"evidence_ids,omitempty"`
 	// PendingEvidence is what a still-running declaration named as evidence
 	// before the ledger preserved it. Files are only admitted at settlement, so
@@ -1324,6 +1425,12 @@ type Run struct {
 	CleanupPhase        string            `json:"cleanup_phase,omitempty"`
 	ID                  string            `json:"id"`
 	IntentID            string            `json:"intent_id"`
+	// DispatchedBy records who made the explicit dispatch decision: the
+	// operator, the commander round, or the executor participant id that
+	// started a queued direction. Automatic paths (scheduler, auto-resume,
+	// redispatch) leave it empty, so "who started this, and on what say-so"
+	// stays answerable after the round is gone.
+	DispatchedBy string `json:"dispatched_by,omitempty"`
 	// Node is the execution location that actually ran (not the one requested):
 	// a vanished node must be visible in the ledger, not silently substituted.
 	Node string `json:"node"`

@@ -1,6 +1,6 @@
 # 远程操作契约（外壳这一侧）
 
-远程操作把台账里的 SSH 与数据库连接用在执行节点上：SSH 终端、文件浏览与上传下载、数据库客户端（目录 / 浏览 / 查询 / 历史）。每次操作都记账。协议库、连接校验与执行体在独立模块 `c1ayooo/4zops`；本文只写外壳负责的部分：连接台账、HTTP/WS 面与执行通道。
+远程操作把台账里的 SSH 与数据库连接用在执行器上：SSH 终端、文件浏览与上传下载、数据库客户端（目录 / 浏览 / 查询 / 历史）。每次操作都记账。协议库、连接校验与执行体在独立模块 `c1ayooo/4zops`；本文只写外壳负责的部分：连接台账、HTTP/WS 面与执行通道。
 
 控制台前端目前没有远程操作界面：这一侧有操作员的项目面 HTTP / WebSocket 接口，以及 harness 会话的参与者面 HTTP 接口（见[已知限制](#已知限制)）。
 
@@ -24,9 +24,9 @@
 | GET/PUT/DELETE | `/api/ops/connections/{id}` | 详情（明文凭据）/ 修改（revision 乐观锁）/ 删除（只删台账文件） |
 | POST | `/api/ops/connections/{id}/probe` | 存活探测（指纹与版本入台账行） |
 | POST | `…/{id}/catalog` `browse` `query` | 数据库目录 / 浏览 / 查询 |
-| GET | `…/{id}/history`；POST `…/history/{query}/rerun` | 查询历史（默认 50 条，上限 200）与重跑；重跑不带 `node_id` 时沿用原记录的执行节点 |
+| GET | `…/{id}/history`；POST `…/history/{query}/rerun` | 查询历史（默认 50 条，上限 200）与重跑；重跑不带 `node_id` 时沿用原记录的执行器 |
 | POST | `…/{id}/files/list` `mkdir` `rename` `delete` | SSH 文件目录操作 |
-| GET | `…/{id}/terminal` | SSH 终端（WebSocket；终端帧协议与节点终端相同） |
+| GET | `…/{id}/terminal` | SSH 终端（WebSocket；终端帧协议与执行器终端相同） |
 | GET | `…/{id}/files/transfer` | 文件上传下载（WebSocket，`direction` + `path`，上传需声明 `size`） |
 | GET | `/api/ops/actions` | 最近操作记录，只含 `ops_` 前缀的动作，默认 200 条、上限 500 |
 

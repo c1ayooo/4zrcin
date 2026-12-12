@@ -38,7 +38,7 @@ test('the component-library tokens keep their exact values in both themes', () =
   // component pass ever needs a new colour it adds one; it never retunes these.
   // Both themes are the cold palette (2026-12-09): a cold-white light canvas and
   // a cold cyan brand hue — the dark surfaces sit a step toward blue.
-  assert.equal(token('--radius', 'light'), '2px')
+  assert.equal(token('--radius', 'light'), '6px')
   assert.equal(token('--background', 'light'), '#f2f5f9')
   assert.equal(token('--card', 'light'), '#ffffff')
   assert.equal(token('--primary', 'light'), '#0b5f8a')
@@ -72,7 +72,7 @@ test('the console scale follows the FORGE board: compact controls and a 4px ladd
   const cards = /\.zrcin-metric-cards\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
   assert.match(cards, /gap:\s*var\(--zrcin-space-3\)/, 'metric spacing uses the shared ladder')
   assert.equal(/clamp\(/.test(cards), false, 'metric spacing no longer drifts')
-  assert.match(css, /\.zrcin-metric-cards > \*\s*\{[^}]*border-radius:\s*0/)
+  assert.match(css, /\.zrcin-metric-cards > \*\s*\{[^}]*border-radius:\s*var\(--radius-md\)/)
 })
 
 test('graph/palette.ts 的兜底色仍是 .dark 令牌的同一组值', () => {
@@ -279,13 +279,13 @@ test('the graph stage is a size container, not a viewport breakpoint', () => {
   assert.match(css, /\.zrcin-graph-stack\s*\{[^}]*max-block-size:[^;]*--graph-overlay-height/)
 })
 
-test('graph overlays use square cold-light frames around the inert particle canvas', () => {
-  // Failure mode: a well-meant card restyle turns the map overlays back into
-  // rounded SaaS cards and drops the inert decorator into the pointer path.
-  // Boundary: only graph-stage overlays get this frame; global panels keep
-  // their own card recipe.
+test('graph overlays use cold-light frames around the inert particle canvas', () => {
+  // Failure mode: a well-meant restyle drops the inert decorator into the
+  // pointer path or gives the map overlays a different corner from the rest
+  // of the console. Boundary: only graph-stage overlays get this FORGE-tinted
+  // frame; their radius still comes from the shared ladder.
   assert.match(css, /\.zrcin-graph-fx\s*\{[^}]*pointer-events:\s*none/)
-  assert.match(css, /\.zrcin-graph-stage \.zrcin-graph-filter[\s\S]*?border-radius:\s*0/)
+  assert.match(css, /\.zrcin-graph-stage \.zrcin-graph-filter[\s\S]*?border-radius:\s*var\(--radius-sm\)/)
   assert.match(css, /\.zrcin-graph-stage \.zrcin-graph-stack > \.zrcin-scroll > \*::before/)
   assert.match(css, /--graph-line-2:\s*var\(--forge-line-2\)/)
   assert.match(css, /width:\s*9px;\s*height:\s*9px;/)
@@ -303,6 +303,27 @@ test('reduced motion is a global backstop, not the forbidden duration override',
   // The guidance calls out a global `animation-duration: 0.01ms` as actively
   // harmful; the backstop must never use it.
   assert.equal(/animation-duration:\s*0?\.0*1m?s/.test(css), false, 'no global 0.01ms duration override')
+})
+
+test('the bottom dock is a solid card, not glass decoration', () => {
+  // Failure mode: a literal reading of the glassmorphism brief adds backdrop
+  // blur, an ambient glow or a full capsule radius to the fixed strip, which
+  // makes a dense operations surface unreadable and breaks the shared radius.
+  const dock = /\.zrcin-action-dock\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
+  assert.ok(dock, 'dock rule is present')
+  assert.match(dock, /position:\s*fixed/)
+  assert.match(dock, /background:\s*var\(--card\)/)
+  assert.match(dock, /border:\s*1px solid var\(--border\)/)
+  assert.match(dock, /border-radius:\s*var\(--radius-lg\)/)
+  assert.doesNotMatch(dock, /backdrop-filter|filter:|blur\(|radial-gradient/)
+})
+
+test('the restrained effects park under reduced motion', () => {
+  const block = css.slice(css.lastIndexOf('@media (prefers-reduced-motion: reduce)'))
+  for (const selector of ['.zrcin-tab-glide', '.zrcin-card-touch', '.zrcin-filter-tile']) {
+    assert.ok(block.includes(selector), `${selector} is disabled under reduced motion`)
+  }
+  assert.match(block, /\.zrcin-filter-tile\[aria-pressed='true'\]\s*\{[^}]*transform:\s*none/)
 })
 
 test('navigation and page bodies are not animated', () => {
@@ -384,7 +405,7 @@ test('graph overlays reuse the big screen panel recipe', () => {
   const overlay = /\.zrcin-graph-stage \.zrcin-graph-filter,([\s\S]*?)\.zrcin-graph-stage \.zrcin-graph-stack > \.zrcin-scroll > \* \{([\s\S]*?)\}/.exec(css)
   assert.ok(overlay, 'the graph overlay selector list is reachable')
   assert.match(overlay![2], /border:\s*1px solid var\(--graph-line\)/)
-  assert.match(overlay![2], /border-radius:\s*0/)
+  assert.match(overlay![2], /border-radius:\s*var\(--radius-sm\)/)
   assert.match(overlay![2], /background-color:\s*var\(--graph-panel\)/)
   assert.match(css, /\.zrcin-graph-stack > \.zrcin-scroll > \* \{\s*background-color:\s*var\(--graph-card\)/)
   assert.match(css, /width:\s*9px;\s*height:\s*9px;/)

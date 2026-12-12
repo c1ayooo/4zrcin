@@ -67,9 +67,9 @@ test('intentOrigin reads only created_by and never guesses a fourth role', () =>
   assert.equal(intentOrigin(intent({ created_by_participant_id: 'pt_' })), 'unknown')
   assert.equal(intentOrigin(intent({ created_by_participant_id: 'someone' })), 'unknown')
   // Copy is part of the same contract as edgeKindLabel.
-  assert.equal(originLabel('commander'), '指挥官')
+  assert.equal(originLabel('commander'), 'commander')
   assert.equal(originLabel('operator'), '操作员')
-  assert.equal(originLabel('executor'), '执行者')
+  assert.equal(originLabel('executor'), 'executor')
   assert.equal(originLabel('unknown'), '未记录')
   assert.equal(originLabel(undefined), '未记录')
 })

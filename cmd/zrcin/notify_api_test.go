@@ -220,3 +220,82 @@ func TestNotifyMetaAndDeliveries(t *testing.T) {
 		t.Fatalf("deliveries 应 200，得到 %d", rec.Code)
 	}
 }
+
+// auto_report 已退役（生成开关在项目清单）。通道能力决定它能不能接收一份
+// 报告：飞书要应用模式且配了知识库空间，群机器人要声明 AutoReporter。把通知
+// 通道当成"打开/关闭自动报告"的开关会重新制造两个真值来源。
+func TestAutoReportCapableOnlyDestinations(t *testing.T) {
+	cases := []struct {
+		name string
+		c    notify.ChannelConfig
+		want bool
+	}{
+		{"飞书应用模式带知识库", notify.ChannelConfig{Kind: notify.KindFeishu,
+			Config: map[string]any{"mode": "app", "wiki_space": "CyberSecurity"}}, true},
+		{"飞书应用模式没配知识库", notify.ChannelConfig{Kind: notify.KindFeishu,
+			Config: map[string]any{"mode": "app", "wiki_space": "  "}}, false},
+		{"飞书群机器人", notify.ChannelConfig{Kind: notify.KindFeishu,
+			Config: map[string]any{"mode": "webhook", "webhook": "https://x"}}, false},
+		{"钉钉拆条直投", notify.ChannelConfig{Kind: notify.KindDingTalk,
+			Config: map[string]any{"webhook": "https://x"}}, true},
+		{"企微拆条直投", notify.ChannelConfig{Kind: notify.KindWeCom,
+			Config: map[string]any{"webhook": "https://x"}}, true},
+		{"通用 webhook 不是报告目的地", notify.ChannelConfig{Kind: notify.KindWebhook,
+			Config: map[string]any{"url": "https://x"}}, false},
+		{"telegram 不是报告目的地", notify.ChannelConfig{Kind: notify.KindTelegram,
+			Config: map[string]any{"bot_token": "1:x", "chat_id": "1"}}, false},
+	}
+	for _, tc := range cases {
+		if got := autoReportCapable(tc.c); got != tc.want {
+			t.Errorf("%s: autoReportCapable = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+// 旧的 auto_report 键不能再被写回通道配置：留着它会让 4znotify 的 Validate
+// 在清空知识库（或把飞书切回群机器人）时报一个表单里看不到的错。
+func TestNotifySaveDropsRetiredAutoReport(t *testing.T) {
+	h := notifyHubFixture(t)
+	rec := notifyRequest(t, h, http.MethodPost, "/api/notify/channels", map[string]any{
+		"name": "告警群", "kind": "dingtalk", "enabled": true,
+		"config": map[string]any{
+			"webhook":     "https://oapi.dingtalk.com/robot/send?access_token=x",
+			"auto_report": true,
+		},
+		"events": []string{"vuln_recorded"}, "mode": "realtime",
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("新建通道应 200，得到 %d %s", rec.Code, rec.Body.String())
+	}
+	var created struct {
+		ID     string         `json:"id"`
+		Config map[string]any `json:"config"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &created); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := created.Config["auto_report"]; ok {
+		t.Fatalf("退役的 auto_report 仍被写入：%v", created.Config)
+	}
+
+	// 局部更新同样丢弃：请求体带回来也不能落库。
+	rec = notifyRequest(t, h, http.MethodPut, "/api/notify/channels/"+created.ID, map[string]any{
+		"name": "告警群", "kind": "dingtalk", "enabled": true,
+		"config": map[string]any{"auto_report": true},
+		"events": []string{"vuln_recorded"}, "mode": "realtime",
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("更新通道应 200，得到 %d %s", rec.Code, rec.Body.String())
+	}
+	h.notifyStore.View().Channels[0].Config["auto_report"] = true // 模拟旧配置文件里的历史键
+	rec = notifyRequest(t, h, http.MethodPut, "/api/notify/channels/"+created.ID, map[string]any{
+		"name": "告警群", "kind": "dingtalk", "enabled": true,
+		"config": map[string]any{}, "events": []string{"vuln_recorded"}, "mode": "realtime",
+	})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("再更新通道应 200，得到 %d %s", rec.Code, rec.Body.String())
+	}
+	if _, ok := h.notifyStore.View().Channels[0].Config["auto_report"]; ok {
+		t.Fatal("更新后历史 auto_report 仍留在存储里")
+	}
+}

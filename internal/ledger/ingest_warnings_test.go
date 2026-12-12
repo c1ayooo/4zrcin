@@ -67,8 +67,8 @@ func TestRepeatedDeclarationIsInfoNotWarning(t *testing.T) {
 	caseRoot := t.TempDir()
 	workDir := filepath.Join(caseRoot, "in_1")
 	writeFile(t, filepath.Join(workDir, HandoffDir, HandoffFile), `
-{"kind":"vuln","title":"同一观察","declaration_id":"obs-1","summary":"first"}
-{"kind":"vuln","title":"同一观察","declaration_id":"obs-1","summary":"second"}
+{"kind":"vuln","title":"同一观察","declaration_id":"obs-1","summary":"first","severity":"high","profile":{"vuln_type":"越权","assets":["api:1001"],"impact":"可读他人订单"}}
+{"kind":"vuln","title":"同一观察","declaration_id":"obs-1","summary":"second","severity":"high","profile":{"vuln_type":"越权","assets":["api:1001"],"impact":"可读他人订单"}}
 `)
 	st, run := newWarningLedger(t)
 	g := &Ingestor{Store: st}
@@ -93,9 +93,9 @@ func TestDeclaredEvidenceWarningsAcrossThreeStates(t *testing.T) {
 	workDir := filepath.Join(caseRoot, "in_1")
 	writeFile(t, filepath.Join(workDir, "ok.txt"), "proof")
 	writeFile(t, filepath.Join(workDir, HandoffDir, HandoffFile), `
-{"kind":"vuln","title":"越界证据","summary":"s","evidence":["../outside.txt"]}
-{"kind":"vuln","title":"彻底越界","summary":"s","evidence":["../../outside.txt"]}
-{"kind":"vuln","title":"缺失证据","summary":"s","evidence":["missing.txt"]}
+{"kind":"vuln","title":"越界证据","summary":"s","evidence":["../outside.txt"],"severity":"high","profile":{"vuln_type":"越权","assets":["api:1001"],"impact":"可读他人订单"}}
+{"kind":"vuln","title":"彻底越界","summary":"s","evidence":["../../outside.txt"],"severity":"high","profile":{"vuln_type":"越权","assets":["api:1001"],"impact":"可读他人订单"}}
+{"kind":"vuln","title":"缺失证据","summary":"s","evidence":["missing.txt"],"severity":"high","profile":{"vuln_type":"越权","assets":["api:1001"],"impact":"可读他人订单"}}
 {"kind":"note","title":"合法证据","summary":"s","evidence":["ok.txt"]}
 `)
 	st, run := newWarningLedger(t)

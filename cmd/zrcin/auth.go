@@ -23,6 +23,7 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/account"
 	"github.com/c1ayooo/4zrcin/internal/api"
 	"github.com/c1ayooo/4zrcin/internal/collab"
+	"github.com/c1ayooo/4zrcin/internal/imhub"
 )
 
 // Console authentication: one operator account (username + bcrypt password),
@@ -713,6 +714,8 @@ func (a *consoleAuth) wrap(next http.Handler) http.Handler {
 	// binding before any handler runs; passing the path through here is not an
 	// authentication decision.
 	mux.Handle("/agent/", next)
+	// 企业微信回调无法带控制台会话，端点内部用回调 Token/AESKey 自验签。
+	mux.Handle(imhub.WecomCallbackPath, next)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if role, scope, ok := a.authorize(r); ok {
 			ip := clientIP(r)
@@ -1388,8 +1391,7 @@ background:color-mix(in oklab,#e5484d 10%,transparent);border-radius:2px;padding
 color:#e5484d;font-size:12px;line-height:18px}
 .hint{margin-top:16px;padding-top:14px;border-top:1px solid var(--hairline);
 font-size:12px;line-height:18px;color:var(--ink-3)}
-.foot{margin:14px 0 0;text-align:center;font-size:12px;letter-spacing:.04em;color:var(--ink-3)}
-@media (max-width:480px){.card{padding:22px 20px 20px}.foot{margin-top:12px}}`
+@media (max-width:480px){.card{padding:22px 20px 20px}}`
 
 const loginHTML = `<!doctype html>
 <html lang="zh-CN" class="dark"><head><meta charset="utf-8">
@@ -1419,7 +1421,6 @@ const loginHTML = `<!doctype html>
   <button type="submit">进入</button>
   {{err}}
 </form>
-<p class="foot">4zrcin · 授权安全测试平台</p>
 </main></body></html>`
 
 // setupHTML is the first-boot initialization page. It exists only while the
@@ -1459,7 +1460,6 @@ const setupHTML = `<!doctype html>
   {{err}}
   <div class="hint">此页面仅出现一次：提交后管理员账号即固定，本页永久关闭。</div>
 </form>
-<p class="foot">4zrcin · 授权安全测试平台</p>
 </main></body></html>`
 
 // renderLogin and renderSetup fill the placeholders; formatting the pages with

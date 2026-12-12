@@ -53,7 +53,7 @@ export function Memory() {
   // span 不吃 max-width，16rem 上限会失效、把项目名挤出页头。
   return (
     <Page
-      title="指挥官记忆"
+      title="commander记忆"
       meta={<span className="inline-block min-w-0 max-w-[16rem] truncate font-mono text-meta text-ink-3" title={state.data?.path ?? 'state.md'}>{state.data?.path ?? 'state.md'}</span>}
       actions={
         <Button size="sm" onClick={save} disabled={!dirty || !state.data || !!conflict} loading={busy} loadingLabel="保存中…">
@@ -106,7 +106,7 @@ export function Memory() {
           }
         >
           <Textarea
-            aria-label="指挥官记忆内容"
+            aria-label="commander记忆内容"
             disabled={busy}
             value={text}
             onChange={(e) => {

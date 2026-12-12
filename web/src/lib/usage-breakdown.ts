@@ -57,7 +57,7 @@ export interface UsagePart {
 }
 
 export interface UsageBreakdownView {
-  /** 指挥官 / 执行者（含复核·报告）/ 合计（指挥官+执行者） */
+  /** commander / executor（含复核·报告）/ 合计（commander+executor） */
   main: UsagePart[]
   /** 裁判：JEV / LLM，kept separate on purpose. */
   judge: UsagePart[]
@@ -87,11 +87,11 @@ function part(key: string, label: string, bucket: UsageBucket | undefined): Usag
 
 /** Normalise one breakdown response into labelled, pre-formatted rows. */
 export function usageBreakdownView(breakdown?: UsageBreakdown | null): UsageBreakdownView {
-  const commander = part('commander', '指挥官', breakdown?.commander)
+  const commander = part('commander', 'commander', breakdown?.commander)
   // The contract names executor_total as executor + review/report; a server
   // that only reports `executor` is still shown, at the same label.
-  const executor = part('executor', '执行者（含复核·报告）', breakdown?.executor_total ?? breakdown?.executor)
-  const combined = part('combined', '合计（指挥官+执行者）', breakdown?.combined)
+  const executor = part('executor', 'executor（含复核·报告）', breakdown?.executor_total ?? breakdown?.executor)
+  const combined = part('combined', '合计（commander+executor）', breakdown?.combined)
   const jev = part('jev', 'JEV', breakdown?.judge?.jev)
   const llm = part('llm', 'LLM', breakdown?.judge?.llm)
   const judgeTotal = part('judge', '裁判合计', breakdown?.judge?.total)

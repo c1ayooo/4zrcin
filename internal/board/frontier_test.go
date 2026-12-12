@@ -59,6 +59,72 @@ func TestFrontierMarksPremiseStateWithoutChangingReadiness(t *testing.T) {
 
 }
 
+// "Independent" answers "what can I start beside the work already running".
+// A premise produced by a live direction is legal to mount (the fact exists),
+// but the premise may keep growing, so the direction is not independent. A
+// stopped direction or one with a withdrawn premise is not independent either:
+// it needs an explicit retry or repair first.
+func TestFrontierMarksIndependentDirections(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "ledger.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	live, err := st.CreateIntent(model.Intent{Title: "live producer"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := st.StartIntentRun(live.ID, "local", "", model.Run{}); err != nil {
+		t.Fatal(err)
+	}
+	liveFact, err := st.AddFact(model.Fact{IntentID: live.ID, Kind: "host", Title: "live premise"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	settled, err := st.CreateIntent(model.Intent{Title: "settled producer"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	settledFact, err := st.AddFact(model.Fact{IntentID: settled.ID, Kind: "host", Title: "settled premise"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	childOfLive, err := st.CreateIntent(model.Intent{Title: "child of live", FromFactIDs: []string{liveFact.ID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	childOfSettled, err := st.CreateIntent(model.Intent{Title: "child of settled", FromFactIDs: []string{settledFact.ID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bootstrap, err := st.CreateIntent(model.Intent{Title: "bootstrap"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stopped, err := st.CreateIntent(model.Intent{Title: "stopped"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.UpdateIntent(stopped.ID, func(i *model.Intent) {
+		i.StoppedBy, i.StoppedReason = model.StopActorOperator, "不做了"
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	frontier := frontierByID(Build(st, 20).Frontier)
+	if got := frontier[childOfLive.ID]; got.Independent {
+		t.Fatalf("a direction mounting a live producer's fact read as independent: %+v", got)
+	}
+	if got := frontier[childOfSettled.ID]; !got.Independent {
+		t.Fatalf("a direction mounting a settled producer's fact is not independent: %+v", got)
+	}
+	if got := frontier[bootstrap.ID]; !got.Independent {
+		t.Fatalf("a direction without premises is not independent: %+v", got)
+	}
+	if got := frontier[stopped.ID]; got.Independent {
+		t.Fatalf("a stopped direction read as independent: %+v", got)
+	}
+}
+
 // The frontier also carries the last evaluator verdict, so the commander sees
 // the acceptance gap the evaluator recorded without a second run-API call.
 // EvalPass stays nil when there was no verdict, the prompt copy clips the

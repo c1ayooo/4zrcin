@@ -38,6 +38,7 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/fleet"
 	"github.com/c1ayooo/4zrcin/internal/ghmonitor"
 	"github.com/c1ayooo/4zrcin/internal/host"
+	"github.com/c1ayooo/4zrcin/internal/imhub"
 	"github.com/c1ayooo/4zrcin/internal/ioa"
 	"github.com/c1ayooo/4zrcin/internal/kb"
 	"github.com/c1ayooo/4zrcin/internal/kbsource"
@@ -45,6 +46,7 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/model"
 	"github.com/c1ayooo/4zrcin/internal/modelclient"
 	"github.com/c1ayooo/4zrcin/internal/node"
+	"github.com/c1ayooo/4zrcin/internal/planner"
 	"github.com/c1ayooo/4zrcin/internal/project"
 	"github.com/c1ayooo/4zrcin/internal/report"
 	"github.com/c1ayooo/4zrcin/internal/rules"
@@ -72,6 +74,14 @@ type hubConfig struct {
 	// instead, so no harness session (commander or executor) can reach the
 	// operator-only routes (D109).
 	InstanceSecret string
+	// RouterRelay is the 4zrouter relay the control plane publishes the Hub
+	// access port on; RouterJoinHost is the relay-visible host:port executors
+	// dial (empty when no relay is configured).
+	RouterRelay    string
+	RouterJoinHost string
+	// NodeBin is this instance's cyber-scan build, uploaded to a target before
+	// an SSH deploy runs its join command.
+	NodeBin string
 	// Collab issues the per-run participant tokens. It is process-local: a
 	// token belongs to a live run, and a restart ends that run.
 	Collab *collab.Registry
@@ -202,6 +212,8 @@ type hub struct {
 	notifyStore *notify.Store
 	deliveryLog *deliveryLog
 	notifier    *notify.Engine
+	// im 是双向 IM 网关：平台长连接/回调收消息，入站走项目的助手回合。
+	im *imhub.Hub
 	// gh 是实例级 GitHub 情报监控；ghErr 说明为什么这次启动没有它，接口据此
 	// 回 503 而不是把一个未初始化的服务当成空数据。
 	gh    *ghmonitor.Service
@@ -272,6 +284,31 @@ func newHub(ctx context.Context, cfg hubConfig, mgr *project.Manager,
 		notifier:      notifier,
 		deliveryLog:   notifier.Sink.(*deliveryLog),
 	}
+	// IM 双向网关：业务层调用项目的助手回合，配置沿用 notify.json 的 im_bot 段。
+	h.im = imhub.New(ctx, notifyStore,
+		func(projectID, text string) (imhub.TurnResult, error) {
+			k := h.kit(projectID)
+			if k == nil || k.srv == nil {
+				return imhub.TurnResult{}, fmt.Errorf("项目 %s 未加载", projectID)
+			}
+			runID, err := k.srv.StartConsoleRound(text)
+			if err != nil {
+				return imhub.TurnResult{}, err
+			}
+			turn, err := k.srv.AwaitConsoleRound(runID, 3*time.Minute)
+			if err != nil {
+				return imhub.TurnResult{}, err
+			}
+			return imhub.TurnResult{Reply: turn.Reply, DraftIDs: turn.DraftIDs}, nil
+		},
+		func() []imhub.ProjectOption {
+			out := make([]imhub.ProjectOption, 0)
+			for _, p := range mgr.All() {
+				out = append(out, imhub.ProjectOption{ID: p.ID, Name: p.Name})
+			}
+			return out
+		},
+		cfg.DataDir)
 	// The rule mirror (internal/rulesync): library writes push to every
 	// full-engine node, a node coming back online reconciles at once. nil
 	// without a registry or library; the local node is excluded there — it
@@ -396,6 +433,10 @@ func (h *hub) clampMaxTokens(m settings.Model) settings.Model {
 func (h *hub) start() {
 	for _, p := range h.mgr.All() {
 		h.attachBoot(p)
+	}
+	// IM 长连接在项目装配完成后才启动：入站消息随即能找到项目的助手回合。
+	if h.im != nil {
+		h.im.Start()
 	}
 }
 
@@ -545,6 +586,45 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 			}
 			return modelclient.NewWithProvider(m.BaseURL, m.APIKey, m.Model, m.Provider)
 		}
+		// The planner is a separate role from the commander: one model call
+		// over the ledger, no tools, no target access. It exists so a project
+		// with free slots and one long run does not leave its capacity unused.
+		srv.Planner = &planner.Planner{
+			Store: p.Store,
+			Capacity: func() (int, int) {
+				if srv.Lifecycle == nil {
+					return 0, 0
+				}
+				return srv.Lifecycle.ProjectCapacity()
+			},
+			Complete: func(ctx context.Context, system, user string) (string, string, int, error) {
+				c, err := srv.ModelClient()
+				if err != nil {
+					return "", "", 0, err
+				}
+				r, err := c.Complete(ctx, system, user)
+				if err != nil {
+					return "", "", 0, err
+				}
+				return r.Content, r.Model, r.Usage.TotalTokens, nil
+			},
+		}
+		// A healthy long run never settles, so pump() will not call the
+		// planner again; this ticker is the idle-capacity clock. The planner
+		// itself refuses to run while a direction is queued or every slot is
+		// busy, and its cooldown bounds the spend.
+		go func() {
+			t := time.NewTicker(45 * time.Second)
+			defer t.Stop()
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case <-t.C:
+					srv.PlannerTick()
+				}
+			}
+		}()
 	}
 	// The account-chain manager answers gateway failures before the historic
 	// pause path: a handled failure means the chain is switching accounts; an
@@ -575,7 +655,7 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 	wireShells(srv, h.cfg.InstanceSecret)
 	// The remote-connection ledger's sealer and probe runner (4zops): same
 	// instance key, direct-node channel.
-	wireOpsConnections(srv, h.cfg.InstanceSecret)
+	wireOpsConnections(srv, h.cfg.InstanceSecret, h.cfg.RouterRelay, h.cfg.RouterJoinHost, h.cfg.NodeBin)
 
 	// Secret redaction backstop: the gateway key, historic keys and
 	// the console token are replaced with *** at the journal/pulse write points.
@@ -1276,6 +1356,9 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		h.serveRedlines(w, r)
 	case r.URL.Path == "/api/settings/side-question":
 		h.serveSideQuestionSettings(w, r)
+	case r.URL.Path == imhub.WecomCallbackPath:
+		// 企微回调自己验签，不带控制台会话（配置页回显回调 URL 用同一常量）。
+		h.serveIMWecom(w, r)
 	case r.URL.Path == "/api/notify" || strings.HasPrefix(r.URL.Path, "/api/notify/"):
 		h.serveNotify(w, r)
 	case r.URL.Path == "/api/github" || strings.HasPrefix(r.URL.Path, "/api/github/"):

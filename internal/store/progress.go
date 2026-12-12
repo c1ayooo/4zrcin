@@ -19,6 +19,20 @@ type RoundProgress struct {
 	Opened  int
 	Parked  int
 	Stopped int
+	// AcceptanceRounds counts consecutive counted rounds with no new acceptance
+	// evidence. "Acceptance evidence" is narrower than progress: a first
+	// effective verification of a current claim, or a completed intent — the
+	// signals that a conclusion actually closed. A round can pile up facts and
+	// still add no acceptance evidence, which is the "busy but not converging"
+	// shape the commander should see. It is a prompt signal, never a stop.
+	AcceptanceRounds int
+	// NewAcceptance is this round's acceptance-evidence count (successful
+	// verifications + completed intents). NewFacts stays "knowledge", so the
+	// three axes (activity/knowledge/acceptance) are not collapsed.
+	NewAcceptance int
+	// AcceptanceEscalate fires once per episode when AcceptanceRounds reaches
+	// the threshold, so the "no acceptance" prompt is one line, not every round.
+	AcceptanceEscalate bool
 }
 
 // ObserveDecisionRound records one decision round against the journal watermark
@@ -88,6 +102,13 @@ func (s *Store) ObserveDecisionRound(limit int) (RoundProgress, error) {
 			}
 		}
 	}
+	out.NewAcceptance = out.NewProofs + out.ClosedIntents
+	if out.NewAcceptance > 0 {
+		mem.AcceptanceRounds = 0
+		mem.AcceptanceEscalated = false
+	} else {
+		mem.AcceptanceRounds++
+	}
 	progressed := out.NewFacts+out.NewProofs+out.ClosedIntents > 0
 	if progressed {
 		mem.StallRounds = 0
@@ -103,6 +124,11 @@ func (s *Store) ObserveDecisionRound(limit int) (RoundProgress, error) {
 	out.Opened = mem.StallDirections
 	out.Parked, out.Stopped = mem.StallParked, mem.StallStopped
 	out.Rounds = mem.StallRounds
+	out.AcceptanceRounds = mem.AcceptanceRounds
+	if out.NewAcceptance == 0 && limit > 0 && mem.AcceptanceRounds >= limit && !mem.AcceptanceEscalated {
+		mem.AcceptanceEscalated = true
+		out.AcceptanceEscalate = true
+	}
 	if !progressed && limit > 0 && mem.StallRounds >= limit && !mem.StallEscalated {
 		// One visible alert per stall episode: the flag is durable, so neither
 		// the following round nor a restart repeats the same escalation.

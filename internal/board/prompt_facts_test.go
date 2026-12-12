@@ -5,9 +5,11 @@ import (
 )
 
 // Active non-note facts keep their text in ForPrompt because they are the
-// decision material; notes stay redacted as clues, and coverage/ports are
-// omitted for sessions. There is no verified/unverified status to filter on: a
-// fact that is not withdrawn is decision material regardless of its kind.
+// decision material; notes stay redacted as clues. Ports stay out of the
+// prompt, but the commander DOES get a bounded coverage slice: a host the
+// ledger has seen with nothing aimed at it is the closest visible blind spot,
+// and the commander is the one who plans against it. The console board keeps
+// the full, unclipped coverage.
 func TestForPromptKeepsActiveDecisionFactsAndRedactsNotes(t *testing.T) {
 	v := View{
 		RecentFacts: []Item{
@@ -31,7 +33,10 @@ func TestForPromptKeepsActiveDecisionFactsAndRedactsNotes(t *testing.T) {
 	if got.RecentFacts[2].Title != "" {
 		t.Fatalf("note text leaked into the decision context: %+v", got.RecentFacts[2])
 	}
-	if len(got.Coverage) != 0 || len(got.Ports) != 0 {
-		t.Fatal("prompt carries unfiltered fact aggregates")
+	if len(got.Ports) != 0 {
+		t.Fatal("prompt carries the ports aggregate")
+	}
+	if len(got.Coverage) == 0 {
+		t.Fatal("commander prompt should carry a bounded coverage slice")
 	}
 }

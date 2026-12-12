@@ -7,8 +7,10 @@ package main
 // exists and to the participant's stable sentinel otherwise, then writes exactly
 // one v1 record into IOA. The harness delivers a live-session record into that
 // run; a sentinel record stays "saved" for the console projection and the
-// recipient's next prompt. Resolving the address here (not in the API) is what
-// keeps a producer from addressing someone else's session.
+// recipient's next prompt, and its observation edge names this control plane so
+// no agent session mistakes the sentinel for a session it failed to find.
+// Resolving the address here (not in the API) is what keeps a producer from
+// addressing someone else's session.
 
 import (
 	"context"
@@ -84,10 +86,12 @@ func (h *hub) postMessage(ctx context.Context, k *kit, req api.PostMessageReques
 	switch {
 	case target == collab.CommanderID:
 		address.SessionID = commanderSentinel(k.proj.ID)
+		address.Saved = true
 		nodeID = h.localNodeID()
 		if run, live := liveCommanderRun(k); live {
 			if sess, ok := aopexec.ReadSession(k.srv.CommanderDir()); ok && sess.Session != "" {
 				address.SessionID = sess.Session
+				address.Saved = false
 				if run.Node != "" {
 					nodeID = run.Node
 				}
@@ -104,9 +108,11 @@ func (h *hub) postMessage(ctx context.Context, k *kit, req api.PostMessageReques
 		}
 		address.SessionID = intentSentinelPrefix + in.ID
 		address.TaskID = in.ID
+		address.Saved = true
 		if liveIntent(k, in) {
 			if sess, ok := aopexec.ReadSession(filepath.Join(k.srv.CaseRoot, in.ID)); ok && sess.Session != "" {
 				address.SessionID = sess.Session
+				address.Saved = false
 			}
 			nodeID = in.Node
 		} else {
@@ -119,6 +125,7 @@ func (h *hub) postMessage(ctx context.Context, k *kit, req api.PostMessageReques
 		// The operator has no model session to wake; the record still belongs to
 		// the participant so the console projection can show it.
 		address.SessionID = operatorSentinel(k.proj.ID)
+		address.Saved = true
 		nodeID = h.localNodeID()
 	default:
 		return "", fmt.Errorf("无法识别的参与者 %s", target)

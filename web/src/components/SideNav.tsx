@@ -60,10 +60,12 @@ export function SideNav({
       {!collapsed && <span className="min-w-0 flex-1 truncate">{label}</span>}
       {/* A number is a count; a word is the backend saying "not known", which
           must not be rendered as a zero. Both sit in the same slot so the row
-          never reflows when the state changes. */}
+          never reflows when the state changes. A word badge carries its 待办
+          prefix: bare 未查询 / 不可用 next to the page name read as "this page is
+          unavailable", while the state is about the operator inbox. */}
       {!collapsed && (typeof badge === 'string' ? (
         <Badge variant="outline" size="sm" className="shrink-0" title={badgeTitle}>
-          {badge}
+          待办 {badge}
         </Badge>
       ) : badge !== undefined && badge > 0 ? (
         <Badge variant="warning" className="zrcin-nums shrink-0 font-mono" title={badgeTitle}>

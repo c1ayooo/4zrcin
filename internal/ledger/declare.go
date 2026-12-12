@@ -62,6 +62,14 @@ type DeclaredFact struct {
 	// never derives a second, review-dependent confidence label and never
 	// rewrites this value.
 	Confidence string `json:"confidence"`
+	// ClaimForm is the assertion shape: observation|generalization|hypothesis.
+	// An unknown value is dropped with a warning, never coerced; a valid one is
+	// part of the assertion fingerprint. Empty keeps an existing form.
+	ClaimForm string `json:"claim_form,omitempty"`
+	// AppliesTo is the declared scope (endpoint/prefix/host identity). It rides
+	// with ClaimForm as part of the assertion; an omitted value keeps the
+	// recorded one so a correction need not re-copy it.
+	AppliesTo string `json:"applies_to,omitempty"`
 	// Severity is the optional grade the writer declares for this conclusion:
 	// critical|high|medium|low. It is a label, not part of the assertion; an
 	// unknown value is dropped (and reported) rather than coerced to a tier.
@@ -473,6 +481,38 @@ func readDeclared(casesRoot, workDir string, start int64, final bool) (Declared,
 					clipRunes(df.Title, 80), clipRunes(raw, 40)))
 			}
 		}
+		// A vuln without a grade or a write-up is still a fact — the test did
+		// happen — so it is kept and only named. Both are what the library page
+		// renders; without them the most severe captures degrade to raw evidence,
+		// which is exactly what a hurried writer leaves behind. Naming the gap is
+		// the whole repair path: no grade is guessed and no profile is invented.
+		if df.Kind == "vuln" {
+			var missing []string
+			if df.Severity == "" {
+				missing = append(missing, "severity")
+			}
+			if df.Profile == nil {
+				missing = append(missing, "profile")
+			}
+			if len(missing) > 0 {
+				d.Warnings = append(d.Warnings, fmt.Sprintf(
+					"事实「%s」是 vuln 但缺 %s：漏洞库只能按证据原文读它，按同一声明身份补写（剖面至少写 vuln_type/assets/impact 与一步 steps；判不出等级时在 doc 写「等级判不出：<理由>」）",
+					clipRunes(df.Title, 80), strings.Join(missing, "、")))
+			}
+		}
+		// claim_form is write-time normalised like severity: an unknown shape
+		// is dropped with a warning, never coerced to a stronger assertion. A
+		// writer who claims "generalization" without enumerated evidence is not
+		// quietly downgraded to an observation by the platform.
+		if raw := strings.TrimSpace(df.ClaimForm); raw != "" {
+			df.ClaimForm = model.NormalizeClaimForm(raw)
+			if df.ClaimForm == "" {
+				d.Warnings = append(d.Warnings, fmt.Sprintf(
+					"事实「%s」的 claim_form %q 不在 observation|generalization|hypothesis 内，已忽略断言形态，事实本身保留",
+					clipRunes(df.Title, 80), clipRunes(raw, 40)))
+			}
+		}
+		df.AppliesTo = strings.TrimSpace(df.AppliesTo)
 		if df.ObservedAt != nil && df.ObservedAt.IsZero() {
 			df.ObservedAt = nil
 		}

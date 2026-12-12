@@ -279,6 +279,70 @@ export interface NodesResponse {
   project_default?: string
 }
 
+// ---- 执行器舰队（executorctl；internal/api/executors.go）----
+
+export type ExecutorOS = 'linux' | 'windows' | 'macos'
+export type ExecutorArch = 'x86_64' | 'arm64'
+export type ExecutorRunMode = 'background' | 'foreground'
+export type ExecutorAccess = 'ssh' | 'command'
+export type ExecutorStatus = 'pending' | 'deployed' | 'online' | 'failed'
+/** relay：Hub 经 4zrouter 把接入端口发布到中继，执行器经中继连回；direct：命令里是本机环回地址，只有控制面本机能用。 */
+export type ExecutorTunnel = 'relay' | 'direct'
+
+/** 本机资源读数（仅本地执行器带；远端机器不向控制面汇报用量）。 */
+export interface ExecutorResources {
+  available: boolean
+  reason?: string
+  cpu_percent: number
+  cpus: number
+  load1: number
+  mem_used: number
+  mem_total: number
+  disk_used: number
+  disk_total: number
+  sampled_at: string
+}
+
+/** 执行器公开配置（不含凭据）。 */
+export interface ExecutorSpec {
+  id: string
+  name: string
+  os: ExecutorOS
+  arch: ExecutorArch
+  run_mode: ExecutorRunMode
+  /** local 是内置的本机执行器，不会出现在登记请求里。 */
+  access: ExecutorAccess | 'local'
+  host?: string
+  port?: number
+  username?: string
+  proxy?: string
+  node_id?: string
+  status: ExecutorStatus
+  /** 内置本机条目（id=local，合成行，不进台账）。 */
+  local?: boolean
+  resources?: ExecutorResources
+  last_note?: string
+  created_at: string
+  updated_at: string
+}
+
+/** 登记执行器的请求体；凭据只在创建时上行，列表/详情从不回明文。 */
+export interface ExecutorInput {
+  id?: string
+  name?: string
+  os: ExecutorOS
+  arch: ExecutorArch
+  run_mode: ExecutorRunMode
+  access: ExecutorAccess
+  host?: string
+  port?: number
+  username?: string
+  proxy?: string
+  password?: string
+  private_key?: string
+  passphrase?: string
+}
+
 // ---- Hub admin face (internal/api/hubadmin.go) ----
 
 /** One ledger run row that points at a Hub session. */
@@ -313,7 +377,10 @@ export interface HubSessionsResponse {
   next_cursor?: string
 }
 
-/** The Hub's self-report; every field is the host's own answer. */
+/**
+ * The Hub's self-report; every field is the host's own answer.
+ * `llm_available` is the Hub's local provider state, not node model availability.
+ */
 export interface HubStatusResponse {
   version?: string
   llm_available: boolean
@@ -395,8 +462,31 @@ export interface ArsenalTool {
   dirs?: string[]
 }
 
+/** One tool with evidence: a recorded call, a host declaration or a binary. */
+export interface ToolCatalogEntry {
+  name: string
+  source: 'journal' | 'command' | 'arsenal' | string
+  description?: string
+  usage?: string
+  calls: number
+}
+
+/** One recorded call paired with its own result preview. */
+export interface ToolCallRecord {
+  tool: string
+  run_id: string
+  at: string
+  call_id?: string
+  arguments?: string
+  result?: string
+  ok?: boolean
+  duration_ms?: number
+}
+
 export interface ToolsResponse {
   leaderboard: ToolRank[]
+  catalog: ToolCatalogEntry[]
+  recent_calls: ToolCallRecord[]
   runs_scanned: number
   arsenal: ArsenalTool[]
   arsenal_dirs?: string[]
@@ -460,6 +550,13 @@ export interface IntentNote {
   ref_fact?: string
 }
 
+/** One cited record of a declared completion whose material no longer proves
+ *  it, with the reason the read side found (model.ReceiptMaterial). */
+export interface DoneReceiptMaterial {
+  fact: string
+  reason: string
+}
+
 export interface Intent {
   /**
    * Explicit reads the direction selected (references), distinct from the facts
@@ -496,6 +593,8 @@ export interface Intent {
   dropped_at?: string
   /** Acceptance criterion handed to the harness's own goal evaluator (-e). */
   eval?: string
+  /** Structured acceptance manifest; each member is addressable by id. */
+  acceptance?: Acceptance
   /** Evaluator pacing spec: a hard round cap (number) or "keep going" prose.
    *  Empty means the harness default (cap 20, no extra guidance). */
   eval_rounds?: string
@@ -547,6 +646,10 @@ export interface Intent {
    *  re-confirmation instead of rewriting history. */
   done_receipt_stale?: boolean
   done_receipt_changed?: string[]
+  /** Read-side observation: the cited claims still stand, but some no longer
+   *  rest on a verifiable original (a note, no evidence, or an evidence row
+   *  the ledger cannot check). Empty on an intact receipt and on a stale one. */
+  done_receipt_partial?: DoneReceiptMaterial[]
   created_at: string
   updated_at: string
 }
@@ -581,11 +684,31 @@ export type IntentContextResponse = Intent
  *  editor displayed. Only the fields present are written. The server refuses a
  *  stale version (`intent_edit_conflict`) and a direction that already has a run
  *  (`intent_not_editable`). */
+/** How an acceptance manifest is answered: every member (all) or existence (any). */
+export type AcceptanceMode = 'all' | 'any'
+
+/** Ledger-derived answer to one acceptance member; never a gate on a run. */
+export type AcceptanceStatus = 'pending' | 'result' | 'no_evidence' | 'unattributed' | 'excluded'
+
+export interface AcceptanceCriterion {
+  id: string
+  text: string
+  status?: AcceptanceStatus
+  evidence_refs?: string[]
+  note?: string
+}
+
+export interface Acceptance {
+  mode?: AcceptanceMode
+  criteria: AcceptanceCriterion[]
+}
+
 export interface IntentPlanEdit {
   version: number
   title?: string
   description?: string
   eval?: string
+  acceptance?: Acceptance
 }
 
 // Ref is a citation the ledger kept but cannot open: a url, a tool artifact, or
@@ -1047,6 +1170,9 @@ export interface Run {
   tool_failures?: number
   id: string
   intent_id: string
+  /** Who dispatched this run (operator / commander / an executor participant).
+   *  Frozen at dispatch; shown as the run's provenance in the shared scene. */
+  dispatched_by?: string
   node: string
   purpose?: string
   /** Requested model configuration (empty = instance default). */
@@ -1485,6 +1611,9 @@ export interface BoardView {
   done_intents: string[]
   /** Graph-as-memory: whether each open direction's premise still stands. */
   frontier?: FrontierItem[]
+  /** Supply signal for the next round: hottest facts, unconsumed first.
+   *  A planning hint, not a queue; executors never receive it. */
+  hot_facts?: FactHeat[]
   /** Factual port aggregate: hosts that hold a service fact on a port. */
   ports?: PortGroup[]
   /** Known-host map: what the ledger has actually seen, not the scope text. */
@@ -1537,7 +1666,38 @@ export interface FrontierItem {
   /** Mounted fact ids whose claim version changed after this direction was
    *  created. An old conclusion cannot stand in for the new assertion. */
   premise_changed?: string[]
+  /** True when the direction can start beside whatever is already running:
+   *  ready, no missing/withdrawn premise, and no premise still being produced
+   *  by a running direction. A dispatch hint, not an admission rule. */
+  independent?: boolean
+  /** Read-time attention weight. It orders the frontier (the server already
+   *  sorted by it); it is never an admission rule — a cold row still dispatches. */
+  heat?: FrontierHeat
+  /** Facts recorded after this direction was created that landed on its
+   *  declared interest or a shared entity: re-read before starting, no block. */
+  woken_by?: string[]
+  /** Other open directions built on the same from-facts. Visible duplicate
+   *  work; merging or re-aiming is the commander's / operator's call. */
+  shared_premise?: string[]
   /** Open descendant directions below this one (the parent may be waiting). */
+  /** Structured acceptance manifest with ledger-derived per-member status. */
+  acceptance?: Acceptance
+}
+
+/** One direction's read-time heat, with the short breakdown the tooltip shows. */
+export interface FrontierHeat {
+  score: number
+  why?: string[]
+}
+
+/** One fact on the commander's hot-fact supply list (unconsumed first). */
+export interface FactHeat {
+  id: string
+  kind: string
+  title: string
+  score: number
+  consumers: number
+  unconsumed: boolean
 }
 
 export interface OperatorFrontierItem extends FrontierItem {
@@ -1629,10 +1789,32 @@ export interface DeciderActivity {
   since?: string
 }
 
+/** The latest planner round (internal/api plannerRound). */
+export interface PlannerRound {
+  /** RFC3339; empty before the first round. */
+  at: string
+  /** auto | operator */
+  trigger?: string
+  reason?: string
+  intents?: { id: string; title: string; status?: string; run_id?: string }[]
+  dropped?: { title: string; reason: string }[]
+  model?: string
+  tokens?: number
+  error?: string
+}
+
 export interface BoardResponse extends BoardView {
   operator_frontier?: OperatorFrontierItem[]
   usage?: TokenTotals
   decider: DeciderStatus
+  /** The latest planner round (internal/api/planner.go). Absent when no planner
+   *  is configured or on a harness session; an empty `at` means the planner has
+   *  not run yet. */
+  planner?: PlannerRound
+  /** Newest-first round log persisted per project; `planner` is history[0].
+   *  The console lists the older rounds so a refusal stays readable after
+   *  later rounds or a restart. Absent when no planner is configured. */
+  planner_history?: PlannerRound[]
   project_paused?: boolean
   /** Who parked the project, as the server's machine code (PauseKind); only set
    *  while paused. A commander stop must not be inferred from the reason prose. */
@@ -2666,6 +2848,8 @@ export interface SettingsGuardrailInput {
   llm_api_key?: string
   jev_base_url?: string
   jev_api_key?: string
+  /** Judge-failure path only; empty keeps the saved value or provider default. */
+  on_error?: 'allow' | 'review' | 'block'
 }
 
 /** Instance-level LLM configuration; the key itself is never returned. */
@@ -3442,6 +3626,36 @@ export interface NotifyMeta {
   /** 每个通知内容类型可选的详情项；缺省表示该类型没有细分。 */
   event_details?: Record<string, NotifyEventDetail[]>
   stats: { pending: number; sent: number; failed: number; dropped: number }
+}
+
+/** IM 双向网关：凭据只回 *_set，表单用 *** 表示保留服务端原值。 */
+export type IMPlatform = 'feishu' | 'dingtalk' | 'telegram' | 'wecom'
+
+export interface IMPlatformView {
+  enabled: boolean
+  app_id?: string
+  app_secret_set?: boolean
+  client_id?: string
+  client_secret_set?: boolean
+  bot_token_set?: boolean
+  proxy?: string
+  corp_id?: string
+  corp_secret_set?: boolean
+  agent_id?: number
+  callback_token_set?: boolean
+  encoding_aes_key_set?: boolean
+  callback_url?: string
+}
+
+export interface IMConfigView {
+  feishu: IMPlatformView
+  dingtalk: IMPlatformView
+  telegram: IMPlatformView
+  wecom: IMPlatformView
+  /** `platform:chat_id` → 项目 id。 */
+  bindings: Record<string, string>
+  status: Record<string, string>
+  projects: { id: string; name: string }[]
 }
 
 export interface NotifyDelivery {

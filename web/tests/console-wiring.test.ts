@@ -45,7 +45,7 @@ test('滚动装配：吸底判定交给纯函数，结束的执行会话停在�
   // 切换会话后第一次滚动事件不和上一个会话的滚动采样比较。
   assert.match(source, /prevScrollRef\.current = null/, '切换会话时清掉上一次滚动采样')
   // 吸底时跟随的内容增长有两处来源：事件流（flowLength）与事实摘要
-  // （factsSummary，执行者登记了新事实时事实列表长高）。
+  // （factsSummary，executor登记了新事实时事实列表长高）。
   assert.match(source, /\[flowLength, factsSummary,/, '跟随效果把事实摘要列为来源之一')
   // 跟随放在布局副作用里：让「内容变长」和「贴底」在同一个任务里完成，
   // 滚动事件看不到「内容长了但还没跟随」的中间态（普通副作用下实测第三条
@@ -121,7 +121,7 @@ test('没有执行会话的意图：左栏卡片走选中态，右栏有意图�
   assert.match(source, /GROUP_LABEL\[groupOfIntent\(/, '页头状态标签用所在分组的状态标签')
   // 输入框对意图选中态禁用并给出专属占位文字。
   assert.match(source, /意图只读/, '输入框占位文字')
-  // 事件流：这种选中态不连任何 run 的流——activeStreamRunID 只在指挥官
+  // 事件流：这种选中态不连任何 run 的流——activeStreamRunID 只在commander
   // 选中态回退到最新回合。
   assert.match(
     source,
@@ -161,7 +161,7 @@ test('事实摘要跟随选中的意图：键随结果返回、键进轮询依�
 test('深链只应用一次：轮询换来新快照也不重选，手动选择接管地址', async () => {
   const source = await read('console/ConsoleView.tsx')
 
-  // 复现（2026-12-10）：?run= 直达某个执行会话 → 点开指挥官读记录 →
+  // 复现（2026-12-10）：?run= 直达某个执行会话 → 点开commander读记录 →
   // runs 5 秒轮询换来新快照（事件数、运行状态变了），旧实现每次都按地址
   // 重放一遍深链，选中态被拽回地址里那个执行会话。深链是进入页面的定位，
   // 不是持续规则：同一个地址只应用一次。
@@ -191,13 +191,13 @@ test('深链只应用一次：轮询换来新快照也不重选，手动选择�
 
 test('意图建议卡只承诺确认做的事：确认即派发，起不来才入队', async () => {
   // 复现（2026-12-11）：按钮曾叫「确认下发」，确认后写「已确认下发 / 等待
-  // 执行者认领」，但确认只把草案放进待派发队列，派不派是指挥官决策轮的
+  // executor认领」，但确认只把草案放进待派发队列，派不派是commander决策轮的
   // 事。操作员确认三条、看着空位却没一条开跑（实测还等了 2 分钟），以为
   // 派发坏了。现在确认就是派发决定：服务器在同一个请求里起跑，回执如实
   // 说「已派发」或「暂未起跑：原因」。
   const source = await read('console/ConsoleView.tsx')
 
-  assert.doesNotMatch(source, /确认下发|等待执行者认领|是否派发由指挥官决定/, '文案不再把派发推给指挥官')
+  assert.doesNotMatch(source, /确认下发|等待executor认领|是否派发由commander决定/, '文案不再把派发推给commander')
   assert.match(source, /const ADOPTED_DISPATCHED = '已确认，已派发'/, '派发回执只有一份')
   assert.match(source, /const ADOPTED_QUEUED = '已确认，暂未起跑：'/, '排队回执只有一份')
   assert.match(source, /out\.dispatched \? ADOPTED_DISPATCHED : `\$\{ADOPTED_QUEUED\}\$\{out\.reason \?\? ''\}`/, '回执按服务器的派发结果分两种')

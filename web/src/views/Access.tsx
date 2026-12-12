@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Check, ChevronDown, FileKey2, Fingerprint, History, KeyRound, Monitor, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { Check, ChevronDown, FileKey2, History, KeyRound, Monitor, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import {
   Badge,
   Button,
@@ -130,7 +130,7 @@ export function Access({ inbox }: {
   async function openBrowser(entry: AccessEntry) {
     let lease = entry.lease
     if (!lease) lease = (await api.browserLease(entry.id, { action: 'acquire' })).lease
-    if (!lease || !canOperateBrowser({ ...entry, lease })) throw new Error('浏览器正在由执行者使用，或需要先确认恢复')
+    if (!lease || !canOperateBrowser({ ...entry, lease })) throw new Error('浏览器正在由executor使用，或需要先确认恢复')
     const result = await api.browserAction(entry.id, 'open', lease.id)
     setReceipt(`${entry.name}\n${result.output}`)
   }
@@ -210,24 +210,6 @@ export function Access({ inbox }: {
       {/* 与项目文档、规则库同一条页边：横向页边只有外壳一处，Page 只给上下
           留白；这里不再居中限宽、不再补 pb，块间距用统一的 16px 档。 */}
       <div className="space-y-4">
-        <Panel
-          title={
-            <span className="flex items-center gap-2">
-              <Fingerprint className="h-4 w-4 text-ink-3" />
-              扫码、验证码与人工确认
-            </span>
-          }
-          extra={
-            <Button size="sm" variant="outline" onClick={() => prepare()}>
-              <Plus className="h-3.5 w-3.5" /> 连接浏览器
-            </Button>
-          }
-        >
-          <p className="text-ui leading-relaxed text-ink-2">
-            用户名密码可直接通过意图或插话提供，执行者自行登录。需要人工操作时会带着浏览器现场来申请，完成后继续原意图。
-          </p>
-        </Panel>
-
         {focusedID && (
           <Panel
             data-testid="access-authorization"
@@ -325,9 +307,6 @@ export function Access({ inbox }: {
             <Badge size="sm" variant={pending.length > 0 ? 'warning' : 'muted'}>
               <span className="zrcin-nums font-mono">{pending.length}</span>
             </Badge>
-            <span className="ml-auto text-meta leading-4 text-ink-3">
-              需要扫码 / 验证码时，执行者会带着现场来申请
-            </span>
           </div>
           {waiting.loading ? (
             <SkeletonList count={1} />
@@ -336,14 +315,9 @@ export function Access({ inbox }: {
               暂时无法确认人工请求，请刷新重试。
             </Callout>
           ) : pending.length === 0 ? (
-            <div className="zrcin-panel flex items-start gap-3 rounded-xl px-4 py-5">
-              <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" />
-              <div className="min-w-0">
-                <p className="text-ui font-medium leading-5 text-ink">当前没有人工操作请求</p>
-                <p className="mt-0.5 text-caption leading-relaxed text-ink-2">
-                  无需提前登录或准备材料，可以直接派发意图。
-                </p>
-              </div>
+            <div className="zrcin-panel flex items-center gap-3 rounded-xl px-4 py-4">
+              <Check className="h-4 w-4 shrink-0 text-success" />
+              <p className="text-ui font-medium leading-5 text-ink">当前没有人工操作请求</p>
             </div>
           ) : (
             <div className="grid gap-3 @5xl:grid-cols-2">
@@ -434,9 +408,6 @@ export function Access({ inbox }: {
                     </Button>
                   ))}
                 </div>
-                <p className="text-caption leading-relaxed text-ink-3">
-                  {context ? '关联这次人工请求，操作完成后回到原意图。' : '可直接连接，也可等待执行者申请后再处理。'}
-                </p>
                 {mode === 'cdp' ? (
                   <Field
                     label="CDP 地址"
@@ -480,11 +451,12 @@ export function Access({ inbox }: {
                     更多：命名或导入已有材料
                   </summary>
                   <div className="mt-3 space-y-3 border-t border-hairline pt-3">
-                    <Field label="名称（可选）" hint="留空自动生成">
+                    <Field label="名称">
                       <Input
                         maxLength={100}
                         disabled={!!busy}
                         value={name}
+                        placeholder="留空自动生成"
                         onChange={e => setName(e.target.value)}
                         className="h-8 text-caption"
                         autoComplete="off"
@@ -551,27 +523,19 @@ export function Access({ inbox }: {
             <Badge size="sm" variant="muted">
               <span className="zrcin-nums font-mono">{entries.length}</span>
             </Badge>
-            <span className="ml-auto text-meta leading-4 text-ink-3">
-              多个浏览器可并行；相同站点不同账号需独立浏览器会话
-            </span>
+            <Button size="sm" variant="outline" className="ml-auto" onClick={() => prepare()}>
+              <Plus className="h-3.5 w-3.5" /> 连接浏览器
+            </Button>
           </div>
 
           {list.loading ? (
             <SkeletonList count={2} />
           ) : entries.length === 0 ? (
             <Panel bodyClassName="p-0">
-              <EmptyState
-                icon={FileKey2}
-                title="还没有登录现场"
-                action={
-                  <Button size="sm" variant="outline" onClick={() => prepare()}>
-                    <Plus className="h-3.5 w-3.5" /> 连接浏览器
-                  </Button>
-                }
-              />
+              <EmptyState icon={FileKey2} title="还没有登录现场" />
             </Panel>
           ) : (
-            <div className="grid items-start gap-3 @3xl:grid-cols-2">
+            <div className="grid gap-3 @3xl:grid-cols-2">
               {entries.map(entry => (
                 <Panel
                   key={entry.id}
@@ -628,9 +592,7 @@ export function Access({ inbox }: {
                         </Button>
                       </div>
                     </>
-                  ) : (
-                    <p className="text-caption leading-relaxed text-ink-2">派发或续轮时提供给执行者。</p>
-                  )}
+                  ) : null}
                 </Panel>
               ))}
             </div>
@@ -653,7 +615,7 @@ export function Access({ inbox }: {
           )}
 
           <p className="text-meta leading-relaxed text-ink-3">
-            多站点可共用一个浏览器。相同站点的不同账号需独立浏览器会话；使用外部 CDP 时分别启动独立用户目录与端口。标签页共享登录状态，不能用于隔离同站点账号。
+            同站点多账号要各开一个浏览器：标签页共享登录状态。
           </p>
         </section>
       </div>

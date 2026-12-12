@@ -62,6 +62,20 @@ test('the prerequisite count is shown only when the direction actually has premi
   assert.deepEqual(frontierMarkers(frontier({ prerequisites: 0 })), [])
 })
 
+// "Independent" is the parallel-dispatch hint: ready, no broken premise, and
+// no premise still being produced by a live direction. It is what tells the
+// operator which rows can start beside the work already running.
+test('a direction that can start beside live work is marked, and the mark explains the rule', () => {
+  const marked = frontierMarkers(frontier({ independent: true }))
+  assert.deepEqual(marked.map((m) => m.key), ['independent'])
+  assert.equal(marked[0].label, '可并行')
+  assert.match(marked[0].detail, /仍在运行/)
+  assert.match(marked[0].detail, /并发/)
+  // Absent (an older board) or false never invents the badge.
+  assert.deepEqual(frontierMarkers(frontier()), [])
+  assert.deepEqual(frontierMarkers(frontier({ independent: false })), [])
+})
+
 
 test('a mixed row keeps a stable, urgency-first badge order', () => {
   const markers = frontierMarkers(
@@ -86,4 +100,35 @@ test('fact lists stay compact and never print an empty separator', () => {
   assert.equal(frontierFactList(['f_a']), 'f_a')
   assert.equal(frontierFactList(['f_a', 'f_b']), 'f_a、f_b')
   assert.equal(frontierFactList(['f_a', 'f_b', 'f_c', 'f_d'], 2), 'f_a、f_b 等 4 条')
+})
+
+// Heat orders the frontier; the badge must show the number and the server's
+// why-breakdown without pretending it is an admission rule.
+test('a hot row shows its score and the breakdown, and says it is not a gate', () => {
+  const marked = frontierMarkers(
+    frontier({ heat: { score: 0.71, why: ['挂载 2 条事实，均值 0.71', '被 1 条新事实唤醒'] } }),
+  )
+  assert.deepEqual(marked.map((m) => m.key), ['heat'])
+  assert.equal(marked[0].label, '热度 0.71')
+  assert.match(marked[0].detail, /挂载 2 条事实/)
+  assert.match(marked[0].detail, /被 1 条新事实唤醒/)
+  assert.match(marked[0].detail, /不是派发准入/)
+  // Zero is a real score, not an absent field: it still renders.
+  assert.equal(frontierMarkers(frontier({ heat: { score: 0 } }))[0].label, '热度 0.00')
+  // An older board reports no heat and gets no invented badge.
+  assert.deepEqual(frontierMarkers(frontier()), [])
+})
+
+test('woken and shared-premise rows are marked as judgement inputs', () => {
+  const woken = frontierMarkers(frontier({ woken_by: ['f_new'] }))
+  assert.deepEqual(woken.map((m) => m.key), ['woken'])
+  assert.equal(woken[0].label, '被新事实唤醒 1')
+  assert.match(woken[0].detail, /f_new/)
+  assert.match(woken[0].detail, /不阻塞派发/)
+
+  const shared = frontierMarkers(frontier({ shared_premise: ['in_b'] }))
+  assert.deepEqual(shared.map((m) => m.key), ['shared_premise'])
+  assert.equal(shared[0].label, '共享前提 1')
+  assert.match(shared[0].detail, /in_b/)
+  assert.match(shared[0].detail, /重复方向/)
 })

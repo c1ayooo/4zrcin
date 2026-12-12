@@ -109,8 +109,7 @@ test('the overview allocates both rows 2:1 and keeps no 3:2 split', async () => 
   assert.match(overview, /xl:grid-cols-\[minmax\(0,2fr\)_minmax\(0,1fr\)\]/)
   assert.doesNotMatch(overview, /3fr|2fr\)\]/)
   assert.match(overview, /<DashboardToolbar/)
-  assert.match(overview, /<RunTrendChart[^/]*windowDays=\{trendWindow\}/)
-  assert.match(overview, /<FactCompositionChart board=\{board\}/)
+  assert.match(overview, /<InsightFocusBoard runs=\{runList\} windowDays=\{trendWindow\} board=\{board\}/)
 })
 
 test('the toolbar controls get the compact big-screen token, not hardcoded heights', async () => {

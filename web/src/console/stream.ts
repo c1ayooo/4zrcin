@@ -24,6 +24,14 @@ export function useRunEventsStream(runID: string | null) {
       setStatus('idle')
       return
     }
+    // Environments without EventSource (server-side rendering, test renderers,
+    // old browsers) cannot tail the journal. Fall back to no live stream; the
+    // caller already reads settled results from the polled report list.
+    if (typeof EventSource === 'undefined') {
+      setEvents([])
+      setStatus('error')
+      return
+    }
     let alive = true
     setStatus('live')
     setEvents([])

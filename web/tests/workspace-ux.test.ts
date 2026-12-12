@@ -165,7 +165,7 @@ test('report polling continues past the first refresh and finds a completed repo
   api.reportPrecheck = async () => ({running})
   api.createReport = async () => { posts++; return {queued: true, run_id: 'new-run'} }
   await act(async () => { renderer = create(React.createElement(Reports)) })
-  const generate = () => renderer!.root.findAllByType('button').find(node => node.children.includes('生成报告'))!
+  const generate = () => renderer!.root.findAllByType('button').find(node => ['生成报告', '重新生成报告', '从当前证据生成首份报告'].some(label => node.children.includes(label)))!
   await act(async () => { await generate().props.onClick() })
   assert.equal(posts, 1)
   assert.ok(JSON.stringify(renderer!.toJSON()).includes('已排队'))
@@ -296,7 +296,7 @@ test('a failed precheck read stops generation and says 预检不可用 instead o
   api.reportPrecheck = async () => { throw new Error('预检请求超时') }
   api.createReport = async () => { posts++; return {queued: true, run_id: 'new-run'} }
   await act(async () => { renderer = create(React.createElement(Reports)) })
-  const generate = () => renderer!.root.findAllByType('button').find(node => node.children.includes('生成报告'))!
+  const generate = () => renderer!.root.findAllByType('button').find(node => ['生成报告', '重新生成报告', '从当前证据生成首份报告'].some(label => node.children.includes(label)))!
   await act(async () => { await generate().props.onClick() })
   const text = JSON.stringify(renderer!.toJSON())
   assert.equal(posts, 0, 'a failed precheck must not silently fall back to generating')
@@ -445,8 +445,8 @@ test('battlefield knowledge explains each candidate by its recorded origin', asy
   }
   api.playbooksPage = async () => ({
     playbooks: [
-      { ...candidate, id: 'pb_a', title: '执行者样例', origin: 'executor', from_fact_ids: ['f_a'] },
-      { ...candidate, id: 'pb_b', title: '指挥官样例', origin: 'commander' },
+      { ...candidate, id: 'pb_a', title: 'executor样例', origin: 'executor', from_fact_ids: ['f_a'] },
+      { ...candidate, id: 'pb_b', title: 'commander样例', origin: 'commander' },
     ],
     counts: { candidate: 2 }, total: 2,
   })
@@ -454,12 +454,12 @@ test('battlefield knowledge explains each candidate by its recorded origin', asy
     renderer = create(React.createElement(ConfirmProvider, null, React.createElement(Playbooks)))
   })
   const body = () => JSON.stringify(renderer!.toJSON())
-  assert.match(body(), /执行者已声明这条知识/)
+  assert.match(body(), /executor已声明这条知识/)
   assert.match(body(), /缺少原始证据登记/)
   const commander = renderer!.root.findAllByType('button').find(node =>
-    node.findAllByType('span').some(span => span.children.includes('指挥官样例')))
+    node.findAllByType('span').some(span => span.children.includes('commander样例')))
   assert.ok(commander)
   await act(async () => { commander.props.onClick() })
-  assert.match(body(), /指挥官提名，目前显示为候选/)
-  assert.doesNotMatch(body(), /执行者已声明这条知识/)
+  assert.match(body(), /commander提名，目前显示为候选/)
+  assert.doesNotMatch(body(), /executor已声明这条知识/)
 })

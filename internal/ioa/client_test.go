@@ -298,7 +298,7 @@ func TestSendToAddressesASentinelWithoutASession(t *testing.T) {
 	defer srv.Close()
 
 	c := New(srv.URL, "", "local")
-	id, err := c.SendTo(context.Background(), SendTarget{SessionID: "zrcin:intent:in_1", TaskID: "in_1"}, "离线消息", Outgoing{
+	id, err := c.SendTo(context.Background(), SendTarget{SessionID: "zrcin:intent:in_1", TaskID: "in_1", Saved: true}, "离线消息", Outgoing{
 		EventID: "evt-offline", From: "operator", Kind: "say", Source: "zrcin:operator:p1",
 	})
 	if err != nil {
@@ -323,6 +323,12 @@ func TestSendToAddressesASentinelWithoutASession(t *testing.T) {
 	}
 	if got.Refs == nil || len(got.Refs.Messages) != 0 {
 		t.Fatalf("plain sentinel send carried a reply edge: %+v", got.Refs)
+	}
+	// A saved record has no session to deliver to. Its observation edge names
+	// the control-plane node, so a session on the target's node does not read it,
+	// miss a route for the sentinel name, and report a delivery failure.
+	if got.Refs == nil || len(got.Refs.Nodes) != 1 || got.Refs.Nodes[0] != "web-id" {
+		t.Fatalf("sentinel refs = %+v, want only the control-plane node", got.Refs)
 	}
 
 	// A target without any address is refused instead of falling into the

@@ -10,13 +10,16 @@
 import { useState } from 'react'
 import { Badge, Button, Callout, Input, Textarea } from '@cyber/ui'
 import { ApiError, api } from '@/lib/api'
-import type { Intent, IntentPlanEdit } from '@/lib/types'
+import type { Acceptance, Intent, IntentPlanEdit } from '@/lib/types'
 
 interface PlanDraft {
   version: number
   title: string
   description: string
   eval: string
+  // acceptance is kept as JSON text so the simple string diff below detects a
+  // changed manifest without a deep compare; parsed back on save.
+  acceptance: string
 }
 
 function fromIntent(intent: Intent): PlanDraft {
@@ -25,6 +28,7 @@ function fromIntent(intent: Intent): PlanDraft {
     title: intent.title,
     description: intent.description,
     eval: intent.eval ?? '',
+    acceptance: intent.acceptance ? JSON.stringify(intent.acceptance) : '',
   }
 }
 
@@ -32,6 +36,19 @@ function changedFields(base: PlanDraft, draft: PlanDraft): Omit<IntentPlanEdit, 
   const changes: Omit<IntentPlanEdit, 'version'> = {}
   for (const field of ['title', 'description', 'eval'] as const) {
     if (draft[field] !== base[field]) changes[field] = draft[field]
+  }
+  if (draft.acceptance !== base.acceptance) {
+    if (!draft.acceptance.trim()) {
+      // Empty means "no manifest": send an empty criteria list so the server
+      // clears it while keeping the mode default.
+      changes.acceptance = { mode: 'all', criteria: [] }
+    } else {
+      try {
+        changes.acceptance = JSON.parse(draft.acceptance) as Acceptance
+      } catch {
+        // An unparseable manifest is a local edit error, not a server write.
+      }
+    }
   }
   return changes
 }
@@ -96,7 +113,17 @@ export function IntentPlanEditor({ intent, onSaved }: { intent: Intent; onSaved?
     try {
       const { intent: fresh } = await api.intent(intent.id)
       const next = fromIntent(fresh)
-      setDraft((current) => ({ ...next, ...changedFields(base, current) }))
+      // Re-apply only the locally changed fields to the fresh base. acceptance
+      // lives as JSON text in the draft, so take it from the current draft when
+      // it differs, not from the parsed IntentPlanEdit object.
+      setDraft((current) => {
+        const merged: PlanDraft = { ...next }
+        for (const field of ['title', 'description', 'eval'] as const) {
+          if (current[field] !== base[field]) merged[field] = current[field]
+        }
+        if (current.acceptance !== base.acceptance) merged.acceptance = current.acceptance
+        return merged
+      })
       setBase(next)
       setNote(`已载入最新版本 v${next.version}，保留了你修改的字段。`)
     } catch (cause) {
@@ -166,6 +193,20 @@ export function IntentPlanEditor({ intent, onSaved }: { intent: Intent; onSaved?
               onChange={(event) => setDraft((prev) => ({ ...prev, eval: event.target.value }))}
               placeholder="例如：拿到 /admin 的 200 响应原文"
               className="text-caption"
+            />
+          </div>
+          <div>
+            <div className="mb-1 text-caption font-medium text-ink-2">
+              验收清单（高级，JSON）
+              <span className="ml-1 font-normal text-ink-3">留空表示不建清单；逐项状态由账本派生</span>
+            </div>
+            <Textarea
+              aria-label="验收清单 JSON"
+              rows={4}
+              value={draft.acceptance}
+              onChange={(event) => setDraft((prev) => ({ ...prev, acceptance: event.target.value }))}
+              placeholder={'{"mode":"all","criteria":[{"id":"c1","text":"标准描述"}]}'}
+              className="font-mono text-caption"
             />
           </div>
           <div className="flex flex-wrap items-center gap-2">

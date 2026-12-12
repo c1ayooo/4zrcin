@@ -2,6 +2,7 @@ package ledger
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -53,5 +54,58 @@ func TestUnknownSeverityKeepsTheFactAndDropsOnlyTheGrade(t *testing.T) {
 		if f.Severity != "" {
 			t.Fatalf("fact %s kept an illegal grade %q", f.ID, f.Severity)
 		}
+	}
+}
+
+// A vuln declared without a grade or a profile is the shape a hurried writer
+// leaves behind, and it is also the shape that reads worst in the library: the
+// detail page can only fall back to raw evidence. The fact is kept (the test did
+// happen) and the gap is named per field, so the next round can fill it without
+// the platform guessing a grade or inventing a profile.
+func TestVulnWithoutGradeOrProfileIsKeptAndNamed(t *testing.T) {
+	caseRoot := t.TempDir()
+	workDir := filepath.Join(caseRoot, "in_1")
+	writeFile(t, filepath.Join(workDir, HandoffDir, HandoffFile),
+		`{"kind":"vuln","title":"官网 services.php lang 参数路径穿越","summary":"可穿越读任意文件。"}`+"\n")
+	st, run := newWarningLedger(t)
+	g := &Ingestor{Store: st}
+	if n := g.OnFinish(run.ID, "in_1", caseRoot, workDir, time.Now().Add(-time.Hour)); n != 1 {
+		t.Fatalf("declared = %d, want the fact kept", n)
+	}
+	if facts := st.ListFacts("in_1", 0); len(facts) != 1 {
+		t.Fatalf("facts = %d, want the finding kept", len(facts))
+	}
+	got, ok := st.GetRun(run.ID)
+	if !ok {
+		t.Fatal("run missing")
+	}
+	joined := strings.Join(got.Warnings, "\n")
+	for _, want := range []string{"是 vuln 但缺", "severity", "profile", "补写"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("warning missing %q:\n%s", want, joined)
+		}
+	}
+}
+
+// The same declaration written to the skeleton stays quiet: the warning is about
+// the missing write-up, not about vuln declarations in general.
+func TestCompleteVulnDeclarationHasNoMissingWriteupWarning(t *testing.T) {
+	caseRoot := t.TempDir()
+	workDir := filepath.Join(caseRoot, "in_1")
+	writeFile(t, filepath.Join(workDir, HandoffDir, HandoffFile),
+		`{"kind":"vuln","title":"官网 services.php lang 参数路径穿越","severity":"high","severity_note":"匿名可读任意文件",`+
+			`"summary":"可穿越读任意文件。","profile":{"vuln_type":"路径穿越","assets":["http://x/services.php"],"impact":"匿名读任意文件",`+
+			`"steps":[{"title":"读 /etc/passwd","request":"GET /services.php?lang=../....//etc/passwd","result":"返回 passwd 原文"}]}}`+"\n")
+	st, run := newWarningLedger(t)
+	g := &Ingestor{Store: st}
+	if n := g.OnFinish(run.ID, "in_1", caseRoot, workDir, time.Now().Add(-time.Hour)); n != 1 {
+		t.Fatalf("declared = %d, want 1", n)
+	}
+	got, ok := st.GetRun(run.ID)
+	if !ok {
+		t.Fatal("run missing")
+	}
+	if joined := strings.Join(got.Warnings, "\n"); strings.Contains(joined, "是 vuln 但缺") {
+		t.Fatalf("a complete vuln declaration must not be warned about:\n%s", joined)
 	}
 }

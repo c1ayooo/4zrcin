@@ -118,8 +118,9 @@ func TestAdoptQueuesWhenNoSlotAndTheSchedulerRunsItWhenOneOpens(t *testing.T) {
 }
 
 func TestSchedulerLeavesAnUnconfirmedPendingIntentAlone(t *testing.T) {
-	// 边界：确认即派发只属于操作员确认过的意图。执行者或指挥官登记的普通
-	// 待派发意图不因此获得执行授权（AGENTS.md §1：登记不产生执行授权）。
+	// 边界：确认即派发只属于操作员确认过的意图。普通待派发意图不会因为
+	// 空槽被调度器自动起跑；执行者的受限自行派发是单条显式调用，没有排队
+	// 轮询（见 agent_dispatch_test.go）。
 	s, p := newBindingServer(t)
 	started := make(chan string, 4)
 	s.Exec = holdExec{nodeExec{}, started}

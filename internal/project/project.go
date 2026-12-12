@@ -97,6 +97,12 @@ type Manifest struct {
 	// restart (types.ts project_pause_kind is the machine code the console
 	// classifies from).
 	PauseKind string `json:"pause_kind,omitempty"`
+	// AutoReport is this engagement's own switch for the two automatic report
+	// triggers (a recorded vulnerability, the endpoint being reached). Absent is
+	// the manual default: no report run starts unless the operator asks on the
+	// report page. The notify channel supplies the destination and the severity
+	// threshold, never the decision to generate — one switch, read at the trigger.
+	AutoReport bool `json:"auto_report,omitempty"`
 	// MaxRuns overrides the instance --max-runs for this engagement. Nil means
 	// "inherit the instance default"; a pointer is what distinguishes that from
 	// 0, which is a deliberate "uncapped". It is a dispatch knob, not a fact:
@@ -275,6 +281,26 @@ func (p *Project) PauseKindOf() string {
 	p.mu.RLock()
 	defer p.mu.RUnlock()
 	return p.PauseKind
+}
+
+// AutoReportOn reports whether this engagement generates reports on its own at
+// the two trigger points. The read happens at the trigger, so flipping the
+// switch takes effect on the next vulnerability or completion without a restart.
+func (p *Project) AutoReportOn() bool {
+	p.mu.RLock()
+	defer p.mu.RUnlock()
+	return p.AutoReport
+}
+
+// SetAutoReport persists the engagement's automatic-report switch. A failed
+// write rolls the field back so the toggle cannot claim a state the manifest does
+// not hold.
+func (p *Project) SetAutoReport(on bool) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	before := p.Manifest
+	p.AutoReport = on
+	return p.writeOrRestore(func() { p.AutoReport = before.AutoReport })
 }
 
 func (p *Project) DescriptionText() string {

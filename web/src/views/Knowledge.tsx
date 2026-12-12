@@ -226,16 +226,17 @@ export function Knowledge() {
                 )
               })}
               {!list.loading && !drafts.loading && filtered.length === 0 && (
-                <EmptyState
-                  compact
-                  icon={BookOpen}
-                  title={rows.length === 0 ? (tab === 'published' ? (layer === 'all' ? '还没有已发布知识' : `没有${layer === 'builtin' ? '内置' : '实例'}条目`) : '还没有晋升候选') : '没有匹配的条目'}
-                  description={rows.length === 0
-                    ? (tab === 'published'
-                      ? (layer === 'all' ? undefined : '切回「全部」查看其他来源的条目。')
-                      : '可在右上角「新建候选」手动补充。')
-                    : undefined}
-                />
+                rows.length === 0 ? (
+                  // 整个 tab 是空的：右侧详情区已经有一块带「新建候选」的空态，
+                  // 左栏再画一个图标空态会变成同一句话出现两次，这里只留一行。
+                  <p className="px-3 py-8 text-center text-caption leading-5 text-ink-3">
+                    {tab === 'published'
+                      ? (layer === 'all' ? '还没有条目。' : `没有${layer === 'builtin' ? '内置' : '实例'}条目，切回「全部」查看其他来源。`)
+                      : '还没有晋升候选，可在右上角「新建候选」补充。'}
+                  </p>
+                ) : (
+                  <EmptyState compact icon={BookOpen} title="没有匹配的条目" />
+                )
               )}
             </div>
             <div className="flex shrink-0 items-center gap-2 border-t border-hairline px-3 py-2 text-meta text-ink-3">

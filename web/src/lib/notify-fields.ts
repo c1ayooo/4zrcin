@@ -4,6 +4,8 @@
 // 通道的连接参数）只需要改这个数据文件，页面与请求层不动。secret_keys /
 // destination_keys 由服务端下发，这里只描述「表单怎么渲染」。
 
+import type { IMConfigView } from './types'
+
 export interface ChannelFieldDef {
   key: string
   label: string
@@ -19,14 +21,6 @@ export const CHANNEL_FIELDS: Record<string, ChannelFieldDef[]> = {
   dingtalk: [
     { key: 'webhook', label: 'Webhook 地址', type: 'text', placeholder: 'https://oapi.dingtalk.com/robot/send?access_token=…' },
     { key: 'secret', label: '加签密钥', type: 'password', placeholder: 'SEC…（留空保持不变）', hint: '机器人安全设置选择「加签」时填写' },
-    {
-      key: 'auto_report', label: '自动报告', type: 'select',
-      hint: '达到级别门槛的漏洞与项目目标达成时触发',
-      options: [
-        { value: 'false', label: '不开启（仅推送通知）' },
-        { value: 'true', label: '开启（正文拆条投递）' },
-      ],
-    },
   ],
   feishu: [
     {
@@ -52,28 +46,12 @@ export const CHANNEL_FIELDS: Record<string, ChannelFieldDef[]> = {
       ],
     },
     { key: 'receive_id', label: '接收者 ID', type: 'text', placeholder: '留空=发给自己；群填 oc_…', hint: '要发到群需先把机器人拉进群再填 chat_id', when: (v) => v.mode === 'app' },
-    {
-      key: 'auto_report', label: '自动报告', type: 'select', when: (v) => v.mode === 'app',
-      hint: '达到级别门槛的漏洞与项目目标达成时触发',
-      options: [
-        { value: 'false', label: '不开启（仅推送通知）' },
-        { value: 'true', label: '开启（写知识库 + 推报告）' },
-      ],
-    },
-    { key: 'wiki_space', label: '知识库名称', type: 'text', placeholder: '应用可见的知识库空间名称', hint: '需先把应用加为空间成员', when: (v) => v.mode === 'app' && v.auto_report === 'true' },
-    { key: 'wiki_node', label: '父节点（可选）', type: 'text', placeholder: '留空写到知识库根', when: (v) => v.mode === 'app' && v.auto_report === 'true' },
-    { key: 'wiki_base_url', label: 'Wiki 链接域名（可选）', type: 'text', placeholder: '留空用 feishu.cn 通用链接', when: (v) => v.mode === 'app' && v.auto_report === 'true' },
+    { key: 'wiki_space', label: '知识库名称', type: 'text', placeholder: '应用可见的知识库空间名称', hint: '填写后即作为自动报告的目的地（需先把应用加为空间成员）', when: (v) => v.mode === 'app' },
+    { key: 'wiki_node', label: '父节点（可选）', type: 'text', placeholder: '留空写到知识库根', when: (v) => v.mode === 'app' },
+    { key: 'wiki_base_url', label: 'Wiki 链接域名（可选）', type: 'text', placeholder: '留空用 feishu.cn 通用链接', when: (v) => v.mode === 'app' },
   ],
   wecom: [
     { key: 'webhook', label: 'Webhook 地址', type: 'text', placeholder: 'https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=…' },
-    {
-      key: 'auto_report', label: '自动报告', type: 'select',
-      hint: '达到级别门槛的漏洞与项目目标达成时触发',
-      options: [
-        { value: 'false', label: '不开启（仅推送通知）' },
-        { value: 'true', label: '开启（正文拆条投递）' },
-      ],
-    },
   ],
   webhook: [
     { key: 'url', label: '目标 URL', type: 'text', placeholder: 'https://…' },
@@ -121,11 +99,12 @@ export const SEVERITY_OPTIONS = [
   { value: 'critical', label: '仅严重' },
 ]
 
-/** 把表单字符串转成后端布尔口径的字段（TLS、自动报告）。 */
-const BOOL_KEYS = new Set(['tls', 'auto_report'])
+/** 把表单字符串转成后端布尔口径的字段（TLS）。自动报告开关已移到项目清单
+ *  （报告页），通知表单不再产出 auto_report。 */
+const BOOL_KEYS = new Set(['tls'])
 
 /** 按通道字段表把表单字符串转成后端期望的 config 形状：email 的收件人与
- *  TLS、webhook 的自定义头、飞书的自动报告开关是表单口径到存储口径的换算点。 */
+ *  TLS、webhook 的自定义头是表单口径到存储口径的换算点。 */
 export function buildChannelConfig(kind: string, values: Record<string, string>): Record<string, unknown> {
   const defs = CHANNEL_FIELDS[kind] ?? []
   const out: Record<string, unknown> = {}
@@ -189,4 +168,85 @@ export function parseRecipients(raw: string): string[] {
 export function formatRecipients(v: unknown): string {
   if (Array.isArray(v)) return v.join(', ')
   return typeof v === 'string' ? v : ''
+}
+
+// ---- IM 双向网关表单（internal/imhub/config.go 的掩码口径）----
+//
+// 服务端回显的凭据只有 *_set 布尔；表单里已设置的凭据显示掩码。掩码原样回传
+// 表示保留原值，空串表示清除，其它字符串表示替换——这段换算单独放在 lib 里，
+// 便于用 node --test 锁住语义，也避免每个平台各写一份。
+
+export const IM_SECRET_MASK = '***'
+
+export interface IMDraft {
+  feishu: { enabled: boolean; app_id: string; app_secret: string }
+  dingtalk: { enabled: boolean; client_id: string; client_secret: string }
+  telegram: { enabled: boolean; bot_token: string; proxy: string }
+  wecom: {
+    enabled: boolean; corp_id: string; corp_secret: string; agent_id: number
+    callback_token: string; encoding_aes_key: string
+  }
+  /** `platform:chat_id` → 项目 id；整份替换。 */
+  bindings: Record<string, string>
+}
+
+function imSecret(set: boolean | undefined): string {
+  return set ? IM_SECRET_MASK : ''
+}
+
+/** 服务端回显 → 可编辑草稿；凭据一律以掩码占位，value 不来自明文。 */
+export function imDraftFromView(view: IMConfigView): IMDraft {
+  return {
+    feishu: {
+      enabled: Boolean(view.feishu?.enabled),
+      app_id: view.feishu?.app_id ?? '',
+      app_secret: imSecret(view.feishu?.app_secret_set),
+    },
+    dingtalk: {
+      enabled: Boolean(view.dingtalk?.enabled),
+      client_id: view.dingtalk?.client_id ?? '',
+      client_secret: imSecret(view.dingtalk?.client_secret_set),
+    },
+    telegram: {
+      enabled: Boolean(view.telegram?.enabled),
+      bot_token: imSecret(view.telegram?.bot_token_set),
+      proxy: view.telegram?.proxy ?? '',
+    },
+    wecom: {
+      enabled: Boolean(view.wecom?.enabled),
+      corp_id: view.wecom?.corp_id ?? '',
+      corp_secret: imSecret(view.wecom?.corp_secret_set),
+      agent_id: view.wecom?.agent_id ?? 0,
+      callback_token: imSecret(view.wecom?.callback_token_set),
+      encoding_aes_key: imSecret(view.wecom?.encoding_aes_key_set),
+    },
+    bindings: { ...(view.bindings ?? {}) },
+  }
+}
+
+/** 草稿 → PUT body。带上全部字段让 masked 值显式表达「保留」，空值表达「清除」。 */
+export function imWriteBody(draft: IMDraft): Record<string, unknown> {
+  return {
+    feishu: {
+      enabled: draft.feishu.enabled, app_id: draft.feishu.app_id, app_secret: draft.feishu.app_secret,
+    },
+    dingtalk: {
+      enabled: draft.dingtalk.enabled, client_id: draft.dingtalk.client_id,
+      client_secret: draft.dingtalk.client_secret,
+    },
+    telegram: {
+      enabled: draft.telegram.enabled, bot_token: draft.telegram.bot_token, proxy: draft.telegram.proxy,
+    },
+    wecom: {
+      enabled: draft.wecom.enabled, corp_id: draft.wecom.corp_id, corp_secret: draft.wecom.corp_secret,
+      agent_id: draft.wecom.agent_id, callback_token: draft.wecom.callback_token,
+      encoding_aes_key: draft.wecom.encoding_aes_key,
+    },
+    bindings: { ...draft.bindings },
+  }
+}
+
+/** 一个聊天固定绑定一个项目，键与服务端 ChatKey 一致。 */
+export function imChatKey(platform: string, chat: string): string {
+  return `${platform}:${chat.trim()}`
 }

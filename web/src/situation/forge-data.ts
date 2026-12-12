@@ -103,7 +103,7 @@ function actorColors(colors?: string[]): string[] {
   return FORGE_ACTOR_FALLBACK.map((fallback, index) => colors?.[index] || fallback)
 }
 
-/** 运行时从主题 token 取执行者标识色；读不到时用 FORGE 原色。 */
+/** 运行时从主题 token 取executor标识色；读不到时用 FORGE 原色。 */
 export function readActorColors(): string[] {
   if (typeof document === 'undefined' || typeof getComputedStyle !== 'function') return FORGE_ACTOR_FALLBACK
   const style = getComputedStyle(document.documentElement)
@@ -191,12 +191,12 @@ function tokenRows(
 ): ForgeTokenRow[] {
   const perExecutor = executorTokenRows(runs, board)
   const rows: ForgeTokenRow[] = [
-    { id: 'commander', label: '指挥官', value: usage?.commander?.total ?? null, ratio: 0 },
+    { id: 'commander', label: 'commander', value: usage?.commander?.total ?? null, ratio: 0 },
     ...(perExecutor.length > 0
       ? perExecutor
       : [{
           id: 'executor',
-          label: '执行者',
+          label: 'executor',
           // Older backends return `executor` without the `executor_total` rollup.
           value: usage?.executor_total?.total ?? usage?.executor?.total ?? null,
           ratio: 0,
@@ -267,7 +267,7 @@ export function buildForgePayload(input: {
     const task = entry.running ? (pulse?.last_text || pulse?.last_tool || entry.item.title) : entry.item.title
     return {
       id: entry.item.id.slice(0, 16),
-      role: entry.running ? (pulse?.last_tool || '执行者') : '待派发',
+      role: entry.running ? (pulse?.last_tool || 'executor') : '待派发',
       color: colors[index],
       status: entry.running ? 'TX' : 'IDLE',
       task,

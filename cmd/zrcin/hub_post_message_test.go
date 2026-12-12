@@ -86,6 +86,12 @@ func TestPostMessageResolvesLiveSessionOrSentinel(t *testing.T) {
 	if source, _ := noticeMeta["source"].(map[string]any); source["session_id"] != operatorSentinel(p.ID) {
 		t.Fatalf("notice source = %v, want the operator sentinel", noticeMeta["source"])
 	}
+	// A sentinel record is never delivered into a session. Its observation edge
+	// names the control-plane node, not the participant's node, so no session
+	// treats the missing sentinel route as a failed delivery.
+	if nodes := refNodes(t, notice); len(nodes) != 1 || nodes[0] != "web-id" {
+		t.Fatalf("commander sentinel refs = %v, want only the control-plane node", nodes)
+	}
 
 	in, err := p.Store.CreateIntent(model.Intent{Title: "意图"})
 	if err != nil {
@@ -108,6 +114,9 @@ func TestPostMessageResolvesLiveSessionOrSentinel(t *testing.T) {
 	}
 	if source, _ := offlineMeta["source"].(map[string]any); source["session_id"] != commanderSentinel(p.ID) {
 		t.Fatalf("offline source = %v, want the commander sentinel", offlineMeta["source"])
+	}
+	if nodes := refNodes(t, offline); len(nodes) != 1 || nodes[0] != "web-id" {
+		t.Fatalf("offline intent refs = %v, want only the control-plane node", nodes)
 	}
 
 	// A live intent: the record goes to its session so the harness delivers it
@@ -140,4 +149,21 @@ func TestPostMessageResolvesLiveSessionOrSentinel(t *testing.T) {
 	if source, _ := liveMeta["source"].(map[string]any); source["session_id"] != commanderSentinel(p.ID) {
 		t.Fatalf("live source = %v, want the commander sentinel", liveMeta["source"])
 	}
+	// A live target keeps the participant's node on the edge: that node is what
+	// hands the record to the running session.
+	if nodes := refNodes(t, bodies[2]); len(nodes) != 1 || nodes[0] != "agent-id" {
+		t.Fatalf("live intent refs = %v, want the participant's node", nodes)
+	}
+}
+
+func refNodes(t *testing.T, body map[string]any) []string {
+	t.Helper()
+	edge, _ := body["refs"].(map[string]any)
+	raw, _ := edge["nodes"].([]any)
+	out := make([]string, 0, len(raw))
+	for _, v := range raw {
+		s, _ := v.(string)
+		out = append(out, s)
+	}
+	return out
 }

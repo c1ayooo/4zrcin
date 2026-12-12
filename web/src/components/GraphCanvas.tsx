@@ -110,7 +110,7 @@ interface Props {
    */
   leftInset?: number
   /**
-   * Height of the bottom-left card stack (终点 / 图例 / 指挥官) in CSS px that
+   * Height of the bottom-left card stack (终点 / 图例 / commander) in CSS px that
    * `fit()` must frame above, 0 when it is not in the way. Only the narrow
    * layout reports it: on a wide map the stack sits left of the framed tree.
    */

@@ -3,15 +3,19 @@ package main
 // 飞书自动报告的触发与推送编排（docs/notify.md「自动报告」）。
 //
 // 两条触发线都汇到同一个发布流程：
-//   - 漏洞入库（recordVuln 首次申报）：通道开了 auto_report 且该漏洞达到通道
-//     的级别门槛 → 单漏洞报告运行（zrcin-vuln-report 体例）；
+//   - 漏洞入库（recordVuln 首次申报）：项目的 auto_report 开着，且该漏洞达到
+//     可接收报告通道的级别门槛 → 单漏洞报告运行（zrcin-vuln-report 体例）；
 //   - 目标达成（decider Settled → AutoPause）：发出 project_completed 事件后，
-//     对开了 auto_report 的通道启动整项目报告运行。
+//     项目开了 auto_report 就启动整项目报告运行。
 //
 // 报告落盘（OnAutoReady）后：读 index.md → feishudoc 发布到该通道配置的
 // 知识库（按项目分节点）→ 直接用通道实现推一张带 wiki 链接的卡片。卡片不经
 // 投递引擎——链接因通道配置而异，引擎的事件快照不携带 URL；发布失败按与
 // 引擎一致的退避重试 3 次，仍失败留一条 attention_required 让操作员看得到。
+//
+// 生成决定在项目（报告页的开关），通道只提供目的地与级别门槛：一个项目要不要
+// 自动出稿，不该藏在某条通知通道的配置里。通道能不能接报告由能力决定——飞书
+// 应用模式要配好知识库空间，群机器人实现 notify.AutoReporter。
 //
 // 本文件不做准入判断：能不能发由通道配置（保存时的活体权限检查）决定，
 // 这里只负责把「报告已生成」翻译成「知识库里有、飞书里有」。
@@ -33,24 +37,17 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/report"
 )
 
-// autoReportChannel 返回第一个开启自动报告、且会接收 snap 这类事件的
-// 飞书通道。多个通道都开了 auto_report 时只取第一个：报告运行耗模型，
-// 多通道重复出稿没有意义；要发给不同知识库，让它们共享同一份报告是
-// 后续的配置问题，不是编排问题。
+// autoReportChannel 返回第一个能接收报告的已启用通道：飞书应用模式要有知识库
+// 空间（wiki_space），群机器人要实现 notify.AutoReporter。多个通道都满足时只
+// 取第一个：报告运行耗模型，多通道重复出稿没有意义；要发给不同知识库，让它们
+// 共享同一份报告是后续的配置问题，不是编排问题。
 func (h *hub) autoReportChannel(snap notify.Snapshot) (notify.ChannelConfig, bool) {
 	if h.notifyStore == nil {
 		return notify.ChannelConfig{}, false
 	}
 	for _, c := range h.notifyStore.EnabledChannels() {
-		ch, ok := notify.Get(c.Kind)
-		if !ok || !notify.AutoReportEnabled(c.Config) {
+		if !autoReportCapable(c) {
 			continue
-		}
-		// 两个形态：飞书（应用模式写知识库）；实现了 AutoReporter 的群机器人。
-		if c.Kind != notify.KindFeishu {
-			if _, ok := ch.(notify.AutoReporter); !ok {
-				continue
-			}
 		}
 		if notify.Match(c.Filter(), snap) {
 			return c, true
@@ -59,11 +56,26 @@ func (h *hub) autoReportChannel(snap notify.Snapshot) (notify.ChannelConfig, boo
 	return notify.ChannelConfig{}, false
 }
 
-// maybeAutoVulnReport 在漏洞首次申报时启动单漏洞报告运行。触发判断（门槛、
-// 通道勾选）用与通知 fan-out 相同的 Match 逻辑：达到通知门槛的漏洞才值得
-// 单独出稿，两处的口径永远一致。
+// autoReportCapable 判断通道有没有投递整份报告的能力。飞书只有应用模式能写
+// 知识库，且必须有空间名；群机器人以 AutoReporter 接口声明能力（钉钉/企微
+// 拆条直投）。只推通知、不接报告的通道不在此列。
+func autoReportCapable(c notify.ChannelConfig) bool {
+	if c.Kind == notify.KindFeishu {
+		return isFeishuAppChannel(c.Config) && wikiSpace(c.Config) != ""
+	}
+	ch, ok := notify.Get(c.Kind)
+	if !ok {
+		return false
+	}
+	_, ok = ch.(notify.AutoReporter)
+	return ok
+}
+
+// maybeAutoVulnReport 在漏洞首次申报时启动单漏洞报告运行。项目的 auto_report
+// 是生成决定；触发门槛（级别）与通知 fan-out 用同一套 Match，两处的口径永远
+// 一致。没有能接收报告的通道就没有门槛可言，不出单漏洞稿。
 func (h *hub) maybeAutoVulnReport(p *project.Project, srv *api.Server, factID, severity string) {
-	if h.notifier == nil || srv == nil || srv.Reports == nil {
+	if h.notifier == nil || srv == nil || srv.Reports == nil || !p.AutoReportOn() {
 		return
 	}
 	if _, ok := h.autoReportChannel(notify.Snapshot{
@@ -112,14 +124,14 @@ func (h *hub) startAutoReportWithRetry(projectID, label string, start func() err
 }
 
 // onProjectCompleted 在目标全部达成、项目自动暂停的时点调用：发出
-// project_completed 事件，并对开启自动报告的通道启动整项目报告运行。
+// project_completed 事件，项目开着 auto_report 时再启动整项目报告运行。
 func (h *hub) onProjectCompleted(p *project.Project, srv *api.Server) {
 	if h.notifier == nil {
 		return
 	}
 	h.notifier.Emit(notify.EventProjectCompleted, p.ID, p.ID,
 		"项目目标达成", p.Name+"：全部目标已达成，项目已自动暂停", "")
-	if srv == nil || srv.Reports == nil {
+	if srv == nil || srv.Reports == nil || !p.AutoReportOn() {
 		return
 	}
 	if _, ok := h.autoReportChannel(notify.Snapshot{Kind: notify.EventProjectCompleted, ProjectID: p.ID}); !ok {
@@ -144,7 +156,7 @@ func (h *hub) publishAutoReady(p *project.Project, gen *report.Generator, meta r
 	}
 	ch, ok := h.autoReportChannel(notify.Snapshot{Kind: notify.EventProjectCompleted, ProjectID: p.ID})
 	if !ok {
-		log.Printf("project %s: 自动报告 %s 已生成，但没有开启自动报告的飞书通道，未推送", p.ID, meta.ID)
+		log.Printf("project %s: 自动报告 %s 已生成，但没有能接收报告的已启用通道，未推送", p.ID, meta.ID)
 		return
 	}
 	go h.publishReport(p, gen, meta, ch)

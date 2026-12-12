@@ -494,9 +494,9 @@ func TestDeclaredIdentityAndObservationMetadata(t *testing.T) {
 	casesRoot := t.TempDir()
 	dir := filepath.Join(casesRoot, "in_1")
 	writeFile(t, filepath.Join(dir, HandoffDir, HandoffFile),
-		`{"kind":"vuln","title":"同一观察","declaration_id":"obs-1","observed_at":"2026-11-01T09:00:00Z","execution_context_ref":"browser:ac_1","summary":"第一次"}`+"\n"+
-			`{"kind":"vuln","title":"同一观察","declaration_id":"obs-1","observed_at":"2026-11-01T09:00:00Z","execution_context_ref":"browser:ac_1","summary":"第二次"}`+"\n"+
-			`{"kind":"vuln","title":"同一观察","declaration_id":"obs-2"}`+"\n"+
+		`{"kind":"vuln","title":"同一观察","declaration_id":"obs-1","observed_at":"2026-11-01T09:00:00Z","execution_context_ref":"browser:ac_1","summary":"第一次","severity":"high","profile":{"vuln_type":"越权","assets":["api:1001"],"impact":"可读他人订单"}}`+"\n"+
+			`{"kind":"vuln","title":"同一观察","declaration_id":"obs-1","observed_at":"2026-11-01T09:00:00Z","execution_context_ref":"browser:ac_1","summary":"第二次","severity":"high","profile":{"vuln_type":"越权","assets":["api:1001"],"impact":"可读他人订单"}}`+"\n"+
+			`{"kind":"vuln","title":"同一观察","declaration_id":"obs-2","severity":"high","profile":{"vuln_type":"越权","assets":["api:1001"],"impact":"可读他人订单"}}`+"\n"+
 			`{"kind":"vuln","title":"坏的观察","declaration_id":"obs-3","observed_at":"not-a-time"}`+"\n")
 	d, err := ReadDeclared(casesRoot, dir)
 	if err != nil {

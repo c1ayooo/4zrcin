@@ -55,9 +55,9 @@
  * Hierarchy comes from ink + weight + size, never from a single muted grey.
  */
 :root {
-  /* Square-line geometry: panels are framed by 1px hairlines, not rounded
-     boxes. 2px only takes the edge off inputs and buttons. */
-  --radius: 2px;
+  /* Hairline-framed panels with a softened, shared corner: 1px borders still
+     carry the frame, while the radius ladder stays consistent on every card. */
+  --radius: 6px;
 
   /* Big-screen scale: the FORGE board is a 1920×1080 square-line surface with
      ~31px controls and a 4px spacing ladder. The console uses the same scale
@@ -344,11 +344,12 @@ html.dark[data-series='hq'], html.dark [data-series='hq'] { --primary: #ffc46b; 
   --color-actor-7: var(--actor-7);
   --color-actor-8: var(--actor-8);
 
-  /* Square edges: hairlines carry the frame, radius only softens a control. */
-  --radius-sm: 0px;
-  --radius-md: 2px;
-  --radius-lg: 3px;
-  --radius-xl: 4px;
+  /* One radius ladder for the whole console: hairlines still frame a card,
+     but no surface keeps a hard 0px corner. */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 10px;
 
   /*
    * Type roles. One ramp for the whole console: eyebrow → page title.
@@ -451,6 +452,16 @@ html.dark[data-series='hq'], html.dark [data-series='hq'] { --primary: #ffc46b; 
 
   ::selection {
     background: color-mix(in oklab, var(--primary) 30%, transparent);
+  }
+
+  /*
+   * 图标线宽统一到 1.5：lucide 默认把 stroke-width 写在 svg 上（2），调用点
+   * 只有三处手写过覆盖。14px 图标配 2px 线会比 13–15px 的文字重一档，压到
+   * 1.5 后图标退到文字之后，激活态再靠颜色提亮。图表与表盘自己画的 stroke
+   * 不是 .lucide，不受这条影响。
+   */
+  svg.lucide {
+    stroke-width: 1.5;
   }
 
   ::placeholder {
@@ -572,7 +583,7 @@ html.dark[data-series='hq'], html.dark [data-series='hq'] { --primary: #ffc46b; 
 
   .zrcin-metric-cards > * {
     border: 1px solid var(--border);
-    border-radius: 0;
+    border-radius: var(--radius-md);
     background: var(--card);
   }
 
@@ -662,6 +673,76 @@ html.dark[data-series='hq'], html.dark [data-series='hq'] { --primary: #ffc46b; 
     background: color-mix(in oklab, var(--surface-2) 80%, transparent);
   }
 
+  /* -------------------------------------------------- restrained effects */
+  /*
+   * The requested glassmorphism (backdrop blur, ambient glow, rubber-band and
+   * liquid morphing) is banned by §3 and by the de-ai-ui craft floor: it adds
+   * no information to a dense operations surface. Each primitive here keeps
+   * only the state signal, using a short transform/opacity settle. No
+   * keyframes, no filter, no 3D transform, no radius outside the shared ladder.
+   */
+  /* A single pill that glides to the active tab; measured in the component so
+     variable-width labels still land exactly. Disabled under reduced motion. */
+  .zrcin-tab-glide {
+    position: absolute;
+    inset-block: 4px;
+    inset-inline-start: 0;
+    border-radius: var(--radius-md);
+    background: color-mix(in oklab, var(--primary) 9%, var(--surface-3));
+    pointer-events: none;
+    transition: transform 160ms ease-out, width 160ms ease-out;
+  }
+
+  /* Hover feedback on a card: one surface step + hairline -> border. No light
+     spot, no tilt, no blur — the card stays flat and readable. */
+  .zrcin-card-touch {
+    transition: background-color 140ms ease, border-color 140ms ease,
+      box-shadow 140ms ease;
+  }
+  .zrcin-card-touch:hover {
+    background: color-mix(in oklab, var(--surface-2) 55%, var(--card));
+    border-color: var(--border);
+  }
+
+  /* Selected filter tile separates by 1px instead of morphing like a droplet. */
+  .zrcin-filter-tile {
+    transition: transform 140ms ease-out, background-color 140ms ease,
+      color 140ms ease;
+  }
+  .zrcin-filter-tile[aria-pressed='true'] {
+    transform: translateY(-1px);
+  }
+
+  /* In-place focus: the chosen panel spans the row; the others collapse to a
+     compact strip. Local state only, never a route change. */
+  .zrcin-focus-expand {
+    grid-column: 1 / -1;
+  }
+
+  /* Bottom shortcut strip. It stays a solid card: no backdrop blur, no
+     ambient glow, no capsule radius. The active icon uses the same inset
+     marker as the rail, so the dock never needs a second accent colour. */
+  .zrcin-action-dock {
+    position: fixed;
+    z-index: 30;
+    inset-inline: 0;
+    inset-block-end: max(0.75rem, env(safe-area-inset-bottom, 0px));
+    display: flex;
+    width: max-content;
+    max-inline-size: calc(100% - 1.5rem);
+    margin-inline: auto;
+    align-items: center;
+    gap: var(--zrcin-space-1);
+    padding: var(--zrcin-space-1);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    background: var(--card);
+    box-shadow: var(--shadow-soft);
+  }
+  .zrcin-action-dock .zrcin-dock-active {
+    box-shadow: inset 2px 0 0 var(--primary);
+  }
+
   /*
    * Selected-row marker: the 2px inset brand edge `ListRow` uses for its active
    * state, also as a utility for the hand-rolled list rows (runs, evidence,
@@ -688,12 +769,12 @@ html.dark[data-series='hq'], html.dark [data-series='hq'] { --primary: #ffc46b; 
 
   /*
    * --------------------------------------------------------------- HUD 框架
-   * 运行态势页专用（UI DESIGN.md §5.5 登记的合法变体）：方角细线面板、骑在
-   * 边框上的等宽 eyebrow 标题、格间细线。只服务于这一页的仪表观感，其他
-   * 页面一个像素都不受影响。
+   * 运行态势页专用（UI DESIGN.md §5.5 登记的合法变体）：细线面板、骑在
+   * 边框上的等宽 eyebrow 标题、格间细线。只服务于这一页的仪表观感，圆角
+   * 跟随全站 radius-sm 令牌。
    */
 
-  /* 方角细线面板：1px border-border + radius-sm，无阴影。 */
+  /* 细线面板：1px border-border + radius-sm，无阴影。 */
   .zrcin-hud {
     position: relative;
     min-width: 0;
@@ -1004,6 +1085,14 @@ html.dark[data-series='hq'], html.dark [data-series='hq'] { --primary: #ffc46b; 
   overscroll-behavior: contain;
   max-block-size: max(5rem, 34cqb);
 }
+/* The planner card is the last card in the bottom-anchored stack: an unbounded
+   body grew past the stack and opened below the visible area, so the reason it
+   exists to show was never on screen. Keep its body in the same budget as the
+   commander card and let the stack scroll to it. */
+.zrcin-planner-body {
+  overscroll-behavior: contain;
+  max-block-size: max(6rem, 30cqb);
+}
 .zrcin-graph-filter > .zrcin-graph-grip {
   translate: 42% 42%;
 }
@@ -1039,7 +1128,7 @@ html.dark[data-series='hq'], html.dark [data-series='hq'] { --primary: #ffc46b; 
   --graph-line: var(--forge-line);
   --graph-line-2: var(--forge-line-2);
 }
-/* FORGE skin: the overlay cards are repainted flat and square-cornered. The
+/* FORGE skin: the overlay cards are repainted flat with the shared radius. The
    skin must not re-position them: the filter, toolbar, timeline, minimap and
    node panel are placed by the component's `absolute` plus the corner offsets.
    Forcing `position: relative` on that list dropped them into normal flow
@@ -1054,7 +1143,7 @@ html.dark[data-series='hq'], html.dark [data-series='hq'] { --primary: #ffc46b; 
 .zrcin-graph-stage .zrcin-graph-panel,
 .zrcin-graph-stage .zrcin-graph-stack > .zrcin-scroll > * {
   border: 1px solid var(--graph-line);
-  border-radius: 0;
+  border-radius: var(--radius-sm);
   box-shadow: none;
   background-color: var(--graph-panel);
   background-image: none;
@@ -1327,5 +1416,14 @@ html.dark[data-series='hq'], html.dark [data-series='hq'] { --primary: #ffc46b; 
 @media (prefers-reduced-motion: reduce) {
   .zrcin-view-enter {
     transition: none;
+  }
+  /* Restrained effects park in place: no glide, no lift, no card settle. */
+  .zrcin-tab-glide,
+  .zrcin-card-touch,
+  .zrcin-filter-tile {
+    transition: none;
+  }
+  .zrcin-filter-tile[aria-pressed='true'] {
+    transform: none;
   }
 }

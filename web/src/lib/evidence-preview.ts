@@ -9,7 +9,7 @@
 // invented here.
 
 import { api } from './api.ts'
-import type { Evidence } from './types.ts'
+import type { Evidence, VulnEntry } from './types.ts'
 
 /** One range request caps what a huge log can cost the DOM. */
 export const EVIDENCE_PREVIEW_BYTES = 1024 * 1024
@@ -71,6 +71,24 @@ export function vulnEvidencePreviewFile(path: string): PreviewFile {
     contentURL: api.vulnEvidenceURL(path),
     downloadURL: api.vulnEvidenceDownloadURL(path),
   }
+}
+
+/**
+ * The evidence copy a vulnerability detail opens first: the first file cited by
+ * a reproduction step (that step's request/response is the live scene), else
+ * the entry's first copy. A citation that is not among this entry's copies is
+ * skipped — steps may cite a file that belongs to another fact.
+ */
+export function defaultEvidencePath(
+  vuln: Pick<VulnEntry, 'evidence' | 'evidence_by_source' | 'profile'> | null | undefined,
+): string {
+  const copies = vuln?.evidence ?? []
+  if (copies.length === 0) return ''
+  const cited = (vuln?.profile?.steps ?? [])
+    .flatMap((step) => step.evidence ?? [])
+    .map((cite) => vuln?.evidence_by_source?.[cite])
+    .find((path): path is string => !!path && copies.includes(path))
+  return cited ?? copies[0] ?? ''
 }
 
 /**

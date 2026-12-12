@@ -6,12 +6,15 @@ import { navigate } from '@/lib/navigation'
 import { useSessionState } from '@/lib/session-state'
 import { MiniMarkdown } from '@/components/MiniMarkdown'
 import { Page } from '@/components/Page'
+import { PlannerRoundBody } from '@/components/PlannerRoundBody'
 import { WorkspaceSidebar } from '@/components/WorkspaceSidebar'
 import { OperatorWaitCard } from '@/components/OperatorWaitCard'
 import { summarizeIntentFacts, type IntentFactsSummary } from '@/lib/intent-detail'
+import { fmtAgo } from '@/lib/format'
 import { shortAddress } from '@/lib/ioa'
-import type { ConsoleAttachment, Event, Intent } from '@/lib/types'
+import type { BoardResponse, ConsoleAttachment, Event, Intent } from '@/lib/types'
 import { isImageAttachment } from './attachment.ts'
+import { SharedScene } from './SharedScene'
 import {
   buildIntentGroups,
   buildFlow,
@@ -52,19 +55,35 @@ import { SubagentsCard } from './SubagentsCard'
 // same journal the flow renders.
 // ---------------------------------------------------------------------------
 
-type Selection = { kind: 'commander' } | { kind: 'exec'; runID: string } | { kind: 'intent'; intentID: string }
+type Selection =
+  | { kind: 'shared' }
+  | { kind: 'commander' }
+  | { kind: 'planner' }
+  | { kind: 'exec'; runID: string }
+  | { kind: 'intent'; intentID: string }
 
 // 确认就是操作员的派发决定：有空位直接起跑；没空位或项目暂停时入队，
 // 恢复后由调度器自动起跑。这两句是卡片已确认态与卡片移走后那一行的唯一说法。
 const ADOPTED_DISPATCHED = '已确认，已派发'
 const ADOPTED_QUEUED = '已确认，暂未起跑：'
 
-export function ConsoleView({ participantID }: { participantID?: string }) {
+export function ConsoleView({
+  participantID,
+  board,
+  onBoardReload,
+}: {
+  participantID?: string
+  /** 外壳统一轮询的 board；本页不再自拉 /api/board（一次轮询一个拥有者）。 */
+  board?: BoardResponse
+  onBoardReload?: () => void
+}) {
   const runs = usePoll(api.runs, 5000)
   const intents = usePoll(api.intents, 5000)
   const location = useConsoleLocation()
 
-  const [selected, setSelected] = useSessionState<Selection>('console.selection', { kind: 'commander' })
+  // 默认落在共享现场：账本是全队共用的现场，先看前沿/活跃流/热事实再下钻到
+  // 某个会话。选中态在会话里持久，操作员点过commander或某条 run 后刷新保持原样。
+  const [selected, setSelected] = useSessionState<Selection>('console.selection', { kind: 'shared' })
   // 窄容器（<@3xl）下会话列表是 disclosure：默认收起，点开看列表，选中即收。
   const [listOpen, setListOpen] = useState(false)
   const [adoptedFlash, setAdoptedFlash] = useState<string>('')
@@ -90,7 +109,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
   // ---- deep links: run / session / intent / participant → selection ----
   // 深链是进入页面时的定位，不是持续规则：runs 与 intents 每 5 秒换一次快照，
   // 每次都按地址重选会把操作员从手动点开的会话里拽走——?run= 直达某个执行会话，
-  // 点开指挥官读记录，下一次数据变化（事件数、运行状态）就跳回那个执行会话。
+  // 点开commander读记录，下一次数据变化（事件数、运行状态）就跳回那个执行会话。
   // 所以同一个地址只应用一次；数据还没到、解析不出目标时才留待下一次数据。
   const params = new URLSearchParams(location.search)
   const deepLinkKey = `${params.toString()}|${participantID ?? ''}`
@@ -231,7 +250,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
   const [sending, setSending] = useState(false)
   const [composerError, setComposerError] = useState('')
   const [sessionFilter, setSessionFilter] = useSessionState('console.search', '')
-  // 左栏分组折叠（指挥官入口除外，全部组可收可展），选择在本页持久。
+  // 左栏分组折叠（commander入口除外，全部组可收可展），选择在本页持久。
   const [collapsedGroups, setCollapsedGroups] = useSessionState<Partial<Record<GroupKey, boolean>>>(
     'console.groupsCollapsed',
     {},
@@ -308,6 +327,28 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
     }
   }
 
+  // 共享现场的「派发」是操作员显式决定：走普通准入（runIntent），热度只排序，
+  // 不拦也不代替这次点击。回执只承诺服务器实际返回的事——起跑的 run id，或
+  // 被拒原因（并发已满、项目暂停等）；派发了就跟着看这轮执行。
+  const [dispatchingID, setDispatchingID] = useState('')
+  const [dispatchNote, setDispatchNote] = useState('')
+  const dispatchFrontier = async (intentID: string) => {
+    if (dispatchingID) return
+    setDispatchingID(intentID)
+    setDispatchNote('')
+    try {
+      const out = await api.runIntent(intentID)
+      setDispatchNote(`已派发：${out.run_id}`)
+      await Promise.all([runs.reload(), intents.reload()])
+      onBoardReload?.()
+      selectSession({ kind: 'exec', runID: out.run_id })
+    } catch (e) {
+      setDispatchNote(`派发失败：${e instanceof ApiError ? e.message : '未知原因'}`)
+    } finally {
+      setDispatchingID('')
+    }
+  }
+
   const onScroll = () => {
     const el = scrollRef.current
     if (!el) return
@@ -354,6 +395,8 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
     const el = scrollRef.current
     // 意图选中态与已结束的执行会话一样停在顶部：内容没有「最新」可跟。
     if (!el || selected.kind === 'intent' || finishedExec) return
+    // 共享现场是账本视角，从顶部读前沿/活跃流/热事实，不做新内容吸底跟随。
+    if (selected.kind === 'shared') return
     const pos = { scrollTop: el.scrollTop, scrollHeight: el.scrollHeight, clientHeight: el.clientHeight }
     setPinned(nextPinned(pinnedRef.current, prevScrollRef.current, pos))
     if (pinnedRef.current) scrollToLatest()
@@ -364,7 +407,8 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
     prevScrollRef.current = null
     const finished = selected.kind === 'exec' && selectedRun && selectedRun.status !== 'running'
     // 意图选中态与已结束的执行会话相同：滚到顶部、取消吸底、不跟随。
-    if (finished || selected.kind === 'intent') {
+    // 共享现场同此——账本视角从顶部读起。
+    if (finished || selected.kind === 'intent' || selected.kind === 'shared') {
       setPinned(false)
       setShowJump(false)
       const el = scrollRef.current
@@ -470,11 +514,23 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
         <input
           value={sessionFilter}
           onChange={(e) => setSessionFilter(e.target.value)}
-          placeholder="搜索 run / 执行者 / 会话 / 意图标题"
+          placeholder="搜索 run / executor / 会话 / 意图标题"
           className="w-full rounded-md border border-[var(--input)] bg-card px-2.5 py-1.5 text-ui text-ink-1 outline-none focus:border-primary"
         />
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+        <button
+          onClick={() => selectSession({ kind: 'shared' })}
+          className={`mb-1 w-full rounded-md px-2.5 py-2 text-left transition-colors ${
+            selected.kind === 'shared' ? 'bg-surface-3 zrcin-selected' : 'hover:bg-surface-3'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            <span className="text-ui font-medium text-ink-1">共享现场</span>
+            <span className="ml-auto rounded-full bg-surface-2 px-2 py-px text-meta text-ink-3">默认</span>
+          </div>
+          <div className="mt-0.5 text-meta text-ink-3">前沿 · 活跃流 · 热事实</div>
+        </button>
         <button
           onClick={() => selectSession({ kind: 'commander' })}
           className={`mb-1 w-full rounded-md px-2.5 py-2 text-left transition-colors ${
@@ -482,14 +538,36 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
           }`}
         >
           <div className="flex items-center gap-2">
-            <span className="text-ui font-medium text-ink-1">指挥官</span>
+            <span className="text-ui font-medium text-ink-1">commander</span>
             {shownDrafts.length > 0 && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-primary" />}
           </div>
-          {(shownDrafts.length > 0 || rounds.length > 0) && (
-            <div className="mt-0.5 text-meta text-ink-3">
-              {shownDrafts.length > 0 ? `意图建议 ${shownDrafts.length} 条待确认` : `最近回合 ${rounds[0].id}`}
-            </div>
-          )}
+          {/* 第二行常在：没有草案也没有回合时给一句固定说明，卡片与「共享现场」
+              同高——条件渲染会在空项目下塌成一行，看着像被压窄了。 */}
+          <div className="mt-0.5 text-meta text-ink-3">
+            {shownDrafts.length > 0
+              ? `意图建议 ${shownDrafts.length} 条待确认`
+              : rounds.length > 0
+                ? `最近回合 ${rounds[0].id}`
+                : '助手会话 · 可对话'}
+          </div>
+        </button>
+        {/* 规划者与指挥官是同级角色：入口与 commander 同形同高，选中后在右栏
+            读最近一轮的判定与产出（规划轮不是会话，不进意图分组）。 */}
+        <button
+          onClick={() => selectSession({ kind: 'planner' })}
+          className={`mb-1 w-full rounded-md px-2.5 py-2 text-left transition-colors ${
+            selected.kind === 'planner' ? 'bg-surface-3 zrcin-selected' : 'hover:bg-surface-3'
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            <span className="text-ui font-medium text-ink-1">planner</span>
+            {board?.planner?.error && <span className="ml-auto h-1.5 w-1.5 rounded-full bg-caution" />}
+          </div>
+          <div className="mt-0.5 text-meta text-ink-3">
+            {board?.planner?.at
+              ? `最近规划 ${board.planner.intents?.length ?? 0} 条 · ${fmtAgo(board.planner.at)}`
+              : '还没有规划轮'}
+          </div>
         </button>
         {GROUP_ORDER.map((key) => {
           // 放弃过的草案是 dropped 意图，走「已放弃」组，不进待确认。
@@ -678,6 +756,49 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
       </section>
     ) : null
 
+  // 规划轮正文：与图谱的 planner 卡共用 PlannerRoundBody，同一份 board 数据；
+  // 它没有对话、也不接受输入，右栏只读展示最近一轮。
+  const plannerCard =
+    selected.kind === 'planner' ? (
+      <section className="px-5 pb-2 pt-3.5">
+        <div className="text-caption text-ink-3">
+          规划者与指挥官同级：一轮只读账本与项目文档，登记下一步意图；这里是最近一轮的判定与产出。
+        </div>
+        <div className="mt-3 rounded-lg border border-hairline bg-card px-3.5 py-3">
+          <PlannerRoundBody round={board?.planner} onRefresh={() => onBoardReload?.()} />
+        </div>
+        {/* 轮次是项目数据，落盘后重启也在：更早的轮次按时间倒序列出，标题句可读，
+            完整 reason 在 title 里，避免把右栏变成第二份日志。 */}
+        {(board?.planner_history?.length ?? 0) > 1 && (
+          <div className="mt-4">
+            <div className="zrcin-eyebrow mb-1.5">更早的轮次</div>
+            <ol className="space-y-1">
+              {board!.planner_history!.slice(1).map((round) => (
+                <li
+                  key={round.at}
+                  className="flex items-center gap-2 rounded-md border border-hairline bg-card px-3 py-1.5 text-meta"
+                >
+                  <span className="zrcin-nums shrink-0 font-mono text-ink-3">{hhmm(round.at)}</span>
+                  <span className="shrink-0 text-ink-3">
+                    {round.trigger === 'auto' ? '自动' : round.trigger === 'operator' ? '操作员' : '—'}
+                  </span>
+                  <span className="shrink-0 rounded-full bg-surface-3 px-1.5 text-ink-2">
+                    {round.error ? '失败' : `${round.intents?.length ?? 0} 条`}
+                  </span>
+                  <span
+                    className="min-w-0 flex-1 truncate text-ink-2"
+                    title={round.error || round.reason || ''}
+                  >
+                    {round.error || round.reason || '—'}
+                  </span>
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+      </section>
+    ) : null
+
   // 旁路提问（docs/04「旁路提问」）：只在执行会话挂；剩余次数随会话取，
   // 问答回来后刷新。
   const sideSession = selected.kind === 'exec' ? selectedRun?.session_id : undefined
@@ -703,15 +824,23 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
   }, [sideSession, sideSheetOpen])
 
   const headerMeta =
-    selected.kind === 'exec' && selectedRun
-      ? `${selectedRun.id} · ${selectedRun.model || selectedRun.provider || selectedRun.node} · ${runDuration(selectedRun)} · ${events.length} 条事件`
-      : selected.kind === 'intent'
-        ? sessionlessIntent
-          ? intentProvenanceLine(sessionlessIntent)
-          : ''
-        : newestRound
-          ? `最新回合 ${newestRound.id} · ${rounds.length} 回合`
-          : '尚无回合'
+    selected.kind === 'shared'
+      ? board
+        ? `待领活 ${board.frontier?.length ?? 0} · 在跑 ${board.runs.running} · 热事实 ${board.hot_facts?.length ?? 0}`
+        : '账本视角'
+      : selected.kind === 'exec' && selectedRun
+        ? `${selectedRun.id} · ${selectedRun.model || selectedRun.provider || selectedRun.node} · ${runDuration(selectedRun)} · ${events.length} 条事件`
+        : selected.kind === 'intent'
+          ? sessionlessIntent
+            ? intentProvenanceLine(sessionlessIntent)
+            : ''
+          : selected.kind === 'planner'
+            ? board?.planner?.at
+              ? `${fmtAgo(board.planner.at)} · ${board.planner.intents?.length ?? 0} 条意图${board.planner.model ? ` · ${board.planner.model}` : ''}`
+              : '还没有规划轮'
+            : newestRound
+              ? `最新回合 ${newestRound.id} · ${rounds.length} 回合`
+              : '尚无回合'
 
   return (
     <Page title="会话" scroll={false} className="@container">
@@ -727,11 +856,15 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
           <div className="relative flex min-h-0 min-w-0 flex-1 flex-col">
             <div className="flex min-h-[44px] flex-none items-center gap-2.5 border-b border-hairline bg-card px-5 py-2.5">
               <h1 className="truncate text-h4 font-semibold text-ink-1">
-                {selected.kind === 'exec'
-                  ? selectedIntent?.title ?? selectedRun?.id ?? '执行会话'
-                  : selected.kind === 'intent'
-                    ? sessionlessIntent?.title ?? '意图'
-                    : '指挥官'}
+                {selected.kind === 'shared'
+                  ? '共享现场'
+                  : selected.kind === 'exec'
+                    ? selectedIntent?.title ?? selectedRun?.id ?? '执行会话'
+                    : selected.kind === 'intent'
+                      ? sessionlessIntent?.title ?? '意图'
+                      : selected.kind === 'planner'
+                        ? 'planner'
+                        : 'commander'}
               </h1>
               {selected.kind === 'exec' && selectedRun && (
                 <span
@@ -771,7 +904,19 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
             </div>
 
           <div ref={scrollRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto">
+            {selected.kind === 'shared' && (
+              <SharedScene
+                board={board}
+                runs={allRuns}
+                onOpenIntent={(id) => selectSession({ kind: 'intent', intentID: id })}
+                onOpenRun={(runID) => selectSession({ kind: 'exec', runID })}
+                onDispatch={(id) => void dispatchFrontier(id)}
+                dispatchingID={dispatchingID}
+                dispatchNote={dispatchNote}
+              />
+            )}
             {assistantCard}
+            {plannerCard}
             {cards}
             {sessionlessCard}
             {selected.kind === 'commander' && (
@@ -820,7 +965,7 @@ export function ConsoleView({ participantID }: { participantID?: string }) {
 
           <Composer
             enabled={selected.kind === 'commander'}
-            placeholder={selected.kind === 'intent' ? '意图只读' : '执行会话只读'}
+            placeholder={selected.kind === 'shared' ? '共享现场只读' : selected.kind === 'intent' ? '意图只读' : selected.kind === 'planner' ? '规划轮只读' : '执行会话只读'}
             text={text}
             onText={setText}
             attached={attached}
@@ -1235,7 +1380,7 @@ function Composer({
           rows={2}
           value={text}
           disabled={!enabled}
-          placeholder={enabled ? '向指挥官描述下一步…' : placeholder}
+          placeholder={enabled ? '向commander描述下一步…' : placeholder}
           onChange={(e) => onText(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter' && !e.shiftKey) {

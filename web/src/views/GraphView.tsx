@@ -21,8 +21,8 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Activity,
   BookMarked,
+  Boxes,
   BrainCircuit,
-  Bug,
   FileText,
   FolderCog,
   Globe,
@@ -34,7 +34,6 @@ import {
   Radar,
   ScrollText,
   Server,
-  ShieldCheck,
   Target,
   Waypoints,
 } from 'lucide-react'
@@ -52,16 +51,19 @@ import {
   useConfirm,
 } from '@cyber/ui'
 import { BoardCounters } from '@/components/BoardCounters'
-import { ConsoleRail, RailGroupLabel } from '@/components/ConsoleRail'
+import { ConsoleRail } from '@/components/ConsoleRail'
 import { FreshnessPill } from '@/components/FreshnessPill'
 import { LlmRouteSwitcher } from '@/components/LlmRouteSwitcher'
 import { AppendGoalDialog } from '@/components/AppendGoalDialog'
 import { CreateIntentDialog } from '@/components/CreateIntentDialog'
 import { SealGoalDialog, type SealGoalRef } from '@/components/SealGoalDialog'
-import { ProjectChromeContext } from '@/components/Page'
+import { ProjectChromeContext, PageTabsContext } from '@/components/Page'
 import { PageSkeleton } from '@/components/PageSkeleton'
+import { ProjectDock } from '@/components/ProjectDock'
 import { SideNav } from '@/components/SideNav'
+import { TabBar, type TabItem } from '@/components/TabBar'
 import type { CommanderTab } from '@/views/CommanderView'
+import type { DocsTab } from '@/views/DocsHub'
 import type { EvidenceTab } from '@/views/EvidenceHub'
 import type { RuntimeTab } from '@/views/ExecutionEnv'
 import { api, gotoProject } from '@/lib/api'
@@ -87,11 +89,10 @@ const PANEL_LOADERS = {
   overview: () => import('@/views/Overview').then((m) => ({ default: m.Overview })),
   graph: () => import('@/components/graph/GraphPanel').then((m) => ({ default: m.GraphPanel })),
   situation: () => import('@/views/Situation').then((m) => ({ default: m.Situation })),
-  docs: () => import('@/views/Documents').then((m) => ({ default: m.Documents })),
+  docs: () => import('@/views/DocsHub').then((m) => ({ default: m.DocsHub })),
   runs: () => import('@/console/ConsoleView').then((m) => ({ default: m.ConsoleView })),
-  access: () => import('@/views/Access').then((m) => ({ default: m.Access })),
   evidence: () => import('@/views/EvidenceHub').then((m) => ({ default: m.EvidenceHub })),
-  vulns: () => import('@/views/Vulns').then((m) => ({ default: m.Vulns })),
+  assets: () => import('@/views/AssetsGraph').then((m) => ({ default: m.AssetsGraph })),
   playbooks: () => import('@/views/Playbooks').then((m) => ({ default: m.Playbooks })),
   reports: () => import('@/views/Reports').then((m) => ({ default: m.Reports })),
   commander: () => import('@/views/CommanderView').then((m) => ({ default: m.CommanderView })),
@@ -111,11 +112,10 @@ for (const id of Object.keys(PANEL_LOADERS) as PanelID[]) {
 const Overview = lazy(PANEL_LOADERS.overview)
 const GraphPanel = lazy(PANEL_LOADERS.graph)
 const Situation = lazy(PANEL_LOADERS.situation)
-const Documents = lazy(PANEL_LOADERS.docs)
+const DocsHub = lazy(PANEL_LOADERS.docs)
 const ConsoleView = lazy(PANEL_LOADERS.runs)
-const Access = lazy(PANEL_LOADERS.access)
 const EvidenceHub = lazy(PANEL_LOADERS.evidence)
-const Vulns = lazy(PANEL_LOADERS.vulns)
+const AssetsGraph = lazy(PANEL_LOADERS.assets)
 const Playbooks = lazy(PANEL_LOADERS.playbooks)
 const Reports = lazy(PANEL_LOADERS.reports)
 const CommanderView = lazy(PANEL_LOADERS.commander)
@@ -123,73 +123,94 @@ const ExecutionEnv = lazy(PANEL_LOADERS.runtime)
 const ProjectSettings = lazy(PANEL_LOADERS.settings)
 
 // ---------------------------------------------------------------------------
-// Navigation model (docs/34 §1.1, converged by docs/04 M3: 13 rail items in 3
-// groups; the 会话 page is the console conversation surface, and 状态/通信
-// merged into it). Three of them are merged pages whose tabs live in `?tab=`.
+// Navigation model: 11 rail rows in three bands (no captions). Four of them are
+// merged pages whose tabs live in `?tab=` (项目文档/证据/决策/执行环境); 运行态势 is
+// a full-screen skin of the same board, reachable by URL and from the overview.
 // ---------------------------------------------------------------------------
 const NAV = [
   { id: 'overview', label: '概览', icon: LayoutDashboard },
   { id: 'graph', label: '图谱', icon: Waypoints },
-  { id: 'situation', label: '运行态势', icon: Radar },
-  { id: 'docs', label: '项目文档', icon: ScrollText },
   { id: 'runs', label: '会话', icon: Activity },
-  { id: 'access', label: '访问与交接', icon: ShieldCheck },
+  { id: 'docs', label: '项目文档', icon: ScrollText },
+  { id: 'assets', label: '资产', icon: Boxes },
   { id: 'evidence', label: '证据', icon: Paperclip },
-  { id: 'vulns', label: '漏洞', icon: Bug },
   { id: 'playbooks', label: '战场知识', icon: BookMarked },
   { id: 'reports', label: '报告', icon: FileText },
   { id: 'commander', label: '决策', icon: BrainCircuit },
   { id: 'runtime', label: '执行环境', icon: Server },
   { id: 'settings', label: '项目设置', icon: FolderCog },
+  // 运行态势是同一块 board 的大屏皮肤，已收进概览页的第二个 tab（`?view=overview
+  // &tab=situation`）：不占侧栏一格，旧 `?view=situation` 由别名归一到该 tab，
+  // 概览/图谱页头的图标入口与全屏模式都不变。
 ] as const
 
 type ViewID = (typeof NAV)[number]['id']
 
-const NAV_GROUPS: { label: string; items: readonly ViewID[] }[] = [
-  { label: '项目现场', items: ['overview', 'graph', 'situation', 'docs', 'runs', 'access'] },
-  { label: '发现与证据', items: ['evidence', 'vulns', 'playbooks', 'reports'] },
-  { label: '指挥与运行', items: ['commander', 'runtime', 'settings'] },
+// Three bands without captions: the groups still order the rail, and a hairline
+// is cheaper than a label the operator has to read before every click.
+const NAV_GROUPS: readonly (readonly ViewID[])[] = [
+  ['overview', 'graph', 'runs', 'docs'],
+  ['assets', 'evidence', 'playbooks', 'reports'],
+  ['commander', 'runtime', 'settings'],
 ]
 
-const GROUP_IDS = ['runtime', 'commander', 'evidence'] as const
+const GROUP_IDS = ['overview', 'docs', 'runtime', 'commander', 'evidence'] as const
 type GroupID = (typeof GROUP_IDS)[number]
 
 // The tab unions come from the containers T2 owns: importing them (type-only,
 // erased at build time) makes a renamed tab a compile error here instead of a
-// dead link at runtime.
-type TabID = RuntimeTab | CommanderTab | EvidenceTab
+// dead link at runtime. 概览的两个 tab 只在本壳内使用（概览 / 运行态势）。
+type OverviewTab = 'overview' | 'situation'
+type TabID = OverviewTab | DocsTab | RuntimeTab | CommanderTab | EvidenceTab
 
-const RUNTIME_TABS = ['nodes', 'sessions', 'terminal', 'repl', 'toolbox', 'scans'] as const satisfies readonly RuntimeTab[]
-const COMMANDER_TABS = ['decisions', 'memory', 'approvals'] as const satisfies readonly CommanderTab[]
-const EVIDENCE_TABS = ['evidence', 'facts', 'traffic', 'assets'] as const satisfies readonly EvidenceTab[]
+const OVERVIEW_TABS = ['overview', 'situation'] as const satisfies readonly OverviewTab[]
+const DOCS_TABS = ['docs', 'access'] as const satisfies readonly DocsTab[]
+const RUNTIME_TABS = ['sessions', 'terminal', 'repl', 'toolbox', 'scans', 'executors'] as const satisfies readonly RuntimeTab[]
+const COMMANDER_TABS = ['decisions', 'inbox', 'memory', 'approvals'] as const satisfies readonly CommanderTab[]
+const EVIDENCE_TABS = ['evidence', 'facts', 'traffic', 'vulns'] as const satisfies readonly EvidenceTab[]
 
 const GROUP_TABS: Record<GroupID, { tabs: readonly TabID[]; default: TabID }> = {
-  runtime: { tabs: RUNTIME_TABS, default: 'nodes' },
+  overview: { tabs: OVERVIEW_TABS, default: 'overview' },
+  docs: { tabs: DOCS_TABS, default: 'docs' },
+  runtime: { tabs: RUNTIME_TABS, default: 'executors' },
   commander: { tabs: COMMANDER_TABS, default: 'decisions' },
   evidence: { tabs: EVIDENCE_TABS, default: 'evidence' },
 }
+
+const OVERVIEW_TAB_ITEMS: readonly TabItem<OverviewTab>[] = [
+  { id: 'overview', label: '概览' },
+  { id: 'situation', label: '运行态势' },
+]
 
 // Old `?view=` ids → merged group + tab (docs/34 §1.1). Plain pages map to
 // themselves, so this table is also the single list of accepted view ids.
 const VIEW_ALIASES: Record<string, { view: ViewID; tab?: TabID }> = {
   overview: { view: 'overview' },
   graph: { view: 'graph' },
-  situation: { view: 'situation' },
+  // 运行态势成了概览页的第二个 tab：旧深链接与页头图标都落在这里。
+  situation: { view: 'overview', tab: 'situation' },
   // 状态/通信 retired into the console conversation surface (docs/04 M3).
   state: { view: 'runs' },
   focus: { view: 'runs' },
   messages: { view: 'runs' },
-  inbox: { view: 'runs' },
+  // 旧 `?view=inbox` 是操作员收件箱，现在由决策页「待你处理」tab 承载。
+  inbox: { view: 'commander', tab: 'inbox' },
   docs: { view: 'docs' },
   runs: { view: 'runs' },
   workers: { view: 'runs' },
   actions: { view: 'runs' },
-  access: { view: 'access' },
+  // 访问与交接是项目文档的一组材料（授权、账号、交接），旧书签归到该页的 tab。
+  access: { view: 'docs', tab: 'access' },
   evidence: { view: 'evidence' },
   facts: { view: 'evidence', tab: 'facts' },
   traffic: { view: 'evidence', tab: 'traffic' },
-  assets: { view: 'evidence', tab: 'assets' },
-  vulns: { view: 'vulns' },
+  // 漏洞是证据的结论面，旧 ?view=vulns 落到证据页的漏洞 tab。
+  vulns: { view: 'evidence', tab: 'vulns' },
+  // 资产已升为一级页；旧书签 ?view=evidence&tab=assets 归到资产页。
+  assets: { view: 'assets' },
+  // 执行器是运行环境里唯一的机器列表；旧 ?view=executors 与 ?view=nodes
+  // 都落到同一个 tab（节点这个说法只留图谱拓扑）。
+  executors: { view: 'runtime', tab: 'executors' },
   playbooks: { view: 'playbooks' },
   reports: { view: 'reports' },
   commander: { view: 'commander' },
@@ -197,7 +218,7 @@ const VIEW_ALIASES: Record<string, { view: ViewID; tab?: TabID }> = {
   memory: { view: 'commander', tab: 'memory' },
   approvals: { view: 'commander', tab: 'approvals' },
   runtime: { view: 'runtime' },
-  nodes: { view: 'runtime', tab: 'nodes' },
+  nodes: { view: 'runtime', tab: 'executors' },
   terminal: { view: 'runtime', tab: 'terminal' },
   repl: { view: 'runtime', tab: 'repl' },
   toolbox: { view: 'runtime', tab: 'toolbox' },
@@ -219,13 +240,13 @@ const RECORD_OWNERS: Record<RecordKey, ViewID> = {
   run: 'runs',
   run_group: 'runs',
   intent: 'runs',
-  vuln: 'vulns',
+  vuln: 'evidence',
   // One exact call to point at, and the session that owns it when the run id is
   // not known yet (an approval names its session, not its run).
   call: 'runs',
   session: 'runs',
-  // One authorization request, opened on the page that owns access decisions.
-  id: 'access',
+  // One authorization request, opened on the tab that owns access decisions.
+  id: 'docs',
   // One goal's receipt, opened on the console (its rounds carry the goals).
   goal: 'runs',
   // One fact's claim version, reviews and original evidence, opened on the map.
@@ -342,6 +363,9 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
   const route = useMemo(() => resolveRoute(location, scope), [location, scope])
   const view = route.view
   const tab = route.tab
+  // 运行态势是概览页的第二 tab，不是独立视图：外壳的 dock / 侧栏与标题都按
+  // 「概览里开着态势」判断。
+  const situationActive = view === 'overview' && tab === 'situation'
 
   // The snapshot itself lives in the shell so leaving the map does not refetch
   // it; the map's own polls (runs / changes, and the 实时 reload) live in
@@ -362,9 +386,19 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
   // Old bookmarks/aliases: rewrite the address bar to the merged form without
   // adding a history entry (docs/34 §2). Explicit record params and the graph
   // hash are preserved by the canonical builder; only `view`/`tab` change.
+  //
+  // 应用目录已升为实例级页面（`/g/?view=apps`）：MCP 服务器注册表按 scan 节点
+  // 共享，挂在项目壳里等于同一份配置在 N 个项目各存一个入口。旧书签
+  // `?view=apps` / `?view=applications` 整页跳过去——根路由只在挂载时读一次
+  // 路径来选外壳，SPA 的 navigate 换不到全局壳，留在原地会落到概览。
   useEffect(() => {
+    const legacy = route.params.get('view')
+    if (legacy === 'apps' || legacy === 'applications') {
+      window.location.replace('/g/?view=apps')
+      return
+    }
     if (route.canonical !== locationPath()) navigate(route.canonical, true)
-  }, [route.canonical])
+  }, [route])
 
   // Leaving a view records the tab, record params and graph selection, so a
   // rail click can put the operator back where they were (docs/34 §2). Tab
@@ -383,10 +417,12 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
   }, [route, scope])
 
   // The tab names the engagement and the panel: several projects/panels open in
-  // parallel are otherwise indistinguishable tabs.
+  // parallel are otherwise indistinguishable tabs. 概览的态势 tab 用大屏的名字，
+  // 否则浏览器标签仍写「概览」。
   useEffect(() => {
-    document.title = pageTitle([projectName, NAV.find((n) => n.id === view)?.label])
-  }, [projectName, view])
+    const label = situationActive ? '运行态势' : NAV.find((n) => n.id === view)?.label
+    document.title = pageTitle([projectName, label])
+  }, [projectName, view, situationActive])
 
   const hash = route.hash ? decodeLocationPart(route.hash.replace(/^#/, '')) : ''
   // A fact record is addressed by `?fact=`; the hash stays the map's own node /
@@ -578,9 +614,9 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
     openView('runs', { params: { participant: participantID } })
   }
 
-  /** Cross-page link: one authorization request on the access page (`?id=`). */
+  /** Cross-page link: one authorization request on the access tab (`?id=`). */
   function openAuthorization(requestID: string) {
-    openView('access', { params: { id: requestID } })
+    openView('docs', { tab: 'access', params: { id: requestID } })
   }
 
   /** Cross-page link: one goal's receipt on the console (`?goal=`). */
@@ -638,8 +674,8 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
         title: '暂停项目',
         description:
           running > 0
-            ? `指挥官会停止决策，当前 ${running} 个正在跑的 run 会被取消（已写出的证据保留）。继续后指挥官会重新派发待办意图。`
-            : '指挥官会停止决策，直到你点「继续项目」。',
+            ? `正在跑的 ${running} 个 run 会被取消，已写出的证据保留。`
+            : '恢复前不再决策。',
         confirmLabel: '暂停项目',
       })
       if (!ok) return
@@ -664,18 +700,59 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
 
   const panel =
     view === 'overview' ? (
-      <Overview
-        current={current}
-        projects={projects}
+      <PageTabsContext.Provider value={<TabBar tabs={OVERVIEW_TAB_ITEMS} tab={tab as OverviewTab} onTab={selectTab} ariaLabel="概览" panelId="overview-panel" />}>
+        <div
+          id="overview-panel"
+          role="tabpanel"
+          aria-labelledby={`overview-panel-tab-${tab}`}
+          className="isolate h-full min-h-0 min-w-0 overflow-hidden bg-background"
+        >
+          {tab === 'situation' ? (
+            <Situation
+              key={current}
+              board={board}
+              projectID={current}
+              projectName={projectName}
+              onImmersiveChange={setSituationImmersive}
+            />
+          ) : (
+            <Overview
+              current={current}
+              projects={projects}
+              board={board}
+              onRefresh={refresh}
+              onNavigate={selectView}
+              onOpenNode={openGraphNode}
+              onOpenRun={openRun}
+              refreshGoalsSeq={goalRefreshSeq}
+            />
+          )}
+        </div>
+      </PageTabsContext.Provider>
+    ) : view === 'assets' ? (
+      <AssetsGraph />
+    ) : view === 'evidence' ? (
+      <EvidenceHub tab={tab as EvidenceTab} onTab={selectTab} projectID={current} />
+    ) : view === 'runs' ? (
+      <ConsoleView
+        key={current}
+        participantID={route.params.get('participant') ?? undefined}
+        board={board}
+        onBoardReload={boardState.reload}
+      />
+    ) : view === 'docs' ? (
+      <DocsHub tab={tab as DocsTab} onTab={selectTab} inbox={inbox} />
+    ) : view === 'commander' ? (
+      <CommanderView
+        tab={tab as CommanderTab}
+        onTab={selectTab}
         board={board}
         inbox={inbox}
-        onRefresh={refresh}
         onNavigate={selectView}
-        onOpenNode={openGraphNode}
         // A todo row opens the record it names, not just the page that hosts
         // records: `?intent=` is the direction's own detail, `?run=` its event
-        // stream. The overview card keeps the view-level link for anything that
-        // has no record URL.
+        // stream. The inbox keeps the view-level link for anything that has no
+        // record URL.
         onOpenIntent={openIntent}
         onOpenRun={openRun}
         onOpenAuthorization={openAuthorization}
@@ -685,28 +762,7 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
           // The console resolves it and reports when the call is not there.
           openView('runs', { params: { run: undefined, session: target.sessionID, call: target.callID } })
         }
-        refreshGoalsSeq={goalRefreshSeq}
       />
-    ) : view === 'evidence' ? (
-      <EvidenceHub tab={tab as EvidenceTab} onTab={selectTab} />
-    ) : view === 'situation' ? (
-      <Situation
-        key={current}
-        board={board}
-        projectID={current}
-        projectName={projectName}
-        onImmersiveChange={setSituationImmersive}
-      />
-    ) : view === 'vulns' ? (
-      <Vulns lockedProject={current} />
-    ) : view === 'runs' ? (
-      <ConsoleView key={current} participantID={route.params.get('participant') ?? undefined} />
-    ) : view === 'docs' ? (
-      <Documents />
-    ) : view === 'access' ? (
-      <Access inbox={inbox} />
-    ) : view === 'commander' ? (
-      <CommanderView tab={tab as CommanderTab} onTab={selectTab} board={board} />
     ) : view === 'playbooks' ? (
       <Playbooks />
     ) : view === 'reports' ? (
@@ -791,7 +847,7 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
               full reason stays in the title. The inner span carries the
               ellipsis — text-overflow does not apply to the flex container
               itself. */}
-          <span className="min-w-0 truncate">指挥官请求停止 · 目标仍未达成</span>
+          <span className="min-w-0 truncate">commander请求停止 · 目标仍未达成</span>
         </Badge>
       )}
       {projectClosed && (
@@ -814,10 +870,10 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
           disabled={pausing || resumeBlocked || (!paused && pauseAction?.enabled === false)}
           title={
             commanderStoodBy
-              ? `恢复项目并唤醒指挥官，继续当前目标「${currentGoal?.statement ?? ''}」，不新增目标`
+              ? `恢复项目并唤醒commander，继续当前目标「${currentGoal?.statement ?? ''}」，不新增目标`
               : paused
-                ? (resumeAction?.reason ?? (pauseReason ? `${pauseReason}；点「继续项目」恢复决策` : '继续项目：指挥官恢复决策，并重新派发待办意图'))
-                : (pauseAction?.reason ?? '暂停项目：停止指挥官，并取消所有正在跑的 run')
+                ? (resumeAction?.reason ?? (pauseReason ? `${pauseReason}；点「继续项目」恢复决策` : '继续项目：commander恢复决策，并重新派发待办意图'))
+                : (pauseAction?.reason ?? '暂停项目：停止commander，并取消所有正在跑的 run')
           }
         >
           {paused ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
@@ -849,7 +905,7 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
                 variant="ghost"
                 className="w-full justify-start"
                 onClick={() => setSealGoal(closeoutGoal)}
-                title="让指挥官核对已有事实与证据并整理收口；项目保持暂停"
+                title="让commander核对已有事实与证据并整理收口；项目保持暂停"
               >
                 <Target className="h-4 w-4" /> 收口项目并完成目标
               </Button>
@@ -872,13 +928,27 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
                 className="w-full justify-start"
                 onClick={decideRound}
                 disabled={deciding}
-                title="让指挥官立刻跑一轮"
+                title="让commander立刻跑一轮"
               >
                 <Play className="h-4 w-4" /> 跑一轮
               </Button>
             )}
           </PopoverContent>
         </Popover>
+      )}
+      {/* 运行态势 now lives in the 概览 tab strip, but the pages it skins keep a
+          one-click entry: the icon opens (or returns to) that tab. Icon-only
+          with a title, the way the other quiet header controls are drawn. */}
+      {(view === 'graph' || (view === 'overview' && !situationActive)) && (
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label="运行态势"
+          title="运行态势：全屏现场"
+          onClick={() => selectView('situation')}
+        >
+          <Radar className="h-4 w-4" />
+        </Button>
       )}
       {/* One saturated action per page: the graph page itself has no other
           primary, so 新建意图 owns the accent there. Other pages have their own
@@ -899,10 +969,14 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
     </>
   )
 
+  // The map and the immersive board own their bottom edge (legend, minimap,
+  // live strip). Everywhere else the dock gets a reserved strip below the page.
+  const showDock = view !== 'graph' && !situationActive
+
   return (
     <div className="flex h-full w-full flex-col gap-3 overflow-hidden p-3 lg:flex-row">
       {/* ---- left rail ---- */}
-      {view === 'situation' && situationImmersive ? null : (
+      {situationActive && situationImmersive ? null : (
       <ConsoleRail
         title="项目工作区"
         active={view}
@@ -940,12 +1014,12 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
           </div>
         }
       >
-        <nav aria-label="项目导航" className="min-h-0 flex-1 space-y-5 overflow-y-auto px-3 pb-4">
-          {NAV_GROUPS.map((group) => (
-            <div key={group.label}>
-              <RailGroupLabel>{group.label}</RailGroupLabel>
+        <nav aria-label="项目导航" className="min-h-0 flex-1 space-y-2 overflow-y-auto px-3 pb-4">
+          {NAV_GROUPS.map((group, index) => (
+            <div key={group[0]}>
+              {index > 0 && <div className="mx-1 mb-2 mt-3 border-t border-hairline" />}
               <div className="space-y-0.5">
-                {group.items.map((id) => {
+                {group.map((id) => {
                   const item = NAV.find((entry) => entry.id === id)!
                   return (
                     <SideNav
@@ -953,8 +1027,11 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
                       active={view === item.id}
                       icon={item.icon}
                       label={item.label}
-                      badge={item.id === 'overview' ? badge?.text : undefined}
-                      badgeTitle={item.id === 'overview' ? badge?.title : undefined}
+                      // The inbox lives on the 决策 page (its first tab after
+                      // 决策), so the badge follows the block instead of
+                      // advertising work on a page that no longer shows it.
+                      badge={item.id === 'commander' ? badge?.text : undefined}
+                      badgeTitle={item.id === 'commander' ? badge?.title : undefined}
                       onClick={() => selectView(item.id)}
                       onIntent={() => prefetchRegistry.prefetch(item.id)}
                     />
@@ -968,7 +1045,7 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
       )}
 
       {/* ---- main ---- */}
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <div className={`flex min-h-0 min-w-0 flex-1 flex-col${showDock ? ' pb-14' : ''}`}>
         <ProjectChromeContext.Provider
           value={{
             stats,
@@ -1001,6 +1078,10 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
           )}
         </ProjectChromeContext.Provider>
       </div>
+
+      {showDock && (
+        <ProjectDock view={view} onSelect={selectView} onCreateIntent={() => setCreating(true)} />
+      )}
 
       <CreateIntentDialog open={creating} onOpenChange={setCreating} onCreated={(id) => { refresh(); openIntent(id) }} />
       <AppendGoalDialog

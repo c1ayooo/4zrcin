@@ -37,13 +37,16 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/decider"
 	"github.com/c1ayooo/4zrcin/internal/evidence"
 	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/executorctl"
 	"github.com/c1ayooo/4zrcin/internal/host"
+	"github.com/c1ayooo/4zrcin/internal/hoststat"
 	"github.com/c1ayooo/4zrcin/internal/kb"
 	"github.com/c1ayooo/4zrcin/internal/ledger"
 	"github.com/c1ayooo/4zrcin/internal/lifecycle"
 	"github.com/c1ayooo/4zrcin/internal/metrics"
 	"github.com/c1ayooo/4zrcin/internal/model"
 	"github.com/c1ayooo/4zrcin/internal/modelclient"
+	"github.com/c1ayooo/4zrcin/internal/planner"
 	"github.com/c1ayooo/4zrcin/internal/project"
 	"github.com/c1ayooo/4zrcin/internal/report"
 	"github.com/c1ayooo/4zrcin/internal/retrieval"
@@ -165,6 +168,20 @@ type Server struct {
 	// round (docs/04). The hub wires it to instance settings; nil answers 503
 	// model_not_configured instead of inventing a reply.
 	ModelClient func() (*modelclient.Client, error)
+	// Planner is the independent planning role: it reads the ledger, calls the
+	// model once and registers consignments. It never touches the target and
+	// never writes a fact; nil disables both the manual and the automatic round.
+	Planner *planner.Planner
+	// plannerMu serialises the automatic trigger; plannerBusy keeps one round
+	// in flight and plannerLast is the cooldown anchor. plannerRound is the
+	// latest round as the board reports it: the reason, drops and spend used to
+	// live only in the log, so the operator could see the intents but not why a
+	// round proposed nothing.
+	plannerMu      sync.Mutex
+	plannerBusy    bool
+	plannerLast    time.Time
+	plannerRound   plannerRound
+	plannerHistory []plannerRound
 	// runWatch holds the SSE subscribers of each run journal (docs/04 events
 	// stream). Lazy init keeps bare test servers working; notifyRunAppend
 	// tolerates a nil map the same way openJournal does.
@@ -358,6 +375,22 @@ type Server struct {
 	// implementation the managed WebShell uses; unset means the connection
 	// routes answer 503 instead of sealing under a derivable key.
 	OpsSealer OpsSealer
+	// ExecutorStore, ExecutorDeployer and ExecutorDeployConfig back the
+	// executor fleet page. The hub supplies them: the store owns the sealed
+	// executor ledger, the deployer dials a machine once over SSH to install the
+	// scan node, and the config carries the node binary / relay / join inputs.
+	// Nil parts make the executor routes answer 503 rather than deploy nothing.
+	ExecutorStore  *executorctl.Store
+	ExecutorDeploy executorctl.Deployer
+	ExecutorConfig executorctl.DeployConfig
+	// ExecutorJoinHost is the relay-visible host:port an executor dials to reach
+	// this Hub's access port. Empty means no relay: the join command carries the
+	// Hub's own loopback address, so only this machine can be an SSH target.
+	ExecutorJoinHost string
+	// ExecutorLocal samples the control-plane host for the built-in `local`
+	// executor row (CPU/memory/disk dials). nil omits that row — it never
+	// substitutes zeros, which would read as an idle machine.
+	ExecutorLocal *hoststat.Sampler
 	// OpsProbe runs one remote-operation task on a node over the node's
 	// existing channel. The hub supplies it; nil means the instance has no
 	// ops execution channel and the probe route answers 503.
@@ -708,6 +741,9 @@ func New(st *store.Store, ex executor.Executor, dataDir, caseRoot string) *Serve
 	s.ReplayTrackedSession = s.probeTrackedSession
 	s.agentMux = http.NewServeMux()
 	s.registerAgent(s.agentMux)
+	// 规划轮是项目数据：重启后控制台仍能读到上一轮（以及最近的历史），
+	// 否则「为什么这一轮没规划」只能去翻日志。
+	s.loadPlannerRounds()
 	return s
 }
 
@@ -830,6 +866,12 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /api/nodes", s.setNodes)
 	mux.HandleFunc("GET /api/nodes/join", s.nodeJoin)
 	mux.HandleFunc("GET /api/nodes/{id}/terminal", s.nodeTerminal)
+	// 执行器舰队：登记远程机器、预览接入命令、SSH 一键部署、移除。
+	mux.HandleFunc("GET /api/executors", s.listExecutors)
+	mux.HandleFunc("POST /api/executors", s.createExecutor)
+	mux.HandleFunc("DELETE /api/executors/{id}", s.deleteExecutor)
+	mux.HandleFunc("POST /api/executors/{id}/deploy", s.deployExecutor)
+	mux.HandleFunc("GET /api/executors/preview", s.previewExecutorCommand)
 	// Hub admin face (hubadmin.go): roster, guarded delete, self-report and UI
 	// entry of this instance's own Hub. Operator-only: the Hub token is a shell.
 	mux.HandleFunc("GET /api/hub/sessions", s.hubSessions)
@@ -874,6 +916,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/ops/connections/{id}/files/transfer", s.opsTransferWS)
 	mux.HandleFunc("GET /api/ops/actions", s.listOpsActions)
 	mux.HandleFunc("POST /api/intents", s.createIntent)
+	mux.HandleFunc("POST /api/planner/plan", s.plannerPlan)
 	// 技能库：操作员专属的上传/列表/删除，规则只有一份（skills_api.go）。实例
 	// 面的 /api/skills 由 hub mux 挂到同一个 ServeSkills。
 	mux.HandleFunc("/api/skills", s.skillsRoute)
@@ -975,6 +1018,8 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /api/reports", s.createReport)
 	mux.HandleFunc("GET /api/reports", s.listReports)
 	mux.HandleFunc("GET /api/reports/precheck", s.reportPrecheck)
+	mux.HandleFunc("GET /api/reports/settings", s.reportSettings)
+	mux.HandleFunc("PUT /api/reports/settings", s.updateReportSettings)
 	mux.HandleFunc("GET /api/reports/{id}", s.getReport)
 	mux.HandleFunc("GET /api/reports/{id}/file", s.serveReportFile)
 	mux.HandleFunc("GET /api/reports/{id}/replay.zip", s.serveReportReplay)
@@ -1063,17 +1108,18 @@ func (s *Server) Register(mux *http.ServeMux) {
 // ---- intents ----
 
 type createIntentReq struct {
-	ContextFactIDs     []string `json:"context_fact_ids"`
-	PinnedFactIDs      []string `json:"pinned_fact_ids"`
-	InterestEntityRefs []string `json:"interest_entity_refs"`
-	Title              string   `json:"title"`
-	Description        string   `json:"description"`
-	Doc                string   `json:"doc"`
-	Eval               string   `json:"eval"`
-	EvalRounds         string   `json:"eval_rounds"`
-	MaxTurns           int      `json:"max_turns"`
-	FromFactIDs        []string `json:"from_fact_ids"`
-	Skills             []string `json:"skills"`
+	ContextFactIDs     []string          `json:"context_fact_ids"`
+	PinnedFactIDs      []string          `json:"pinned_fact_ids"`
+	InterestEntityRefs []string          `json:"interest_entity_refs"`
+	Title              string            `json:"title"`
+	Description        string            `json:"description"`
+	Doc                string            `json:"doc"`
+	Eval               string            `json:"eval"`
+	Acceptance         *model.Acceptance `json:"acceptance"`
+	EvalRounds         string            `json:"eval_rounds"`
+	MaxTurns           int               `json:"max_turns"`
+	FromFactIDs        []string          `json:"from_fact_ids"`
+	Skills             []string          `json:"skills"`
 	// Node is the execution location; empty means the default node.
 	Node string `json:"node"`
 	// Profile is retired (the external gateway owns model routing). It is still
@@ -1113,6 +1159,67 @@ func unmountableFactRef(st *store.Store, ids []string) (id, code, message string
 	return "", "", ""
 }
 
+// normalizeDirectionTitle is the dedupe key: case and whitespace are display,
+// not intent. Two directions whose titles differ only in spacing are the same
+// direction as far as "did someone already queue this" goes.
+func normalizeDirectionTitle(s string) string {
+	return strings.ToLower(strings.Join(strings.Fields(s), " "))
+}
+
+// sameStringSet reports set equality, ignoring order and duplicates: premises
+// and declared interests are sets, not sequences.
+func sameStringSet(a, b []string) bool {
+	as := make(map[string]bool, len(a))
+	for _, id := range a {
+		if id != "" {
+			as[id] = true
+		}
+	}
+	bs := make(map[string]bool, len(b))
+	for _, id := range b {
+		if id != "" {
+			bs[id] = true
+		}
+	}
+	if len(as) != len(bs) {
+		return false
+	}
+	for id := range as {
+		if !bs[id] {
+			return false
+		}
+	}
+	return true
+}
+
+// duplicatePendingDirection finds a queued, unstopped direction with the same
+// normalized title, the same mounted-fact set and the same declared-interest
+// set. It exists because parallel executors registering their own next steps
+// will occasionally register the same one; the answer is a visible conflict for
+// the commander or operator to merge or re-aim, not a silent second row
+// (docs/07 §4.3). It only looks at pending rows: a done or parked direction
+// with that title is history. The interest set belongs in the key because two
+// no-premise directions with one title but different entities are different
+// first touches, not duplicates.
+func duplicatePendingDirection(st *store.Store, title string, from, interest []string) (string, bool) {
+	want := normalizeDirectionTitle(title)
+	if want == "" {
+		return "", false
+	}
+	for _, in := range st.ListIntents() {
+		if in.Status != model.StatusPending || in.StoppedBy != "" || in.StoppedReason != "" {
+			continue
+		}
+		if normalizeDirectionTitle(in.Title) != want {
+			continue
+		}
+		if sameStringSet(in.FromFactIDs, from) && sameStringSet(in.InterestEntityRefs, interest) {
+			return in.ID, true
+		}
+	}
+	return "", false
+}
+
 func (s *Server) createIntent(w http.ResponseWriter, r *http.Request) {
 	var req createIntentReq
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -1134,6 +1241,16 @@ func (s *Server) createIntent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.EvalRounds = evalRounds
+	acceptance, err := normalizeAcceptance(req.Acceptance)
+	if err != nil {
+		writeErr(w, 400, err.Error())
+		return
+	}
+	// An explicit Eval wins; otherwise the structured manifest renders the
+	// evaluator criterion so acceptance still drives the harness loop.
+	if strings.TrimSpace(req.Eval) == "" && acceptance != nil {
+		req.Eval = renderAcceptanceEval(acceptance)
+	}
 	req.Node = strings.TrimSpace(req.Node)
 	if req.MaxTurns < 0 || req.MaxTurns > executor.MaxTurnsCap {
 		// The value goes to the AOP turn request as a uint32 and to the harness
@@ -1164,6 +1281,14 @@ func (s *Server) createIntent(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": message, "code": code})
 		return
 	}
+	if existing, dup := duplicatePendingDirection(s.Store, req.Title, req.FromFactIDs, req.InterestEntityRefs); dup {
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"error":    "已有同前提、同标题的待派发方向 " + existing + "：合并、改写或放弃由指挥官或操作员决定，登记不会静默并入",
+			"code":     "duplicate_direction",
+			"existing": existing,
+		})
+		return
+	}
 	// A no-premise direction is a genuine first touch: it runs, and the graph
 	// anchors it to the project node.
 	//
@@ -1177,6 +1302,7 @@ func (s *Server) createIntent(w http.ResponseWriter, r *http.Request) {
 		Description:        req.Description,
 		Doc:                req.Doc,
 		Eval:               strings.TrimSpace(req.Eval),
+		Acceptance:         acceptance,
 		EvalRounds:         req.EvalRounds,
 		MaxTurns:           req.MaxTurns,
 		FromFactIDs:        req.FromFactIDs,
@@ -1196,6 +1322,14 @@ func (s *Server) createIntent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.recordAction("intent", in.ID, in.Title)
+	// An executor registering a direction is the one registration that changes
+	// what the commander can dispatch without the operator asking for anything.
+	// Wake it now — a normal, debounced check, not a forced round — so the work
+	// is read in the next round instead of waiting for the five-minute
+	// heartbeat. Registration still starts no run: the commander decides.
+	if id, ok := identityOf(r); ok && id.IntentID != "" && s.Decider != nil {
+		s.Decider.Wake("intent_registered")
+	}
 	writeJSON(w, 201, in)
 }
 
@@ -1366,10 +1500,52 @@ func (s *Server) runIntent(w http.ResponseWriter, r *http.Request) {
 	}
 	runID, err := s.StartRun(id)
 	if err != nil {
-		writeErr(w, 409, err.Error())
+		writeDispatchRefusal(w, err)
 		return
 	}
+	s.stampDispatchedBy(runID, dispatcherOf(r))
 	writeJSON(w, 202, map[string]any{"run_id": runID, "intent_id": id})
+}
+
+// writeDispatchRefusal answers a refused start. A full concurrency ceiling is a
+// wait, not a bad direction: it carries the ceiling that was hit so the caller
+// can pick other work or raise the cap instead of parsing prose.
+func writeDispatchRefusal(w http.ResponseWriter, err error) {
+	var capacity *lifecycle.CapacityError
+	if errors.As(err, &capacity) {
+		writeJSON(w, http.StatusConflict, map[string]any{
+			"error": err.Error(), "code": "capacity",
+			"scope": capacity.Scope, "limit": capacity.Limit,
+		})
+		return
+	}
+	writeErr(w, 409, err.Error())
+}
+
+// dispatcherOf names who made an explicit dispatch decision: the operator, the
+// commander round, or the executor participant that called the participant
+// face. It is provenance on the run row, never an admission input.
+func dispatcherOf(r *http.Request) string {
+	if id, ok := identityOf(r); ok && id.IntentID != "" {
+		return id.ParticipantID
+	}
+	if harnessSession(r) {
+		return collab.CommanderID
+	}
+	return collab.OperatorID
+}
+
+// stampDispatchedBy records the dispatch provenance after the run row exists.
+// The run has already been admitted, so a failed stamp is logged rather than
+// turned into a refusal: losing the label must not make a started run look
+// unstarted.
+func (s *Server) stampDispatchedBy(runID, by string) {
+	if runID == "" || by == "" {
+		return
+	}
+	if _, err := s.Store.UpdateRun(runID, func(run *model.Run) { run.DispatchedBy = by }); err != nil {
+		log.Printf("run %s: 记录派发者 %s 失败：%v", runID, by, err)
+	}
 }
 
 // StartRun claims an intent and dispatches it. It is exported because the
@@ -3513,7 +3689,7 @@ func (s *Server) listReviews(w http.ResponseWriter, r *http.Request) {
 // synchronously because they need a fix in the ledger, not a poll.
 //
 // body {"push":true} 走自动入口（StartProjectAuto）：落盘后由自动报告编排把
-// 报告发布到开启 auto_report 的通道并推送。默认 false 保持「手动出稿只落
+// 报告发布到能接收报告的通知通道并推送。默认 false 保持「手动出稿只落
 // 平台」——连带推送是明确选择，不是副作用。
 func (s *Server) createReport(w http.ResponseWriter, r *http.Request) {
 	if s.Reports == nil {
@@ -3521,13 +3697,20 @@ func (s *Server) createReport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Push bool `json:"push"`
+		Push         bool   `json:"push"`
+		Instructions string `json:"instructions"`
 	}
 	if r.Body != nil {
-		_ = json.NewDecoder(r.Body).Decode(&in) // 空 body 合法：默认不推送
+		_ = json.NewDecoder(r.Body).Decode(&in) // 空 body 合法：默认不推送、无附加要求
+	}
+	// 附加要求是写侧偏好，不是事实来源也不改产物契约；限长避免一次请求把
+	// 模型上下文吃满。超长明确拒绝，不静默截断成另一份要求。
+	if len([]rune(in.Instructions)) > 4000 {
+		writeErr(w, 400, "附加要求超过 4000 字")
+		return
 	}
 	start := func() (string, error) {
-		return s.Reports.Start(s.Ctx, func(err error) { log.Printf("report: %v", err) })
+		return s.Reports.StartWithInstructions(s.Ctx, in.Instructions, func(err error) { log.Printf("report: %v", err) })
 	}
 	if in.Push {
 		start = func() (string, error) {
@@ -3591,6 +3774,43 @@ func (s *Server) listReports(w http.ResponseWriter, r *http.Request) {
 		rows = append(rows, row)
 	}
 	writeJSON(w, 200, map[string]any{"reports": rows})
+}
+
+// reportAutoSettings is the project's automatic-report switch as the report page
+// reads it. It lives in the project manifest, not in a notify channel: whether
+// this engagement writes reports on its own is a property of the engagement;
+// a channel only supplies the destination and the severity threshold.
+type reportAutoSettings struct {
+	AutoReport bool `json:"auto_report"`
+}
+
+// reportSettings answers the switch state. A nil project (bare test server) is
+// answered as off — the manual default — rather than pretending there is
+// something to generate for.
+func (s *Server) reportSettings(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, 200, reportAutoSettings{AutoReport: s.Project != nil && s.Project.AutoReportOn()})
+}
+
+// updateReportSettings flips the switch and persists it in the manifest. The
+// write goes through project.Project so a failed disk write rolls the in-memory
+// value back instead of leaving the page ahead of the file.
+func (s *Server) updateReportSettings(w http.ResponseWriter, r *http.Request) {
+	if s.Project == nil {
+		writeErr(w, 409, "独立服务没有项目清单，无法保存自动报告开关")
+		return
+	}
+	var in struct {
+		AutoReport *bool `json:"auto_report"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || in.AutoReport == nil {
+		writeErr(w, 400, `请求体需要 {"auto_report": true|false}`)
+		return
+	}
+	if err := s.Project.SetAutoReport(*in.AutoReport); err != nil {
+		writeErr(w, 500, "保存失败："+err.Error())
+		return
+	}
+	writeJSON(w, 200, reportAutoSettings{AutoReport: *in.AutoReport})
 }
 
 // reportChangedFacts diffs one report's findings against the ledger: a cited
@@ -4615,6 +4835,12 @@ func (s *Server) getBoard(w http.ResponseWriter, r *http.Request) {
 	}
 	deciderView := any(st)
 	digest := board.Digest(v)
+	var plannerView *plannerRound
+	var plannerHistory []plannerRound
+	if !harnessSession(r) {
+		plannerView = s.plannerStatus()
+		plannerHistory = s.plannerHistoryStatus()
+	}
 	if harnessSession(r) {
 		deciderView = sessionDeciderStatus{Enabled: st.Enabled, Paused: st.Paused, PausedReason: st.PausedReason}
 		v = board.ForSession(v)
@@ -4624,6 +4850,14 @@ func (s *Server) getBoard(w http.ResponseWriter, r *http.Request) {
 		Decider          any    `json:"decider"`
 		ProjectPaused    bool   `json:"project_paused"`
 		ProjectPauseKind string `json:"project_pause_kind,omitempty"`
+		// Planner is the latest planning round (internal/api/planner.go). It is
+		// the operator's view: what the planner proposed, dropped or refused,
+		// and why. Nil when no planner is configured or for a harness session.
+		Planner *plannerRound `json:"planner,omitempty"`
+		// PlannerHistory is the newest-first round log (bounded, persisted per
+		// project). Planner is history[0]; the console lists the rest so an
+		// earlier refusal is still readable after later rounds or a restart.
+		PlannerHistory []plannerRound `json:"planner_history,omitempty"`
 		// ProjectActions is the operator's action contract: pause / resume /
 		// append_goal, each with the machine code and one sentence saying why it
 		// is or is not available, plus the counters those decisions read. The
@@ -4646,6 +4880,8 @@ func (s *Server) getBoard(w http.ResponseWriter, r *http.Request) {
 		OperatorFrontier: operatorFrontier,
 		ProjectActions:   projectActions,
 		Guard:            guard,
+		Planner:          plannerView,
+		PlannerHistory:   plannerHistory,
 
 		Usage:           board.Tokens(s.Store, time.Now()),
 		Digest:          digest,

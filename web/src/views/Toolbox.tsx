@@ -26,9 +26,18 @@ import {
   sortToolRows,
   type ToolSort,
 } from '@/lib/tool-stats'
-import { commandKind, filterCommands, type CommandKind } from '@/lib/tools'
+import { commandKind, filterCatalog, filterCommands, type CommandKind } from '@/lib/tools'
+
+const TOOL_SOURCE_LABEL: Record<string, string> = {
+  journal: '有调用记录',
+  command: '宿主声明',
+  arsenal: '已装文件',
+}
+
+const toolSourceLabel = (source: string) => TOOL_SOURCE_LABEL[source] ?? source
 
 const categories = [
+  { id: 'tools', label: '全部工具', icon: Wrench },
   { id: 'native', label: '原生命令', icon: Terminal },
   { id: 'skill', label: '技能', icon: BookOpen },
   { id: 'runtime', label: '会话控制', icon: Command },
@@ -43,7 +52,7 @@ const categories = [
 export function Toolbox() {
   const data = usePoll(api.tools, 10000)
   const runtime = useLoad(api.runtimeTools, [])
-  const [kind, setKind] = useState<CommandKind>('native')
+  const [kind, setKind] = useState<CommandKind>('tools')
   const [query, setQuery] = useState('')
   // The order is the operator's: the API sorts by calls, but "which tool keeps
   // failing" and "which tool is slow" are different questions asked on the same
@@ -53,6 +62,9 @@ export function Toolbox() {
   const rows = data.data?.leaderboard ?? []
   const arsenal = data.data?.arsenal ?? []
   const commands = runtime.data?.commands ?? []
+  const catalog = data.data?.catalog ?? []
+  const recent = data.data?.recent_calls ?? []
+  const filteredCatalog = useMemo(() => filterCatalog(catalog, query), [catalog, query])
   const filtered = filterCommands(commands, kind, query)
   const sorted = useMemo(() => sortToolRows(rows, sort), [rows, sort])
   const visible = expanded ? sorted : sorted.slice(0, TOOL_ROWS_VISIBLE)
@@ -123,7 +135,7 @@ export function Toolbox() {
         >
           <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0 flex-1 text-caption leading-relaxed text-ink-2">
-              <p>目录反映当前默认宿主的注册结果。模板、指纹、浏览器依赖与外部服务是否可用，仍以实际执行结果为准。</p>
+              <p>「全部工具」汇总有证据的工具：运行日志里的调用、宿主声明的命令与已安装的工具文件；AI 工具（如 github_search）没有命令前缀，也在这里。其它类别只列当前默认宿主声明的命令。是否可用仍以实际执行结果为准。</p>
               {connected && (
                 <p className="zrcin-break mt-1 font-mono text-meta leading-4 text-ink-3">
                   {runtime.data?.agent_id} · {runtime.data?.provider || '未报告模型提供方'} / {runtime.data?.model || '未报告模型'} · {fmtTime(runtime.data?.checked_at)}
@@ -149,14 +161,41 @@ export function Toolbox() {
                 <Icon className="h-3.5 w-3.5" />
                 {label}
                 <span className="zrcin-nums font-mono text-meta opacity-70">
-                  {commands.filter(command => commandKind(command) === id).length}
+                  {id === 'tools' ? catalog.length : commands.filter(command => commandKind(command) === id).length}
                 </span>
               </Chip>
             ))}
           </div>
 
-          {runtime.loading ? (
+          {(kind === 'tools' ? data.loading && !data.data : runtime.loading) ? (
             <SkeletonList count={3} />
+          ) : kind === 'tools' ? (
+            filteredCatalog.length > 0 ? (
+              <div className="grid gap-2 md:grid-cols-2 2xl:grid-cols-3">
+                {filteredCatalog.map((tool) => (
+                  <article key={tool.name} className="zrcin-inset min-w-0 rounded-lg p-3 transition-colors hover:border-ink-3/30">
+                    <h3 className="zrcin-break font-mono text-ui font-semibold leading-5 text-ink">{tool.name}</h3>
+                    <div className="mt-1 flex flex-wrap gap-1.5">
+                      <Badge size="sm" variant="muted">{toolSourceLabel(tool.source)}</Badge>
+                      {tool.calls > 0 && <Badge size="sm" variant="secondary">{fmtInt(tool.calls)} 次调用</Badge>}
+                    </div>
+                    {tool.description && (
+                      <p className="zrcin-break mt-1.5 whitespace-pre-wrap text-caption leading-relaxed text-ink-2">{tool.description}</p>
+                    )}
+                    {tool.usage && (
+                      <p className="zrcin-break mt-2 rounded-md bg-surface-2/70 px-2.5 py-2 font-mono text-meta leading-relaxed text-ink-3">{tool.usage}</p>
+                    )}
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <EmptyState
+                icon={Wrench}
+                title={query ? '没有匹配的工具' : '还没有工具证据'}
+                description={query ? undefined : '工具被调用、被宿主声明或作为文件安装后会出现在这里。'}
+                action={query ? <Button size="sm" variant="outline" onClick={() => setQuery('')}>清除搜索</Button> : undefined}
+              />
+            )
           ) : filtered.length > 0 ? (
             <div className="grid gap-2 md:grid-cols-2 2xl:grid-cols-3">
               {filtered.map(command => (
@@ -178,6 +217,49 @@ export function Toolbox() {
               description={query ? undefined : connected ? undefined : '宿主连接恢复后刷新。'}
               action={query ? <Button size="sm" variant="outline" onClick={() => setQuery('')}>清除搜索</Button> : undefined}
             />
+          )}
+        </Panel>
+
+        <Panel title={`调用记录 · ${recent.length} 条`} extra={<span className="text-caption text-ink-3">按时间倒序 · 带结果预览</span>}>
+          {data.loading && !data.data ? (
+            <SkeletonList count={3} />
+          ) : recent.length === 0 ? (
+            <EmptyState icon={Trophy} title="还没有调用结果" description="运行日志里出现带结果的工具调用后会显示在这里。" />
+          ) : (
+            <div className="divide-y divide-hairline">
+              {recent.map((call) => (
+                <div key={`${call.run_id}:${call.call_id ?? call.at}:${call.tool}`} data-testid="tool-call-record" className="py-2.5 first:pt-0 last:pb-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="zrcin-break font-mono text-caption font-medium text-ink">{call.tool}</span>
+                    <Badge size="sm" variant={call.ok === false ? 'destructive' : call.ok === true ? 'success' : 'muted'}>
+                      {call.ok === false ? '失败' : call.ok === true ? '成功' : '未知'}
+                    </Badge>
+                    {call.duration_ms !== undefined && (
+                      <span className="zrcin-nums font-mono text-meta text-ink-3">{formatMs(call.duration_ms)}</span>
+                    )}
+                    <span className="zrcin-nums ml-auto font-mono text-meta text-ink-3">{fmtTime(call.at)}</span>
+                  </div>
+                  <p className="zrcin-break mt-1 font-mono text-meta leading-4 text-ink-3">
+                    运行 {call.run_id}{call.arguments ? ` · 参数 ${call.arguments}` : ''}
+                  </p>
+                  {call.result ? (
+                    <>
+                      <p className="zrcin-break mt-1 whitespace-pre-wrap text-caption leading-5 text-ink-2">
+                        {call.result.slice(0, 240)}{call.result.length > 240 ? '…' : ''}
+                      </p>
+                      {call.result.length > 240 && (
+                        <details className="mt-1 text-meta leading-4 text-ink-3">
+                          <summary className="cursor-pointer select-none">展开完整结果</summary>
+                          <pre className="zrcin-scroll zrcin-break mt-1 max-h-64 whitespace-pre-wrap rounded-md bg-surface-2/70 p-2 font-mono text-meta text-ink-2">{call.result}</pre>
+                        </details>
+                      )}
+                    </>
+                  ) : (
+                    <p className="mt-1 text-meta text-ink-3">这条调用没有记录结果文本</p>
+                  )}
+                </div>
+              ))}
+            </div>
           )}
         </Panel>
 

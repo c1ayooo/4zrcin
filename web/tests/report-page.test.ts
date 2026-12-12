@@ -131,6 +131,8 @@ function mockPage(reports: unknown[]) {
   api.reports = async () => reports
   api.reportPrecheck = async () => ({ reportable: 4, running: false })
   api.runs = async () => []
+  api.reportSettings = async () => ({ auto_report: false })
+  api.setReportSettings = async (on: boolean) => ({ auto_report: on })
 }
 
 async function openPreview(): Promise<string> {
@@ -286,6 +288,37 @@ test('点校验一句打开预览并直接落在校验明细页签，未过的�
   assert.ok(renderedText(rows[0]).includes('f_1 证据不存在 evidence/gone.txt'), '原因原文可见')
   // 结构化计数与结果都在行上。
   assert.ok(renderedText(rows[3]).includes('引用核验 1 段 0 未定位'), 'evidence_quotes 的计数来自结构化字段')
+})
+
+// ---- 自动报告开关 ----
+
+// 自动出稿的开关在报告页（项目清单字段），不在通知通道里：默认关，打开写回
+// 服务端后开关状态跟着返回的值走，不靠本地猜。
+test('自动报告开关默认关闭，切换后写回服务端并跟随返回值', async () => {
+  mockPage([])
+  const calls: boolean[] = []
+  api.setReportSettings = async (on: boolean) => { calls.push(on); return { auto_report: on } }
+  await act(async () => { renderer = create(React.createElement(Reports)) })
+
+  const find = () => renderer!.root.findAll((n) => typeof n.props?.onCheckedChange === 'function')
+  assert.ok(find().length >= 1, '报告页有自动生成报告开关')
+  assert.equal(find()[0].props.checked, false, '默认关闭（手动生成）')
+
+  await act(async () => { find()[0].props.onCheckedChange(true) })
+  assert.deepEqual(calls, [true], '切换一次只提交一个值')
+  assert.equal(find()[0].props.checked, true, '开关跟随服务端返回值')
+})
+
+// 读不到开关时不能把它显示成「关闭」——那会把读取失败伪装成一个有效设置。
+test('读不到自动报告开关时开关锁住并说出原因', async () => {
+  mockPage([])
+  api.reportSettings = async () => { throw new Error('boom') }
+  await act(async () => { renderer = create(React.createElement(Reports)) })
+  await act(async () => {})
+
+  const sw = renderer!.root.findAll((n) => typeof n.props?.onCheckedChange === 'function')
+  assert.equal(sw[0].props.disabled, true, '读不到时开关不可操作')
+  assert.ok(renderedText(renderer!.toJSON()).includes('读取自动报告开关失败'), '失败原因可见')
 })
 
 // ---- 页头 ----

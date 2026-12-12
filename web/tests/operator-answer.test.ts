@@ -2,7 +2,7 @@
 //
 // 复现（2026-12-11）：意图等人工时，概览「等你操作」那一行点开的是会话页，
 // redesign 后那里只有只读的过程视图，左栏还把这条意图归在「等待结果」里；
-// 「已完成，继续」只在「访问与交接」页。指挥官请你决定时，那一行只有
+// 「已完成，继续」只在「访问与交接」页。commander请你决定时，那一行只有
 // 「标记已处理」，发出去的是一句固定话，决定本身没有入口；点标题到访问页，
 // 又被指回概览。项目因此挂了十个小时，操作员以为它停了或在空转。
 import { after, before, test } from 'node:test'
@@ -65,7 +65,7 @@ test('等你操作：卡片带请求原文和两个答案，不假设请求是�
   assert.doesNotMatch(html, /已扫码/, '占位文案不假设是扫码')
 })
 
-test('指挥官提问：写下的决定原样提交，留空才只标记已处理', () => {
+test('commander提问：写下的决定原样提交，留空才只标记已处理', () => {
   assert.equal(answer.resolutionOf('  选 ①：按现有证据收口  '), '选 ①：按现有证据收口')
   assert.equal(answer.resolutionOf('   '), '操作员已处理')
   const html = renderToStaticMarkup(React.createElement(answer.AuthorizationAnswer, { request: { id: 'or_1' } }))
@@ -80,7 +80,7 @@ test('三处接线：会话页、收件箱、访问页都通到回答', async ()
 
   const inbox = await read('components/OperatorInboxCard.tsx')
   assert.doesNotMatch(inbox, /resolveOperatorRequest\(id, '操作员已处理'\)/, '不再只有一句固定话')
-  assert.match(inbox, /<AuthorizationAnswer\s+inline\s+request=\{req\}/, '指挥官提问那一行能写回答')
+  assert.match(inbox, /<AuthorizationAnswer\s+inline\s+request=\{req\}/, 'commander提问那一行能写回答')
 
   const access = await read('views/Access.tsx')
   assert.doesNotMatch(access, /去概览收件箱处理/, '访问页不再把人指回概览')

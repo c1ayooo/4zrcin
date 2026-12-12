@@ -77,6 +77,13 @@ type Memory struct {
 	StallDirections int    `json:"stall_directions,omitempty"`
 	StallParked     int    `json:"stall_parked,omitempty"`
 	StallStopped    int    `json:"stall_stopped,omitempty"`
+	// AcceptanceRounds counts consecutive counted rounds with no new acceptance
+	// evidence (a first effective verification or a completed intent). It tracks
+	// the "busy but not converging" shape separately from the total no-progress
+	// counter, whose episode ends as soon as any fact lands. Durable for the
+	// same reason: a restart must not hide a long acceptance drought.
+	AcceptanceRounds     int  `json:"acceptance_rounds,omitempty"`
+	AcceptanceEscalated  bool `json:"acceptance_escalated,omitempty"`
 	// CommanderDeadline is the time box the commander set for itself. It rides
 	// this row so it survives a restart with the rest of the commander's
 	// scheduling state; see commander_deadline.go.

@@ -204,6 +204,9 @@ func (s *Server) pump() {
 		}
 		s.startWake(cur)
 	}
+	// Idle capacity with nothing queued is the one situation the planner
+	// exists for: the project is paying for slots nobody plans to use.
+	s.maybeAutoPlan()
 }
 
 // pauseInterrupted reports whether the direction's current run is one the

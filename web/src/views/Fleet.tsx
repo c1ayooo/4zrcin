@@ -125,7 +125,7 @@ function ProjectCard({ project, now }: { project: FleetProject; now: number }) {
         max={100}
         tone={phase === 'paused' || phase === 'blocked' ? 'warning' : 'info'}
         className="mt-2 h-1"
-        aria-label="指挥官本轮进度"
+        aria-label="commander本轮进度"
       />
 
       <div className="mt-1.5 truncate text-meta leading-4 text-ink-3" title={detail}>
@@ -521,7 +521,7 @@ export function Fleet() {
       meta={
         data ? (
           <span className="text-meta font-medium text-ink-3" title="每 3 秒刷新">
-            <span className="sr-only sm:not-sr-only">每 3 秒刷新 · </span>快照 <span className="zrcin-nums font-mono">{fmtTime(data.generated_at)}</span>
+            快照 <span className="zrcin-nums font-mono">{fmtTime(data.generated_at)}</span>
           </span>
         ) : undefined
       }
@@ -604,11 +604,11 @@ export function Fleet() {
                 icon={<Activity aria-hidden="true" className={running > 0 ? 'size-3.5 text-info' : 'size-3.5'} />}
                 value={fmtInt(running)}
                 tone={running > 0 ? 'default' : 'muted'}
-                hint={nodeFilter ? <span title={nodeFilter}>节点 {nodeFilter}</span> : '执行中的意图'}
+                hint={nodeFilter ? <span title={nodeFilter}>节点 {nodeFilter}</span> : undefined}
               />
               <StatTile
                 size="lg"
-                label="指挥官"
+                label="commander"
                 icon={<Bot aria-hidden="true" className={activeDeciders > 0 ? 'size-3.5 text-info' : 'size-3.5'} />}
                 value={`${fmtInt(activeDeciders)}/${fmtInt(filteredProjects.length)}`}
                 tone={activeDeciders > 0 ? 'default' : 'muted'}
@@ -620,7 +620,6 @@ export function Fleet() {
                 icon={<CircleDashed aria-hidden="true" className="size-3.5" />}
                 value={fmtInt(pending)}
                 tone={pending > 0 ? 'warning' : 'muted'}
-                hint="等待执行槽"
               />
               <StatTile
                 size="lg"
@@ -628,7 +627,6 @@ export function Fleet() {
                 icon={<Flag aria-hidden="true" className="size-3.5" />}
                 value={fmtInt(goalsOpen)}
                 tone={goalsOpen > 0 ? 'caution' : 'muted'}
-                hint="目标总数减已完成"
               />
             </section>
 
@@ -758,7 +756,7 @@ export function Fleet() {
                       <span className="hidden items-center gap-1 sm:flex">
                         <span className="h-3 w-px bg-warning/60" /> 上一轮决策
                       </span>
-                      <span className="hidden xl:inline">点击泳道打开运行页</span>
+                      <span className="hidden xl:inline">点击泳道打开会话页</span>
                     </div>
                   }
                   bodyClassName="p-2.5 sm:p-3"

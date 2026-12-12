@@ -310,3 +310,26 @@ test('GitHub rules are read, edited and toggled through the instance API', async
     else Reflect.deleteProperty(globalThis, 'window')
   }
 })
+
+test('IM 网关走实例面 /api/notify/im 的 GET/PUT 与独立测试端点，不混进通道路由', async () => {
+  const originalFetch = globalThis.fetch
+  const calls: { url: string; method: string; body: unknown }[] = []
+  globalThis.fetch = async (url, init) => {
+    calls.push({ url: String(url), method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : null })
+    return new Response('{"ok":true,"feishu":{"enabled":true}}')
+  }
+  const write = { feishu: { enabled: true, app_secret: '***' }, bindings: { 'telegram:42': 'p1' } }
+  try {
+    const view = await api.notifyIM()
+    assert.equal(view.feishu.enabled, true)
+    await api.notifySaveIM(write)
+    await api.notifyTestIM({ platform: 'telegram', chat: '42', text: 'ping' })
+    assert.deepEqual(calls, [
+      { url: '/api/notify/im', method: 'GET', body: null },
+      { url: '/api/notify/im', method: 'PUT', body: write },
+      { url: '/api/notify/im/test', method: 'POST', body: { platform: 'telegram', chat: '42', text: 'ping' } },
+    ])
+  } finally {
+    globalThis.fetch = originalFetch
+  }
+})

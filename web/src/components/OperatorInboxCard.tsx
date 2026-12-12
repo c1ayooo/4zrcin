@@ -67,7 +67,7 @@ export function OperatorInboxCard({
     setNotice('')
     try {
       await api.requestOperatorDetails(id)
-      setNotice('已请求指挥官补齐明细；它会在下一轮写入，不会自动执行动作。')
+      setNotice('已请求commander补齐明细；它会在下一轮写入，不会自动执行动作。')
       onChanged()
     } catch (e) {
       setNotice(e instanceof Error ? e.message : String(e))
@@ -173,7 +173,7 @@ export function OperatorInboxCard({
                 disabled={busy !== '' || req.detail_requested}
                 onClick={() => void requestDetails(req.id)}
               >
-                {req.detail_requested ? '已请求明细' : busy === `details:${req.id}` ? '请求中…' : '让指挥官列明细'}
+                {req.detail_requested ? '已请求明细' : busy === `details:${req.id}` ? '请求中…' : '让commander列明细'}
               </Button>
             )}
             {/* The request asks for a decision: the answer is written here and
@@ -181,7 +181,7 @@ export function OperatorInboxCard({
             <AuthorizationAnswer
               inline
               request={req}
-              onResolved={() => { setNotice('已提交处理说明；指挥官会收到它并继续推进。'); onChanged() }}
+              onResolved={() => { setNotice('已提交处理说明；commander会收到它并继续推进。'); onChanged() }}
             />
           </div>
         </div>

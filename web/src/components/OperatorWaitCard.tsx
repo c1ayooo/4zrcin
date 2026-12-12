@@ -73,7 +73,7 @@ export function OperatorWaitCard({ item, entries = [], disabled = false, onPrepa
         )}
         {skipping && (
           <Callout tone="warning">
-            无法完成时，执行者按现有访问能力继续，依赖登录的部分记录为未覆盖。
+            无法完成时，executor按现有访问能力继续，依赖登录的部分记录为未覆盖。
           </Callout>
         )}
         <Textarea
@@ -98,7 +98,7 @@ export function OperatorWaitCard({ item, entries = [], disabled = false, onPrepa
           </Button>
         </div>
         {item.request.kind !== 'waf' && linkedBrowser && (
-          <p className="text-meta leading-relaxed text-ink-3">提交时自动归还你领取的关联浏览器；执行者继续后核对登录状态。</p>
+          <p className="text-meta leading-relaxed text-ink-3">提交时自动归还你领取的关联浏览器；executor继续后核对登录状态。</p>
         )}
       </div>
     </article>

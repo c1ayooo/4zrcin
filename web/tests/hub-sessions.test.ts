@@ -1,9 +1,10 @@
 // Hub 会话 tab 与 Hub 状态条（web/src/views/HubSessions.tsx / HubCard.tsx）。
-// 钉住四个对操作员有意义的行为：
+// 钉住五个对操作员有意义的行为：
 //   1. 归属如实：账本认得的会话标出意图与运行，认不得的标「未知归属」；
 //   2. 删除先过确认（destructive），确认前绝不发 DELETE；
 //   3. 守卫 409（session_run_running）把服务端原因上屏，不静默吞掉；
-//   4. Hub 令牌只在操作员点入口时才向服务端要——挂载不发请求。
+//   4. Hub 令牌只在操作员点入口时才向服务端要——挂载不发请求；
+//   5. Hub 本地 provider 状态不冒充节点/4zrcin 的实际模型可用性。
 // 真实 Dialog/Popover 需要 DOM portal，所以按 fa1-dialog-a11y 的方式把
 // @cyber/ui stub 成原生元素，Confirm/Popover 的契约用同样的 props 形状模拟。
 import { after, afterEach, before, test } from 'node:test'
@@ -246,7 +247,7 @@ test('Hub 状态条读 Hub 自报；令牌只在点入口后才向服务端要',
   api.hubApp = async () => { appCalls++; return { base_url: 'http://127.0.0.1:18766', token: 'sekret', login: 'form', note: '令牌等于本机 shell' } }
   await act(async () => { renderer = create(React.createElement(HubCard)) })
   const text = renderText()
-  assert.match(text, /模型可用/)
+  assert.match(text, /Hub 本地模型已加载/)
   assert.match(text, /openai \/ gpt-x/)
   assert.equal(appCalls, 0, 'mounting the strip never asks for the token')
   await act(async () => { buttonByText('打开 Hub 界面').props.onClick() })
@@ -266,4 +267,22 @@ test('Hub 状态条：有供应商没有模型名时显示「模型未配置」'
   const text = renderText()
   assert.ok(text.includes('模型未配置'), `状态条应说明模型未配置：${text}`)
   assert.ok(!text.includes('undefined'), `状态条出现了 undefined：${text}`)
+})
+
+test('Hub 状态条：本地 provider 未加载时不把可用模型说成「模型不可用」', async () => {
+  // 复现：Hub 自报 llm_available=false，但配置里已有 provider/model 且 key 已配置；
+  // 节点仍可使用该模型，这条状态只描述 Hub 本地 provider 是否加载。
+  api.hubStatus = async () => ({
+    version: 'dev', llm_available: false, llm_provider: 'openai', llm_model: 'deepseek-flash',
+    llm_api_key_configured: true,
+    config_path: '/home/o/zrcin-bench/data/host/config/shared-307e6cb5da221d4c556d3b32.yaml',
+    config_loaded: true, agents: 1, server_url: 'http://127.0.0.1:18766',
+  })
+  await act(async () => { renderer = create(React.createElement(HubCard)) })
+  const text = renderText()
+  assert.match(text, /Hub 本地模型未加载/)
+  assert.ok(!text.includes('模型不可用'), `状态条不应把节点可用模型说成不可用：${text}`)
+  assert.match(text, /openai \/ deepseek-flash/)
+  const warning = renderer.root.findAll((node) => node.props?.['data-status'] === 'warning')
+  assert.equal(warning.length, 1, `本地 provider 未加载用 warning，不是 error：${text}`)
 })

@@ -151,13 +151,21 @@ const submitFilters = async () => {
 
 test('证据 group 注册事实页签，深链 facts 落到 tab=facts', () => {
   const hub = readSrc('src/views/EvidenceHub.tsx')
-  assert.match(hub, /export type EvidenceTab = 'evidence' \| 'facts' \| 'traffic' \| 'assets'/)
+  // 资产已升为一级页；漏洞是证据的结论面，作为第四个页签并进来。
+  assert.match(hub, /export type EvidenceTab = 'evidence' \| 'facts' \| 'traffic' \| 'vulns'/)
+  assert.ok(!hub.includes("'assets'"), '资产不再是证据组页签')
   assert.match(hub, /\{ id: 'facts', label: '事实' \}/)
   assert.match(hub, /\{ id: 'traffic', label: '流量' \}/)
+  assert.match(hub, /\{ id: 'vulns', label: '漏洞' \}/)
   assert.ok(!hub.includes('HTTP 流量'), '页签标签只有「流量」，不再带 HTTP 前缀')
   assert.match(hub, /tab === 'facts' \? <Facts \/>/)
+  assert.match(hub, /<Vulns lockedProject=/)
   const graph = readSrc('src/views/GraphView.tsx')
-  assert.match(graph, /\['evidence', 'facts', 'traffic', 'assets'\]/)
+  assert.match(graph, /\['evidence', 'facts', 'traffic', 'vulns'\]/)
+  // 旧 ?view=vulns 落到证据页的漏洞页签，不再是一级视图。
+  assert.match(graph, /vulns: \{ view: 'evidence', tab: 'vulns' \}/)
+  // 旧书签 ?view=evidence&tab=assets 归到资产一级页。
+  assert.match(graph, /assets: \{ view: 'assets' \}/)
   assert.match(graph, /facts: \{ view: 'evidence', tab: 'facts' \}/)
 })
 
@@ -170,9 +178,9 @@ test('容器把事实页签交给 onTab，选中时渲染事实清单并保留�
   await act(async () => {})
 
   const tabs = renderer!.root.findAll((node) => node.type === 'button' && node.props.role === 'tab')
-  assert.deepEqual(tabs.map((node) => renderedText(node)), ['证据', '事实', '流量', '资产'])
-  await act(async () => { tabs[3].props.onClick() })
-  assert.deepEqual(picks, ['assets'])
+  assert.deepEqual(tabs.map((node) => renderedText(node)), ['证据', '事实', '流量', '漏洞'])
+  await act(async () => { tabs[2].props.onClick() })
+  assert.deepEqual(picks, ['traffic'])
 
   const panel = renderer!.root.findAllByProps({ id: 'evidence-panel' }).find((node) => typeof node.type === 'string')!
   assert.ok(panel, '证据面板保留 panelId')

@@ -135,6 +135,40 @@ test('已退役的页面名「通信页」不进界面文案', () => {
   assert.deepEqual(hits, [])
 })
 
+test('已退役的页面名「运行页」不进界面文案', () => {
+  // 失败原因：导航改名为「会话」后，跨页引导仍把操作员指向「运行页」，而
+  // 「运行中 / 运行记录 / 运行态势」是业务词，不能一起改。这里只锁旧页名和
+  // 已迁移的那几条完整提示，不碰业务词。
+  // 边界：只扫非注释文本；packages 无中文界面文案，不扫。
+  const BANNED = /运行页|「运行」页|查看运行进度|先去「运行」|去「图谱」或「运行」/g
+  const hits = appFiles.flatMap((f) =>
+    (stripComments(readFileSync(f, 'utf8')).match(BANNED) ?? []).map(
+      (m) => `${rel(f)}: ${m}`,
+    ),
+  )
+  assert.deepEqual(hits, [])
+})
+
+test('守门策略把裁判异常去向做成可保存的选择', () => {
+  // 失败原因：on_error 只在只读摘要里显示，操作员看不到「转人工复核」这一
+  // 实际存在的路径，误以为复核开关消失。界面只暴露裁判异常时的去向，不把
+  // 独立核验做成意图派发的前置闸门。
+  const src = readSrc('src/components/GuardrailPolicyCard.tsx')
+  assert.match(src, /name="on_error"/)
+  assert.match(src, /转人工复核/)
+  assert.match(src, /不改变意图派发的准入规则/)
+})
+
+test('TabBar 的滑动胶囊只是装饰层，选中状态仍由 aria-selected 承担', () => {
+  // 失败原因：把选中态交给动画元素后，读屏器只能读到一颗没有语义的胶囊。
+  // 胶囊必须 aria-hidden，tab 的 aria-selected / aria-controls 仍原样保留。
+  const bar = readSrc('src/components/TabBar.tsx')
+  assert.match(bar, /zrcin-tab-glide/)
+  assert.match(bar, /aria-hidden="true"/)
+  assert.match(bar, /aria-selected=\{active\}/)
+  assert.match(bar, /aria-controls=\{panelId\}/)
+})
+
 // UI/UX Pro Max 的 accessibility 规则（§1 CRITICAL）落地契约：
 // 失败原因：读屏器读不出骨架屏内容、提示文案、选中态与页签归属；头像白字在
 // 冰蓝/薄荷/薰衣草底上只有 1.5–2:1。这些都是可搜索验证的界面事实。
@@ -173,7 +207,7 @@ test('Field 把 hint/error 作为 aria-describedby 注入控件', () => {
   assert.match(src, /id=\{descId\}/)
 })
 
-test('TabBar 页签声明 aria-controls，四个页级调用方给出面板并走 Page 页头下方路径', () => {
+test('TabBar 页签声明 aria-controls，六个页级调用方给出面板并走 Page 页头下方路径', () => {
   const bar = readSrc('src/components/TabBar.tsx')
   assert.match(bar, /aria-controls=\{panelId\}/)
   for (const [file, id, provider] of [
@@ -181,6 +215,8 @@ test('TabBar 页签声明 aria-controls，四个页级调用方给出面板并�
     ['src/views/CommanderView.tsx', 'commander-panel', 'PageTabsContext.Provider value={<TabBar'],
     ['src/views/ExecutionEnv.tsx', 'runtime-panel', 'PageTabsContext.Provider value={<TabBar'],
     ['src/views/GitHub.tsx', 'github-panel', 'tabs={<TabBar'],
+    ['src/views/Applications.tsx', 'apps-panel', 'PageTabsContext.Provider value={<TabBar'],
+    ['src/views/GraphView.tsx', 'overview-panel', 'PageTabsContext.Provider value={<TabBar'],
   ] as const) {
     const src = readSrc(file)
     assert.match(src, new RegExp(`panelId="${id}"`))

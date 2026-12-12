@@ -171,20 +171,20 @@ test('guardrail settings can save a judge and display the saved outcome', async 
   assert.match(JSON.stringify(renderer!.toJSON()), /正在按新配置重启/)
 })
 
-test('saving the extensions panel preserves an unsaved retention draft', async () => {
+test('saving the search-credential panel preserves an unsaved retention draft', async () => {
   const original = await mountSettings()
   api.saveSettings = async (patch: Record<string, unknown>) => ({ ...original, ...patch })
   const field = (label: string) => renderer!.root.findAllByProps({ 'aria-label': label }).find((node) => typeof node.type === 'string')!
-  const draft = '{"local":{"command":"local-preview"}}'
   // Blank stored values are valid baselines. Refreshing settings after a save
   // used to treat them as unloaded and replace unsaved changes in other cards.
+  // MCP 配置已迁到应用目录页；搜索凭据面板仍与保留上限同处一个 tab，用它验证
+  // 同一 save 的兄弟卡片未保存草稿不被重置。
   await act(async () => {
-    field('MCP 服务器 JSON').props.onChange({ target: { value: draft } })
+    field('Tavily 搜索 Key').props.onChange({ target: { value: 'tvly-preview' } })
     field('捕获保留上限（MiB）').props.onChange({ target: { value: '4096' } })
   })
-  await act(async () => { await button('保存扩展工具').props.onClick() })
+  await act(async () => { await button('保存搜索凭据').props.onClick() })
   // The retention draft in the other card must survive the sibling save.
-  assert.ok(field('MCP 服务器 JSON').props.value.includes('local-preview'))
   assert.equal(field('捕获保留上限（MiB）').props.value, '4096')
 })
 
@@ -325,7 +325,7 @@ test('intent concurrency sends only the edited field: blank inherits, 0 stays un
     }
   }
   await mountSettings()
-  const runs = () => renderer!.root.findByProps({ 'aria-label': '执行者并发默认' })
+  const runs = () => renderer!.root.findByProps({ 'aria-label': 'executor并发默认' })
   // Both concurrency panels label their button "保存并发", so the page-level
   // finder cannot tell them apart: take the one inside this field's own form.
   const save = () => {

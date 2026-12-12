@@ -120,7 +120,7 @@ test('空页续拉不改变已知窗口', () => {
   assert.deepEqual(mergeChanges(known, []), known)
 })
 
-// ---- 执行者标识色与槽位 ----
+// ---- executor标识色与槽位 ----
 
 test('标识色按意图 ID 稳定分配，且落在 0..7 档位内', () => {
   for (const id of ['in_a', 'in_b', 'in_long_' + 'x'.repeat(64), '中文ID']) {

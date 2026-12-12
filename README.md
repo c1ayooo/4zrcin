@@ -37,7 +37,7 @@
 两种角色是**同级决策模型**：
 
 - **指挥官**读取项目三份文档的原文（起点、终点、内置约束）、账本与未决事项，登记可独立验收的意图，并派发、改写或停放它们。操作员在会话页与它对话时，它以助手身份给出意图建议。
-- **执行者**拿到内置约束原文与本轮指派，在真实目标上使用宿主工具执行意图。它可以照做、改造、换路或上报；也可以把值得独立开展的工作直接登记为待派发意图。登记是计划与痕迹，不产生执行授权，起跑仍走显式派发。
+- **执行者**拿到内置约束原文与本轮指派，在真实目标上使用宿主工具执行意图。它可以照做、改造、换路或上报；也可以把值得独立开展的工作直接登记为待派发意图。登记本身不起 run；独立可派（前提已记录且未撤回、不依赖运行中意图的产出、无停止标记）的意图它能自行起跑，其余仍走显式派发。
 
 派发给执行者的意图只说明「这一步要做什么、怎样算完成」，不规定怎么打。完成与否以验收标准为准，平台不校验执行者是否照做。
 
@@ -224,6 +224,27 @@ scripts/fetch-harness.sh <hub-zip-url> <scan-zip-url> [hub-sha256] [scan-sha256]
 
 `make harness` 产出 `bin/cyber-harness`、`bin/cyber-scan` 与 `bin/cyber-audit`。`cyber-audit` 的审计工具包在首次生成时从 GitHub 发布页下载约 31 MB，之后读 harness 检出内的缓存；需要外网时按本机惯例设置 `https_proxy` / `http_proxy`。在 `nodes.json` 里把节点登记为 `"audit": true` 后即可派发审计意图。
 
+远端执行器要经公网接入时，Hub 用 `4zrouter` 把本机接入端口反向发布到一个中间机上，节点仍是主动外连方，控制面不需要公网入站：
+
+```bash
+# 下载已发布二进制（同名资产还有 linux_arm64、darwin_amd64、darwin_arm64、windows_amd64.exe，校验和见 SHA256SUMS）
+curl -fL -o 4zrouter https://github.com/c1ayooo/4zrouter/releases/latest/download/4zrouter_linux_amd64
+chmod +x 4zrouter
+
+# 或从源码构建（Go 1.22+）
+git clone https://github.com/c1ayooo/4zrouter.git .build/4zrouter-src
+make -C .build/4zrouter-src linux-amd64   # 产出 .build/4zrouter-src/bin/4zrouter-linux-amd64
+
+# 中继机：开放 socks5 端口，冒号开头表示监听所有地址
+4zrouter -L 'socks5://user:pass@:18443'
+
+# Hub：指向中继，接入地址随后发布到中继
+./bin/zrcin --addr 127.0.0.1:8080 --data ./data \
+  -router-relay 203.0.113.10:18443 -router-auth user:pass -router-bin ./4zrouter
+```
+
+中继必须是 socks5：`4zrouter` 用 SOCKS5 BIND 建立反向转发，`http://` 代理不支持 BIND，配置会在启动时被拒绝。启动日志里的「执行器接入地址 中继主机:端口」就是添加远程执行器时 join 命令使用的主机（`server-url`/`ioa-url` 自动改写）；未配置中继时只有环回地址能作为 SSH 部署目标，其他目标按 409 拒绝。
+
 ### 6.4 命令行参数
 
 | 参数 | 默认 | 说明 |
@@ -250,6 +271,9 @@ scripts/fetch-harness.sh <hub-zip-url> <scan-zip-url> [hub-sha256] [scan-sha256]
 | `-no-decider` | `false` | 只做账本与派发，不启动决策者 |
 | `-require-host-ready` | `false` | 宿主未就绪就退出；默认降级启动控制台 |
 | `-scope` | 空 | 新项目的授权范围，注入每份派发简报 |
+| `-router-relay` | `ZRCIN_ROUTER_RELAY` | socks5 中继 `host:port`（或 `scheme://[user:pass@]host:port`）；Hub 经 4zrouter 把接入端口反向发布到中继，留空时只有环回地址能作为 SSH 部署目标 |
+| `-router-auth` | `ZRCIN_ROUTER_AUTH` | 中继凭据 `user:password`，也可写在 `-router-relay` 的 userinfo 里 |
+| `-router-bin` | `ZRCIN_ROUTER_BIN` | 4zrouter 可执行文件，默认在 zrcin 同目录及 `PATH` 里找；配置 `-router-relay` 时必需 |
 | `-skills` | 空 | 额外 harness skills，逗号分隔（名字或 `SKILL.md` 路径） |
 | `-allow-native-subagent` | `true` | 允许 harness 原生 subagent |
 | `-report-eval` | `false` | 挂报告评测的灌入与触发接口，只用于隔离实例 |

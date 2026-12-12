@@ -15,21 +15,30 @@ const read = (path: string) => readFile(fileURLToPath(new URL(path, import.meta.
 const panel = await read('../src/components/graph/GraphPanel.tsx')
 const legend = await read('../src/components/graph/GraphLegend.tsx')
 const commander = await read('../src/components/CommanderCard.tsx')
+const planner = await read('../src/components/PlannerCard.tsx')
 const css = await read('../src/app.css')
 
-test('the stack is one bounded column with room for all three cards', () => {
+test('the stack is one bounded column with room for all four cards', () => {
   assert.match(panel, /zrcin-graph-corner-bl zrcin-graph-dock zrcin-graph-stack absolute flex flex-col/)
   assert.match(panel, /zrcin-scroll flex min-h-0 flex-1 flex-col gap-1\.5 overflow-y-auto/)
   assert.match(css, /\.zrcin-graph-stack \{[\s\S]*?inline-size: clamp\(16rem, 18cqi, 20rem\)/)
   assert.match(css, /\.zrcin-graph-stack \{[\s\S]*?max-block-size: max\(3\.5rem, calc\(var\(--graph-overlay-height\) \* 0\.72\)\)/)
 })
 
-test('the commander card sits at the bottom, below the target and legend', () => {
+// The planner sits directly under the commander: a round is the plan the
+// commander reads, not a second commander. Both cards stay whole and are pinned
+// last in the column.
+test('the commander and planner cards sit below the target and legend', () => {
   const goal = panel.indexOf('终点</span>')
   const legendAt = panel.indexOf('<GraphLegend ')
   const commanderAt = panel.indexOf('<CommanderCard board={board}')
-  assert.ok(goal >= 0 && legendAt > goal && commanderAt > legendAt, 'goal → legend → commander')
+  const plannerAt = panel.indexOf('<PlannerCard board={board}')
+  assert.ok(
+    goal >= 0 && legendAt > goal && commanderAt > legendAt && plannerAt > commanderAt,
+    'goal → legend → commander → planner',
+  )
   assert.match(commander, /w-full shrink-0 rounded-xl border-hairline bg-card shadow-lifted/)
+  assert.match(planner, /w-full shrink-0 rounded-xl border-hairline bg-card shadow-lifted/)
   // Two compact one-line goals with a 管理 action each; a third and beyond is
   // summed into a link to the state page instead of growing the card.
   assert.match(panel, /openGoals\.slice\(0, 2\)\.map\(\(g\) =>/)

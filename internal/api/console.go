@@ -123,55 +123,119 @@ func (s *Server) consoleMessage(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 400, "消息内容不能为空")
 		return
 	}
-	client, err := s.newRoundClient()
-	if err != nil {
-		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error(), "code": "model_not_configured"})
-		return
-	}
 	attBlock, images, err := s.attachmentPromptBlock(req.Attachments)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": err.Error(), "code": "attachment_invalid"})
 		return
 	}
+	runID, code, err := s.startConsoleRound(req.Text, attBlock, images)
+	switch code {
+	case "model_not_configured":
+		writeJSON(w, http.StatusServiceUnavailable, map[string]any{"error": err.Error(), "code": code})
+		return
+	}
+	if err != nil {
+		writeErr(w, 500, "创建助手回合失败："+err.Error())
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{"run_id": runID})
+}
 
+// startConsoleRound 是控制台助手回合的唯一入口：HTTP 与 IM 网关都从这里开
+// 回合，回复、错误与草案统一落在 run journal 里，不另造一条对话链。
+func (s *Server) startConsoleRound(text, attBlock string, images []modelclient.Image) (string, string, error) {
+	client, err := s.newRoundClient()
+	if err != nil {
+		return "", "model_not_configured", err
+	}
 	// The round is an ordinary run: same journal, same stream, same usage
 	// accounting. Purpose "console" keeps it out of dispatch grouping without
 	// hiding it from the events endpoints.
 	run, err := s.Store.AddRun(model.Run{Node: "local", Purpose: "console", ContextWindow: s.ModelContext()})
 	if err != nil {
-		writeErr(w, 500, "创建助手回合失败："+err.Error())
-		return
+		return "", "", err
 	}
 	logPath := filepath.Join(s.DataDir, "runs", run.ID+".jsonl")
 	if err := os.MkdirAll(filepath.Dir(logPath), 0o755); err != nil {
-		writeErr(w, 500, "创建回合日志失败："+err.Error())
-		return
+		return "", "", err
 	}
 	j, err := s.openJournal(run.ID, logPath)
 	if err != nil {
-		writeErr(w, 500, "打开回合日志失败："+err.Error())
-		return
+		return "", "", err
 	}
-
-	appendLine := func(v map[string]any) {
-		_ = j.append(v)
-	}
-	appendLine(map[string]any{
+	_ = j.append(map[string]any{
 		"kind":           "input",
 		"prompt_section": "console_round",
 		"at":             nowStamp(),
-		"text":           req.Text + attBlock,
+		"text":           text + attBlock,
 	})
-
 	// The round runs detached (docs/04 M4): the reply streams into the journal
 	// as the model generates it, and the run's SSE stream carries every delta
 	// live. The POST answers with the run id immediately — the reply, model
-	// failures and draft registrations are journal events, not response
-	// fields, so the conversation stays the ledger.
-	userPrompt := s.consoleRoundPrompt(req.Text, attBlock)
+	// failures and draft registrations are journal events, not response fields.
+	userPrompt := s.consoleRoundPrompt(text, attBlock)
 	go s.runConsoleRound(run.ID, j, client, userPrompt, images)
+	return run.ID, "", nil
+}
 
-	writeJSON(w, http.StatusAccepted, map[string]any{"run_id": run.ID})
+// StartConsoleRound 给实例级入口（IM 网关）开一个纯文本助手回合。
+func (s *Server) StartConsoleRound(text string) (string, error) {
+	if strings.TrimSpace(text) == "" {
+		return "", fmt.Errorf("消息内容不能为空")
+	}
+	runID, _, err := s.startConsoleRound(text, "", nil)
+	return runID, err
+}
+
+type ConsoleTurnResult struct {
+	Reply    string
+	DraftIDs []string
+}
+
+// AwaitConsoleRound 从 journal 读一次助手回合的终态。IM 网关等它拿到回复
+// 与草案 id，再发回聊天；没有消息就一直等到 deadline，不编造答复。
+func (s *Server) AwaitConsoleRound(runID string, timeout time.Duration) (ConsoleTurnResult, error) {
+	var out ConsoleTurnResult
+	if !isPlainID(runID) {
+		return out, fmt.Errorf("非法的 run id")
+	}
+	deadline := time.Now().Add(timeout)
+	for {
+		events, _, err := readRunEventTail(s.DataDir, runID, 2000)
+		if err != nil && !os.IsNotExist(err) {
+			return out, err
+		}
+		done := false
+		for _, raw := range events {
+			var e struct {
+				Kind      string   `json:"kind"`
+				Role      string   `json:"role"`
+				Text      string   `json:"text"`
+				IntentIDs []string `json:"intent_ids"`
+			}
+			if json.Unmarshal(raw, &e) != nil {
+				continue
+			}
+			switch e.Kind {
+			case "message":
+				if e.Role == "assistant" {
+					out.Reply = e.Text
+					done = true
+				}
+			case "console_drafts":
+				out.DraftIDs = append(out.DraftIDs, e.IntentIDs...)
+			case "error":
+				return out, fmt.Errorf("%s", e.Text)
+			}
+		}
+		if done {
+			return out, nil
+		}
+		if !time.Now().Before(deadline) {
+			return out, fmt.Errorf("助手回合在 %s 内没有给出回复", timeout)
+		}
+		time.Sleep(250 * time.Millisecond)
+	}
 }
 
 // runConsoleRound is the detached body of one console assistant round. It

@@ -32,7 +32,7 @@ export function SealGoalDialog({ goal, open, onOpenChange, onSealed, paused = tr
     try {
       const out = await api.closeoutProject()
       if (out.completed) { onSealed?.(); onOpenChange(false) }
-      else setResult('指挥官已完成本轮核对，目标仍未全部达成。请查看指挥官答复与目标缺口；项目保持暂停。')
+      else setResult('commander已完成本轮核对，目标仍未全部达成。请查看commander答复与目标缺口；项目保持暂停。')
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e))
     } finally { submitting.current = false; setBusy(false) }
@@ -43,19 +43,19 @@ export function SealGoalDialog({ goal, open, onOpenChange, onSealed, paused = tr
       onOpenChange={changeOpen}
       busy={busy}
       size="sm"
-      title="让指挥官收口"
-      description="指挥官将运行一轮，核对目标与已有事实、证据，整理完成依据，无需手动选择事实。证明充分才登记完成；证明不足会说明缺口。此轮消耗模型 token，项目保持暂停。"
+      title="让commander收口"
+      description="commander将运行一轮，核对目标与已有事实、证据，整理完成依据，无需手动选择事实。证明充分才登记完成；证明不足会说明缺口。此轮消耗模型 token，项目保持暂停。"
       initialFocus="cancel"
       cancelId="seal-goal-close"
       cancelLabel="关闭"
       onSubmit={() => void submit()}
-      submitLabel="让指挥官核对并收口"
-      busyLabel="指挥官正在整理…"
+      submitLabel="让commander核对并收口"
+      busyLabel="commander正在整理…"
       submitDisabled={!!result || !paused}
     >
       <div className="space-y-3">
         <div className="zrcin-inset zrcin-break rounded-lg px-3 py-2 text-ui leading-relaxed text-ink-2">{goal?.statement}</div>
-        {!paused && <Callout tone="warning">请先暂停项目，再让指挥官核对并收口。</Callout>}
+        {!paused && <Callout tone="warning">请先暂停项目，再让commander核对并收口。</Callout>}
         {result && <div role="status"><Callout tone="warning">{result}</Callout></div>}
       </div>
     </FormDialog>

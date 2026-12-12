@@ -1969,6 +1969,14 @@ func (r *Runner) observeStall(d *Decision) {
 		}
 		d.Notes = append(d.Notes, note)
 	}
+	if obs.AcceptanceEscalate {
+		// Distinct from the total no-progress alert: facts may be landing while
+		// no conclusion closes. This is a prompt, never a stop — the commander
+		// decides whether to keep probing, re-scope, or ask for a verification.
+		d.Notes = append(d.Notes, fmt.Sprintf(
+			"看门狗：连续 %d 个计入的决策轮没有新增验收证据（有效核验或意图完成），期间有活动与知识产出但不收敛。可考虑先对已有结论发起核验、收敛到可验收的粒度，或复核意图划分；这只是提示，不拦派发、不改意图状态。",
+			obs.AcceptanceRounds))
+	}
 }
 
 func (r *Runner) finish(d *Decision) {

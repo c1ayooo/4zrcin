@@ -18,6 +18,9 @@ type GuardrailInput struct {
 	LLMAPIKey  string `json:"llm_api_key"`
 	JEVBaseURL string `json:"jev_base_url"`
 	JEVAPIKey  string `json:"jev_api_key"`
+	// OnError is the judge-failure path: allow | review | block. Empty keeps the
+	// saved value (or the provider default). It is not an intent-admission gate.
+	OnError string `json:"on_error"`
 }
 
 var ErrGuardrailConfig = errors.New("守门策略配置无效")
@@ -61,6 +64,20 @@ func (s *Store) SaveGuardrail(in GuardrailInput, validate func([]byte) error) (b
 	}
 	changed := current != in.Provider
 	setScalar(guardrail, "provider", in.Provider)
+	if onError := strings.TrimSpace(in.OnError); onError != "" {
+		if !usesLLM {
+			return false, fmt.Errorf("%w：on_error 仅适用于 provider=llm 或 hybrid", ErrGuardrailConfig)
+		}
+		switch onError {
+		case "allow", "review", "block":
+		default:
+			return false, fmt.Errorf("%w：on_error 只允许 allow、review、block", ErrGuardrailConfig)
+		}
+		if scalar(mapGet(guardrail, "on_error")) != onError {
+			setScalar(guardrail, "on_error", onError)
+			changed = true
+		}
+	}
 	if usesLLM {
 		if llm := mapGet(guardrail, "llm"); llm != nil && llm.Kind != yaml.MappingNode {
 			return false, fmt.Errorf("%w：guardrail.llm 必须是映射", ErrGuardrailConfig)

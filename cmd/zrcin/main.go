@@ -96,6 +96,12 @@ func main() {
 		"指挥官单轮墙钟上限：超时按 canceled 截断，下一次唤醒重新决策（0 = 不限）")
 	extraSkills := flag.String("skills", "", "额外的 harness skills，逗号分隔（名字或 SKILL.md 路径）")
 	harnessConfig := flag.String("harness-config", "", "harness 用户配置（默认 ~/.cyber/cyber.yaml）；控制台「设置」直接读写它")
+	routerRelay := flag.String("router-relay", os.Getenv("ZRCIN_ROUTER_RELAY"),
+		"4zrouter 中继地址 host:port（或 scheme://[user:pass@]host:port）；Hub 经它把接入端口反向映射到中继，留空时只有控制面本机能作为 SSH 部署目标")
+	routerAuth := flag.String("router-auth", os.Getenv("ZRCIN_ROUTER_AUTH"),
+		"4zrouter 中继凭据 user:password（可选，按 URL userinfo 认证）")
+	routerBin := flag.String("router-bin", os.Getenv("ZRCIN_ROUTER_BIN"),
+		"4zrouter 可执行文件（默认 zrcin 同目录及 PATH）；配置 -router-relay 时必需")
 	showVersion := flag.Bool("version", false, "打印版本后退出")
 	flag.Parse()
 	// A bare `zrcin` must not start the server: a session shelling out to `$ZRCIN_BIN`
@@ -386,6 +392,24 @@ func main() {
 			log.Fatalf("本机宿主: %v", err)
 		}
 	}
+	// Executor machines dial the Hub, so a Hub behind NAT is reachable only
+	// through a relay: expose the host access port with 4zrouter's remote port
+	// forwarding and let join commands name the relay instead of loopback.
+	joinHost := ""
+	if strings.TrimSpace(*routerRelay) != "" {
+		if localHost == nil {
+			log.Fatalf("4zrouter 中继: 本机 Hub 未启动，无法发布接入端口")
+		}
+		routerPath := strings.TrimSpace(*routerBin)
+		if routerPath == "" {
+			routerPath = executor.ResolveBin("4zrouter")
+		}
+		joinHost, err = startRouterTunnel(ctx, routerPath, *routerRelay, *routerAuth, localHost.Endpoint(), log.Printf)
+		if err != nil {
+			log.Fatalf("4zrouter 中继: %v", err)
+		}
+		log.Printf("执行器接入地址 %s（4zrouter 中继 %s）", joinHost, *routerRelay)
+	}
 	// Session pointers from a previous endpoint are unusable — the next retry
 	// would resume a session the live host does not have ("会话属于 18767 不是
 	// 49850"). Sweep once here, before projects are attached, and again from
@@ -481,6 +505,9 @@ func main() {
 		IOA:            observer,
 		APIBase:        apiBase,
 		InstanceSecret: secret,
+		RouterRelay:    *routerRelay,
+		RouterJoinHost: joinHost,
+		NodeBin:        nodeBin,
 		SessionEnv:     sessionEnv,
 		Collab:         collab.NewRegistry(24 * time.Hour),
 		Timeout:        *timeout,

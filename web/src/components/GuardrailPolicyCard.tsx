@@ -205,6 +205,21 @@ function GuardrailConnection({ guardrail, onSaved }: {
         </select>
       </label>}
       {usesLLM && <>
+        <label className="grid gap-1 text-caption text-ink-2 sm:col-span-2">
+          裁判异常时（on_error）
+          <select
+            name="on_error"
+            defaultValue={guardrail.on_error ?? ''}
+            aria-label="裁判异常时"
+            className="h-9 rounded-md border border-hairline bg-surface-2 px-2 text-ink"
+          >
+            <option value="">默认（review）</option>
+            <option value="review">转人工复核</option>
+            <option value="block">直接拦截</option>
+            <option value="allow">自动放行（fail-open）</option>
+          </select>
+          <span className="text-meta text-ink-3">只决定裁判不可用、超时或输出不合法时的去向；不改变意图派发的准入规则。</span>
+        </label>
         <label className="grid gap-1 text-caption text-ink-2">LLM 裁判端点
           <Input name="llm_base_url" type="url" placeholder={guardrail.llm?.base_url || 'https://example.com/v1'} required={!guardrail.llm?.base_url} />
         </label>

@@ -100,7 +100,23 @@ func (s *Server) nodeBinding() ([]string, string) {
 	if s.Project != nil && s.Project.BindingConfigured() {
 		return s.Project.NodeBinding()
 	}
-	return []string{s.localNode()}, s.localNode()
+	local := s.localNode()
+	bound := make([]string, 0, 3)
+	if local != "" {
+		bound = append(bound, local)
+	}
+	// audit 是控制面本机的一次性进程：没有凭据要登记，也没有宿主可启动。项目
+	// 没显式绑定过时若还要逐个项目点「启用到项目」，配置好的 cyber-audit 实际
+	// 上不可用。默认允许它参与派发；派发默认节点仍是本机宿主，显式保存过绑定
+	// 的项目以保存的列表为准（可以把 audit 移出）。
+	if na, ok := s.Exec.(executor.NodeAware); ok {
+		for _, n := range na.Nodes() {
+			if n.Transport == "audit" && n.ID != local && !containsNode(bound, n.ID) {
+				bound = append(bound, n.ID)
+			}
+		}
+	}
+	return bound, local
 }
 
 func (s *Server) nodeViews() []nodeView {

@@ -11,9 +11,7 @@ import {
   CircleCheck,
   CircleDashed,
   Flag,
-  Inbox,
   Network,
-  Play,
   Plus,
   ScrollText,
   Send,
@@ -26,6 +24,7 @@ import {
   Badge,
   Button,
   Callout,
+  Checkbox,
   EmptyState,
   ListRow,
   Meter,
@@ -41,10 +40,9 @@ import { RetryIntentDialog } from '@/components/RetryIntentDialog'
 import { StopIntentButton } from '@/components/StopIntentButton'
 import { StopIntentDialog, type StopTarget } from '@/components/StopIntentDialog'
 import { api } from '@/lib/api'
-import { OperatorInboxCard } from '@/components/OperatorInboxCard'
-import { DashboardToolbar, FactCompositionChart, RunTrendChart } from '@/components/OverviewInsights'
+import { dispatchIntentBatch } from '@/lib/intent-dispatch'
+import { DashboardToolbar, InsightFocusBoard } from '@/components/OverviewInsights'
 import { TREND_WINDOWS, type TrendWindow } from '@/lib/overview-insights'
-import { usageBreakdownView } from '@/lib/usage-breakdown'
 import { PHASE_LABEL, deadlineLabel, isPhaseActive, phaseDetail, phaseOf } from '@/lib/decider'
 import {
   fmtInt,
@@ -65,10 +63,10 @@ import {
 } from '@/lib/format'
 import { usePoll } from '@/lib/hooks'
 import { useNow } from '@/lib/hooks'
-import type { AsyncState } from '@/lib/hooks'
+import { VulnCalendar } from '@/components/VulnCalendar'
 import { projectStatusSummary } from '@/lib/project-status'
 import { watchdogEvents } from '@/lib/watchdog-events'
-import type { BoardItem, BoardResponse, Goal, OperatorFrontierItem, OperatorInbox, ProjectInfo, Run } from '@/lib/types'
+import type { BoardItem, BoardResponse, Goal, OperatorFrontierItem, ProjectInfo, Run } from '@/lib/types'
 
 // A run quiet this long is worth surfacing on the dashboard. It is not the
 // guard's reap threshold (that is --idle-timeout, shown in the panel): this is
@@ -91,40 +89,22 @@ export function Overview({
   current,
   projects,
   board,
-  inbox,
   onRefresh,
   onNavigate,
   onOpenNode,
-  onLocateGuardrail,
-  onOpenIntent,
   onOpenRun,
-  onOpenAuthorization,
-  onOpenGoal,
   refreshGoalsSeq,
 }: {
   current: string
   projects: ProjectInfo[]
   board?: BoardResponse
-  /** The shell's inbox poll: the badge, this card and the access page share one
-   *  read. The page used to poll the same endpoint itself, so every period sent
-   *  two requests and the two numbers could disagree for a moment. */
-  inbox: AsyncState<OperatorInbox>
   onRefresh: () => void
   onNavigate?: (view: string) => void
   /** Cross-page link (docs/34 §4): select a graph node (`f:`/`s:`) on the graph
    *  page. Optional — without it the same rows stay plain text. */
   onOpenNode?: (graphNodeID: string) => void
-  /** Cross-page link: open the run that owns this approval and point its event
-   *  stream at the exact call. Optional — without it the row stays read-only. */
-  onLocateGuardrail?: (target: { callID: string; sessionID: string }) => void
-  /** Cross-page link: open one direction's own detail (`?view=runs&intent=`). */
-  onOpenIntent?: (intentID: string) => void
   /** Cross-page link: open one run's event stream (`?view=runs&run=`). */
   onOpenRun?: (runID: string) => void
-  /** Cross-page link: open one authorization request (`?view=access&id=`). */
-  onOpenAuthorization?: (requestID: string) => void
-  /** Cross-page link: open one goal's receipt (`?view=runs&goal=`). */
-  onOpenGoal?: (goalID: string) => void
   /** Bumped by the shell after "追加目标并继续" succeeds: the goals poll reloads
    *  immediately instead of waiting for its next period. */
   refreshGoalsSeq?: number
@@ -132,9 +112,8 @@ export function Overview({
   const goals = usePoll(api.goals, 15000)
   const runs = usePoll(api.runs, 10000)
   const nodes = usePoll(api.nodes, 30000)
-  // One quiet all-in total in the header. The per-bucket split is not needed to
-  // decide the next action; the run detail carries the usage of its own run.
-  const usage = usePoll(api.usageBreakdown, 15000)
+  // 漏洞日历是参考读取，低频刷新即可；只取本项目、按更新时间倒序的条目。
+  const vulns = usePoll(() => api.vulns({ project: current, limit: 5000 }), 60000)
 
   // The append-goal dialog lives in the project shell; when it succeeds the
   // overview's own goals poll must pick the new goal up right away.
@@ -149,8 +128,9 @@ export function Overview({
 
   const [newGoal, setNewGoal] = useState(false)
   const [editingGoal,setEditingGoal]=useState<Goal|null>(null)
-  // Reference material, not the foreground: closed unless the operator opens it.
-  const [diagnosticsOpen,setDiagnosticsOpen]=useSessionState('overview.diagnostics',false)
+  // 运行与投递诊断直接回答「这一轮会不会照我说的跑」，默认展开；操作员收起
+  // 后按路径记在会话里，刷新或切页回来仍是收起。
+  const [diagnosticsOpen,setDiagnosticsOpen]=useSessionState('overview.diagnostics',true)
   // The trend window survives page switches. A stored value outside the three
   // offered windows falls back to 30 — a remembered typo must not draw a chart
   // over an unasked range.
@@ -186,7 +166,7 @@ export function Overview({
     setStartNote('')
     try {
       await api.decide('operator')
-      setStartNote('已排队：指挥官会读 board 派发，去「图谱」或「运行」看进展。')
+      setStartNote('已排队：commander会读 board 派发，去「图谱」或「会话」看进展。')
     } catch (e) {
       setStartNote(e instanceof Error ? e.message : String(e))
     } finally {
@@ -194,18 +174,27 @@ export function Overview({
     }
   }
 
+  /** Explicit batch dispatch: each selected row goes through the same
+   *  single-intent admission as its own click. A refusal (capacity, paused,
+   *  stopped) is reported per row and never swallowed, so the operator can see
+   *  which direction actually started. */
+  async function dispatchIntents(ids: string[]) {
+    const result = await dispatchIntentBatch(ids, (id) => api.runIntent(id))
+    refreshAll()
+    return result
+  }
+
   function refreshAll() {
     goals.reload()
     runs.reload()
     nodes.reload()
-    usage.reload()
-    // The inbox is the shell's read now: onRefresh reloads it together with the
-    // board, so reloading it here as well would send two requests.
+    // The inbox is the shell's read: onRefresh reloads the shared board and
+    // inbox, so the page does not send its own copy.
     onRefresh()
   }
 
   const dataError = goals.error || runs.error || nodes.error
-  const scope = project?.scope?.trim() || '未指定——按操作员当前有效指令与项目授权口径执行，执行者不自行扩大目标'
+  const scope = project?.scope?.trim() || '未指定——按操作员当前有效指令与项目授权口径执行，executor不自行扩大目标'
 
   return (
     <Page
@@ -219,20 +208,6 @@ export function Overview({
         <>
           <span className="text-meta text-ink-3">
             快照 <span className="font-mono zrcin-nums">{board ? fmtTime(board.generated_at) : '—'}</span>
-          </span>
-          <MetaDot />
-          {/* The two map layouts, where the operator decides to open the map:
-              the tree is the working view, the force layout is kept for the one
-              thing a tree cannot show. No verdict depends on either. */}
-          <span
-            className="text-meta text-ink-3"
-            title="链路树是主视图：读一条依赖顺序用它。力导向保留只为看一眼整体形状、孤岛和离群点，节点一多就难读；砍掉它不丢任何结论，只丢这一眼。"
-          >
-            图谱 链路树为主
-          </span>
-          <MetaDot />
-          <span className="text-meta text-ink-3" title="项目全部模型调用合计（含裁判），模型上报">
-            Token 合计 <span className="font-mono zrcin-nums">{usageBreakdownView(usage.data).all.text}</span>
           </span>
         </>
       }
@@ -304,7 +279,6 @@ export function Overview({
         ) : fresh ? (
           <div className="min-h-0 flex-1">
             <Onboarding
-              project={project}
               scope={project?.scope ?? ''}
               bound={bound}
               defaultNode={defaultNode}
@@ -318,11 +292,6 @@ export function Overview({
           </div>
         ) : (
           <>
-            {/* The first screen answers, in this order: what the engagement is
-                doing (项目状态), what waits on the operator (待你处理), how far
-                the goals are (目标进度), and why work is not moving (阻塞原因).
-                Ledger totals that no action depends on live behind the panels
-                and the 诊断 expander instead of competing here. */}
             {/* The page's own control bar: every control reads the 40px token
                 override, and the strip shares the content column's edges. */}
             <DashboardToolbar
@@ -332,29 +301,26 @@ export function Overview({
               refreshing={runs.refreshing}
             />
 
+            {/* The content column opens with the vulnerability calendar: it is
+                the operator's at-a-glance read, so it sits above the status and
+                work panels instead of between the trend board and the goals. */}
+            <VulnCalendar vulns={vulns.data?.vulns ?? []} loading={vulns.loading} />
+
+            {/* The rest answers, in this order: what the engagement is doing
+                (项目状态), how far the goals are (目标进度), and why work is not
+                moving (阻塞原因). Ledger totals that no action depends on live
+                behind the panels and the 诊断 expander instead of competing
+                here. The operator inbox moved to 决策 → 待你处理. */}
             <ProjectStatusSection board={board} project={project} onNavigate={onNavigate} />
 
-            <PendingSection
-              inbox={inbox}
-              onNavigate={onNavigate}
-              onLocateGuardrail={onLocateGuardrail}
-              onOpenIntent={onOpenIntent}
-              onOpenRun={onOpenRun}
-              onOpenAuthorization={onOpenAuthorization}
-              onOpenGoal={onOpenGoal}
-            />
+            {/* Reference reads, after the work that needs a decision. The focus
+                board expands one chart in place; the other stays reachable as a
+                bottom strip without a route change. */}
+            <InsightFocusBoard runs={runList} windowDays={trendWindow} board={board} />
 
-            {/* Reference reads, after the work that needs a decision: 2:1 so the
-                trend owns the width and the composition stays a sidebar read.
-                Both share the same top and bottom edges with the row below. */}
-            <div className="grid shrink-0 items-stretch gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-              <RunTrendChart runs={runList} windowDays={trendWindow} />
-              <FactCompositionChart board={board} />
-            </div>
-
-            <div className="grid shrink-0 items-start gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-              {/* 目标进度 and 阻塞原因 pair up from 1024px so all four first-screen
-                  blocks fit one row; below that they stack in the same order. */}
+            <div className="grid shrink-0 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+              {/* 目标/阻塞与下发同处第一行，轨道拉伸让三张卡的底边对齐；最近事实
+                  是参考材料，整行铺在这行下方，不参与首屏的决策读。 */}
               <div className="grid min-w-0 gap-4 lg:grid-cols-2">
                 <GoalsPanel
                   goals={openGoals}
@@ -371,26 +337,25 @@ export function Overview({
                   onOpen={() => onNavigate?.('graph')}
                   onOpenNode={onOpenNode}
                   onStop={setStopTarget}
+                  onDispatch={dispatchIntents}
                   className="max-h-[28rem]"
                 />
               </div>
-              <div className="grid min-w-0 gap-4">
-                <Panel
-                  title={
-                    <span className="flex items-center gap-1.5">
-                      <Send className="h-3.5 w-3.5 text-ink-3" /> 下发
-                    </span>
-                  }
-                  bodyClassName="p-0"
-                >
-                  <ChatComposer paused={paused} runningExecutors={board.runs.running} onSent={refreshAll} />
-                </Panel>
-                <FactsDisclosure
-                  items={board.recent_facts ?? []}
-                  onOpen={() => onNavigate?.('graph')}
-                  onOpenNode={onOpenNode}
-                />
-              </div>
+              <Panel
+                title={
+                  <span className="flex items-center gap-1.5">
+                    <Send className="h-3.5 w-3.5 text-ink-3" /> 下发
+                  </span>
+                }
+                bodyClassName="p-0"
+              >
+                <ChatComposer paused={paused} runningExecutors={board.runs.running} onSent={refreshAll} />
+              </Panel>
+              <FactsDisclosure
+                items={board.recent_facts ?? []}
+                onOpen={() => onNavigate?.('graph')}
+                onOpenNode={onOpenNode}
+              />
             </div>
 
             {/* Reference material, not the console's foreground: what the next
@@ -400,14 +365,12 @@ export function Overview({
               <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden">
                 <ScrollText className="h-4 w-4 shrink-0 text-ink-3" />
                 <span className="zrcin-section-title">运行与投递诊断</span>
-                <span className="hidden text-meta text-ink-3 sm:inline">交接告警 · 模型 / 宿主 / 投递积压</span>
                 <ChevronDown className="ml-auto h-4 w-4 shrink-0 text-ink-3 transition-transform" />
               </summary>
               <div className="space-y-4 border-t border-hairline p-4">
                 <details className="zrcin-inset rounded-lg" data-testid="overview-brief">
                   <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-caption font-medium text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden [&[open]>svg]:rotate-180">
                     <ScrollText className="h-3.5 w-3.5 text-ink-3" aria-hidden="true" /> 项目简报
-                    <span className="ml-auto text-meta font-normal text-ink-3">当前口径，可动态补充</span>
                   </summary>
                   <p className="zrcin-break max-h-48 overflow-y-auto whitespace-pre-wrap px-3 pb-3 text-ui leading-relaxed text-ink-2">
                     {scope}
@@ -415,7 +378,7 @@ export function Overview({
                 </details>
                 <BriefingBar board={board} />
                 <div className="flex flex-wrap gap-3 text-caption text-ink-3">
-                  <span>指挥官上下文 {fmtPercent(decider?.context_percent)}</span>
+                  <span>commander上下文 {fmtPercent(decider?.context_percent)}</span>
                   <span>交接未回执 {decider?.handoff_missing ?? 0} 轮{decider?.handoff_released ? '（已释放压力）' : ''}</span>
                   <span>非交接轮无动作 {decider?.no_action_rounds ?? 0} 轮</span>
                   <span>已撤回 {board.facts.withdrawn ?? 0} · 笔记 {board.facts.notes ?? 0}</span>
@@ -433,9 +396,6 @@ export function Overview({
                           {w.warnings.length > 1 ? `（共 ${w.warnings.length} 条）` : ''}
                         </div>
                       ))}
-                      {board.handoff_warnings!.length > 3 && (
-                        <div className="text-meta text-ink-3">…更多见「运行」页每条 run 的告警列表</div>
-                      )}
                     </div>
                   </Callout>
                 )}
@@ -443,7 +403,7 @@ export function Overview({
                   <Callout tone="warning" icon={<CircleAlert className="h-4 w-4" />}>
                     <div className="space-y-1">
                       <div className="text-ui font-medium text-ink">
-                        最近 <span className="font-mono zrcin-nums">{board.ingest_pending!.length}</span> 个 run 已结束但交接入账未完成（修复不重跑执行者）
+                        最近 <span className="font-mono zrcin-nums">{board.ingest_pending!.length}</span> 个 run 已结束但交接入账未完成（修复不重跑executor）
                       </div>
                       {board.ingest_pending!.slice(0, 3).map((w) => (
                         <div key={w.run} className="zrcin-break text-meta leading-relaxed text-ink-2">
@@ -456,9 +416,6 @@ export function Overview({
                               : ''}
                         </div>
                       ))}
-                      {board.ingest_pending!.length > 3 && (
-                        <div className="text-meta text-ink-3">…更多见「运行」页每条 run 的交接入账状态</div>
-                      )}
                     </div>
                   </Callout>
                 )}
@@ -507,10 +464,6 @@ export function Overview({
 }
 
 // ---- header + metric primitives -------------------------------------------
-
-function MetaDot() {
-  return <span aria-hidden="true" className="text-meta text-ink-3/40">·</span>
-}
 
 /**
  * The live phase, in the header's one fixed status slot.
@@ -578,7 +531,6 @@ function KeyMetrics({
           icon={<CircleDashed aria-hidden="true" className="size-3.5" />}
           value={<MetricCount value={pending} />}
           tone={pending > 0 ? 'default' : 'muted'}
-          hint={pending > 0 ? '指挥官将派发' : '没有排队意图'}
         />
         <StatTile
           size="lg"
@@ -586,7 +538,7 @@ function KeyMetrics({
           icon={<Target aria-hidden="true" className="size-3.5" />}
           value={<MetricCount value={blocked} />}
           tone={blocked > 0 ? 'default' : 'muted'}
-          hint={blocked > 0 ? '详见阻塞原因' : '当前列表无阻塞'}
+          hint={blocked > 0 ? '详见阻塞原因' : undefined}
         />
         <StatTile
           size="lg"
@@ -598,7 +550,6 @@ function KeyMetrics({
             </>
           }
           tone={board.runs.running > 0 ? 'primary' : 'muted'}
-          hint="当前 / 上限"
         />
       </div>
       {/* The commander's full panel moved to 决策; this line is enough to
@@ -653,7 +604,7 @@ function ProjectStatusSection({
             type="button"
             onClick={() => onNavigate?.('runs')}
             className="inline-flex shrink-0 items-center gap-1 rounded-full border border-destructive/30 bg-destructive/10 px-2 py-0.5 text-meta font-medium text-destructive transition-colors hover:bg-destructive/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-            title="去运行页查看失败的 run"
+            title="去会话页查看失败的 run"
             data-testid="overview-failed-runs"
           >
             <CircleAlert className="h-3 w-3" aria-hidden="true" />
@@ -692,89 +643,6 @@ function ProjectStatusSection({
   )
 }
 
-/** Tool approval is one inbox category, and its unknown states must not read as
- *  "zero pending": 尚未查询 is not 没有待审批, and 不可用 is a configuration
- *  state rather than an error. The label comes from the summary category, the
- *  single read the badge and the detail list also use. */
-function guardrailNote(inbox: OperatorInbox): string {
-  const category = inbox.summary?.categories.find((entry) => entry.kind === 'guardrail')
-  if (!category) return '工具审批：本次读取未返回状态'
-  switch (category.state) {
-    case 'never_checked':
-      return '工具审批：尚未查询'
-    case 'unavailable':
-      return `工具审批：不可用${category.reason ? `（${category.reason}）` : ''}`
-    case 'ok':
-      return `工具审批：${category.count} 项待审批`
-    default:
-      return '工具审批：没有待审批'
-  }
-}
-
-/**
- * 「待你处理」 as its own block, in one of four honest states: rows to handle,
- * nothing to handle, not readable, or not read yet. An inbox that fails must not
- * disappear — a vanished block reads as "no work", which is the one wrong
- * conclusion an operator could draw from it.
- */
-function PendingSection({
-  inbox,
-  onNavigate,
-  onLocateGuardrail,
-  onOpenIntent,
-  onOpenRun,
-  onOpenAuthorization,
-  onOpenGoal,
-}: {
-  inbox: AsyncState<OperatorInbox>
-  onNavigate?: (view: string) => void
-  onLocateGuardrail?: (target: { callID: string; sessionID: string }) => void
-  onOpenIntent?: (intentID: string) => void
-  onOpenRun?: (runID: string) => void
-  onOpenAuthorization?: (requestID: string) => void
-  onOpenGoal?: (goalID: string) => void
-}) {
-  const data = inbox.data
-  // The card's own row count and the badge's number come from the same read:
-  // `summary.total` when the backend sent one, otherwise the legacy `total`.
-  const actionable = (data?.summary?.total ?? data?.total ?? 0) > 0 || Boolean(data?.guardrail)
-  return (
-    <section aria-label="待你处理" data-testid="overview-pending" className="flex shrink-0 flex-col gap-2">
-      {inbox.error && (
-        <Callout tone="warning" icon={<CircleAlert className="h-4 w-4" />}>
-          <span className="text-caption leading-relaxed" data-testid="overview-pending-error">
-            待办读取失败：<span className="zrcin-break">{inbox.error}</span>
-            {data ? '；下面是上次读到的结果，可能已经过期。' : '；还没有成功读到过待办，这不等于没有待办。'}
-          </span>
-        </Callout>
-      )}
-      {data && actionable && (
-        <OperatorInboxCard
-          inbox={data}
-          onNavigate={(view) => onNavigate?.(view)}
-          onChanged={inbox.reload}
-          onLocateGuardrail={onLocateGuardrail}
-          onOpenIntent={onOpenIntent}
-          onOpenRun={onOpenRun}
-          onOpenAuthorization={onOpenAuthorization}
-          onOpenGoal={onOpenGoal}
-        />
-      )}
-      {data && !actionable && !inbox.error && (
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-hairline bg-surface-2/30 px-4 py-2.5">
-          <Inbox className="h-4 w-4 shrink-0 text-ink-3" aria-hidden="true" />
-          <span className="text-caption font-medium text-ink-2">待你处理</span>
-          <span className="text-caption text-ink-3">
-            没有待办：授权请求、交接、失效的验收回执和运行告警都是空的。
-          </span>
-          <span className="ml-auto text-meta text-ink-3">{guardrailNote(data)}</span>
-        </div>
-      )}
-      {!data && inbox.loading && <SkeletonCard />}
-    </section>
-  )
-}
-
 // ---- role panels ---------------------------------------------------------
 
 /** A panel-header title: 13px/600 (via .zrcin-section-title), quiet glyph. */
@@ -788,7 +656,7 @@ function PanelTitle({ icon: Icon, children, glyphClass }: { icon: typeof Bot; ch
 }
 
 /**
- * 指挥官 in one line: phase, what it is doing now, rounds, last error. The full
+ * commander in one line: phase, what it is doing now, rounds, last error. The full
  * detail (attention queue, last actions, notes, recent decisions, state.md) is
  * one click away on 决策/记忆 and is not what the overview is for.
  */
@@ -809,10 +677,10 @@ function CommanderStrip({ board, onNavigate }: { board: BoardResponse; onNavigat
     <div
       className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-hairline px-4 py-2.5"
       role="group"
-      aria-label="指挥官状态"
+      aria-label="commander状态"
     >
       <span className={cn('h-1.5 w-1.5 shrink-0 rounded-full', dot)} aria-hidden="true" />
-      <span className="shrink-0 text-caption font-medium text-ink">指挥官</span>
+      <span className="shrink-0 text-caption font-medium text-ink">commander</span>
       <span className="shrink-0 text-meta text-ink-3">{PHASE_LABEL[phase] ?? phase}</span>
       {!dec?.enabled ? (
         <span className="min-w-0 flex-1 truncate text-caption text-ink-2">
@@ -824,7 +692,7 @@ function CommanderStrip({ board, onNavigate }: { board: BoardResponse; onNavigat
       {deadline && (
         <span
           className={cn('shrink-0 text-meta zrcin-nums', deadline.overdue ? 'text-warning' : 'text-ink-3')}
-          title={dec?.deadline?.note ? `指挥官自设截止时间，备注：${dec.deadline.note}` : '指挥官自设截止时间'}
+          title={dec?.deadline?.note ? `commander自设截止时间，备注：${dec.deadline.note}` : 'commander自设截止时间'}
           data-testid="overview-commander-deadline"
         >
           {deadline.text}
@@ -871,7 +739,7 @@ function ExecutorPanel({
 
   return (
     <Panel
-      title={<PanelTitle icon={Terminal}>执行者</PanelTitle>}
+      title={<PanelTitle icon={Terminal}>executor</PanelTitle>}
       extra={
         <div className="flex items-center gap-1.5">
           <Badge size="sm" variant={running.length > 0 ? 'primary' : 'muted'}>
@@ -1005,7 +873,7 @@ function ExecutorPanel({
             </Badge>
           ))
         )}
-        <Button size="xs" variant="ghost" className="ml-auto" onClick={() => onNavigate?.('nodes')}>
+        <Button size="xs" variant="ghost" className="ml-auto" onClick={() => onNavigate?.('runtime')}>
           <Server className="h-3.5 w-3.5" /> 管理
         </Button>
       </div>
@@ -1222,7 +1090,7 @@ function GuardPanel({
       )}
 
       <p className="mt-3 text-meta leading-relaxed text-ink-3">
-        心跳/唤醒让指挥官持续跑（只有唤醒才调模型）；运行守卫超时后自动重派该意图，最多 3 次；巡检本身不调模型。
+        心跳/唤醒让commander持续跑（只有唤醒才调模型）；运行守卫超时后自动重派该意图，最多 3 次；巡检本身不调模型。
       </p>
       <div className="mt-2">
         <Button size="xs" variant="ghost" onClick={() => onNavigate?.('runs')}>
@@ -1399,7 +1267,7 @@ function GoalsPanel({
                     variant="soft"
                     className="shrink-0"
                     disabled={!paused}
-                    title={paused ? '让指挥官核对已有事实与证据并整理收口；项目保持暂停' : '先暂停项目，再让指挥官收口'}
+                    title={paused ? '让commander核对已有事实与证据并整理收口；项目保持暂停' : '先暂停项目，再让commander收口'}
                     onClick={() => onPick(g)}
                   >
                     收口
@@ -1420,6 +1288,7 @@ function FrontierPanel({
   onOpen,
   onOpenNode,
   onStop,
+  onDispatch,
   className,
   style,
 }: {
@@ -1433,15 +1302,44 @@ function FrontierPanel({
   onOpenNode?: (graphNodeID: string) => void
   /** Unified stop/park with mandatory reason. */
   onStop?: (target: StopTarget) => void
+  /** Explicit dispatch of selected ready directions. Each one goes through the
+   *  same admission check as a single dispatch; the result names the refusals. */
+  onDispatch?: (ids: string[]) => Promise<{ started: number; refused: string[] }>
   className?: string
   style?: React.CSSProperties
 }) {
-  // The server keeps parked directions out of the working frontier view.
+  // The server keeps parked directions out of the working frontier view and
+  // returns it in heat order (docs/07 §3.2). Do not re-sort here: a second
+  // ordering would hide the signal the heat exists to show.
   const activeItems = items
   const blocked = activeItems.filter((f) => !f.ready).length
-  // Blocked first: the question this panel answers is "why is work not moving",
-  // so the rows that carry a reason come before the ones that are ready to run.
-  const ordered = activeItems.toSorted((a, b) => Number(a.ready) - Number(b.ready))
+  const ordered = activeItems
+  // Selection is an operator choice, not board state: an id that stopped being
+  // ready (a run started, someone stopped it) drops out instead of being
+  // dispatched from a stale row.
+  const [selected, setSelected] = useState<string[]>([])
+  const [dispatching, setDispatching] = useState(false)
+  const [dispatchNote, setDispatchNote] = useState('')
+  const activeSelected = selected.filter((id) => ordered.some((f) => f.id === id && f.ready))
+  const toggle = (id: string, on: boolean) =>
+    setSelected((cur) => (on ? [...cur.filter((x) => x !== id), id] : cur.filter((x) => x !== id)))
+
+  async function dispatchSelected() {
+    if (!onDispatch || activeSelected.length === 0) return
+    setDispatching(true)
+    setDispatchNote('')
+    try {
+      const result = await onDispatch(activeSelected)
+      setDispatchNote(
+        result.refused.length === 0
+          ? `已派发 ${result.started} 条；每条都走同一套并发与暂停检查。`
+          : `已派发 ${result.started} 条，${result.refused.length} 条未起：${result.refused.join('；')}`,
+      )
+      setSelected([])
+    } finally {
+      setDispatching(false)
+    }
+  }
   return (
     <Panel
       title={
@@ -1460,14 +1358,32 @@ function FrontierPanel({
         </span>
       }
       extra={
-        <Button size="xs" variant="ghost" onClick={onOpen}>
-          图谱
-        </Button>
+        <div className="flex items-center gap-1">
+          {onDispatch && activeSelected.length > 0 && (
+            <Button
+              size="xs"
+              variant="soft"
+              disabled={dispatching}
+              title="按顺序显式派发勾选的意图；撞上限的原样退回并说明是哪条"
+              onClick={dispatchSelected}
+            >
+              {dispatching ? '派发中…' : `派发所选 ${activeSelected.length}`}
+            </Button>
+          )}
+          <Button size="xs" variant="ghost" onClick={onOpen}>
+            图谱
+          </Button>
+        </div>
       }
       className={'flex min-h-0 flex-col ' + (className ?? '')}
       style={style}
       bodyClassName="min-h-0 flex-1 overflow-y-auto p-0"
     >
+      {dispatchNote && (
+        <div className="border-b border-hairline px-3 py-2 text-meta leading-relaxed text-ink-3" data-testid="overview-dispatch-note">
+          {dispatchNote}
+        </div>
+      )}
       {waiting.length > 0 && (
         <div className="border-b border-hairline px-3 py-2.5" data-testid="overview-waiting-intents">
           <div className="zrcin-eyebrow">等待中（不是卡住：已让出槽位）</div>
@@ -1597,6 +1513,15 @@ function FrontierPanel({
                 key={f.id}
                 className="flex items-start gap-1 transition-colors hover:bg-surface-2 focus-within:bg-surface-2"
               >
+                {onDispatch && f.ready && (
+                  <div className="pl-2.5 pt-3">
+                    <Checkbox
+                      checked={activeSelected.includes(f.id)}
+                      onCheckedChange={(on) => toggle(f.id, on)}
+                      aria-label={`选择「${f.title}」以便批量派发`}
+                    />
+                  </div>
+                )}
                 <div className="min-w-0 flex-1">
                   {onOpenNode ? (
                     <ListRow
@@ -1633,8 +1558,9 @@ function FrontierPanel({
 
 /**
  * Recent facts behind one disclosure: the rows are unchanged (kind, id,
- * evidence count, status, graph link), only their default visibility is. A fact
- * list is reference material; it must not take a column of the first screen.
+ * evidence count, status, graph link), only their default visibility is. 默认
+ * 展开——最近事实是核对现场的第一手证据；操作员收起后按路径记住，列表超过
+ * 320px 由自身滚动，不把整页撑长。
  */
 function FactsDisclosure({
   items,
@@ -1646,8 +1572,11 @@ function FactsDisclosure({
   /** Cross-page link: a recent fact opens as its graph node (`f:<id>`). */
   onOpenNode?: (graphNodeID: string) => void
 }) {
+  const [open, setOpen] = useSessionState('overview.facts', true)
   return (
     <details
+      open={open}
+      onToggle={(e) => setOpen(e.currentTarget.open)}
       className="zrcin-panel col-span-full shrink-0 rounded-xl [&[open]>summary>svg]:rotate-180"
       data-testid="overview-facts"
     >
@@ -1772,7 +1701,7 @@ function BriefingBar({ board }: { board: BoardResponse }) {
   ].filter(Boolean)
 
   const verdict = !dec?.enabled
-    ? '指挥官未启用：摘要只作观测'
+    ? 'commander未启用：摘要只作观测'
     : !last
       ? '还没有决策轮'
       : same
@@ -1858,7 +1787,6 @@ function BriefGroup({
 // ---- onboarding -----------------------------------------------------------
 
 function Onboarding({
-  project,
   scope,
   bound,
   defaultNode,
@@ -1869,7 +1797,6 @@ function Onboarding({
   onNewGoal,
   onNavigate,
 }: {
-  project?: ProjectInfo
   scope: string
   bound: { id: string; transport?: string }[]
   defaultNode: string
@@ -1881,7 +1808,7 @@ function Onboarding({
   onNavigate?: (view: string) => void
 }) {
   return (
-    <Panel title="从这里开始" extra={<span className="text-meta text-ink-3">三步进入作战状态</span>}>
+    <Panel title="从这里开始">
       <div className="grid gap-6 md:grid-cols-3">
         <div className="min-w-0 space-y-2.5">
           <div className="flex items-center gap-2 text-ui font-semibold text-ink">
@@ -1889,7 +1816,7 @@ function Onboarding({
             写项目简报
           </div>
           <p className="text-caption leading-relaxed text-ink-2">
-            目标与起点、已知资产、时间窗口与禁止动作。简报和内置约束会原样进入每次派发和决策：测试中新增或移除的资产，直接用「会话」页补充，不必回来改这里。
+            简报与约束原样进入每次派发与决策。
           </p>
           <div className="zrcin-inset zrcin-break rounded-lg px-2.5 py-2 font-mono text-meta leading-relaxed text-ink-3">
             {scope || '未指定'}
@@ -1903,9 +1830,6 @@ function Onboarding({
             <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary/12 font-mono text-meta zrcin-nums text-primary">2</span>
             目标（可先不定）
           </div>
-          <p className="text-caption leading-relaxed text-ink-2">
-            可以先不写目标：开跑后指挥官会按项目简报推进；目标由你在新建项目或「新建目标」里定义（起点 + 终点），达成必须挂真实证据。
-          </p>
           <Button size="xs" variant="outline" onClick={onNewGoal}>
             <Flag className="h-3.5 w-3.5" /> 新建目标
           </Button>
@@ -1913,11 +1837,8 @@ function Onboarding({
         <div className="min-w-0 space-y-2.5">
           <div className="flex items-center gap-2 text-ui font-semibold text-ink">
             <span className="flex h-5 w-5 items-center justify-center rounded-full bg-primary/12 font-mono text-meta zrcin-nums text-primary">3</span>
-            执行节点
+            执行器
           </div>
-          <p className="text-caption leading-relaxed text-ink-2">
-            默认使用本机 scan；可在「执行」页启用同一个 Hub 的其他 scan，设置项目默认节点或派发时指定节点。
-          </p>
           <div className="flex flex-wrap gap-1">
             {bound.length ? (
               bound.map((n) => (
@@ -1927,17 +1848,15 @@ function Onboarding({
                 </Badge>
               ))
             ) : (
-              <Badge variant="warning">还没有启用执行节点</Badge>
+              <Badge variant="warning">还没有启用执行器</Badge>
             )}
           </div>
-          <Button size="xs" variant="ghost" onClick={() => onNavigate?.('nodes')}>
+          <Button size="xs" variant="ghost" onClick={() => onNavigate?.('runtime')}>
             查看执行宿主
           </Button>
         </div>
       </div>
-      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-hairline pt-4 text-caption text-ink-2">
-        <Play className="h-3.5 w-3.5 text-ink-3" />
-        写清项目简报（起点）、启用执行节点就能开跑；终点由你在新建项目或「新建目标」里定义。
+      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-hairline pt-4">
         <Button
           size="sm"
           className="ml-auto"
@@ -1947,7 +1866,7 @@ function Onboarding({
           loadingLabel="已排队…"
           title={
             !canStart
-              ? '还没有启用执行节点：先到「执行」页检查节点状态'
+              ? '还没有启用执行器：先到「执行环境」检查执行器状态'
               : deciderPaused
                 ? '项目已暂停：先点顶部「继续项目」'
                 : undefined
@@ -1955,9 +1874,6 @@ function Onboarding({
         >
           开始运行
         </Button>
-      </div>
-      <div className="mt-2 text-meta text-ink-3">
-        项目：{project?.name ?? '—'} · ID <span className="zrcin-break font-mono">{project?.id ?? '—'}</span>
       </div>
     </Panel>
   )

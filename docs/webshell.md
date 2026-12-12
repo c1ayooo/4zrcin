@@ -36,7 +36,7 @@
 | POST | `/api/shells` | 登记，201。不给凭据 = 生成新 v2 壳（响应带部署文件，**只显示这一次**，复制后手工投放；台账只存它的 SHA-256）；给 `key` / `carrier` / `password` = 接入已有壳（legacy 协议只用于接入，不新造）。缺省：类型 `php`、协议 `v2`、名称 `shell.<类型>`、`target` 取 URL |
 | PUT | `/api/shells/{id}` | 改名称、节点、`target`、备注（身份字段 url/type/protocol 不可改） |
 | DELETE | `/api/shells/{id}` | 只删台账行，不动目标文件 |
-| POST | `/api/shells/{id}/op` | 在执行节点上跑一个操作 |
+| POST | `/api/shells/{id}/op` | 在执行器上跑一个操作 |
 
 **参与者面**（`/agent/<项目>/api/…`，会话以每回合身份调用）：`GET /api/shells`（列表）、`GET /api/shells/{id}/credential`（连接材料）、`POST /api/shells`（登记，来源记 `model`，`run_id` 取自身份）、`POST /api/shells/{id}/outcome`（模型工具自己执行了操作后回写观察；服务端用与操作员路径**同一套**判定更新状态）。
 
@@ -46,13 +46,13 @@
 
 动作日志只记登记（`shell_register`）与删除台账行（`shell_forget`），操作本身不记。
 
-错误语义：404 壳不存在，400 参数非法、节点不存在或没有可用执行节点，409 地址重复或凭据无法解封，503 本实例没有封存器或节点指令通道，502 操作没能送到执行路径；操作到达执行路径并返回结果（包括壳自己报错）一律 200，响应带 `result`、`shell` 与 `error`。
+错误语义：404 壳不存在，400 参数非法、执行器不存在或没有可用执行器，409 地址重复或凭据无法解封，503 本实例没有封存器或执行器指令通道，502 操作没能送到执行路径；操作到达执行路径并返回结果（包括壳自己报错）一律 200，响应带 `result`、`shell` 与 `error`。
 
 ## 执行：命令通道
 
-`POST /api/shells/{id}/op` 的执行节点按顺序取：请求里的 `node_id` → 壳绑定的节点 → 本机（默认执行点）。当前实现覆盖**本机与直连 AOP 节点**：
+`POST /api/shells/{id}/op` 的执行器按顺序取：请求里的 `node_id` → 壳绑定的执行器 → 本机（默认执行点）。当前实现覆盖**本机与直连 AOP 执行器**：
 
-- 控制台把操作写成 case 目录里的一次性票据（`<case>/.shells/<请求id>.json`，0600），在该节点宿主的控制会话上发 `!"${ZRCIN_BIN:-<zrcin>}" shell run --task …`。执行端是 `cmd/zrcin/shell_cli.go`：它是控制会话里起的一个 zrcin 子进程，读票、**先删票再执行**、stdout 输出一条回执 JSON；`maybeShellCLI` 在服务端 flag 之前接管。
+- 控制台把操作写成 case 目录里的一次性票据（`<case>/.shells/<请求id>.json`，0600），在该执行器宿主的控制会话上发 `!"${ZRCIN_BIN:-<zrcin>}" shell run --task …`。执行端是 `cmd/zrcin/shell_cli.go`：它是控制会话里起的一个 zrcin 子进程，读票、**先删票再执行**、stdout 输出一条回执 JSON；`maybeShellCLI` 在服务端 flag 之前接管。
 - 控制会话标记（endpoint、session、cursor）按节点存放在 case 目录（`.shells/control-session-<节点>.json`，0600），跨重启复用；失效重开一次，命令失败即最终失败（操作可能已执行，不自动重试）。本机的 shell 操作串行执行，控制会话一次只跑一条命令。
 - 前提是与控制台共享项目目录、且节点能解析到 zrcin 可执行文件。
 - 等待上限 `shelltask.Wait`（75 秒）；超时后操作可能仍在目标上继续。

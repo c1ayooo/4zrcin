@@ -229,6 +229,14 @@ func (c *Client) SendEventReplyAttributed(ctx context.Context, sessionID, text s
 type SendTarget struct {
 	SessionID string
 	TaskID    string
+	// Saved marks a sentinel address: no session can receive it. The record's
+	// observation edge then names the control-plane node (the sender) instead of
+	// the participant's node, because that edge is also harness delivery scope —
+	// a session on the participant's node would otherwise read the record,
+	// find no route for the sentinel name, and report a failed delivery for mail
+	// that was never meant to be delivered. The projection reads space history
+	// regardless of the edge, so the record is still visible and still injected.
+	Saved bool
 }
 
 // Outgoing is the protocol identity and non-protocol attribution of one
@@ -366,11 +374,15 @@ func (c *Client) send(ctx context.Context, target SendTarget, meta map[string]an
 	}
 
 	for attempt := 0; attempt < 2; attempt++ {
-		spaceID, sender, target, err := c.ids(ctx)
+		spaceID, sender, deliveryNode, err := c.ids(ctx)
 		if err != nil {
 			return "", err
 		}
-		edge := &refs{Nodes: []string{target}}
+		observed := deliveryNode
+		if target.Saved {
+			observed = sender
+		}
+		edge := &refs{Nodes: []string{observed}}
 		if replyTo = strings.TrimSpace(replyTo); replyTo != "" {
 			edge.Messages = []string{replyTo}
 		}

@@ -8,5 +8,5 @@ export function browserOccupancyLabel(entry: AccessEntry): string {
   if (!entry.lease) return '空闲'
   if (entry.lease.busy) return '操作进行中'
   if (entry.lease.state === 'recovery') return '待确认恢复'
-  return entry.lease.owner === 'operator' ? '操作员占用' : '执行者占用'
+  return entry.lease.owner === 'operator' ? '操作员占用' : 'executor占用'
 }

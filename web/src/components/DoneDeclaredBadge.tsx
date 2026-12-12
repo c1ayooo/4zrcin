@@ -1,6 +1,6 @@
 import { Badge } from '@cyber/ui'
 
-import { doneDeclaredByLabel, doneDeclaredDetail, doneReceiptStaleLabel } from '@/lib/settle'
+import { doneDeclaredByLabel, doneDeclaredDetail, doneReceiptGrade, doneReceiptMarker } from '@/lib/settle'
 import type { Intent } from '@/lib/types'
 
 type DeclaredDone = Pick<
@@ -14,14 +14,16 @@ type DeclaredDone = Pick<
   | 'done_fact_claims'
   | 'done_receipt_stale'
   | 'done_receipt_changed'
+  | 'done_receipt_partial'
 >
 
 /**
  * The provenance chip for a declared completion. It sits beside 完成 instead of
  * replacing it: the status is still `done`, but who decided it is the part a
  * reader must not guess. Hover names the note and the cited facts/runs, with the
- * claim version each had at settlement. A later correction turns the chip into a
- * stale marker instead of rewriting the receipt.
+ * claim version each had at settlement. A later correction or a loss of the
+ * material behind a cited claim turns the chip into a warning marker instead of
+ * rewriting the receipt.
  *
  * The chip belongs to the completed turn only: a retried or continued direction
  * is pending again, and an older declared completion must not ride
@@ -30,17 +32,17 @@ type DeclaredDone = Pick<
 export function DoneDeclaredBadge({ intent, className }: { intent?: DeclaredDone | null; className?: string }) {
   if (!intent?.done_declared_by || (intent.status && intent.status !== 'done')) return null
   const label = doneDeclaredByLabel(intent.done_declared_by)
-  const stale = doneReceiptStaleLabel(intent)
+  const marker = doneReceiptMarker(intent)
   const detail = doneDeclaredDetail(intent)
   return (
     <Badge
       size="sm"
-      variant={intent.done_receipt_stale ? 'warning' : 'outline'}
+      variant={doneReceiptGrade(intent) === 'intact' ? 'outline' : 'warning'}
       className={className}
       title={detail || label}
     >
       {label}
-      {stale ? ` · ${stale}` : ''}
+      {marker ? ` · ${marker}` : ''}
     </Badge>
   )
 }

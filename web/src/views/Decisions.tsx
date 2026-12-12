@@ -31,7 +31,7 @@ export function Decisions({ board }: { board?: BoardResponse }) {
     >
       {!d?.enabled && (
         <Callout tone="warning" className="mb-4">
-          指挥官未启用：设置 CYBER_BASE_URL / CYBER_API_KEY / CYBER_MODEL 后重启，或加 --no-decider 明确只做项目图谱。
+          commander未启用：设置 CYBER_BASE_URL / CYBER_API_KEY / CYBER_MODEL 后重启，或加 --no-decider 明确只做项目图谱。
         </Callout>
       )}
 
@@ -51,7 +51,6 @@ export function Decisions({ board }: { board?: BoardResponse }) {
       {!firstLoad && !list.error && rows.length === 0 && (
         <EmptyState
           title="还没有决策记录"
-          description="没配置模型时为空。"
           action={<Button size="sm" variant="outline" onClick={() => list.reload()}>刷新</Button>}
         />
       )}
@@ -163,7 +162,7 @@ export function Decisions({ board }: { board?: BoardResponse }) {
       {/* A fresh project has an enabled decider but no decisions yet: keep its
           live counters visible instead of hiding them with the empty list. */}
       {!firstLoad && !list.error && rows.length === 0 && d && d.enabled && (
-        <Panel title="指挥官状态" bodyClassName="p-0">
+        <Panel title="commander状态" bodyClassName="p-0">
           <DeciderStatusLine d={d} />
         </Panel>
       )}

@@ -87,6 +87,62 @@ func TestProgressResetsStallCounter(t *testing.T) {
 	}
 }
 
+// Acceptance drought is tracked apart from total no-progress: facts landing
+// keeps the overall episode alive but adds no acceptance evidence, so the
+// "busy but not converging" counter keeps climbing and escalates once. A closed
+// intent (real acceptance evidence) resets it. This is why the two counters
+// cannot be collapsed into one.
+func TestAcceptanceDroughtTracksSeparatelyFromProgress(t *testing.T) {
+	st := openProgressStore(t, filepath.Join(t.TempDir(), "ledger.json"))
+	defer st.Close()
+
+	// Round 1: a fact lands. Overall progress, but no acceptance evidence.
+	if _, err := st.AddFact(model.Fact{Title: "只有知识"}); err != nil {
+		t.Fatal(err)
+	}
+	obs, err := st.ObserveDecisionRound(2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if obs.NewAcceptance != 0 || obs.AcceptanceRounds != 1 || obs.AcceptanceEscalate {
+		t.Fatalf("fact-only round = %+v, want acceptance drought 1", obs)
+	}
+	// Round 2: another fact, still no acceptance -> escalate once.
+	if _, err := st.AddFact(model.Fact{Title: "还是知识"}); err != nil {
+		t.Fatal(err)
+	}
+	obs, err = st.ObserveDecisionRound(2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if obs.AcceptanceRounds != 2 || !obs.AcceptanceEscalate {
+		t.Fatalf("second fact-only round = %+v, want drought 2 + one alert", obs)
+	}
+	// Round 3: still no acceptance -> no second alert in this episode.
+	obs, err = st.ObserveDecisionRound(2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if obs.AcceptanceRounds != 3 || obs.AcceptanceEscalate {
+		t.Fatalf("third fact-only round = %+v, want drought 3 and no repeat alert", obs)
+	}
+	// A closed intent is acceptance evidence: reset the drought.
+	in, err := st.CreateIntent(model.Intent{Title: "收口"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := st.UpdateIntent(in.ID, func(i *model.Intent) { i.Status = model.StatusDone }); err != nil {
+		t.Fatal(err)
+	}
+	obs, err = st.ObserveDecisionRound(2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if obs.AcceptanceRounds != 0 || obs.NewAcceptance == 0 {
+		t.Fatalf("closed intent = %+v, want acceptance reset and counted", obs)
+	}
+}
+
 // A closed direction is progress too. Only the status transition counts: a
 // later edit of an already-settled direction must not fake a second round.
 func TestClosedIntentCountsAsProgress(t *testing.T) {

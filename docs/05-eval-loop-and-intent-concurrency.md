@@ -97,7 +97,7 @@ history 回灌有测试：`TestRunWithEvalRunsWhileEvaluatorAsksToContinue` 断�
 - **并发上限在派发时读取，实例默认值可在线调整。** `maxRunsLimit`（`internal/api/api.go:1774`）每次调用现读，顺序是项目 manifest 的 `max_runs`、实例默认值、启动参数。实例默认值与 `max_workers` 存在 `settings.Runtime` 的 `max_runs`/`max_workers`（指针，nil 继承启动参数，0 = 不限），经 `/api/runtime-settings` 的 PUT 落盘后即时生效：hub 把它们包成 `Server` 的 `InstanceMaxRuns`/`InstanceMaxWorkers` 回调（`cmd/zrcin/hub.go:605`），派发时读，不需要重启。设置页「意图并发」面板两项留空表示继承。
 - **并发余量进轮次提示词。** hub 把 `Lifecycle.ProjectCapacity` 接到 runner 的 `Capacity` 回调（`cmd/zrcin/hub.go:876`），每轮读一次（`internal/decider/runner.go:1539`）；`CommanderRoundPrompt` 的「本轮」段末尾输出 `并发：上限 X，在跑 Y，空闲 Z`（`internal/decider/decider.go:206`）。上限 0 写「不限」，回调没接时不出这一行。数字是现场事实，不新增派满规则。
 - **调度是一个项目一个指挥官会话，一轮做一次决定。** 唤醒合并去抖，静默 3 秒，最长 15 秒（`internal/decider/runner.go:1294`）。心跳 5 分钟（`internal/decider/runner.go:224`），只在有未读变化，或运行中的意图出现新的失败、静默时才起轮（`:1181` 是 `heartbeatWorthwhile` 的判断）。
-- **普通的 pending 意图没有自动派发。** `pump()`（`internal/api/collab.go:134`）自动恢复被暂停或重启中断的、等待条件已满足的，以及操作员确认过、当时没空位的建议；其余要等指挥官或操作员显式调 `/run`。控制台助手建议经操作员确认即派发（[会话页](04-unified-console.md) §2）。
+- **普通的 pending 意图没有调度器自动派发，派发始终是一次显式决定。** `pump()`（`internal/api/collab.go:134`）自动恢复被暂停或重启中断的、等待条件已满足的，以及操作员确认过、当时没空位的建议；其余要等指挥官、操作员调 `POST /api/intents/{id}/run`，或由执行者对**独立可派**的意图自行派发。独立指前提事实已落账且未撤回、不依赖运行中意图的产出、没有停止标记（`internal/board/board.go` 的 `IndependentFor`）。执行者派发与显式派发走同一条准入与上限检查，run 行 `dispatched_by` 记下派发者；依赖活产出、已停放、已停止或超出上限时返回带 `code` 的 409，交回指挥官或操作员。执行者登记新意图时以 `intent_registered` 唤醒指挥官（去抖、不强制）。frontier 每行带 `independent` 标记，控制台据此提示可并行并支持勾选批量显式派发。控制台助手建议经操作员确认即派发（[会话页](04-unified-console.md) §2）。
 - **单条意图内部可以并行。** 执行者和指挥官都能用 harness 原生 `subagent` 派生子会话（`docs/01-architecture.md:137`）。子会话用量计入所属 run，不占 `max_runs`。
 
 ### 3.2 数据
@@ -120,6 +120,8 @@ history 回灌有测试：`TestRunWithEvalRunsWhileEvaluatorAsksToContinue` 断�
 - **串行的来源是计划本身是链。** 58 条意图里 41 条挂载了其它意图产出的事实，后一条要等前一条的 run 登记事实后才能登记。
 - **每次派发要花一个指挥官轮次。** 153 轮里 106 轮没有起 run，37 轮起了 1 条，8 轮起了 2 条，2 轮起了 3 条。65 次启动里 59 次能归到轮次内，其余走恢复或操作员路径。
 - **余量。** 快照取自余量进提示词之前：当时提示词里只有一句规则（`internal/decider/decider.go:439`），没有数字，指挥官只能靠 `/run` 的 409 试探。现在每轮输入带一行上限、在跑、空闲，见 §3.1。
+
+上面是改造前的读数。当前实现增加了执行者领活（`POST /api/intents/next`，按读时热度排序、CAS 认领）、frontier 的热度/唤醒/共享前提标记、board 的 `hot_facts` 与登记去重；这些都不改并发上限和准入路径。机制见[单节点蜂群](07-single-node-swarm.md)。
 
 ## 4. 后续改造与待定
 
@@ -146,7 +148,7 @@ history 回灌有测试：`TestRunWithEvalRunsWhileEvaluatorAsksToContinue` 断�
 
 - 不在 4zrcin 里另写一个评估器。
 - 不引入数值化的残差或增益公式。两者都是用规则替换模型判断（`AGENTS.md` §1）。
-- 不做自动派发普通 pending 意图的调度器。那等于让登记变成执行授权（`AGENTS.md` §1）；只有操作员确认过的建议例外，确认本身就是操作员的派发决定。
+- 不做自动派发普通 pending 意图的调度器。派发仍是一次显式决定：指挥官、操作员，或执行者对独立可派意图的受限自行派发；没有轮询队列把登记自动变成运行（`AGENTS.md` §1）。
 - 不给指挥官设派满配额的规则。
 - 不因裁判未通过而拦截判完成或改意图状态（`AGENTS.md` §2）。
 
@@ -158,12 +160,14 @@ history 回灌有测试：`TestRunWithEvalRunsWhileEvaluatorAsksToContinue` 断�
    - 裁决进 frontier：`TestFrontierCarriesLastVerdict`（`internal/board/frontier_test.go`），覆盖字段带出、无裁决时缺省、提示词副本裁剪、`Digest` 不变。
    - 余量进提示词：`TestCommanderPromptReportsCapacity`（提示词层）；`TestRunnerFeedsRoundCapacityFromTheCallback`、`TestRunnerOmitsCapacityWithoutACallback`（`internal/decider/capacity_test.go`，runner 层）；`TestAttachStateWiresRoundCapacityToAdmission`（`cmd/zrcin/hub_capacity_test.go`，hub 接线）。四个守卫测试通过。
    - 实例默认值在线调整：`TestRuntimeSettingsIntentConcurrency`、`TestRuntimeSettingsEndpointControlsIntentConcurrency`、`TestRuntimeConcurrencyOverridesAreLive`；前端有 `optionalConcurrencyProblem` 取值用例和新面板“只发改过的字段”用例（`web/tests/fa1-settings-forms.test.ts`、`web/tests/fa1-settings-ui.test.ts`）。
+   - 派活加速与执行者派发：`TestExecutorRegistrationWakesTheCommander`、`TestDispatchCapacityRefusalCarriesACode`（`internal/api/dispatch_acceleration_test.go`）；`TestFrontierMarksIndependentDirections`（`internal/board/frontier_test.go`）；`TestExecutorDispatchesAnIndependentPendingDirection`、`TestExecutorDispatchRefusesWorkOutsideItsScope`、`TestExplicitDispatchRecordsOperatorAndCommander`（`internal/api/agent_dispatch_test.go`）。前端有 `web/tests/intent-dispatch.test.ts`、`web/tests/frontier-markers.test.ts`。
 
-   前端 `typecheck`、`test`（1238 项）通过，`build` 已重建 `internal/web/static`。
+   前端 `typecheck`、`test`（1249 项）通过，`build` 已重建 `internal/web/static`。
 2. **隔离端到端（待操作员）。** 临时目录加假模型，不在运行中的实例上做。
    - 裁决：造一条带验收标准的意图，让假裁判回未通过。下一轮指挥官提示词的 frontier 里有 `eval_pass: false` 和理由；指挥官对这条意图做出了处置，重试、改写、停放或带说明判完成。
    - 热更新：在设置页把实例 `max_runs`/`max_workers` 调小，不重启，确认新的 `/run` 立即按新上限返回 409；调回后立即放开。
    - 余量：预置不少于上限条互不依赖的 pending 意图，提示词带三个数字，指挥官在一轮里派到上限或派完为止。
+   - 执行者派发：让一个执行者在收尾时对一条独立 pending 意图自行 `POST /api/intents/{id}/run`，确认 202、`dispatched_by` 记其参与者身份；再对一条挂载活产出的意图调同一路由，确认 409 `intent_not_independent`。
 3. **fork 项。** 每项按 `FORK.md`：登记 hook，`make check-fork STRICT=1`，推送前全量 `go test ./...`。
 4. **复测。** 用附录口径比较改造前后的三个数：只有 1 个在跑的忙时占比；有空位且有积压时的等待时长；带未通过裁决且下一轮被处置的意图数。
 

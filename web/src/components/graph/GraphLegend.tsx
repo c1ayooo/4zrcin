@@ -99,7 +99,7 @@ function CrossedDot({ color, crossColor }: { color: string; crossColor: string }
   )
 }
 
-/** 发起者第二通道：形状，不是颜色。与 render.ts 的 originMarker 对应；执行者来源只在旧数据里出现，图例只列当前可产生的两种。 */
+/** 发起者第二通道：形状，不是颜色。与 render.ts 的 originMarker 对应；executor来源只在旧数据里出现，图例只列当前可产生的两种。 */
 function OriginGlyph({ shape, color }: { shape: 'diamond' | 'double-ring'; color: string }) {
   if (shape === 'diamond') {
     return (
@@ -164,7 +164,7 @@ export function GraphLegend({
     // inside the map instead of growing up under the page banner. `min-h-10` is
     // the title row: the control stays reachable even in the smallest box.
     // `shrink-0` keeps that promise: without it the legend is the only flexible
-    // child in the stack, so an expanded 指挥官 card squeezed it into a thin strip
+    // child in the stack, so an expanded commander card squeezed it into a thin strip
     // that scrolled a few pixels instead of the stack scrolling. The stack is the
     // scroll container; each card keeps its full height inside it.
     <div
@@ -256,9 +256,9 @@ export function GraphLegend({
 
           <GroupTitle>发起者（第二通道 · 形状）</GroupTitle>
           <div className="space-y-0.5">
-            <Row title="created_by_participant_id = commander：指挥官发起，执行者执行">
+            <Row title="created_by_participant_id = commander：commander发起，executor执行">
               <OriginGlyph shape="diamond" color={palette.originMarker} />
-              指挥官（实心菱形）
+              commander（实心菱形）
             </Row>
             <Row title="created_by_participant_id = operator：操作员直接发起">
               <OriginGlyph shape="double-ring" color={palette.originMarker} />

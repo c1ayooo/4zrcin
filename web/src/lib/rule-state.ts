@@ -84,7 +84,7 @@ export function originMeta(origin: RuleOrigin): {
     case 'builtin':
       return { label: '内置', variant: 'muted' }
     case 'generated':
-      return { label: '执行者生成', variant: 'info' }
+      return { label: 'executor生成', variant: 'info' }
     default:
       return { label: '本实例', variant: 'primary' }
   }

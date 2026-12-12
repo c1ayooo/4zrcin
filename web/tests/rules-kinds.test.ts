@@ -18,7 +18,7 @@ let renderer: ReactTestRenderer | undefined
 
 const KIND = {
   id: 'dicts', label: '字典', extensions: ['.txt'],
-  format: '每行一个词', layout: 'dicts/<文件名>.txt；执行者生成的放 dicts/gen/',
+  format: '每行一个词', layout: 'dicts/<文件名>.txt；executor生成的放 dicts/gen/',
   identity: 'file', builtin_content: false, category: false,
 }
 
@@ -126,7 +126,7 @@ test('the page asks for the kind the registry names and shows generated, fallbac
   assert.ok(listURLs.some(url => url.includes('kind=dicts')), `list URL should use the registry kind: ${listURLs}`)
   const text = markup()
   assert.match(text, /字典/, 'the kind label comes from the registry')
-  assert.match(text, /执行者生成/, 'the generated row is labelled by its source')
+  assert.match(text, /executor生成/, 'the generated row is labelled by its source')
   assert.match(text, /已生效/, 'the node remains the judge of whether it runs')
   assert.match(text, /内置 2 条/, 'the reported built-in count is shown')
   assert.match(text, /库内嵌兜底/, 'the fallback kind is marked')

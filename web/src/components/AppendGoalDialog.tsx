@@ -176,7 +176,7 @@ export function AppendGoalDialog({
               ) : (
                 <span>项目未暂停：只追加了目标</span>
               )}
-              <span>{outcome.deciderWoken ? '指挥官已被唤醒' : '指挥官未被唤醒'}</span>
+              <span>{outcome.deciderWoken ? 'commander已被唤醒' : 'commander未被唤醒'}</span>
               <span>新目标是独立目标，不会替代或撤销旧目标</span>
             </div>
           </div>
@@ -186,11 +186,11 @@ export function AppendGoalDialog({
               {paused ? (
                 <>
                   项目当前暂停
-                  {pauseReason ? `（${pauseReason}）` : ''}：提交成功会显式恢复派发并唤醒指挥官；旧目标的
+                  {pauseReason ? `（${pauseReason}）` : ''}：提交成功会显式恢复派发并唤醒commander；旧目标的
                   完成收据保持不变。
                 </>
               ) : (
-                <>项目未暂停：只追加目标并唤醒指挥官，不改动在跑意图和等待关系。</>
+                <>项目未暂停：只追加目标并唤醒commander，不改动在跑意图和等待关系。</>
               )}
             </Callout>
 

@@ -128,6 +128,10 @@ func (h *hub) serveNotify(w http.ResponseWriter, r *http.Request) {
 		h.notifyDeliveryRetry(w, r, strings.TrimPrefix(rest, "/deliveries/"))
 	case rest == "/settings":
 		h.notifySettings(w, r)
+	case rest == "/im":
+		h.serveNotifyIM(w, r)
+	case rest == "/im/test":
+		h.serveNotifyIMTest(w, r)
 	default:
 		writeJSON(w, http.StatusNotFound, map[string]any{"error": "未知的通知接口"})
 	}
@@ -233,8 +237,9 @@ func (h *hub) notifyChannels(w http.ResponseWriter, r *http.Request) {
 
 // validateChannel 是写路径的统一校验：kind 白名单、事件类型白名单、级别门槛、
 // 摘要模式与渠道自身对连接参数的 Validate。缺省值在这里补齐。
-// 飞书自动报告还要过一次活体权限检查（真实调飞书解析知识库与父节点），
-// 失败直接拒绝保存——配置存下来了却发不出文档，比当场报错更难排查。
+// 飞书应用模式填了知识库空间（即报告目的地）还要过一次活体权限检查（真实调
+// 飞书解析知识库与父节点），失败直接拒绝保存——配置存下来了却发不出文档，
+// 比当场报错更难排查。
 func (h *hub) validateChannel(ctx context.Context, c *notify.ChannelConfig) error {
 	if strings.TrimSpace(c.Name) == "" {
 		return errString("通道名称不能为空")
@@ -243,6 +248,11 @@ func (h *hub) validateChannel(ctx context.Context, c *notify.ChannelConfig) erro
 	if !notify.ValidKind(c.Kind) {
 		return errString("不支持的通道类型 " + c.Kind)
 	}
+	// auto_report 已退役：自动出稿的开关在项目清单上（报告页），通道只提供
+	// 目的地。旧配置里可能还留着这个键，留着会让 4znotify 的 Validate 在清空
+	// 知识库、或把飞书切回群机器人时报一个表单里根本看不到的错。写路径统一
+	// 丢弃它，不把它当成一个仍然有效的设置。
+	delete(c.Config, "auto_report")
 	if !notify.ValidEvents(c.Events) {
 		return errString("勾选的通知内容类型无效")
 	}
@@ -262,16 +272,13 @@ func (h *hub) validateChannel(ctx context.Context, c *notify.ChannelConfig) erro
 	if err := ch.Validate(c.Config); err != nil {
 		return err
 	}
-	// 自动报告：只允许声明了该能力的渠道（飞书=知识库；钉钉/企微=拆条直投）。
-	// 飞书应用模式还要过一次知识库活体校验（真实解析空间与父节点），
-	// 失败直接拒绝保存——配置存下来了却发不出文档，比当场报错更难排查。
-	if notify.AutoReportEnabled(c.Config) {
-		if c.Kind == notify.KindFeishu {
-			if err := feishudoc.CheckAccess(ctx, c.Config); err != nil {
-				return fmt.Errorf("自动报告权限校验失败：%w", err)
-			}
-		} else if _, ok := ch.(notify.AutoReporter); !ok {
-			return errString("通道类型 " + c.Kind + " 不支持自动报告")
+	// 自动报告的生成开关在项目上（报告页），通道只提供目的地：飞书应用模式
+	// 填了知识库空间就是报告目的地，保存时过一次活体校验（真实解析空间与父
+	// 节点），失败直接拒绝——配置存下来了却发不出文档，比当场报错更难排查。
+	// 群机器人以 AutoReporter 接口声明能力，没有额外配置要校验。
+	if c.Kind == notify.KindFeishu && isFeishuAppChannel(c.Config) && wikiSpace(c.Config) != "" {
+		if err := feishudoc.CheckAccess(ctx, c.Config); err != nil {
+			return fmt.Errorf("知识库权限校验失败：%w", err)
 		}
 	}
 	if c.RatePerMin < 0 {
@@ -285,6 +292,18 @@ func (h *hub) validateChannel(ctx context.Context, c *notify.ChannelConfig) erro
 type errString string
 
 func (e errString) Error() string { return string(e) }
+
+// isFeishuAppChannel / wikiSpace 读飞书应用模式的两个键；写路径与发布编排
+// 共用同一口径（app 模式 + 非空 wiki_space 才算报告目的地）。
+func isFeishuAppChannel(cfg map[string]any) bool {
+	mode, _ := cfg["mode"].(string)
+	return mode == "app"
+}
+
+func wikiSpace(cfg map[string]any) string {
+	space, _ := cfg["wiki_space"].(string)
+	return strings.TrimSpace(space)
+}
 
 // notifyChannelItem 处理单个通道：更新（PUT）、删除（DELETE）、测试发送（POST .../test）。
 func (h *hub) notifyChannelItem(w http.ResponseWriter, r *http.Request, tail string) {

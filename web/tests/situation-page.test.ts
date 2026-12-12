@@ -157,9 +157,9 @@ test('线索没上报时是未知而不是 0', async () => {
   assert.ok(tiles.length >= 1, '未知出现在计数条上')
 })
 
-// ---- 指挥官与运行中的意图 ----
+// ---- commander与运行中的意图 ----
 
-test('指挥官卡显示轮次、上下文占用与心跳间隔', async () => {
+test('commander卡显示轮次、上下文占用与心跳间隔', async () => {
   await mount()
   const text = renderedText(renderer!.toJSON())
   assert.ok(text.includes('第 7 轮'), `轮次在：${text.slice(0, 800)}`)
@@ -225,8 +225,8 @@ test('账本变更流列出真实变更行，未点名的类型也在流里可�
 test('用量按花费方拆分，缺省桶显示 — 不是 0', async () => {
   await mount()
   const panel = renderedText(renderer!.root.findByProps({ 'data-testid': 'situation-usage' }))
-  assert.ok(panel.includes('指挥官'), '指挥官桶在')
-  assert.ok(panel.includes('100'), '指挥官 tokens 100')
+  assert.ok(panel.includes('commander'), 'commander桶在')
+  assert.ok(panel.includes('100'), 'commander tokens 100')
   assert.ok(panel.includes('裁判 JEV'), '裁判桶标签在')
   assert.ok(panel.includes('—'), '没上报的桶显示 —')
   assert.ok(panel.includes('600'), '合计 600')
@@ -300,7 +300,7 @@ test('变更流读取失败就地报错，画布与其它面板照常', async ()
 
 // ---- HUD 框架与空态 ----
 
-test('面板走本页 HUD 框架：方角细线类名存在，标题骑边等宽', async () => {
+test('面板走本页 HUD 框架：细线类名存在，标题骑边等宽', async () => {
   await mount()
   const hud = renderer!.root.findAll(
     (n: any) => typeof n.props?.className === 'string' && n.props.className.includes('zrcin-hud'),
@@ -312,7 +312,7 @@ test('面板走本页 HUD 框架：方角细线类名存在，标题骑边等宽
   assert.ok(titles.length >= 6, '每个面板有骑边标题')
   const titleText = renderedText(titles[0])
   assert.ok(/^\d{2} \/ /.test(titleText), `标题形如「01 / 名称」：${titleText}`)
-  assert.ok(!String(hud[0].props.className).includes('zrcin-panel'), '不再用圆角 Panel 的 zrcin-panel 配方')
+  assert.ok(!String(hud[0].props.className).includes('zrcin-panel'), '不再用全局 Panel 的 zrcin-panel 配方')
 })
 
 test('变更流里的意图行带标识色，非意图行保持灰阶', async () => {

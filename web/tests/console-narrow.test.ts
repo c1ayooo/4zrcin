@@ -1,7 +1,7 @@
 // 运行页窄容器（390）折叠的行为锁与源码锁。
 //
 // 390 宽的失败场景（截图确认过）：根布局没有容器查询时两栏硬挤——对话区只剩
-// 约 150px，标题被裁、「指挥官」头被截断、输入框占位符挤成三行、附件芯片
+// 约 150px，标题被裁、「commander」头被截断、输入框占位符挤成三行、附件芯片
 // （max-w-[280px]）横向溢出。修复 = ≥@3xl 保持两栏、<@3xl 收成单栏 + 列表
 // disclosure（WorkspaceSidebar，默认收起、选中即收）+ 芯片限宽
 // max-w-[min(280px,100%)]。
@@ -124,7 +124,7 @@ test('运行页装配：容器查询、默认收起、选中收起、芯片限�
   assert.doesNotMatch(inner[1], /@3xl:w-/, '内层列表不再带宽度类（宽度在根 div 上）')
   assert.match(inner[1], /w-full/)
   assert.match(source, /@3xl:w-\[clamp\(240px,26%,300px\)\]/)
-  // 选中会话后收起：两处列表点击（指挥官入口 + 执行会话行）都走 selectSession。
+  // 选中会话后收起：两处列表点击（commander入口 + 执行会话行）都走 selectSession。
   assert.match(source, /const selectSession = \(next: Selection\) => \{[\s\S]{0,120}?setSelected\(next\)[\s\S]{0,60}?setListOpen\(false\)/)
   assert.equal((source.match(/selectSession\(\{ kind: 'commander' \}\)/g) || []).length, 1)
   assert.ok((source.match(/selectSession\(\{ kind: 'exec', runID: r\.id \}\)/g) || []).length >= 1)

@@ -55,7 +55,7 @@ const VERIFY_CHOICES: { id: VerifyChoice; label: string }[] = [
   { id: 'off', label: '关闭' },
 ]
 
-/** 提交表单。目标与模式必填；AI 验证是三态（不选 = 由执行节点决定）。 */
+/** 提交表单。目标与模式必填；AI 验证是三态（不选 = 由执行器决定）。 */
 function SubmitForm({ onSubmitted }: { onSubmitted: (job: ScanJob) => void }) {
   const [target, setTarget] = useState('')
   const [mode, setMode] = useState<'quick' | 'full'>('quick')
@@ -210,7 +210,6 @@ function ArtifactsDialog({ job, onClose }: { job: ScanJob; onClose: () => void }
           <EmptyState
             icon={Satellite}
             title="还没有拉回产物"
-            description="作业有产出后可拉取。"
           />
         ) : (
           <div className="divide-y divide-hairline" role="list" aria-label="扫描产物">

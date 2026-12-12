@@ -49,7 +49,9 @@ func claimHash(f model.Fact) string {
 		Refs                                                   []model.Ref
 		ObservedAt                                             any
 		Profile                                                *model.VulnDetails `json:"profile,omitempty"`
-	}{f.Kind, f.EntityRef, f.Summary, f.Doc, base, f.Proof, f.ExecutionContextRef, tags, evidence, refs, f.ObservedAt, f.Profile})
+		ClaimForm                                              string            `json:"claim_form,omitempty"`
+		AppliesTo                                              string            `json:"applies_to,omitempty"`
+	}{f.Kind, f.EntityRef, f.Summary, f.Doc, base, f.Proof, f.ExecutionContextRef, tags, evidence, refs, f.ObservedAt, f.Profile, f.ClaimForm, f.AppliesTo})
 	h := sha256.Sum256(raw)
 	return hex.EncodeToString(h[:])
 }

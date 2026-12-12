@@ -88,7 +88,7 @@ const panelProps = {
 function stepNode(over: Partial<GraphNode> = {}, intentOver: Partial<Intent> = {}): GraphNode {
   const intent: Intent = {
     id: 'in_peer',
-    title: '执行者发起的意图',
+    title: 'executor发起的意图',
     description: '',
     status: 'running',
     attempts: 1,

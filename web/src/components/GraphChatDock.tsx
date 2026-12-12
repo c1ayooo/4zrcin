@@ -13,7 +13,7 @@ export function GraphChatDock({dock,onClose,onOpenConversation}:{dock:DockSize;o
   return <div data-graph-chat className="zrcin-graph-dock zrcin-graph-dock-right zrcin-graph-under-toolbar absolute z-20 rounded-xl border border-hairline bg-card p-4 shadow-elevated" style={{width:dock.width}}>
     <DockResizeHandle dock={dock}/>
     <div className="flex items-center gap-2"><MessageSquare className="h-4 w-4"/><span className="zrcin-section-title">通信</span><Button className="ml-auto" size="icon-sm" variant="ghost" onClick={onClose} aria-label="关闭通信入口"><X className="h-4 w-4"/></Button></div>
-    <p className="my-3 text-body text-ink-3">在会话页查看对话、按角色与执行者筛选，并给指挥官或某个意图下发一条消息。</p>
+    <p className="my-3 text-body text-ink-3">在会话页查看对话、按角色与executor筛选，并给commander或某个意图下发一条消息。</p>
     <Button onClick={onOpenConversation}>打开会话页</Button>
   </div>
 }

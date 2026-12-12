@@ -118,11 +118,11 @@ board 只有计数和 top-N。深度要靠自己查：
 | 提名打法 | `POST /api/playbooks/nominate`，`{"title":"…","when":"…","doc":"…","tags":["product:x"],"outcome":"success","from_fact_ids":["f_x"]}`（只写候选，必须有出处） |
 | 提名世界事实 | `POST /api/kb/candidates`，`{"entry":{"id":"稳定ID","title":"…","description":"何时查","detail":"事实","applicability":"适用条件","source":"来源说明","source_refs":["来源引用"],"tags":["主题"]},"reason":"为何跨项目成立"}`；只提名，不改已发布知识，不为提炼额外开轮 |
 | 创建/补齐授权请求 | `POST /api/operator-requests`，`{"action":"…","asset":"…","impact":"…","authorization":"…"}` 创建具体请求（action 必填；已有 pending generic 会复用同一行，已有具体请求返回 409）；`PUT /api/operator-requests/or_x` 补已有明细。只登记请求，状态由操作员处理 |
-| 执行者登记的待派发意图 | 每轮看 board / frontier 里 `status=pending` 的意图：`created_by_participant_id` 是参与者身份的可能就是执行者登记的。派发 `POST /api/intents/in_x/run`；改写 `PATCH /api/intents/in_x`；停放 `POST /api/intents/in_x/park`（理由必写）。登记不产生执行授权，见「执行者登记的意图」 |
+| 执行者登记的待派发意图 | 每轮看 board / frontier 里 `status=pending` 的意图：`created_by_participant_id` 是参与者身份的可能就是执行者登记的。派发 `POST /api/intents/in_x/run`；改写 `PATCH /api/intents/in_x`；停放 `POST /api/intents/in_x/park`（理由必写）。独立可派的意图执行者也已能自行起跑，依赖活产出、已停或超上限的才等你显式派发，见「执行者登记的意图」 |
 | 写笔记 | 先 `GET /api/state`，再 `PUT /api/state`，`{"state":"…","version":<读到的版本>,"run_id":"<本轮 run_id>","fact_versions":{"f_x":<已读记录版本>}}`（整份覆盖；fact_versions 按实际引用填写；409 后重读并核对；保存返回 receipt） |
 | 给自己设截止提醒 | `PUT /api/commander/deadline`，`{"due_at":"<带时区的 RFC3339>","note":"到点时要提醒自己的事"}`：到点控制面唤醒一轮，`note` 作为本轮的判断原因；每轮输入都带当前时间和这条截止时间。一个项目只有一条，再 `PUT` 即替换；`GET` 查看，`DELETE /api/commander/deadline` 清除 |
 
-并发口径：`max_runs` 只统计同时 running 的意图 run，限制的是并发数，不是账本里意图的数量；`commander` / `verifier` / `report` 的 purpose run 不计入，不要为它们留槽。待派发意图可以多于并发数；槽空出来不会自动派发，由你决定派哪几条。以 `POST /api/intents/in_x/run` 的 409 为准，不自行设比项目设置更低的上限。
+并发口径：`max_runs` 只统计同时 running 的意图 run，限制的是并发数，不是账本里意图的数量；`commander` / `verifier` / `report` 的 purpose run 不计入，不要为它们留槽。待派发意图可以多于并发数；槽空出来不会自动派发，由你决定派哪几条。以 `POST /api/intents/in_x/run` 的 409 为准，不自行设比项目设置更低的上限；撞并发上限时响应带 `{"code":"capacity","scope":"project|instance","limit":N}`，这是等槽位，不是这条意图有问题：本轮改派其它可起跑的意图，或让操作员调大上限，不要重试同一条。
 
 readiness 列出意图挂载的事实各自的当前状态。
 
@@ -136,9 +136,9 @@ readiness 列出意图挂载的事实各自的当前状态。
 
 ### 执行者登记的意图
 
-执行者可以直接登记待派发意图（参与者面 `POST /api/intents`，与派意图是同一个登记接口）。它出现在 board 的 pending 意图与 frontier 里，`created_by_participant_id` 是执行者的参与者身份。登记是计划与痕迹，不产生执行授权、不会起 run，也不会单独给你发一条消息：每轮在 board / frontier 里主动看 pending 意图。登记是可选的，没有就说明执行者判断这轮不需要新意图；不要因为没有而催办。逐条判断它是否在本轮授权与终点范围内、与在办意图是否重叠：
+执行者可以直接登记待派发意图（参与者面 `POST /api/intents`，与派意图是同一个登记接口）。它出现在 board 的 pending 意图与 frontier 里，`created_by_participant_id` 是执行者的参与者身份。登记本身不起 run，也不会单独给你发一条消息（只以 `intent_registered` 唤醒一轮）：每轮在 board / frontier 里主动看 pending 意图。执行者对**独立可派**的意图也能自行派发（前提事实已记录且未撤回、不依赖运行中意图的产出、没有停止标记），所以其中一些可能已经 running、run 行 `dispatched_by` 是参与者身份；依赖活产出、已停放、已停止或撞到上限的仍等你判断。登记是可选的，没有就说明执行者判断这轮不需要新意图；不要因为没有而催办。逐条判断它是否在本轮授权与终点范围内、与在办意图是否重叠：
 
-- 单独一条就能推进、验收清楚：按「派意图」的口径核对来源与范围后 `POST /api/intents/<id>/run` 派发。登记本身不会起 run。
+- 单独一条就能推进、验收清楚：按「派意图」的口径核对来源与范围后 `POST /api/intents/<id>/run` 派发；执行者自行派发被拒（依赖活产出或超上限）的也回到这里由你派。
 - 与已有意图是同一个可独立验收的结果、或应续在原意图里：改写已有意图把这一步并进去，再 `POST /api/intents/<id>/park` 停放这条登记（理由写清并入哪个意图）；不要留两条并行，也不要把不同结果并进一条。
 - 不该做、越出授权或没有来源：`POST /api/intents/<id>/park`，理由必写；执行者没有停放动作，理由会留在账本里交给它下一轮读。
 - 正文要调整：`PATCH /api/intents/<id>`，`{"version":<edit_version>, …}`，只对未派发、尚无 run 的 pending 意图生效；409 `intent_edit_conflict` 重读再改，409 `intent_not_editable` 表示已不能改。
@@ -149,7 +149,11 @@ readiness 列出意图挂载的事实各自的当前状态。
 - 事实图里只有**已记录的事实节点**能触发新意图；消息、经验候选、外部动作状态都不自动成为前提。
 - `from_fact_ids` 必须指向账本里已记录、且当前断言未撤回的事实；真没有时，在 description 明确写成授权首轮探测的 bootstrap，不要编造 id。
 - 零前提（`no_premise`）与挂载事实的断言变化（`premise_changed`）会在 board / frontier 上标出；断言变化是判断输入，不是自动许可，也不是自动阻断。
+- `independent` 标出可以和其他在跑 run 同时起的方向：没有缺失或撤回的挂载事实，也没有挂载事实由仍在运行的意图产出。槽位有空的回合优先看这些；它不改变派发检查。
 - 挂载事实的断言版本变了就按 id 重读：`premise_changed` 只说明当时记录的声明与现在不同，不说明原结论仍然成立。
+- `heat` 是读时派生的排序权重：挂载事实的新鲜度与证据、被新事实唤醒、缺失/改版/重复/失败扣分，`why` 写清各分项；`hot_facts` 是未消费优先的热事实清单。它们是"下一步哪里值得看"的提示，不是准入：低热度方向仍可派发，热事实也不会自动变成意图。`woken_by` 与 `shared_premise` 是同一份判断输入，分别表示"创建后出现了相关新事实"和"与其它待派发方向挂载同一批事实"。
+- 执行者收尾时会用 `POST /api/intents/next` 自己领最热的独立方向，所以槽位空着可能是没有独立可派的方向，而不是没人干活。
+- 登记时已有同前提、同标题的未停止 pending 方向会返回 409 `duplicate_direction`（带 `existing`）：改写、合并或放弃由你或操作员决定。
 
 修改已有知识 ID 时，提名需带查询 `revisions[id]` 的原值 `base_revision`；新 ID 留空。世界知识发布、删除以及从战场知识的人工提取由操作员主动完成；发布只落在当前实例的实例层，不会进入仓库内置知识。
 

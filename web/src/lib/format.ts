@@ -121,7 +121,7 @@ export function intentWaitText(
 export function purposeLabel(purpose?: string): string {
   switch (purpose) {
     case 'commander':
-      return '指挥官'
+      return 'commander'
     case 'verifier':
       return '复核'
     case 'report':
@@ -181,13 +181,13 @@ export function runStatusLabel(run?: { status?: string; cancel_cause?: string })
 export function cancelCauseText(cause?: string): string {
   switch (cause) {
     case 'steer':
-      return '指挥官取消当前 turn、带轨迹续一轮：会话与已写证据保留'
+      return 'commander取消当前 turn、带轨迹续一轮：会话与已写证据保留'
     case 'retry':
       return '重派：本次 run 让位给同意图的新一次执行'
     case 'park':
       return '停放：由决定而结束（不再做、被取代或等前提），控制面先停运行再停放'
     case 'handoff':
-      return '新执行者接班：旧 run 先停，新执行者从同一意图继续（同一统一模型连接）'
+      return '新executor接班：旧 run 先停，新executor从同一意图继续（同一统一模型连接）'
     case 'restart':
       return '进程重启中断运行，按记录完成对账'
     case 'watchdog':
@@ -195,19 +195,19 @@ export function cancelCauseText(cause?: string): string {
     case 'operator':
       return '操作员在控制台人工取消（或重派前取消旧 run）'
     case 'worker_kill':
-      return '执行者被终止：由操作员主动终止，意图结算为停放，不再自动重派'
+      return 'executor被终止：由操作员主动终止，意图结算为停放，不再自动重派'
     case 'operator_wait':
       return '人工交接：保留现场并释放执行槽，操作员完成后继续'
     case 'action_wait':
       return '等待外部动作：保留会话并释放执行槽，只在匹配结果或超时后继续'
     case 'pause':
-      return '项目暂停：停止指挥官与所有执行者'
+      return '项目暂停：停止commander与所有executor'
     case 'project_stop':
       return '项目停止/删除：操作员终止整个项目，保留账本与证据'
     case 'model_stall':
       return '模型停滞：连续无有效输出，存活检查停止该 run'
     case 'round_timeout':
-      return '指挥官单轮超过墙钟上限，平台取消该轮'
+      return 'commander单轮超过墙钟上限，平台取消该轮'
     case '':
     case undefined:
       return ''
@@ -227,7 +227,7 @@ export function stopActorLabel(actor?: string): string {
     case 'operator':
       return '操作员'
     case 'commander':
-      return '指挥官'
+      return 'commander'
     case 'watchdog':
       return '看门狗'
     default:
@@ -613,7 +613,14 @@ export function integrityLabel(integrity?: string): string {
 
 /** One badge-sized marker on a frontier row; `detail` is the full tooltip. */
 export interface FrontierMarker {
-  key: 'premise_changed' | 'no_premise' | 'prerequisites'
+  key:
+    | 'premise_changed'
+    | 'no_premise'
+    | 'independent'
+    | 'prerequisites'
+    | 'heat'
+    | 'woken'
+    | 'shared_premise'
   label: string
   detail: string
   tone: 'warning' | 'info' | 'muted' | 'secondary'
@@ -661,6 +668,42 @@ export function frontierMarkers(frontier?: FrontierItem): FrontierMarker[] {
       detail:
         '该意图没有挂载事实（from_fact_ids 为空）。引用/固定只是阅读参考。',
       tone: 'info',
+    })
+  }
+  if (frontier.independent) {
+    out.push({
+      key: 'independent',
+      label: '可并行',
+      detail:
+        '该意图可以和其他在跑的 run 同时起：没有缺失或撤回的前提，也没有前提由仍在运行的意图产出。派发仍走同一套并发与暂停检查。',
+      tone: 'info',
+    })
+  }
+  const woken = frontier.woken_by ?? []
+  if (woken.length > 0) {
+    out.push({
+      key: 'woken',
+      label: `被新事实唤醒 ${woken.length}`,
+      detail: `方向创建后，这些事实落在它声明的实体或挂载事实上：${frontierFactList(woken, 4)}。起跑前先重读；唤醒只抬高热度，不阻塞派发。`,
+      tone: 'info',
+    })
+  }
+  const shared = frontier.shared_premise ?? []
+  if (shared.length > 0) {
+    out.push({
+      key: 'shared_premise',
+      label: `共享前提 ${shared.length}`,
+      detail: `与这些待派发方向挂载同一批事实：${frontierFactList(shared, 4)}。可能是重复方向；合并、改写或放弃由commander或操作员判断。`,
+      tone: 'warning',
+    })
+  }
+  if (frontier.heat) {
+    const why = (frontier.heat.why ?? []).filter(Boolean)
+    out.push({
+      key: 'heat',
+      label: `热度 ${frontier.heat.score.toFixed(2)}`,
+      detail: `读时派生的排序权重，不是派发准入：低热度方向仍可显式派发。${why.length > 0 ? why.join('；') : ''}`,
+      tone: 'muted',
     })
   }
   return out

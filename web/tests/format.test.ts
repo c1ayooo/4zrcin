@@ -61,7 +61,7 @@ function intent(over: Partial<Intent> = {}): Intent {
 }
 
 test('purposeLabel names support runs in the operator language', () => {
-  assert.equal(purposeLabel('commander'), '指挥官')
+  assert.equal(purposeLabel('commander'), 'commander')
   assert.equal(purposeLabel('verifier'), '复核')
   assert.equal(purposeLabel('report'), '报告')
   assert.equal(purposeLabel(''), '')
@@ -152,7 +152,7 @@ test('cancelCauseText explains the mechanism behind the short label', () => {
 
 test('stopped pending directions distinguish stop actors from last-run failure, and exclude parked', () => {
   assert.equal(stopActorLabel('operator'), '操作员')
-  assert.equal(stopActorLabel('commander'), '指挥官')
+  assert.equal(stopActorLabel('commander'), 'commander')
   assert.equal(stopActorLabel('watchdog'), '看门狗')
   assert.equal(stopActorLabel(''), '')
 
@@ -192,7 +192,7 @@ test('runMatchesFilter finds a run from either side of the id boundary', () => {
 test('runMatchesFilter searches support runs by purpose, not by a fake intent', () => {
   const commanderRun = run({ id: 'r_78e3ae5e', intent_id: '', purpose: 'commander' })
 
-  assert.equal(runMatchesFilter(commanderRun, undefined, '指挥官'), true)
+  assert.equal(runMatchesFilter(commanderRun, undefined, 'commander'), true)
   assert.equal(runMatchesFilter(commanderRun, undefined, 'commander'), true)
   assert.equal(runMatchesFilter(commanderRun, undefined, 'r_78e3ae5e'), true)
   assert.equal(runMatchesFilter(commanderRun, undefined, '同源镜像'), false)

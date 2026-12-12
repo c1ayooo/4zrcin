@@ -13,7 +13,7 @@
 // Visual role: these are tertiary navigation under the page title. Active is a
 // raised surface (no red), so the accent stays available for the page CTA.
 
-import { useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { cn } from '@cyber/theme'
 
 export interface TabItem<T extends string = string> {
@@ -36,6 +36,29 @@ export function TabBar<T extends string>({
   panelId: string
 }) {
   const listRef = useRef<HTMLDivElement | null>(null)
+  // One pill for the whole strip: measuring the active button keeps variable-
+  // width labels exact, and a single element is what lets it *glide* between
+  // positions. The pill is decoration only; aria-selected carries the state.
+  // In non-DOM renderers this stays unmeasured and simply renders at zero size.
+  const [glide, setGlide] = useState<{ x: number; w: number } | null>(null)
+  const measure = useCallback(() => {
+    const root = listRef.current
+    if (!root || typeof root.getBoundingClientRect !== 'function') return
+    const active = root.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')
+    if (!active) return
+    // react-test-renderer and other non-layout hosts expose no offsets; keep
+    // the pill unmeasured there instead of painting an undefined-size span.
+    if (!Number.isFinite(active.offsetLeft) || !Number.isFinite(active.offsetWidth)) return
+    setGlide({ x: active.offsetLeft, w: active.offsetWidth })
+  }, [])
+  useLayoutEffect(() => {
+    measure()
+    const root = listRef.current
+    if (!root || typeof ResizeObserver === 'undefined') return
+    const observer = new ResizeObserver(measure)
+    observer.observe(root)
+    return () => observer.disconnect()
+  }, [measure, tab, tabs])
 
   function select(next: number, focus: boolean) {
     if (tabs.length === 0) return
@@ -79,8 +102,15 @@ export function TabBar<T extends string>({
       aria-orientation="horizontal"
       data-testid="view-tabs"
       onKeyDown={onKeyDown}
-      className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-hairline px-3 py-1.5 sm:px-5"
+      className="relative flex shrink-0 items-center gap-1 overflow-x-auto border-b border-hairline px-3 py-1.5 sm:px-5"
     >
+      {glide && (
+        <span
+          aria-hidden="true"
+          className="zrcin-tab-glide"
+          style={{ transform: `translateX(${glide.x}px)`, width: `${glide.w}px` }}
+        />
+      )}
       {tabs.map((item) => {
         const active = item.id === tab
         return (
@@ -98,9 +128,9 @@ export function TabBar<T extends string>({
             // control, so the panel swap happens in one commit, with no animation.
             onClick={() => onTab(item.id)}
             className={cn(
-              'min-h-[var(--zrcin-control-sm,32px)] shrink-0 rounded-md px-3 text-ui transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50',
+              'relative min-h-[var(--zrcin-control-sm,32px)] shrink-0 rounded-md px-3 text-ui transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50',
               active
-                ? 'bg-surface-3 font-medium text-ink shadow-soft'
+                ? cn('font-medium text-ink', !glide && 'bg-surface-3 shadow-soft')
                 : 'text-ink-3 hover:bg-surface-2 hover:text-ink',
             )}
           >

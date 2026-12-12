@@ -161,7 +161,7 @@ curl -s -H "$AUTH" "$API/runs/<run_id>/events/tail?lines=40"
 
 ## 登记下一步意图
 
-下一步做什么由你判断：在当前意图范围内能继续就在当前意图里做；发现下一步值得独立开展、又不属于本轮剩余范围时，可以（不是必须）直接登记一条待派发意图。登记是计划与痕迹，不产生执行授权：它不会起 run，也不代表有人会执行；是否派发、并入已有意图、改写或停放由指挥官或操作员判断。完成当前意图、把结果落成事实本身就是合格结果，不要求每轮都登记。
+下一步做什么由你判断：在当前意图范围内能继续就在当前意图里做；发现下一步值得独立开展、又不属于本轮剩余范围时，可以（不是必须）直接登记一条待派发意图。登记本身不起 run；登记后你可以对**独立可派**的意图自己派发（见下），其余是否派发、并入已有意图、改写或停放由指挥官或操作员判断。完成当前意图、把结果落成事实本身就是合格结果，不要求每轮都登记。
 
 登记前先看 `$BATTLE/intents` 里已有的 pending 意图，同一步不要重复登记（重复提交会产生两条意图）。来源写清：能挂事实就挂 `from_fact_ids`（账本里存在、当前断言未撤回）；没有可挂事实时在 `description` 写明依据（线索、观察或项目文档），不要编造 id。来源没有原始证据时只当线索，不写成结论。
 
@@ -184,7 +184,9 @@ curl -s -H "$AUTH" -H 'Content-Type: application/json' -X POST "$API/intents" -d
 - `title` 与 `description` 至少一个；`eval` 是验收标准，派发后有评估器按它判完成度，不写就由执行者按指派自判收手，此时在 `description` 写清怎样算完成。
 - `from_fact_ids` 是这条意图建立在其上的事实，挂载表示依据；`context_fact_ids` / `pinned_fact_ids` 只是阅读参考，也必须已记录。事实 id 从 `GET $BATTLE/facts` 或本轮任务书取。
 - 返回 `201` 和意图行，`status=pending`、`created_by_participant_id` 是你的参与者身份。它随后出现在 `$BATTLE/intents` 与 board 的 frontier 里。
-- 执行者不改意图正文、不停放、不派发：需要调整或并入已有意图时，把判断和来源发给指挥官（消息里写清意图 id 与理由）。
+- 独立可派的待派发意图你可以自己起跑：`POST $API/intents/<id>/run`（不依赖 `from_fact_ids` 的活产出、无停止标记、槽位有空）。返回 `202` 带 `run_id`，run 行的 `dispatched_by` 是你的参与者身份；之后照常收自己的本轮。被拒时按 `code` 处理并把判断交给指挥官，不重试同一条：`intent_not_independent`（挂载事实缺失/撤回，或仍由运行中的意图产出）、`intent_stopped` / `stopped_by_operator`（已停）、`executor_dispatch_scope`（不是 pending）、`capacity`（等槽位）。
+- 不知道下一条该起哪个时，可以让服务端按热度排序后领一条：`POST $API/intents/next`，body 可选 `{"skills":["web"],"node":"","exclude":["in_x"]}`（`skills` 取交集、`node` 精确匹配、`exclude` 跳过）。`202` 带 `run_id`/`intent_id`/`heat` 表示领到，新 run 会自行推进；`409 no_work` 表示没有独立可派的方向，`409 capacity` 表示槽位已满，两种情况都结束本轮，不要轮询。领活是可选动作，不是每轮必做。
+- 你不改意图正文、不停放：需要调整或并入已有意图时，把判断和来源发给指挥官（消息里写清意图 id 与理由）。
 
 ## 读当前事实
 

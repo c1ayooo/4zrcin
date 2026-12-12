@@ -43,7 +43,7 @@ export function ProjectSettingsCard({ project, defaults, onSaved, onDirty }: {
     const maxRuns = draft.max_runs.trim()
     if (maxRuns && !/^\d+$/.test(maxRuns)) {
       setFieldError('max_runs')
-      setError('执行者并发必须是非负整数，留空表示跟随实例。')
+      setError('executor并发必须是非负整数，留空表示跟随实例。')
       setNote('')
       maxRunsRef.current?.focus()
       return
@@ -70,15 +70,15 @@ export function ProjectSettingsCard({ project, defaults, onSaved, onDirty }: {
     <fieldset disabled={busy} className="min-w-0 space-y-4">
       <div className="grid min-w-0 gap-4 @md:grid-cols-2">
         <Field
-          label="执行者并发"
+          label="executor并发"
           hint={`留空跟随实例（${defaults.max_runs || '不限'}）；0 表示不限`}
           error={fieldError === 'max_runs' ? '必须是非负整数；留空表示跟随实例。' : undefined}
         >
-          <Input ref={maxRunsRef} aria-label={`${project.name} 的执行者并发`} aria-invalid={fieldError === 'max_runs' ? true : undefined} data-user-invalid={(fieldError === 'max_runs' ? true : undefined) ? 'true' : undefined} type="number" min={0} step={1} inputMode="numeric" enterKeyHint="next" value={draft.max_runs} placeholder="跟随实例"
+          <Input ref={maxRunsRef} aria-label={`${project.name} 的executor并发`} aria-invalid={fieldError === 'max_runs' ? true : undefined} data-user-invalid={(fieldError === 'max_runs' ? true : undefined) ? 'true' : undefined} type="number" min={0} step={1} inputMode="numeric" enterKeyHint="next" value={draft.max_runs} placeholder="跟随实例"
             onChange={e => { setFieldError(null); setDraft(current => ({ ...current, max_runs: e.target.value })) }} />
         </Field>
-        <Field label="指挥官单轮时限" hint={`留空跟随实例（${durationLabel(defaults.round_timeout_seconds)}）；0 表示不限`}>
-          <Input aria-label={`${project.name} 的指挥官单轮时限`} spellCheck={false} autoCapitalize="none" enterKeyHint="done" value={draft.round_timeout} placeholder="例如 15m / 90s"
+        <Field label="commander单轮时限" hint={`留空跟随实例（${durationLabel(defaults.round_timeout_seconds)}）；0 表示不限`}>
+          <Input aria-label={`${project.name} 的commander单轮时限`} spellCheck={false} autoCapitalize="none" enterKeyHint="done" value={draft.round_timeout} placeholder="例如 15m / 90s"
             onChange={e => setDraft(current => ({ ...current, round_timeout: e.target.value }))} />
         </Field>
       </div>

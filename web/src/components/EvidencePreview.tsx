@@ -20,6 +20,9 @@ import {
 } from '@/lib/evidence-preview'
 import { redirectToLogin } from '@/lib/api'
 import { fmtBytes, fmtTime, shortID } from '@/lib/format'
+import { parseHTTPExchanges } from '@/lib/http-raw'
+import { parseJSONEvidence, type JSONEvidence } from '@/lib/evidence-json'
+import { HTTPExchangeView } from '@/components/HTTPExchangeView'
 
 /**
  * Clicking an evidence row opens this sheet: the bytes are read for the operator
@@ -241,22 +244,133 @@ function PreviewBody({ file }: { file: PreviewFile }) {
         )}
 
         {preview.state === 'text' && (
-          <>
-            {preview.truncated && (
-              <Callout tone="info" className="shrink-0">
-                只预览前 {fmtBytes(EVIDENCE_PREVIEW_BYTES)}
-                {size !== undefined ? `（共 ${fmtBytes(size)}）` : ''}；完整内容请下载原文件。
-              </Callout>
-            )}
-            <ScrollArea className="zrcin-inset min-h-0 flex-1 rounded-lg">
-              <pre className="zrcin-mono zrcin-break whitespace-pre-wrap p-3 text-caption leading-relaxed text-ink-2">
-                {preview.text || '（空文件）'}
-              </pre>
-            </ScrollArea>
-          </>
+          <EvidenceTextBody text={preview.text} truncated={preview.truncated} size={size} />
         )}
       </div>
     </>
+  )
+}
+
+/**
+ * Readable evidence body: HTTP records (full packets, the executor's one-line
+ * digest, or a `##` note-line capture) render as Burp-style request/response
+ * panes; a JSON document is re-indented for reading; anything else falls back
+ * to the original plain text. Parsing never changes the stored bytes — a failed
+ * parse is indistinguishable from plain text and keeps the same <pre>.
+ * Exported so the vulnerability sheet can inline a copy without a second click.
+ */
+export function EvidenceTextBody({ text, truncated, size }: { text: string; truncated: boolean; size?: number }) {
+  const records = parseHTTPExchanges(text)
+  const json = records ? null : parseJSONEvidence(text)
+  return (
+    <>
+      {truncated && (
+        <Callout tone="info" className="shrink-0">
+          只预览前 {fmtBytes(EVIDENCE_PREVIEW_BYTES)}
+          {size !== undefined ? `（共 ${fmtBytes(size)}）` : ''}；完整内容请下载原文件。
+        </Callout>
+      )}
+      <ScrollArea className="zrcin-inset min-h-0 flex-1 rounded-lg">
+        {records ? (
+          <div className="p-3">
+            <HTTPExchangeView records={records} />
+          </div>
+        ) : json ? (
+          <JSONEvidenceView evidence={json} />
+        ) : (
+          <pre className="zrcin-mono zrcin-break whitespace-pre-wrap p-3 text-caption leading-relaxed text-ink-2">
+            {text || '（空文件）'}
+          </pre>
+        )}
+      </ScrollArea>
+    </>
+  )
+}
+
+/**
+ * A JSON document read as JSON: indentation restored, and a string field that
+ * holds another JSON document (`{"body":"{...}"}`) opened as its own block.
+ * Both are the same bytes, only laid out for reading; the download keeps the
+ * original file.
+ */
+function JSONEvidenceView({ evidence }: { evidence: JSONEvidence }) {
+  const block =
+    'zrcin-inset zrcin-break overflow-auto whitespace-pre rounded-lg p-3 font-mono text-meta leading-5 text-ink-2 [scrollbar-width:thin]'
+  return (
+    <div className="space-y-3 p-3" data-testid="json-evidence-view">
+      <pre className={block}>{evidence.text}</pre>
+      {evidence.nested.map((item) => (
+        <div key={item.key} className="space-y-1.5">
+          <div className="zrcin-eyebrow text-ink-3">内嵌 JSON：{item.key}</div>
+          <pre className={`${block} max-h-[420px]`}>{item.text}</pre>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * Inline evidence reading for the vulnerability sheet. The first copy is shown
+ * as soon as the sheet opens — no second click, no stacked sheets. Text uses the
+ * same HTTP-aware body as the preview; non-readable bytes stay a download hint.
+ */
+export function InlineEvidence({ file, className }: { file: PreviewFile; className?: string }) {
+  const [state, setState] = useState<{ text: string; truncated: boolean; total?: number } | { reason: string } | null>(null)
+  useEffect(() => {
+    const ctrl = new AbortController()
+    let alive = true
+    setState(null)
+    void (async () => {
+      try {
+        const res = await fetch(file.contentURL, {
+          headers: { Range: `bytes=0-${EVIDENCE_PREVIEW_BYTES - 1}` },
+          cache: 'no-store',
+          signal: ctrl.signal,
+        })
+        if (!alive) return
+        if (res.status === 401) {
+          redirectToLogin()
+          return
+        }
+        if (res.status !== 200 && res.status !== 206) {
+          setState({ reason: `读取失败：HTTP ${res.status}` })
+          return
+        }
+        const buf = await res.arrayBuffer()
+        if (!alive) return
+        const text = decodeText(new Uint8Array(buf))
+        if (text === null) {
+          setState({ reason: '这份证据是二进制内容，请在详情里下载后用本地工具查看。' })
+          return
+        }
+        setState({
+          text,
+          truncated: previewTruncated(file.size, buf.byteLength, contentRangeTotal(res.headers.get('Content-Range'))),
+          total: contentRangeTotal(res.headers.get('Content-Range')),
+        })
+      } catch (e) {
+        if (!alive || ctrl.signal.aborted) return
+        setState({ reason: e instanceof Error ? e.message : String(e) })
+      }
+    })()
+    return () => {
+      alive = false
+      ctrl.abort()
+    }
+  }, [file.contentURL, file.size])
+
+  return (
+    <div className={className}>
+      {state === null && (
+        <div aria-busy="true" aria-label="证据加载中">
+          <SkeletonList count={4} />
+        </div>
+      )}
+      {state && 'reason' in state && <Callout tone="info">{state.reason}</Callout>}
+      {state && 'text' in state && (
+        <EvidenceTextBody text={state.text} truncated={state.truncated} size={state.total ?? file.size} />
+      )}
+    </div>
   )
 }
 

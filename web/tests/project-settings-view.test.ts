@@ -112,8 +112,8 @@ test('project settings shows only the shell project even when ?project= names an
   // 现在参数只是历史残留，页面仍编辑 shell 当前项目且不改写 URL。
   window.location.search = '?view=settings&project=p_beta'
   await act(async () => { renderer = create(React.createElement(ProjectSettings, {current: 'p_alpha'})) })
-  assert.ok(input('Alpha 的执行者并发'), 'the shell project must be the edited one')
-  assert.equal(input('Beta 的执行者并发'), undefined)
+  assert.ok(input('Alpha 的executor并发'), 'the shell project must be the edited one')
+  assert.equal(input('Beta 的executor并发'), undefined)
   assert.equal(window.location.search, '?view=settings&project=p_beta', 'the page must not navigate to another project')
   assert.match(pageText(), /Alpha 范围/)
   assert.match(pageText(), /Alpha 简报/)
@@ -207,7 +207,7 @@ test('the page uses Page’s own gutter instead of adding a second one', async (
 test('a shell project missing from the index shows an empty state, not another project', async () => {
   window.location.search = '?view=settings&project=p_beta'
   await act(async () => { renderer = create(React.createElement(ProjectSettings, {current: 'p_gone'})) })
-  assert.equal(input('Alpha 的执行者并发'), undefined)
-  assert.equal(input('Beta 的执行者并发'), undefined)
+  assert.equal(input('Alpha 的executor并发'), undefined)
+  assert.equal(input('Beta 的executor并发'), undefined)
   assert.match(pageText(), /当前项目不可用/)
 })

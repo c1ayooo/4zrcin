@@ -186,6 +186,11 @@ func TestNodeListIsReadOnly(t *testing.T) {
 	if byID["lab"].Bound {
 		t.Fatalf("a legacy remote node must not be bound: %+v", byID["lab"])
 	}
+	// audit 没有登记与部署步骤，未配置绑定的项目默认就能用它；否则每建一个
+	// 项目都要手点「启用到项目」，配置好的 cyber-audit 实际不可用。
+	if !byID["audit"].Bound {
+		t.Fatalf("an audit node must be bound by default: %+v", byID["audit"])
+	}
 	if byID["audit"].Terminal {
 		t.Fatalf("an audit node has no host terminal: %+v", byID["audit"])
 	}
@@ -196,8 +201,26 @@ func TestNodeListIsReadOnly(t *testing.T) {
 	}
 }
 
-type singleNodeExec struct{ nodeExec }
+// 未配置绑定的项目默认可用 audit；默认派发节点仍是本机。显式保存过绑定的
+// 项目以保存的列表为准，audit 可以被移出——默认值不能覆盖操作员的决定。
+func TestAuditNodeIsUsableByDefault(t *testing.T) {
+	s, _ := newBindingServer(t)
+	ids, def := s.nodeBinding()
+	if def != "local" || !containsNode(ids, "audit") {
+		t.Fatalf("default binding = %v / %s, want local + audit", ids, def)
+	}
+	if got, err := s.resolveNode("audit"); err != nil || got != "audit" {
+		t.Fatalf("resolve audit by default = %q / %v", got, err)
+	}
+	if err := s.Project.SetNodeBinding([]string{"lab"}, "lab"); err != nil {
+		t.Fatal(err)
+	}
+	if ids, def := s.nodeBinding(); def != "lab" || containsNode(ids, "audit") {
+		t.Fatalf("explicit binding must win: %v / %s", ids, def)
+	}
+}
 
+type singleNodeExec struct{ nodeExec }
 func (singleNodeExec) Nodes() []executor.NodeInfo {
 	return []executor.NodeInfo{{ID: "local", Default: true}}
 }

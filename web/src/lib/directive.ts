@@ -100,10 +100,10 @@ function deliveryText(result: DirectiveResponse): string {
 export function directiveReceipt(result: DirectiveResponse): string {
   const dedupe = result.created === false ? '（重复提交，已复用同一条记录）' : ''
   if (result.target === 'commander') {
-    return `已发给指挥官：${deliveryText(result)}；只影响它下一轮决策。${dedupe}`
+    return `已发给commander：${deliveryText(result)}；只影响它下一轮决策。${dedupe}`
   }
   const escalation = result.escalation
-    ? `并已上报指挥官（${result.escalation.id}）。`
+    ? `并已上报commander（${result.escalation.id}）。`
     : '上报回执未返回，刷新后可核对。'
   return `已送达该意图（${result.intent_id || '（未记录）'}）：${deliveryText(result)}。${escalation}${dedupe}`
 }
@@ -142,5 +142,5 @@ export function directiveErrorMessage(error: unknown): string {
 
 /** "在跑意图 N 个" hint for the composer footer; never a delivery guarantee. */
 export function runningDirectionsHint(executors: number): string {
-  return executors > 0 ? `当前在跑执行者 ${executors} 个` : '当前没有在跑的执行者'
+  return executors > 0 ? `当前在跑executor ${executors} 个` : '当前没有在跑的executor'
 }

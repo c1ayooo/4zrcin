@@ -52,6 +52,10 @@ type View struct {
 	// built on and which of them no longer stand. Blocked_on is an annotation
 	// for the decider's judgement, not a dispatch refusal.
 	Frontier []FrontierItem `json:"frontier,omitempty"`
+	// HotFacts is the supply side of the swarm read model: facts ranked by
+	// attention, unconsumed first. It is a planning hint for the commander, not
+	// a queue — nothing starts because a fact is on this list (docs/07 §3.4).
+	HotFacts []FactHeat `json:"hot_facts,omitempty"`
 	// Ports is what the ledger observed: which hosts hold a service fact on a
 	// given port. It is an aggregate, not a family judgment — two hosts on the
 	// same port are not necessarily one product, and one product may sit on
@@ -144,6 +148,12 @@ type FrontierItem struct {
 	// snapshot taken when the direction was created. It is a judgement input
 	// ("re-read that fact before relying on it"), never an automatic block.
 	PremiseChanged []string `json:"premise_changed,omitempty"`
+	// Independent is true when this direction can start beside whatever is
+	// already running: it is ready, no mounted fact is missing or withdrawn,
+	// and none of its premises comes from a direction that is still running.
+	// It is the "what can I start in parallel now" flag for the commander, not
+	// an admission rule — dispatch still runs its ordinary checks.
+	Independent bool `json:"independent,omitempty"`
 	// Descendants is the number of open descendant directions. It makes a
 	// parent direction's real weight visible without pulling the whole tree.
 	// LastStop and Declared summarise the previous attempt: what the harness
@@ -160,6 +170,22 @@ type FrontierItem struct {
 	EvalReason    string `json:"eval_reason,omitempty"`
 	EvalRounds    int    `json:"eval_rounds,omitempty"`
 	EvalMaxRounds int    `json:"eval_max_rounds,omitempty"`
+	// Acceptance is the intent's acceptance manifest with each member's
+	// current ledger-derived status. It is a judgement signal, not a gate.
+	Acceptance *model.Acceptance `json:"acceptance,omitempty"`
+	// Heat is the read-time attention weight of this direction: how hot its
+	// mounted facts are, whether new facts woke it, and what penalties the
+	// ledger shows. It orders the frontier; it is never an admission rule, and
+	// a cold direction stays dispatchable by explicit choice (docs/07 §3).
+	Heat *Heat `json:"heat,omitempty"`
+	// WokenBy names facts recorded after this direction was created that
+	// landed on its declared interest or a shared entity. It is "new
+	// information, re-read before starting", not a block.
+	WokenBy []string `json:"woken_by,omitempty"`
+	// SharedPremise names other open directions built on the same from-facts.
+	// Duplicate-looking work is visible here so the commander can merge or
+	// re-aim it; dispatch does not refuse it.
+	SharedPremise []string `json:"shared_premise,omitempty"`
 }
 
 // PortGroup is one port and the hosts that have a service fact on it. The
@@ -372,7 +398,36 @@ func ForPrompt(v View) View {
 	out.Waiting = promptItems(v.Waiting)
 	out.Running = promptItems(v.Running)
 	out.Frontier = promptFrontier(v.Frontier)
+	out.HotFacts = promptHotFacts(v.HotFacts, PromptHotFactsCap)
+	// Coverage is stripped for sessions, but the commander is the one who plans
+	// against it: a host the ledger has seen with no open/running direction is
+	// the closest thing to a blind spot the program can show (it does not parse
+	// scope, D59). Restore a bounded, most-recent slice so the round prompt sees
+	// where work exists but nothing is aimed — an orientation signal, not a gate.
+	out.Coverage = promptCoverage(v.Coverage, PromptCoverageCap)
 	out.PromptDigest = promptDigest(out)
+	return out
+}
+
+// PromptCoverageCap bounds how many observed hosts the commander prompt carries.
+// The full list stays on the API/console board; the prompt takes the most
+// recently seen, which is where an unaimed host is most likely to be.
+const PromptCoverageCap = 10
+
+// PromptHotFactsCap bounds the hot-fact supply list. It is a digest of the
+// ledger's most attractive facts, not an inventory; the facts API enumerates.
+const PromptHotFactsCap = 10
+
+func promptCoverage(items []CoverageItem, n int) []CoverageItem {
+	if len(items) == 0 {
+		return nil
+	}
+	out := make([]CoverageItem, len(items))
+	copy(out, items)
+	sort.SliceStable(out, func(i, j int) bool { return out[i].LastSeen.After(out[j].LastSeen) })
+	if n > 0 && len(out) > n {
+		out = out[:n]
+	}
 	return out
 }
 
@@ -383,6 +438,9 @@ func ForPrompt(v View) View {
 func ForSession(v View) View {
 	v.RecentFacts = decisionFacts(v.RecentFacts)
 	v.Coverage, v.Ports = nil, nil
+	// HotFacts is the commander's planning supply. An executor reads the ledger
+	// itself; a ranked shortlist in its context would read as a work queue.
+	v.HotFacts = nil
 	for i := range v.IngestPending {
 		pending := append([]model.PendingDeclaration(nil), v.IngestPending[i].Pending...)
 		for j := range pending {
@@ -422,6 +480,47 @@ func promptItems(items []Item) []Item {
 	return out
 }
 
+// waitsOnLiveProducer reports whether a mounted fact comes from a direction
+// that is still running. The fact already exists (creation requires it), so
+// this is not a block: starting now is legal, but the premise may still grow,
+// and the commander should see which queued direction would run beside a live
+// producer rather than discover it after two runs disagree.
+func waitsOnLiveProducer(in model.Intent, facts map[string]model.Fact, status map[string]string) bool {
+	for _, id := range in.FromFactIDs {
+		if f, ok := facts[id]; ok && status[f.IntentID] == model.StatusRunning {
+			return true
+		}
+	}
+	return false
+}
+
+// IndependentFor reports whether one queued direction is independent of live
+// work, by the same rule the frontier uses. It is the admission predicate for
+// an executor's dispatch: a direction is eligible only when it is pending,
+// carries no stop fields, all mounted facts stand, and no mounted fact is
+// still being produced by a running direction. The rule is a dispatch
+// restriction, not a judgement about whether the work is worth doing.
+func IndependentFor(db store.DB, in model.Intent) bool {
+	if in.Status != model.StatusPending || in.StoppedBy != "" || in.StoppedReason != "" || in.Wait != nil {
+		return false
+	}
+	facts := make(map[string]model.Fact, len(db.Facts))
+	for _, f := range db.Facts {
+		facts[f.ID] = f
+	}
+	status := make(map[string]string, len(db.Intents))
+	for _, i := range db.Intents {
+		status[i.ID] = i.Status
+	}
+	for _, id := range in.FromFactIDs {
+		f, ok := facts[id]
+		if !ok || f.Withdrawn() {
+			return false
+		}
+	}
+	return !waitsOnLiveProducer(in, facts, status)
+}
+
 // promptFrontier copies each frontier item and clips the verdict reason to the
 // same one-line budget as the other prompt prose. The API/console view keeps
 // the full reason; the copy exists so clipping never mutates the input view.
@@ -433,6 +532,30 @@ func promptFrontier(items []FrontierItem) []FrontierItem {
 	copy(out, items)
 	for i := range out {
 		out[i].EvalReason = promptClip(out[i].EvalReason, PromptSummaryRunes)
+		// Heat and its Why slice are deep-copied: the prompt copy must not
+		// share mutable slices with the console view.
+		if h := out[i].Heat; h != nil {
+			ch := &Heat{Score: h.Score, Why: append([]string(nil), h.Why...)}
+			out[i].Heat = ch
+		}
+		out[i].WokenBy = append([]string(nil), out[i].WokenBy...)
+		out[i].SharedPremise = append([]string(nil), out[i].SharedPremise...)
+		// Acceptance members are copied, not shared: clip the authored prose to
+		// the same summary budget, but keep ID and status complete. A status is
+		// a count-like signal the decider reads verbatim; clipping it would make
+		// "result" and "no_evidence" look alike.
+		if a := out[i].Acceptance; a != nil {
+			ca := &model.Acceptance{Mode: a.Mode, Criteria: make([]model.AcceptanceCriterion, len(a.Criteria))}
+			for j, c := range a.Criteria {
+				ca.Criteria[j] = model.AcceptanceCriterion{
+					ID: c.ID, Status: c.Status,
+					Text:         promptClip(c.Text, PromptSummaryRunes),
+					Note:         promptClip(c.Note, PromptSummaryRunes),
+					EvidenceRefs: c.EvidenceRefs,
+				}
+			}
+			out[i].Acceptance = ca
+		}
 	}
 	return out
 }
@@ -470,9 +593,17 @@ func BuildFromDB(db store.DB, limit int) View {
 	for _, f := range db.Facts {
 		factsByID[f.ID] = f
 	}
+	evidenceByID := make(map[string]model.Evidence, len(db.Evidence))
+	for _, e := range db.Evidence {
+		evidenceByID[e.ID] = e
+	}
 	runsByID := make(map[string]model.Run, len(db.Runs))
 	for _, r := range db.Runs {
 		runsByID[r.ID] = r
+	}
+	intentStatusByID := make(map[string]string, len(db.Intents))
+	for _, in := range db.Intents {
+		intentStatusByID[in.ID] = in.Status
 	}
 	now := time.Now()
 	v := View{
@@ -605,7 +736,15 @@ func BuildFromDB(db store.DB, limit int) View {
 	// The frontier: open directions and how their mounted facts stand. Blocked_on
 	// annotates the facts that are gone or no longer stand; it is judgement
 	// input for the decider, not a dispatch refusal.
-	for i := len(db.Intents) - 1; i >= 0 && len(v.Frontier) < limit; i-- {
+	//
+	// Heat is computed over every pending direction before the list is cut to
+	// limit. Cutting while iterating made the old order "newest first", which
+	// buried an older direction the moment new facts woke it; the stable sort
+	// keeps newest-first as the tie-break so equal-heat rows read the same
+	// (docs/07 §3.2).
+	heat := newHeatIndex(db, factsByID, evidenceByID, runsByID, now)
+	frontier := make([]FrontierItem, 0, len(db.Intents))
+	for i := len(db.Intents) - 1; i >= 0; i-- {
 		in := db.Intents[i]
 		if in.Status != model.StatusPending {
 			continue
@@ -629,6 +768,7 @@ func BuildFromDB(db store.DB, limit int) View {
 				fi.Blocked = append(fi.Blocked, id+"（已撤回）")
 			}
 		}
+		fi.Independent = fi.Ready && len(fi.Blocked) == 0 && !waitsOnLiveProducer(in, factsByID, intentStatusByID)
 		if r, ok := runsByID[in.RunID]; ok {
 			fi.LastStop = r.StopReason
 			fi.Declared = r.DeclaredFacts
@@ -637,8 +777,16 @@ func BuildFromDB(db store.DB, limit int) View {
 			fi.EvalRounds = r.EvalRounds
 			fi.EvalMaxRounds = r.EvalMaxRounds
 		}
-		v.Frontier = append(v.Frontier, fi)
+		fi.Acceptance = deriveAcceptance(in.Acceptance, in.ID, db.Facts, evidenceByID)
+		fi.Heat, fi.WokenBy, fi.SharedPremise = heat.direction(in, &fi)
+		frontier = append(frontier, fi)
 	}
+	sort.SliceStable(frontier, func(i, j int) bool { return frontier[i].Heat.Score > frontier[j].Heat.Score })
+	if len(frontier) > limit {
+		frontier = frontier[:limit]
+	}
+	v.Frontier = frontier
+	v.HotFacts = heat.hotFacts(PromptHotFactsCap)
 
 	// Declared facts lead regardless of age: a heuristic row is a trace, a
 	// declared row is evidence of work (docs/06, D18).

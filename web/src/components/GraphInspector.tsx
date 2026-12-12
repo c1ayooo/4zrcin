@@ -425,7 +425,7 @@ export function GraphInspector({
               )
             })}
             {warnings.length > 3 && (
-              <div className="text-meta text-ink-3">…还有 {warnings.length - 3} 条，见运行页</div>
+              <div className="text-meta text-ink-3">…还有 {warnings.length - 3} 条，见会话页</div>
             )}
           </div>
         )}

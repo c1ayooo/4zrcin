@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/c1ayooo/4zrcin/internal/aop"
 	"github.com/c1ayooo/4zrcin/internal/executor"
 	"github.com/c1ayooo/4zrcin/internal/platform"
 )
@@ -39,6 +40,33 @@ type ToolStat struct {
 type ToolErrorKind struct {
 	Label string `json:"label"`
 	Count int    `json:"count"`
+}
+
+// ToolCatalogEntry is one tool the operator can actually see evidence for.
+// Sources are disjoint: "journal" means the tool made a recorded call,
+// "command" means the running host declared it, "arsenal" means a binary is
+// installed. A name may carry several sources; the first one wins here so the
+// list never repeats a tool.
+type ToolCatalogEntry struct {
+	Name        string `json:"name"`
+	Source      string `json:"source"`
+	Description string `json:"description,omitempty"`
+	Usage       string `json:"usage,omitempty"`
+	Calls       int    `json:"calls"`
+}
+
+// ToolCallRecord is one recorded call with its own result. The journal keeps
+// the unabridged text; this wire shape carries clipped previews so the page can
+// show what the tool returned without loading whole run logs into the browser.
+type ToolCallRecord struct {
+	Tool       string    `json:"tool"`
+	RunID      string    `json:"run_id"`
+	At         time.Time `json:"at"`
+	CallID     string    `json:"call_id,omitempty"`
+	Arguments  string    `json:"arguments,omitempty"`
+	Result     string    `json:"result,omitempty"`
+	OK         *bool     `json:"ok,omitempty"`
+	DurationMS int64     `json:"duration_ms,omitempty"`
 }
 
 // ArsenalTool is one binary found in an arsenal bin directory, with the
@@ -82,6 +110,11 @@ type toolsResponse struct {
 	RunsScanned int           `json:"runs_scanned"`
 	Arsenal     []ArsenalTool `json:"arsenal"`
 	ArsenalDirs []string      `json:"arsenal_dirs,omitempty"`
+	// Catalog is the union of every tool with evidence in this project. The
+	// page shows this instead of guessing a tool list from command prefixes.
+	Catalog []ToolCatalogEntry `json:"catalog"`
+	// RecentCalls are the newest recorded tool calls with their result previews.
+	RecentCalls []ToolCallRecord `json:"recent_calls"`
 	// ToolRoots lists every candidate root with its source, so the console can
 	// show where the harness will actually find tools instead of one guessed
 	// directory. The historical arsenal/arsenal_dirs fields are kept verbatim.
@@ -107,7 +140,17 @@ type toolFile struct {
 	// errors: tool → normalised failure label → count. Read from the failed
 	// result's own text; see failureLabel.
 	errors map[string]map[string]int
+	// recent are the newest calls in this log that already have a result.
+	// Capped per file: the response shows a page, never whole journals.
+	recent []ToolCallRecord
 }
+
+const (
+	recentPerFile    = 20
+	recentCallsLimit = 50
+	argumentsClip    = 400
+	resultClip       = 1600
+)
 
 func (s *Server) listTools(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodGet {
@@ -125,6 +168,8 @@ func (s *Server) listTools(w http.ResponseWriter, r *http.Request) {
 		RunsScanned:   scanned,
 		Arsenal:       arsenal,
 		ArsenalDirs:   dirs,
+		Catalog:       toolCatalog(rows, runtime.Commands, arsenal),
+		RecentCalls:   s.recentToolCalls(recentCallsLimit),
 		ToolRoots:     roots,
 		ToolRootsNote: toolRootsNote,
 		Runtime:       &runtime,
@@ -258,6 +303,8 @@ func readToolCalls(path string, st os.FileInfo) toolFile {
 
 	reader := bufio.NewReaderSize(f, 1<<20)
 	toolsByCall := map[string]string{}
+	pending := map[string]ToolCallRecord{}
+	runID := strings.TrimSuffix(filepath.Base(path), ".jsonl")
 	first := true
 	for {
 		line, readErr := reader.ReadString('\n')
@@ -284,6 +331,10 @@ func readToolCalls(path string, st os.FileInfo) toolFile {
 				out.calls[ev.Tool]++
 				if ev.CallID != "" {
 					toolsByCall[ev.CallID] = ev.Tool
+					pending[ev.CallID] = ToolCallRecord{
+						Tool: ev.Tool, RunID: runID, At: ev.At, CallID: ev.CallID,
+						Arguments: toolArguments(ev.Raw),
+					}
 				}
 				if ev.Tool == "bash" {
 					commands := shellCommands(toolCommand(ev.Raw))
@@ -304,6 +355,8 @@ func readToolCalls(path string, st os.FileInfo) toolFile {
 				if tool == "" {
 					tool = toolsByCall[ev.CallID]
 				}
+				pendingCall := pending[ev.CallID]
+				delete(pending, ev.CallID)
 				delete(toolsByCall, ev.CallID)
 				if tool != "" {
 					out.completed[tool]++
@@ -323,12 +376,144 @@ func readToolCalls(path string, st os.FileInfo) toolFile {
 						}
 					}
 					out.duration[tool] += ev.DurationMS
+
+					// Pair the call with its own result. The result's envelope
+					// text is the primary source; resultTexts reads the documented
+					// output array only, never arbitrary string leaves.
+					if pendingCall.Tool == "" {
+						pendingCall = ToolCallRecord{Tool: tool, RunID: runID, At: ev.At, CallID: ev.CallID}
+					}
+					result := strings.TrimSpace(strings.Join(resultTexts(ev.Raw), "\n"))
+					if result == "" {
+						result = strings.TrimSpace(ev.Text)
+					}
+					pendingCall.Result = clipRunes(result, resultClip)
+					pendingCall.OK = ev.OK
+					pendingCall.DurationMS = ev.DurationMS
+					out.recent = append(out.recent, pendingCall)
+					if len(out.recent) > recentPerFile {
+						out.recent = out.recent[len(out.recent)-recentPerFile:]
+					}
 				}
 			}
 		}
 		if readErr != nil {
 			break
 		}
+	}
+	return out
+}
+
+// toolArguments reads the arguments of one tool_call from its raw envelope.
+// It only accepts the documented shape ({tool_call:{arguments:string}}); other
+// shapes are left empty rather than guessed from free-form text.
+func toolArguments(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var envelope struct {
+		ToolCall struct {
+			Arguments string `json:"arguments"`
+		} `json:"tool_call"`
+	}
+	if json.Unmarshal(raw, &envelope) != nil {
+		return ""
+	}
+	return clipRunes(strings.TrimSpace(envelope.ToolCall.Arguments), argumentsClip)
+}
+
+// toolCatalog builds the "every tool" list the operator asked for. Each entry
+// must have evidence: a recorded call, a live host declaration or an installed
+// arsenal binary. Names from run logs outrank the other sources because a call
+// is the strongest proof; the ranking's call count rides along.
+func toolCatalog(rows []ToolStat, commands []aop.CommandSpec, arsenal []ArsenalTool) []ToolCatalogEntry {
+	calls := map[string]int{}
+	for _, row := range rows {
+		calls[row.Tool] = row.Calls
+	}
+	byName := map[string]ToolCatalogEntry{}
+	add := func(name, source, description, usage string) {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			return
+		}
+		if _, exists := byName[name]; exists {
+			return
+		}
+		byName[name] = ToolCatalogEntry{
+			Name: name, Source: source, Description: description, Usage: usage, Calls: calls[name],
+		}
+	}
+	for _, row := range rows {
+		add(row.Tool, "journal", "", "")
+	}
+	for _, cmd := range commands {
+		add(cmd.Name, "command", cmd.Description, cmd.Usage)
+	}
+	for _, tool := range arsenal {
+		add(tool.Name, "arsenal", "", "")
+	}
+	out := make([]ToolCatalogEntry, 0, len(byName))
+	for _, entry := range byName {
+		out = append(out, entry)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].Calls != out[j].Calls {
+			return out[i].Calls > out[j].Calls
+		}
+		return out[i].Name < out[j].Name
+	})
+	return out
+}
+
+// recentToolCalls returns the newest recorded calls across every run log. The
+// per-file caches are filled by toolLeaderboard earlier in the same request;
+// a miss (a file that changed between the two scans) re-reads that log here.
+func (s *Server) recentToolCalls(limit int) []ToolCallRecord {
+	dir := filepath.Join(s.DataDir, "runs")
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return []ToolCallRecord{}
+	}
+	var out []ToolCallRecord
+	for _, ent := range ents {
+		if ent.IsDir() || !strings.HasSuffix(ent.Name(), ".jsonl") {
+			continue
+		}
+		path := filepath.Join(dir, ent.Name())
+		st, err := os.Stat(path)
+		if err != nil {
+			continue
+		}
+		s.mu.Lock()
+		cached, ok := s.toolCache[path]
+		s.mu.Unlock()
+		if !ok || cached.size != st.Size() || !cached.mod.Equal(st.ModTime()) {
+			cached = readToolCalls(path, st)
+			s.mu.Lock()
+			s.toolCache[path] = cached
+			s.mu.Unlock()
+		}
+		for _, rec := range cached.recent {
+			// Tool output can carry tokens from the target. The page is a wider
+			// surface than one run's journal, so apply the same redaction the
+			// console uses before the preview leaves the process.
+			rec.Arguments = s.redactSecrets(rec.Arguments)
+			rec.Result = s.redactSecrets(rec.Result)
+			out = append(out, rec)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if !out[i].At.Equal(out[j].At) {
+			return out[i].At.After(out[j].At)
+		}
+		if out[i].RunID != out[j].RunID {
+			return out[i].RunID < out[j].RunID
+		}
+		return out[i].CallID < out[j].CallID
+	})
+	if len(out) > limit {
+		out = out[:limit]
 	}
 	return out
 }

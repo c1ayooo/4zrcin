@@ -469,3 +469,55 @@ func TestToolFailureRequiresExplicitFalse(t *testing.T) {
 		t.Fatal("a recorded failure was not counted")
 	}
 }
+
+// The catalog must show every tool with evidence, including tools the host's
+// command menu never declares (github_search is an AI tool, not a `!command`).
+// Recent calls must carry their own result text: counts alone cannot answer
+// "what did the tool actually return".
+func TestToolCatalogAndRecentCallsCarryEvidence(t *testing.T) {
+	dir := t.TempDir()
+	runs := filepath.Join(dir, "runs")
+	if err := os.MkdirAll(runs, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	journal := strings.Join([]string{
+		currentJournalLine(t, `{"kind":"tool_call","tool":"github_search","call_id":"c1","at":"2026-01-01T00:00:00Z","raw":{"tool_call":{"arguments":"{\"query\":\"x\",\"kind\":\"code\"}"}}}`),
+		currentJournalLine(t, `{"kind":"tool_result","tool":"github_search","call_id":"c1","at":"2026-01-01T00:00:01Z","ok":true,"duration_ms":12,"raw":{"tool_result":{"output":[{"text":"found 2 repos"}]}}}`),
+		currentJournalLine(t, `{"kind":"tool_call","tool":"bash","call_id":"c2","at":"2026-01-02T00:00:00Z","raw":{"tool_call":{"arguments":"{\"command\":\"pwd\"}"}}}`),
+		currentJournalLine(t, `{"kind":"tool_result","tool":"bash","call_id":"c2","at":"2026-01-02T00:00:01Z","ok":false,"text":"exit code 1"}`),
+		"",
+	}, "\n")
+	if err := os.WriteFile(filepath.Join(runs, "r1.jsonl"), []byte(journal), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s := New(nil, nil, dir, filepath.Join(dir, "cases"))
+	s.ArsenalDirs = []string{filepath.Join(dir, "no-arsenal")}
+	got := getTools(t, s)
+
+	var search *ToolCatalogEntry
+	for i := range got.Catalog {
+		if got.Catalog[i].Name == "github_search" {
+			search = &got.Catalog[i]
+		}
+	}
+	if search == nil || search.Source != "journal" || search.Calls != 1 {
+		t.Fatalf("catalog missing journal evidence for github_search: %+v", got.Catalog)
+	}
+	if len(got.RecentCalls) != 2 {
+		t.Fatalf("recent calls = %+v, want 2 paired results", got.RecentCalls)
+	}
+	newest := got.RecentCalls[0]
+	if newest.Tool != "bash" || newest.RunID != "r1" || newest.OK == nil || *newest.OK {
+		t.Fatalf("newest call = %+v, want failed bash in r1", newest)
+	}
+	if !strings.Contains(newest.Arguments, "pwd") || !strings.Contains(newest.Result, "exit code 1") {
+		t.Fatalf("newest call lost arguments/result: %+v", newest)
+	}
+	old := got.RecentCalls[1]
+	if old.Tool != "github_search" || !strings.Contains(old.Arguments, "x") || old.Result != "found 2 repos" {
+		t.Fatalf("github_search call lost its result: %+v", old)
+	}
+	if old.DurationMS != 12 {
+		t.Fatalf("duration = %d, want 12", old.DurationMS)
+	}
+}

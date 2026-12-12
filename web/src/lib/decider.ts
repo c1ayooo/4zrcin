@@ -46,7 +46,7 @@ export function phaseDetail(dec?: DeciderStatus): string {
   return (
     activity?.detail ||
     (dec.last_error ? `上一轮出错：${dec.last_error}` : '') ||
-    (dec.enabled ? '等待下一次唤醒' : '指挥官未启用（检查模型配置或 --no-decider）')
+    (dec.enabled ? '等待下一次唤醒' : 'commander未启用（检查模型配置或 --no-decider）')
   )
 }
 

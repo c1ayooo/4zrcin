@@ -360,7 +360,7 @@ export function Rules() {
             <Chip active={source === 'all'} onClick={() => switchSource('all')}>全部</Chip>
             <Chip active={source === 'builtin'} onClick={() => switchSource('builtin')}>内置</Chip>
             <Chip active={source === 'instance'} onClick={() => switchSource('instance')}>本实例</Chip>
-            <Chip active={source === 'generated'} onClick={() => switchSource('generated')}>执行者生成</Chip>
+            <Chip active={source === 'generated'} onClick={() => switchSource('generated')}>executor生成</Chip>
             <SearchField
               className="min-w-[160px] flex-1"
               search

@@ -456,10 +456,10 @@ func TestCreateIntentRecordsConsoleActor(t *testing.T) {
 	mux := http.NewServeMux()
 	s.Register(mux)
 
-	post := func(actor string) model.Intent {
+	post := func(actor, title string) model.Intent {
 		t.Helper()
 		req := httptest.NewRequest(http.MethodPost, "/api/intents",
-			strings.NewReader(`{"title":"查 /admin","description":"只读"}`))
+			strings.NewReader(`{"title":"`+title+`","description":"只读"}`))
 		if actor != "" {
 			req.Header.Set("X-Zrcin-Actor", actor)
 		}
@@ -475,10 +475,13 @@ func TestCreateIntentRecordsConsoleActor(t *testing.T) {
 		return in
 	}
 
-	if in := post("commander"); in.CreatedBy != collab.CommanderID {
+	// Distinct titles: two directions with the same title and the same (empty)
+	// premise are a duplicate registration (docs/07 §4.3), and this fixture is
+	// about the recorded actor, not dedupe.
+	if in := post("commander", "查 /admin"); in.CreatedBy != collab.CommanderID {
 		t.Fatalf("commander-created intent created_by = %q", in.CreatedBy)
 	}
-	if in := post(""); in.CreatedBy != collab.OperatorID {
+	if in := post("", "查 /admin 的另一面"); in.CreatedBy != collab.OperatorID {
 		t.Fatalf("operator-created intent created_by = %q", in.CreatedBy)
 	}
 }

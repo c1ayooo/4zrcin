@@ -986,7 +986,7 @@ export function GitHub({ tab, onTab }: { tab: GithubTab; onTab: (tab: GithubTab)
             placeholder="按 ID、名称或正则搜索"
             ariaLabel="搜索检测规则"
           />
-          <span className="text-caption text-ink-3">逐行匹配；同一片段只报一次</span>
+          
         </div>
 
         {rules.error ? (

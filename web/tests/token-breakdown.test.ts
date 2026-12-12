@@ -40,10 +40,10 @@ test('the full breakdown maps commander / executor_total / combined / judge / al
   }
   const view = usageBreakdownView(breakdown)
   assert.deepEqual(view.main.map((entry) => [entry.label, entry.text]), [
-    ['指挥官', '1,200'],
+    ['commander', '1,200'],
     // executor_total wins over executor: review/report runs are part of it.
-    ['执行者（含复核·报告）', '3,400'],
-    ['合计（指挥官+执行者）', '4,600'],
+    ['executor（含复核·报告）', '3,400'],
+    ['合计（commander+executor）', '4,600'],
   ])
   assert.deepEqual(view.judge.map((entry) => [entry.label, entry.text]), [['JEV', '120'], ['LLM', '80']])
   assert.equal(view.judgeTotal.text, '200')

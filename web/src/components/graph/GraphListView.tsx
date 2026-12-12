@@ -11,7 +11,7 @@ import type { GraphModel, GraphNode } from '@/graph/model'
 import { graphNodeOrder } from '@/lib/graph-filter'
 import { INTENT_STOPPED_LABEL } from '@/graph/status'
 import { statusLabel } from '@/lib/format'
-import { doneDeclaredByShort } from '@/lib/settle'
+import { doneDeclaredByShort, doneReceiptMarker } from '@/lib/settle'
 import { focusGraphCanvas } from './focus'
 
 function typeText(node: GraphNode): string {
@@ -42,26 +42,27 @@ function stateText(node: GraphNode): string {
   const intent = node.meta?.intent
   const declared = intent?.done_declared_by
   if (declared && node.status === 'done') {
-    return `${statusLabel(node.status)} · ${doneDeclaredByShort(declared)}${intent?.done_receipt_stale ? ' · 依据已变' : ''}`
+    const receipt = doneReceiptMarker(intent)
+    return `${statusLabel(node.status)} · ${doneDeclaredByShort(declared)}${receipt ? ` · ${receipt}` : ''}`
   }
   return statusLabel(node.status)
 }
 
-/** created_by 的解析结果：指挥官 / 操作员 / 执行者「发起意图标题」。 */
+/** created_by 的解析结果：commander / 操作员 / executor「发起意图标题」。 */
 function originText(node: GraphNode): string {
   switch (node.origin) {
     case 'commander':
-      return '指挥官'
+      return 'commander'
     case 'operator':
       return '操作员'
     case 'executor':
-      return '执行者'
+      return 'executor'
     default:
       return '—'
   }
 }
 
-/** 发起谱系深度（不是结构性 depth）：0 = 指挥官/操作员根。 */
+/** 发起谱系深度（不是结构性 depth）：0 = commander/操作员根。 */
 function rowID(index: number): string {
   return `graph-list-row-${index}`
 }

@@ -38,7 +38,7 @@ export const PAUSE_KIND_LABEL: Readonly<Record<string, string>> = {
   waiting_resume: '等待恢复执行',
   completion_standby: '完成待命',
   manual_pause: '人工暂停',
-  commander_standby: '指挥官请求停止',
+  commander_standby: 'commander请求停止',
   // A control-plane restart parks a running project only until the crash sweep
   // finishes; the boot recovery normally clears it before the console is served.
   // Seeing it here means that automatic recovery did not finish, and the badge

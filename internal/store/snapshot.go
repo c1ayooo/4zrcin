@@ -52,17 +52,33 @@ func markGoalReceipt(g model.Goal, facts []model.Fact) model.Goal {
 }
 
 // markIntentDoneReceipt computes whether a declared completion still rests on
-// the claims the settler accepted. It mirrors markGoalReceipt: the stored
-// receipt (note, ids, claim versions and statuses) is never rewritten, so the
-// original judgement stays auditable after the underlying fact moves.
-func markIntentDoneReceipt(in model.Intent, facts []model.Fact) model.Intent {
-	in.DoneReceiptStale, in.DoneReceiptChanged = false, nil
+// the claims the settler accepted, and whether the material behind those
+// claims still proves them. It mirrors markGoalReceipt: the stored receipt
+// (note, ids, claim versions and statuses) is never rewritten, so the original
+// judgement stays auditable after the underlying fact moves.
+//
+// Three grades, derived on every read:
+//   - intact: every cited claim stands at its stamped version and carries a
+//     verifiable original (no field is set);
+//   - partial: the claims still stand, but some cite only a note, no evidence,
+//     or an evidence row that is missing or has no digest (DoneReceiptPartial);
+//   - broken: a cited claim is missing, withdrawn, or has moved to a new
+//     assertion version (DoneReceiptChanged + DoneReceiptStale).
+//
+// A broken claim is reported as such, not also as partial: the stronger
+// observation is what the reader needs to act on.
+func markIntentDoneReceipt(in model.Intent, facts []model.Fact, evidence []model.Evidence) model.Intent {
+	in.DoneReceiptStale, in.DoneReceiptChanged, in.DoneReceiptPartial = false, nil, nil
 	if !in.DoneDeclared() || len(in.DoneFactClaims) == 0 {
 		return in
 	}
 	byID := make(map[string]model.Fact, len(facts))
 	for i := range facts {
 		byID[facts[i].ID] = facts[i]
+	}
+	evidenceByID := make(map[string]model.Evidence, len(evidence))
+	for i := range evidence {
+		evidenceByID[evidence[i].ID] = evidence[i]
 	}
 	for _, id := range in.DoneFactIDs {
 		stamped, ok := in.DoneFactClaims[id]
@@ -74,9 +90,34 @@ func markIntentDoneReceipt(in model.Intent, facts []model.Fact) model.Intent {
 			in.DoneReceiptChanged = append(in.DoneReceiptChanged, id)
 			continue
 		}
+		if reason := receiptMaterialGap(f, evidenceByID); reason != "" {
+			in.DoneReceiptPartial = append(in.DoneReceiptPartial, model.ReceiptMaterial{Fact: id, Reason: reason})
+		}
 	}
 	in.DoneReceiptStale = len(in.DoneReceiptChanged) > 0
 	return in
+}
+
+// receiptMaterialGap names why a standing fact cannot be shown to rest on a
+// verifiable original. The rule is the goal-completion evidence rule
+// (api.goalEvidenceProblem) minus the byte check: the store has no case root,
+// and hashing every original on a list request would turn a read into a scan.
+// Digest shape is what can be answered here, and it is the same predicate
+// EvidenceVerifiable applies to dispatch gaps and readiness.
+func receiptMaterialGap(f model.Fact, evidence map[string]model.Evidence) string {
+	if !model.ReviewableKind(f.Kind) {
+		return "是线索（" + f.Kind + "），不算证据"
+	}
+	if len(f.EvidenceIDs) == 0 {
+		return "没有引用原件"
+	}
+	for _, eid := range f.EvidenceIDs {
+		e, exists := evidence[eid]
+		if !exists || !EvidenceVerifiable(e) {
+			return "原件 " + eid + " 不在账本里或没有保全摘要"
+		}
+	}
+	return ""
 }
 
 func detachPlaybook(p model.Playbook) model.Playbook {
@@ -257,6 +298,7 @@ func detachIntent(in model.Intent) model.Intent {
 	}
 	in.DoneFactClaims = copyVersions(in.DoneFactClaims)
 	in.DoneReceiptChanged = append([]string(nil), in.DoneReceiptChanged...)
+	in.DoneReceiptPartial = append([]model.ReceiptMaterial(nil), in.DoneReceiptPartial...)
 	if in.ParkedAt != nil {
 		at := *in.ParkedAt
 		in.ParkedAt = &at

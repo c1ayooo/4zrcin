@@ -1,11 +1,18 @@
-import type { RuntimeCommand } from './types.ts'
+import type { RuntimeCommand, ToolCatalogEntry } from './types.ts'
 
-export type CommandKind = 'native' | 'skill' | 'runtime'
+export type CommandKind = 'native' | 'skill' | 'runtime' | 'tools'
 
 /** These prefixes are the harness command protocol, not a guessed tool list. */
 export function commandKind(command: RuntimeCommand): CommandKind {
   if (command.name.startsWith('/skill:')) return 'skill'
   return command.name.startsWith('!') ? 'native' : 'runtime'
+}
+
+/** The "全部工具" tab works from recorded evidence, not from command prefixes. */
+export function filterCatalog(entries: ToolCatalogEntry[], query: string): ToolCatalogEntry[] {
+  const text = query.trim().toLowerCase()
+  return entries.filter((entry) => !text ||
+    [entry.name, entry.description, entry.usage].some((value) => value?.toLowerCase().includes(text)))
 }
 
 export function filterCommands(commands: RuntimeCommand[], kind: CommandKind, query: string) {

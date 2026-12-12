@@ -192,7 +192,7 @@ test('no floating card paints a decorative gradient', async () => {
     assert.doesNotMatch(rule![1], /gradient/, `${name} has no gradient`)
   }
   const metricCard = /\.zrcin-metric-cards > \*\s*\{([^}]*)\}/.exec(css)?.[1] ?? ''
-  assert.match(metricCard, /border-radius:\s*0/, 'metric cards use the FORGE square frame')
+  assert.match(metricCard, /border-radius:\s*var\(--radius-md\)/, 'metric cards use the shared radius ladder')
   assert.doesNotMatch(css, /\.zrcin-rail-brand\s*\{/, 'the brand strip no longer paints a radial wash')
   assert.doesNotMatch(css, /\.zrcin-project-card\s*\{/, 'the project card no longer paints a gradient')
   assert.doesNotMatch(css, /--zrcin-float-surface/, 'the gradient token is gone')
@@ -374,7 +374,7 @@ test('board counters fold below xl and only 「在跑」 stays visible', async (
 test('the wide pause badge truncates with its full text already in a title', async () => {
   const source = await readSource('../src/views/GraphView.tsx')
   assert.ok(
-    source.includes('className="min-w-0 truncate">指挥官请求停止'),
+    source.includes('className="min-w-0 truncate">commander请求停止'),
     'the badge text sits in a truncating span (text-overflow needs a block-ish child)',
   )
   assert.ok(
@@ -382,7 +382,7 @@ test('the wide pause badge truncates with its full text already in a title', asy
     'the badge itself gives up shrink-0 and keeps the full reason in its title',
   )
   assert.equal(
-    source.includes('指挥官请求停止 · 目标仍未达成\n        </Badge>'),
+    source.includes('commander请求停止 · 目标仍未达成\n        </Badge>'),
     false,
     'the badge must not go back to fixed text with shrink-0',
   )

@@ -131,12 +131,12 @@ export function NodeTerminal({
   return (
     <div
       role="region"
-      aria-label={`${node} ${mode === 'repl' ? 'scan REPL' : '节点 shell'} 终端`}
+      aria-label={`${node} ${mode === 'repl' ? 'scan REPL' : '执行器 shell'} 终端`}
       className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-hairline bg-background"
     >
       <div className="flex h-10 shrink-0 items-center gap-2 border-b border-hairline bg-surface-1 px-4">
         <span className="truncate font-mono text-caption text-ink">{node}</span>
-        <span className="text-meta text-ink-3">{mode === 'repl' ? 'scan REPL' : '节点 shell'}</span>
+        <span className="text-meta text-ink-3">{mode === 'repl' ? 'scan REPL' : '执行器 shell'}</span>
         {hint && <span className="zrcin-break truncate text-meta text-ink-3">· {hint}</span>}
         {onClose && (
           <Button size="icon-sm" variant="ghost" className="ml-auto shrink-0" onClick={onClose} title="关闭终端" aria-label="关闭终端">

@@ -90,7 +90,7 @@ test('the page status says whether the node reports', () => {
 test('the three origins are named and coloured apart', () => {
   assert.deepEqual(originMeta('builtin'), { label: '内置', variant: 'muted' })
   assert.deepEqual(originMeta('instance'), { label: '本实例', variant: 'primary' })
-  assert.deepEqual(originMeta('generated'), { label: '执行者生成', variant: 'info' })
+  assert.deepEqual(originMeta('generated'), { label: 'executor生成', variant: 'info' })
 })
 
 // A kind whose built-in manifest the node never wrote shows "not reported".

@@ -27,13 +27,21 @@ const uiStub = {
       "export const DialogTitle = ({ children }) => React.createElement('h2', null, children)",
       "export const DialogDescription = ({ children }) => React.createElement('p', null, children)",
       "export const DialogFooter = ({ children }) => React.createElement('div', null, children)",
-      "export const Field = ({ label, hint, error, children }) => React.createElement('div', null, React.createElement('span', null, label), children, error ? React.createElement('span', null, error) : hint ? React.createElement('span', null, hint) : null)",
+      // Field is a labelled row that injects the control id and description, so
+      // the tests see the same association the real component builds.
+      "export const Field = ({ label, hint, error, children }) => { const descId = React.useId(); const first = React.Children.toArray(children).find(React.isValidElement); const controlId = (first && first.props.id) || descId + '-control'; const described = error || hint ? descId : undefined; let injected = false; const control = React.Children.map(children, (child) => { if (injected || !React.isValidElement(child)) return child; injected = true; return React.cloneElement(child, { id: child.props.id || controlId, 'aria-describedby': [child.props['aria-describedby'], described].filter(Boolean).join(' ') || undefined }) }); return React.createElement('div', null, React.createElement('span', null, label), control, error ? React.createElement('span', { id: descId }, error) : hint ? React.createElement('span', { id: descId }, hint) : null) }",
       "export const Input = React.forwardRef((props, ref) => React.createElement('input', { ...props, ref }))",
       "export const Textarea = React.forwardRef((props, ref) => React.createElement('textarea', { ...props, ref }))",
       "export const Callout = ({ children }) => React.createElement('div', null, children)",
       "export const Spinner = () => React.createElement('span', null, '…')",
       "export const DisclosureCard = ({ header, expanded, onToggle, children, ...props }) => React.createElement('div', props, React.createElement('button', { type: 'button', 'aria-expanded': expanded, onClick: () => onToggle && onToggle(!expanded) }, header), expanded ? React.createElement('div', null, children) : null)",
       "export const Switch = (props) => React.createElement('button', { ...props, role: 'switch' })",
+      // Steps/ChoiceCards/SubmitButton are stubbed to their contract: the step
+      // labels, one radio group with arrow keys, and a button whose label is the
+      // current phase.
+      "export const Steps = ({ items, current, onSelect, label }) => React.createElement('div', { 'aria-label': label || '步骤' }, items.map((item, index) => React.createElement('button', { key: item.id, type: 'button', 'aria-current': index === current ? 'step' : undefined, onClick: () => onSelect && onSelect(index) }, item.label)))",
+      "export const ChoiceCards = ({ options, value, onChange, label }) => React.createElement('div', { role: 'radiogroup', 'aria-label': label, onKeyDown: (event) => { const delta = event.key === 'ArrowRight' || event.key === 'ArrowDown' ? 1 : event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 0; if (!delta) return; event.preventDefault(); const at = options.findIndex((option) => option.value === value); const next = options[(at + delta + options.length) % options.length]; if (next) onChange(next.value) } }, options.map((option) => React.createElement('div', { key: option.value, role: 'radio', 'aria-checked': option.value === value, tabIndex: option.value === value ? 0 : -1, ...(option.attributes || {}), onClick: () => onChange(option.value) }, option.title, option.description || null)))",
+      "export const SubmitButton = ({ phase = 'idle', idleLabel, loadingLabel, successLabel, disabled, onClick }) => React.createElement('button', { type: 'button', 'aria-busy': phase !== 'idle', disabled: disabled || phase !== 'idle', onClick }, phase === 'loading' ? loadingLabel : phase === 'success' ? successLabel : idleLabel)",
     ].join('\n')
   },
 }
@@ -102,13 +110,20 @@ function text(): string {
   return JSON.stringify(renderer!.toJSON())
 }
 function button(label: string) {
-  return renderer!.root.findAllByType('button').find((node) => String(node.children.join('')) === label)!
+  return renderer!.root.findAllByType('button').find((node) =>
+    node.props['aria-label'] === label ||
+    node.children.filter((child) => typeof child === 'string').join('').trim() === label,
+  )!
 }
 async function click(label: string) {
   await act(async () => { button(label).props.onClick() })
 }
+/** The success tick holds the dialog ~320ms before it closes and navigates. */
+async function settle() {
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 400)) })
+}
 
-test('the new-project form validates on submit, marks the field and links its error', async () => {
+test('the new-project form validates when leaving a step and clears the fixed field', async () => {
   const changes: boolean[] = []
   api.createProject = async () => ({ id: 'p_new' })
   await act(async () => {
@@ -116,15 +131,17 @@ test('the new-project form validates on submit, marks the field and links its er
   })
   const name = renderer!.root.findByProps({ 'aria-label': '项目名称' })
   assert.equal(name.props.required, true)
-  await click('创建并开始')
-  assert.ok(text().includes('项目名称不能为空'))
+  await click('下一步')
+  assert.ok(text().includes('项目名称不能为空'), 'leaving step 1 flags the empty name')
   assert.equal(renderer!.root.findByProps({ 'aria-label': '项目名称' }).props['aria-invalid'], true)
-  assert.equal(renderer!.root.findByProps({ 'aria-label': '项目名称' }).props['aria-describedby'], 'new-project-name-error')
+  assert.ok(renderer!.root.findByProps({ 'aria-label': '项目名称' }).props['aria-describedby'], 'the error is the description of the field')
 
   await act(async () => { renderer!.root.findByProps({ 'aria-label': '项目名称' }).props.onChange({ target: { value: ' NX 门户 ' } }) })
-  await click('创建并开始')
-  const textareas = renderer!.root.findAllByType('textarea')
-  assert.equal(textareas[0].props['aria-invalid'], true, 'the start field is the next required field')
+  assert.ok(!text().includes('项目名称不能为空'), 'the error clears as the value is filled')
+  await click('下一步')
+  assert.equal(renderer!.root.findAllByType('textarea').length, 2, 'step 2 carries the two required texts')
+  await click('下一步')
+  assert.equal(renderer!.root.findAllByType('textarea')[0].props['aria-invalid'], true, 'the start field is the next required field')
   assert.ok(!text().includes('项目名称不能为空'), 'the fixed field stops showing its error')
 })
 
@@ -136,10 +153,13 @@ test('a complete new-project form submits trimmed values and closes on success',
     renderer = create(React.createElement(NewProjectDialog, { open: true, onOpenChange: (open: boolean) => changes.push(open) }))
   })
   await act(async () => { renderer!.root.findByProps({ 'aria-label': '项目名称' }).props.onChange({ target: { value: ' NX 门户 ' } }) })
+  await click('下一步')
   const textareas = renderer!.root.findAllByType('textarea')
   await act(async () => { textareas[0].props.onChange({ target: { value: ' 门户登录口 ' } }) })
   await act(async () => { textareas[1].props.onChange({ target: { value: ' 拿到越权证据 ' } }) })
+  await click('下一步')
   await click('创建并开始')
+  await settle()
   assert.equal(created.length, 1)
   assert.deepEqual(created[0].slice(0, 3), ['NX 门户', '门户登录口', '拿到越权证据'])
   assert.deepEqual(created[0][4], { start: true }, '创建并开始 asks the server for the first round')
@@ -163,53 +183,51 @@ test('a project scenario fills 起点 and 终点 and leaves the constraint docum
 
   // 红队 fills from the foothold shape and leaves the default constraint text.
   await act(async () => { renderer!.root.findByProps({ 'data-project-scenario': 'red-team' }).props.onClick() })
+  await act(async () => { renderer!.root.findByProps({ 'aria-label': '项目名称' }).props.onChange({ target: { value: ' 测评示例 ' } }) })
+  await click('下一步')
   const afterRed = renderer!.root.findAllByType('textarea').map((area) => area.props.value)
   assert.equal(afterRed[0], foothold.start)
   assert.equal(afterRed[1], foothold.statement)
-  assert.equal(afterRed.length, 3, 'the constraint document stays on for a penetration scenario')
+  assert.equal(afterRed.length, 2, 'the constraint document lives on step 3')
   assert.equal(created.length, 0, 'a scenario only fills the form')
 
-  await act(async () => { renderer!.root.findByProps({ 'aria-label': '项目名称' }).props.onChange({ target: { value: ' 测评示例 ' } }) })
+  await click('下一步')
+  const areas = renderer!.root.findAllByType('textarea')
+  assert.equal(areas.length, 1, 'step 3 carries the constraint document')
+  assert.ok(String(areas[0].props.value).includes('不要删除或修改真实数据'), '内置约束 defaults to on')
   await click('只创建')
+  await settle()
   assert.equal(created.length, 1)
   assert.deepEqual(created[0], ['测评示例', foothold.start, foothold.statement, defaults, { start: false }])
   assert.deepEqual(changes, [false])
 })
 
-// Opening the form must not pick a scenario for the operator: no chip is lit,
-// both fields are empty, and the built-in constraint document stays on.
+// Opening the form must not pick a scenario for the operator: the blank card is
+// the resting state, both texts are empty, and the built-in constraint document
+// is not part of the first step.
 test('the new-project form opens with no scenario chosen and empty fields', async () => {
   await act(async () => {
     renderer = create(React.createElement(NewProjectDialog, { open: true, onOpenChange() {} }))
   })
-  const chips = renderer!.root.findAll((node) => typeof node.type === 'string' && node.props['data-project-scenario'] !== undefined)
-  assert.equal(chips.length, 2, 'both built-in scenarios are offered')
-  assert.deepEqual(chips.map((chip) => chip.props['aria-pressed']), [false, false], 'none is selected by default')
-  const areas = renderer!.root.findAllByType('textarea')
-  assert.equal(areas[0].props.value, '', '起点 starts empty')
-  assert.equal(areas[1].props.value, '', '终点 starts empty')
-  // The constraint document is not part of a scenario: it stays on with its text.
-  assert.equal(areas.length, 3)
-  assert.ok(String(areas[2].props.value).includes('不要删除或修改真实数据'), '内置约束 defaults to on')
+  const cards = renderer!.root.findAll((node) => typeof node.type === 'string' && node.props['data-project-scenario'] !== undefined)
+  assert.equal(cards.length, 2, 'both built-in scenarios are offered')
+  assert.deepEqual(cards.map((card) => card.props['aria-checked']), [false, false], 'none is applied by default')
+  const blank = renderer!.root.findAll((node) => typeof node.type === 'string' && node.props.role === 'radio')[0]
+  assert.equal(blank.props['aria-checked'], true, 'the blank card is the default choice')
+  assert.equal(renderer!.root.findAllByType('textarea').length, 0, 'step 1 carries no long text')
+  assert.equal(renderer!.root.findByProps({ 'aria-label': '项目名称' }).props.value, '', 'the name starts empty')
 })
 
-test('scenario buttons have group labels with no click forwarding', async () => {
+test('the scenario cards are one radio group with a name', async () => {
   await act(async () => {
     renderer = create(React.createElement(NewProjectDialog, { open: true, onOpenChange() {} }))
   })
-  // An enclosing HTML label forwards clicks on its caption, hint, and blank
-  // space to the first labelable descendant, even if that descendant is a button.
-  for (const button of renderer!.root.findAll((node) =>
-    node.type === 'button' && node.props['data-project-scenario'])) {
-    let ancestor = button.parent
-    let fieldset = null
-    while (ancestor) {
-      assert.notEqual(ancestor.type, 'label', 'clicking group copy must not activate a button')
-      if (ancestor.type === 'fieldset') fieldset = ancestor
-      ancestor = ancestor.parent
-    }
-    assert.ok(fieldset?.findByType('legend'), 'the group still has an accessible name')
-  }
+  const group = renderer!.root.findByProps({ role: 'radiogroup' })
+  assert.equal(group.props['aria-label'], '场景', 'the group has an accessible name')
+  assert.equal(group.findAllByProps({ role: 'radio' }).length, 3, 'blank + two scenarios')
+  // Arrow keys move the choice, as in a native radio group.
+  await act(async () => { group.props.onKeyDown({ key: 'ArrowRight', preventDefault() {} }) })
+  assert.equal(renderer!.root.findByProps({ 'data-project-scenario': 'red-team' }).props['aria-checked'], true)
 })
 
 test('reopening the project form clears validation from the previous visit', async () => {
@@ -217,31 +235,49 @@ test('reopening the project form clears validation from the previous visit', asy
   await act(async () => {
     renderer = create(React.createElement(NewProjectDialog, { ...props, open: true }))
   })
-  await click('只创建')
+  // Leaving step 1 is the way to see the error on a required field the operator
+  // has not filled yet.
+  await click('下一步')
   assert.ok(text().includes('项目名称不能为空'))
   await act(async () => renderer!.update(React.createElement(NewProjectDialog, { ...props, open: false })))
   await act(async () => renderer!.update(React.createElement(NewProjectDialog, { ...props, open: true })))
   assert.ok(!text().includes('项目名称不能为空'), 'the alert belongs to the previous submit attempt')
 })
 
-// The chip is a toggle: a second press clears what the first one filled, and the
-// row goes back to "nothing selected".
-test('pressing the active scenario chip again clears both fields', async () => {
+// The card is a toggle: a second press clears what the first one filled, and the
+// group goes back to the blank card.
+test('pressing the active scenario card again clears both fields', async () => {
   await act(async () => {
     renderer = create(React.createElement(NewProjectDialog, { open: true, onOpenChange() {} }))
   })
   const redTeam = () => renderer!.root.findByProps({ 'data-project-scenario': 'red-team' })
   await act(async () => { redTeam().props.onClick() })
-  const filled = renderer!.root.findAllByType('textarea').map((area) => area.props.value)
-  assert.ok(filled[0] && filled[1], 'the first press fills 起点 and 终点')
-  assert.equal(redTeam().props['aria-pressed'], true)
+  assert.equal(redTeam().props['aria-checked'], true)
+  await act(async () => { renderer!.root.findByProps({ 'aria-label': '项目名称' }).props.onChange({ target: { value: '清空示例' } }) })
 
+  await click('下一步')
+  const filled = renderer!.root.findAllByType('textarea').map((area) => area.props.value)
+  assert.equal(filled.length, 2, 'the scenario only fills the two step-2 texts')
+  assert.ok(filled[0] && filled[1], 'the first press fills 起点 and 终点')
+
+  await click('上一步')
   await act(async () => { redTeam().props.onClick() })
-  const cleared = renderer!.root.findAllByType('textarea').map((area) => area.props.value)
-  assert.equal(cleared[0], '', '起点 is empty again')
-  assert.equal(cleared[1], '', '终点 is empty again')
-  assert.equal(redTeam().props['aria-pressed'], false, 'the scenario is unselected')
-  assert.equal(cleared.length, 3, 'the constraint document is untouched by a scenario toggle')
+  assert.equal(redTeam().props['aria-checked'], false, 'the card is unselected')
+  // Both texts are empty again: entering step 2 and trying to leave it flags
+  // 起点 instead of moving on.
+  await click('下一步')
+  await click('下一步')
+  assert.ok(text().includes('先写起点'), '起点 is empty again')
+
+  // A scenario toggle never touches the constraint document: filling the two
+  // texts by hand still lands on the built-in default.
+  const areas = renderer!.root.findAllByType('textarea')
+  await act(async () => { areas[0].props.onChange({ target: { value: '手写起点' } }) })
+  await act(async () => { areas[1].props.onChange({ target: { value: '手写终点' } }) })
+  await click('下一步')
+  const third = renderer!.root.findAllByType('textarea')
+  assert.equal(third.length, 1, 'step 3 carries the constraint document')
+  assert.ok(String(third[0].props.value).includes('不要删除或修改真实数据'), '内置约束 is untouched by a scenario toggle')
 })
 
 test('a goal dialog refuses an empty end state and marks the textarea', async () => {  let calls = 0
@@ -254,7 +290,7 @@ test('a goal dialog refuses an empty end state and marks the textarea', async ()
   const statement = renderer!.root.findAllByType('textarea')[1]
   assert.equal(statement.props.required, true)
   assert.equal(statement.props['aria-invalid'], true)
-  assert.equal(statement.props['aria-describedby'], 'create-goal-statement-error')
+  assert.ok(String(statement.props['aria-describedby']).includes('create-goal-statement-error'), 'the error id is part of the description')
   assert.ok(text().includes('终点不能为空'))
 })
 
@@ -308,7 +344,7 @@ test('an append-goal submit without an end state points the textarea at its erro
   await click('追加目标并继续')
   const statement = renderer!.root.findAllByType('textarea')[1]
   assert.equal(statement.props['aria-invalid'], true)
-  assert.equal(statement.props['aria-describedby'], 'append-goal-error')
+  assert.ok(String(statement.props['aria-describedby']).includes('append-goal-error'), 'the error id is part of the description')
   assert.ok(text().includes('终点不能为空'))
 })
 
@@ -322,12 +358,14 @@ test('project options are sent with creation, before the first round', async () 
     renderer = create(React.createElement(NewProjectDialog, { open: true, onOpenChange() {} }))
   })
   await act(async () => { renderer!.root.findByProps({ 'aria-label': '项目名称' }).props.onChange({ target: { value: '选项示例' } }) })
+  await click('下一步')
   const textareas = renderer!.root.findAllByType('textarea')
   await act(async () => { textareas[0].props.onChange({ target: { value: '起点文本' } }) })
   await act(async () => { textareas[1].props.onChange({ target: { value: '终点文本' } }) })
+  await click('下一步')
   // Own concurrency, own round clock.
-  await act(async () => { renderer!.root.findByProps({ 'aria-label': '新项目的执行者并发' }).props.onChange({ target: { value: '8' } }) })
-  await act(async () => { renderer!.root.findByProps({ 'aria-label': '新项目的指挥官单轮时限' }).props.onChange({ target: { value: ' 15m ' } }) })
+  await act(async () => { renderer!.root.findByProps({ 'aria-label': '新项目的executor并发' }).props.onChange({ target: { value: '8' } }) })
+  await act(async () => { renderer!.root.findByProps({ 'aria-label': '新项目的commander单轮时限' }).props.onChange({ target: { value: ' 15m ' } }) })
   await click('只创建')
   assert.equal(created.length, 1)
   assert.deepEqual(created[0][4], { start: false, max_runs: 8, round_timeout: '15m' })
@@ -340,9 +378,11 @@ test('an empty option field inherits the instance instead of sending a value', a
     renderer = create(React.createElement(NewProjectDialog, { open: true, onOpenChange() {} }))
   })
   await act(async () => { renderer!.root.findByProps({ 'aria-label': '项目名称' }).props.onChange({ target: { value: '默认示例' } }) })
+  await click('下一步')
   const textareas = renderer!.root.findAllByType('textarea')
   await act(async () => { textareas[0].props.onChange({ target: { value: '起点' } }) })
   await act(async () => { textareas[1].props.onChange({ target: { value: '终点' } }) })
+  await click('下一步')
   await click('只创建')
   // The default is 跟随实例 for all three, so none is sent. An absent key is
   // exactly "inherit" on the server, and reviews keep following later changes.
@@ -357,12 +397,14 @@ test('an invalid concurrency blocks creation and marks the field', async () => {
     renderer = create(React.createElement(NewProjectDialog, { open: true, onOpenChange() {} }))
   })
   await act(async () => { renderer!.root.findByProps({ 'aria-label': '项目名称' }).props.onChange({ target: { value: '非法并发' } }) })
+  await click('下一步')
   const textareas = renderer!.root.findAllByType('textarea')
   await act(async () => { textareas[0].props.onChange({ target: { value: '起点' } }) })
   await act(async () => { textareas[1].props.onChange({ target: { value: '终点' } }) })
-  await act(async () => { renderer!.root.findByProps({ 'aria-label': '新项目的执行者并发' }).props.onChange({ target: { value: '8.5' } }) })
+  await click('下一步')
+  await act(async () => { renderer!.root.findByProps({ 'aria-label': '新项目的executor并发' }).props.onChange({ target: { value: '8.5' } }) })
   await click('创建并开始')
   assert.equal(calls, 0, 'an invalid concurrency never reaches the server')
-  assert.equal(renderer!.root.findByProps({ 'aria-label': '新项目的执行者并发' }).props['aria-invalid'], true)
-  assert.ok(text().includes('执行者并发必须是非负整数'))
+  assert.equal(renderer!.root.findByProps({ 'aria-label': '新项目的executor并发' }).props['aria-invalid'], true)
+  assert.ok(text().includes('executor并发必须是非负整数'))
 })

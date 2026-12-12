@@ -79,7 +79,7 @@ const PAYLOAD = {
   intents: { running: 2, pending: 3, done: 5, total: 10 },
   agents: Array.from({ length: 8 }, (_, i) => ({
     id: `意图-${i + 1}`,
-    role: '执行者',
+    role: 'executor',
     color: '#9cd0ff',
     status: i < 2 ? 'TX' : 'IDLE',
     task: '在跑',
@@ -98,7 +98,7 @@ const PAYLOAD = {
   })),
   findings: [{ id: 'f_1', title: '第一条事实', kind: 'note', t: '12:00:00', evidence: 3 }],
   tokens: [
-    { label: '指挥官', value: 100, ratio: 1 },
+    { label: 'commander', value: 100, ratio: 1 },
     { label: '合计', value: 100, ratio: 1 },
   ],
   kinds: [{ label: 'NOTE', value: 4, ratio: 1 }],

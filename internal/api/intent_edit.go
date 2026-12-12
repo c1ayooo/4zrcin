@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 
+	"github.com/c1ayooo/4zrcin/internal/model"
 	"github.com/c1ayooo/4zrcin/internal/store"
 )
 
@@ -16,10 +17,11 @@ import (
 // context editor uses).
 type editIntentRequest struct {
 	Version     *uint64 `json:"version"`
-	Title       *string `json:"title"`
-	Description *string `json:"description"`
-	Eval        *string `json:"eval"`
-	EvalRounds  *string `json:"eval_rounds"`
+	Title       *string           `json:"title"`
+	Description *string           `json:"description"`
+	Eval        *string           `json:"eval"`
+	Acceptance  *model.Acceptance `json:"acceptance"`
+	EvalRounds  *string           `json:"eval_rounds"`
 }
 
 // editIntent changes a direction's plan text before it is dispatched. It is
@@ -37,9 +39,26 @@ func (s *Server) editIntent(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "缺少 version：请先 GET 意图，带上读到的 edit_version")
 		return
 	}
-	if req.Title == nil && req.Description == nil && req.Eval == nil && req.EvalRounds == nil {
-		writeErr(w, http.StatusBadRequest, "没有可修改的字段（title / description / eval / eval_rounds）")
+	if req.Title == nil && req.Description == nil && req.Eval == nil && req.Acceptance == nil && req.EvalRounds == nil {
+		writeErr(w, http.StatusBadRequest, "没有可修改的字段（title / description / eval / acceptance / eval_rounds）")
 		return
+	}
+	// A present acceptance object is normalized; an explicit Eval still wins
+	// over the rendered criterion. Leaving it absent keeps the current manifest.
+	var acceptance *model.Acceptance
+	if req.Acceptance != nil {
+		var err error
+		acceptance, err = normalizeAcceptance(req.Acceptance)
+		if err != nil {
+			writeErr(w, http.StatusBadRequest, err.Error())
+			return
+		}
+		if (req.Eval == nil || strings.TrimSpace(*req.Eval) == "") && len(acceptance.Criteria) > 0 {
+			// Clearing the manifest (zero criteria) keeps the existing Eval text:
+			// only a real criterion re-renders the evaluator string.
+			rendered := renderAcceptanceEval(acceptance)
+			req.Eval = &rendered
+		}
 	}
 	if req.Title != nil {
 		title := strings.TrimSpace(*req.Title)
@@ -70,6 +89,7 @@ func (s *Server) editIntent(w http.ResponseWriter, r *http.Request) {
 		Title:       req.Title,
 		Description: req.Description,
 		Eval:        req.Eval,
+		Acceptance:  acceptance,
 		EvalRounds:  req.EvalRounds,
 	})
 	if err != nil {
@@ -92,12 +112,15 @@ func (s *Server) editIntent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	fields := make([]string, 0, 4)
+	fields := make([]string, 0, 5)
 	if req.Title != nil {
 		fields = append(fields, "标题")
 	}
 	if req.Description != nil {
 		fields = append(fields, "说明")
+	}
+	if req.Acceptance != nil {
+		fields = append(fields, "验收清单")
 	}
 	if req.Eval != nil {
 		fields = append(fields, "验收标准")

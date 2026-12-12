@@ -81,7 +81,7 @@ test('真实 board 映射为意图栏、结果零件、Token 与遥测', () => {
   assert.equal(payload.telemetry.facts, 9)
   assert.equal(payload.telemetry.done, 1)
 
-  assert.equal(payload.tokens[0].label, '指挥官')
+  assert.equal(payload.tokens[0].label, 'commander')
   assert.equal(payload.tokens[0].value, null)
   assert.equal(payload.tokens.find((row) => row.label === '合计')?.value, 12345)
   assert.deepEqual(payload.kinds.map((row) => [row.label, row.value]), [['HOST', 5], ['VULN', 2]])
@@ -131,8 +131,8 @@ test('token rows come from real executor runs, not just the commander bucket', (
     runs,
   })
   assert.ok(payload)
-  assert.equal(payload.tokens.find((row) => row.label === '指挥官')?.value, 77)
-  assert.equal(payload.tokens.some((row) => row.label === '执行者'), false, 'a real split replaces the aggregate row')
+  assert.equal(payload.tokens.find((row) => row.label === 'commander')?.value, 77)
+  assert.equal(payload.tokens.some((row) => row.label === 'executor'), false, 'a real split replaces the aggregate row')
   assert.equal(payload.tokens.some((row) => row.label === '输入'), false, 'the fixed row budget drops aggregate repeats')
   assert.deepEqual(
     payload.tokens
@@ -149,5 +149,5 @@ test('the executor aggregate still falls back to the older usage field', () => {
   // An older backend returns `executor` without `executor_total`; the panel must
   // show that real number instead of a dash, while unknown stays null.
   const payload = buildForgePayload({ board, usage: { executor: { total: 321 } } })
-  assert.equal(payload?.tokens.find((row) => row.label === '执行者')?.value, 321)
+  assert.equal(payload?.tokens.find((row) => row.label === 'executor')?.value, 321)
 })

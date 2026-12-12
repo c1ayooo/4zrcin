@@ -214,9 +214,17 @@ func (s *Server) registerAgent(mux *http.ServeMux) {
 	// An executor registers its next step the same way the commander does: a
 	// pending intent through the same handler, with the participant identity the
 	// hub resolved as its author. The row is plan and trace, not a dispatch, so
-	// registering never starts a run; dispatching, rewriting, merging and parking
-	// stay on the project face.
+	// registering never starts a run.
 	mux.HandleFunc("POST /api/intents", s.createIntent)
+	// An executor may also start a queued direction it judges worth starting
+	// now. The handler keeps the same admission checks and adds the participant
+	// scope: pending, no stop fields, and independent of live work. Rewriting,
+	// merging, parking, reopening and finishing stay on the project face.
+	mux.HandleFunc("POST /api/intents/{id}/run", s.agentRunIntent)
+	// Pull work: an executor with a free slot claims the hottest independent
+	// direction it can run. Claims still go through StartRun's CAS; this route
+	// adds no scheduler and no lock.
+	mux.HandleFunc("POST /api/intents/next", s.agentNextIntent)
 	mux.HandleFunc("GET /api/traffic/flows", s.listHTTPFlows)
 	mux.HandleFunc("GET /api/traffic/flow", s.httpFlow)
 	mux.HandleFunc("GET /api/kb", s.worldKB)
@@ -732,6 +740,8 @@ type factView struct {
 	Title              string      `json:"title"`
 	Summary            string      `json:"summary,omitempty"`
 	DeclaredConfidence string      `json:"declared_confidence,omitempty"`
+	ClaimForm          string      `json:"claim_form,omitempty"`
+	AppliesTo          string      `json:"applies_to,omitempty"`
 	Origin             string      `json:"origin,omitempty"`
 	Proof              string      `json:"proof,omitempty"`
 	Withdrawn          bool        `json:"withdrawn"`
@@ -779,7 +789,7 @@ func toFactView(f model.Fact) factView {
 		EntityRef: f.EntityRef,
 		ID:        f.ID, IntentID: f.IntentID, Kind: f.Kind, Title: f.Title, SourceRunID: f.SourceRunID, DeclarationRef: f.DeclarationRef,
 		DeclarationID: f.DeclarationID, ClaimVersion: f.ClaimVersion, ObservedAt: f.ObservedAt, ContextRef: f.ExecutionContextRef,
-		Summary: f.Summary, DeclaredConfidence: f.DeclaredConfidence, Origin: f.Origin,
+		Summary: f.Summary, DeclaredConfidence: f.DeclaredConfidence, ClaimForm: f.ClaimForm, AppliesTo: f.AppliesTo, Origin: f.Origin,
 		Proof: f.Proof, Withdrawn: f.Withdrawn(), EvidenceIDs: f.EvidenceIDs,
 		Tags: f.Tags, Refs: f.Refs, CreatedAt: f.CreatedAt,
 	}

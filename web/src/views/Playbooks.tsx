@@ -32,8 +32,8 @@ const STATUS: Record<
   string,
   { label: string; variant: 'success' | 'warning' | 'muted'; hint: string }
 > = {
-  confirmed: { label: '已确认', variant: 'success', hint: '执行者声明，来源事实均已核验并登记了原始证据' },
-  candidate: { label: '候选', variant: 'warning', hint: '指挥官提名，或执行者声明的来源事实未满足确认条件' },
+  confirmed: { label: '已确认', variant: 'success', hint: 'executor声明，来源事实均已核验并登记了原始证据' },
+  candidate: { label: '候选', variant: 'warning', hint: 'commander提名，或executor声明的来源事实未满足确认条件' },
   retired: { label: '已退役', variant: 'muted', hint: '不再进入派发简报；文本保留' },
 }
 
@@ -51,7 +51,7 @@ function outcomeMeta(outcome?: string) {
 }
 
 function originLabel(origin: string) {
-  return origin === 'executor' ? '执行者声明' : '指挥官提名'
+  return origin === 'executor' ? 'executor声明' : 'commander提名'
 }
 
 export function Playbooks() {
@@ -178,7 +178,7 @@ export function Playbooks() {
   async function retire(p: Playbook) {
     const ok = await confirm({
       title: '退役这条战场知识？',
-      description: `「${p.title}」不再进入执行者的派发简报。文本会保留，之后执行者同名声明可以让它复活。`,
+      description: `「${p.title}」不再进入executor的派发简报。文本会保留，之后executor同名声明可以让它复活。`,
       confirmLabel: '退役',
       destructive: true,
     })
@@ -444,8 +444,9 @@ export function Playbooks() {
                 />
               ) : entries.length === 0 ? (
                 /* The list column already explains the empty library; a second
-                   full empty state here would read as two errors. */
-                <span className="text-caption text-ink-3">选中左侧条目查看详情</span>
+                   full empty state here would read as two errors. 也不写「选中
+                   左侧条目」：库里没有条目时左侧无可选。 */
+                null
               ) : (
                 <EmptyState
                   icon={BookMarked}
@@ -485,15 +486,15 @@ export function Playbooks() {
                   <div className="font-medium">来源已变化，原确认保留</div>
                   <p className="mt-1 text-caption leading-relaxed">
                     {current.source_change || '确认时引用的事实断言已经更新。'}
-                    旧条目和确认历史不会被改写；需要执行者按新版本重新引用这条打法，才会恢复确认。
+                    旧条目和确认历史不会被改写；需要executor按新版本重新引用这条打法，才会恢复确认。
                   </p>
                 </Callout>
               )}
               {current.status === 'candidate' && !current.source_changed && (
                 <Callout tone="warning" className="mt-3">
                   {current.origin === 'executor'
-                    ? '执行者已声明这条知识。来源事实缺失、未核验、已失效，或缺少原始证据登记时，条目显示为候选。'
-                    : '这条知识由指挥官提名，目前显示为候选。'}
+                    ? 'executor已声明这条知识。来源事实缺失、未核验、已失效，或缺少原始证据登记时，条目显示为候选。'
+                    : '这条知识由commander提名，目前显示为候选。'}
                 </Callout>
               )}
               {current.outcome === 'dead_end' && (

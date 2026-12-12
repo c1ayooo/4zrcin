@@ -385,14 +385,17 @@ export function Panel({
   bodyClassName?: string
 } & Omit<React.HTMLAttributes<HTMLElement>, 'title' | 'children'>) {
   return (
-    <section {...rest} className={cn('zrcin-panel min-w-0 rounded-xl', className)}>
+    // 列向 flex 让面板能填满网格/弹性行给出的高度：同排卡片等高时，内容区吃掉
+    // 多出来的空间，页脚用 mt-auto 贴底，卡片的上下边才落在同一条线上。面板在
+    // 自适应高度的容器里仍是内容高度，flex-1 不起作用。
+    <section {...rest} className={cn('zrcin-panel flex min-w-0 flex-col rounded-xl', className)}>
       {(title || extra) && (
-        <header className="zrcin-panel-header flex flex-wrap items-center gap-2 border-b border-hairline px-4 py-3">
+        <header className="zrcin-panel-header flex shrink-0 flex-wrap items-center gap-2 border-b border-hairline px-4 py-3">
           <div className="zrcin-section-title min-w-0">{title}</div>
           <div className="ml-auto flex items-center gap-2">{extra}</div>
         </header>
       )}
-      <div className={cn('p-4', bodyClassName)}>{children}</div>
+      <div className={cn('min-h-0 flex-1 p-4', bodyClassName)}>{children}</div>
     </section>
   )
 }

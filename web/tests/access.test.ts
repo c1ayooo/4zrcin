@@ -17,7 +17,7 @@ test('browser controls require an operator lease with no active operation', () =
 test('occupancy labels distinguish idle, worker ownership, active operations and recovery', () => {
   assert.equal(browserOccupancyLabel(entry), '空闲')
   assert.equal(browserOccupancyLabel({...entry, lease}), '操作员占用')
-  assert.equal(browserOccupancyLabel({...entry, lease:{...lease,owner:'pt_a'}}), '执行者占用')
+  assert.equal(browserOccupancyLabel({...entry, lease:{...lease,owner:'pt_a'}}), 'executor占用')
   assert.equal(browserOccupancyLabel({...entry, lease:{...lease,busy:true}}), '操作进行中')
   assert.equal(browserOccupancyLabel({...entry, lease:{...lease,state:'recovery'}}), '待确认恢复')
 })

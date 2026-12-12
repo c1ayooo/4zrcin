@@ -9,6 +9,7 @@ import { createTestServer } from './helpers/vite.ts'
 
 let server: Awaited<ReturnType<typeof createTestServer>>
 let DashboardToolbar: any, RunTrendChart: any, FactCompositionChart: any
+let InsightFocusBoard: any
 let renderer: ReactTestRenderer | undefined
 
 before(async () => {
@@ -17,6 +18,7 @@ before(async () => {
   DashboardToolbar = mod.DashboardToolbar
   RunTrendChart = mod.RunTrendChart
   FactCompositionChart = mod.FactCompositionChart
+  InsightFocusBoard = mod.InsightFocusBoard
 })
 
 after(async () => {
@@ -48,6 +50,8 @@ test('the toolbar owns the compact token class and marks exactly one window', as
   const pressed = root.findAll((node) => node.type === 'button' && node.props['aria-pressed'] !== undefined)
   assert.equal(pressed.length, 3)
   assert.deepEqual(pressed.map((node) => node.props['aria-pressed']), [false, true, false])
+  assert.equal(root.findAll((node) =>
+    node.type === 'button' && String(node.props.className ?? '').includes('zrcin-filter-tile')).length, 3)
   assert.notEqual(root.findAllByType('button').at(-1)!.props.disabled, true)
 })
 
@@ -94,4 +98,34 @@ test('an empty ledger says so rather than showing a zero bar', async () => {
     }))
   })
   assert.match(visibleText(renderer!.toJSON()), /账本里还没有事实/)
+})
+
+test('focus expands one chart in place and the other stays a bottom switch', async () => {
+  // Failure mode: “放大” used to be a new route, so the operator lost the
+  // overview context and came back with the window/filter reset. The board
+  // keeps focus local and always offers the hidden chart from a bottom strip.
+  const board = { facts: { total: 0, with_evidence: 0, by_kind: {}, by_origin: {} } }
+  await act(async () => {
+    renderer = create(React.createElement(InsightFocusBoard, { runs, windowDays: 7, board }))
+  })
+  const zoom = renderer!.root.findAll((node) =>
+    node.type === 'button' && String(node.props['aria-label'] ?? '').startsWith('放大'))
+  assert.equal(zoom.length, 2)
+
+  await act(async () => { zoom[1]!.props.onClick() })
+  let text = visibleText(renderer!.toJSON())
+  assert.match(text, /账本里还没有事实/)
+  assert.doesNotMatch(text, /按开始日分桶/)
+  const switcher = renderer!.root.find((node) => node.props['aria-label'] === '切换到运行趋势')
+  assert.ok(switcher)
+
+  await act(async () => { switcher.props.onClick() })
+  text = visibleText(renderer!.toJSON())
+  assert.match(text, /按开始日分桶/)
+  assert.doesNotMatch(text, /账本里还没有事实/)
+  const restore = renderer!.root.find((node) => node.props['aria-label'] === '还原运行趋势')
+  assert.ok(restore)
+  await act(async () => { restore.props.onClick() })
+  assert.equal(renderer!.root.findAll((node) =>
+    node.type === 'button' && String(node.props['aria-label'] ?? '').startsWith('放大')).length, 2)
 })

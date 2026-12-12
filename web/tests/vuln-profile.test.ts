@@ -144,6 +144,9 @@ after(async () => {
 
 async function mountWith(entries: any[], props: Record<string, unknown> = {}) {
   // 每次挂载都是一次全新加载：上一个测试留在 URL 里的 ?vuln= 不能把详情带进来。
+  // 同一个用例里第二次挂载要先卸掉前一个实例：残留实例仍订阅导航事件，会把
+  // 新实例写进 URL 的 ?vuln= 当成「列表里没有这条」而清掉。
+  await act(async () => { renderer?.unmount(); renderer = undefined })
   window.location.search = ''
   api.vulns = async () => ({ vulns: entries, total: entries.length, matched: entries.length })
   await act(async () => { renderer = create(React.createElement(Vulns, props)) })
@@ -233,28 +236,71 @@ test('详情有 profile 时按十段自然标题分节，缺的段不渲染；�
   assert.ok(!text.includes('来源事实 id'), 'meta stays collapsed by default')
 })
 
-test('复现步骤里的证据引用点开走 EvidencePreview', async () => {
-  // 断言 Vulns.tsx 里复现步骤的证据引用走 onPreviewEvidence（同一入口），
-  // 渲染树中详情步骤区的证据按钮与证据区的预览入口共用同一回调。
+test('证据一打开详情就内联展示，步骤引用切换同一份而不是叠开第二层抽屉', async () => {
+  // 详情打开即内联第一份证据（Burp raw 风格由 http-raw 解析），证据按钮成了
+  // 切换器；复现步骤里在库内的引用切到那份，库外的才回退 EvidencePreview。
+  // 源码锁住「默认内联 + 切换 + 回退」三个入口，防止退回二次点击套娃。
   const source = readFileSync(fileURLToPath(new URL('../src/views/Vulns.tsx', import.meta.url)), 'utf8')
-  assert.ok(source.includes('onPreviewEvidence(p)'), 'step evidence citations preview through the shared entry')
+  assert.ok(source.includes('InlineEvidence'), '第一份证据在详情里内联渲染')
+  assert.ok(source.includes('setActiveEvidence(p)'), '证据列表切换选中副本')
+  assert.ok(source.includes('inLibrary ? setActiveEvidence(libPath) : onPreviewEvidence(libPath)'), '步骤引用在库内切换、库外回退预览')
   await mountWith([PROFILED])
   const chip = renderer!.root.findAllByType('button').find((n) => renderedText(n).includes('证据 2'))!
   await act(async () => { chip.props.onClick({ stopPropagation() {} }) })
   const text = renderedText(renderer!.root)
-  // 步骤区行尾有证据预览入口（复用同一 EvidencePreview）。
   assert.ok(text.includes('证据'), 'the step row exposes an evidence entry')
 })
 
 test('旧条目详情按现状布局，不摆十个空段', async () => {
   await mountWith([LEGACY])
-  const row = renderer!.root.findAllByType('button').find((n) => n.children.includes('旧条目（无 profile）'))!
+  const row = renderer!.root.findAllByType('button').find((n) => renderedText(n).includes('旧条目（无 profile）'))!
   await act(async () => { row.props.onClick({ stopPropagation() {} }) })
   const text = renderedText(renderer!.root)
   assert.ok(text.includes('摘要'), 'the legacy detail keeps its summary section')
+  const headings = renderer!.root.findAllByType('h3').map((n) => renderedText(n))
   for (const gone of ['影响资产', '复现步骤', '修复建议']) {
-    assert.ok(!text.includes(gone), `the legacy detail must not render an empty ${gone} section`)
+    assert.ok(!headings.includes(gone), `the legacy detail must not render an empty ${gone} section`)
   }
+  // 缺的是剖面就说缺剖面，并指到底部「按证据补写」；不假装已写全。
+  assert.ok(text.includes('这条条目没有写剖面'), 'the missing write-up is named, not faked')
   // 旧空态的解释后半句删除：只回答为什么空、下一步哪里。
   assert.ok(!text.includes('复现命令和请求/响应包都该在这里'), 'the explanatory tail of the empty-doc copy is gone')
 })
+
+test('旧条目有定级依据时照常显示等级与依据', async () => {
+  await mountWith([{ ...LEGACY, id: 'v_legacy_graded', severity: 'critical', severity_note: '匿名即可读出 flag' }])
+  const row = renderer!.root.findAllByType('button').find((n) => renderedText(n).includes('旧条目（无 profile）'))!
+  await act(async () => { row.props.onClick({ stopPropagation() {} }) })
+  const text = renderedText(renderer!.root)
+  assert.ok(text.includes('等级与依据'), 'the grade section shows for a profile-less entry')
+  assert.ok(text.includes('匿名即可读出 flag'), 'the declared rationale is not dropped')
+})
+
+test('没有等级时标题区明说未标注，而不是留空', async () => {
+  await mountWith([LEGACY])
+  const row = renderer!.root.findAllByType('button').find((n) => renderedText(n).includes('旧条目（无 profile）'))!
+  await act(async () => { row.props.onClick({ stopPropagation() {} }) })
+  assert.ok(renderedText(renderer!.root).includes('未标注等级'), 'an ungraded entry says so')
+})
+
+test('详情默认落在步骤引用的证据上，而不是列表第一份', async () => {
+  const cited = PROFILED.evidence[0]!
+  await mountWith([{
+    ...PROFILED,
+    id: 'v_cited_later',
+    evidence: ['evidence/p_alpha/first.txt', cited],
+    evidence_by_source: { 'raw/resp.txt': cited },
+    profile: {
+      ...PROFILED.profile,
+      steps: [{ ...PROFILED.profile.steps[0]!, evidence: ['raw/resp.txt'] }],
+    },
+  }])
+  const chip = renderer!.root.findAllByType('button').find((n) => renderedText(n).includes('证据 2'))!
+  await act(async () => { chip.props.onClick({ stopPropagation() {} }) })
+  const tabs = renderer!.root.findAllByType('button').filter((n) => n.props.role === 'tab')
+  assert.equal(tabs.length, 2, 'every copy has a tab')
+  const selected = tabs.filter((n) => n.props['aria-selected'] === true)
+  assert.equal(selected.length, 1, 'exactly one copy is selected')
+  assert.equal(renderedText(selected[0]!), 'raw/resp.txt', 'the step-cited copy is the one opened')
+})
+

@@ -251,7 +251,7 @@ function ContextEditorBody({
           {facts.loading && <div className="text-meta text-ink-3">正在载入事实…</div>}
           {!facts.loading && matches.length === 0 && (
             <div className="rounded-lg border border-dashed border-hairline px-2.5 py-2 text-meta leading-relaxed text-ink-3">
-              没有匹配；也可以直接点下方已有条目，或输入完整事实 id 后由服务端校验。
+              没有匹配。
             </div>
           )}
           {matches.map((fact) => (

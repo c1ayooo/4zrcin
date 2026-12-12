@@ -158,9 +158,9 @@ function IntentExecutor({ intentID, run, onOpenRun, onOpenConversation }: {
   const rosterRunID = executor?.run_id
 
   return (
-    <section aria-label="执行者" className="space-y-2 rounded-lg border border-hairline bg-surface-1/60 p-3">
+    <section aria-label="executor" className="space-y-2 rounded-lg border border-hairline bg-surface-1/60 p-3">
       <div className="flex items-center justify-between gap-2">
-        <h3 className="text-caption font-semibold text-ink">执行者</h3>
+        <h3 className="text-caption font-semibold text-ink">executor</h3>
         {executor && onOpenConversation && (
           <Button size="xs" variant="ghost" onClick={() => onOpenConversation(executor.id)}>查看通信 →</Button>
         )}
@@ -462,7 +462,7 @@ function NodeWorkspace({
         handoffNote.trim(),
         expected,
       )
-      setNote(`已交给新执行者（新 run ${r.run_id}）。旧执行者的日志保留。`)
+      setNote(`已交给新executor（新 run ${r.run_id}）。旧executor的日志保留。`)
       setHandoffOpen(false)
       setHandoffNote('')
       setHandoffVersion(null)
@@ -770,7 +770,7 @@ function NodeWorkspace({
           {intent && (
             <Section title="意图">
               <Prop label="尝试" value={fmtInt(intent.attempts)} />
-              {intent.node && <Prop label="节点" value={intent.node} title="执行节点" />}
+              {intent.node && <Prop label="执行器" value={intent.node} title="执行器" />}
               {node.model && (
                 <Prop
                   label="模型"
@@ -892,7 +892,7 @@ function NodeWorkspace({
           {intent && (
             <div className="rounded-lg border border-hairline bg-surface-2/40 px-2.5 py-2">
               <div className="flex items-center gap-1.5">
-                <span className="text-meta font-medium text-ink-2">新执行者接班</span>
+                <span className="text-meta font-medium text-ink-2">新executor接班</span>
                 <Badge size="sm" variant="muted">交接 v{handoffVersion ?? intent.handoff_version ?? 0}</Badge>
                 {<Button
                   size="xs"
@@ -900,7 +900,7 @@ function NodeWorkspace({
                   className="ml-auto"
                   onClick={() => setHandoffOpen((v) => !v)}
                 >
-                  换新执行者
+                  换新executor
                 </Button>}
               </div>
               {handoffOpen && (
@@ -920,7 +920,7 @@ function NodeWorkspace({
                     </Button>
                   </div>
                   <div className="text-ink-3">
-                    会停掉当前 run、撤销旧身份，由新执行者用同一统一模型连接继续，并携带事实/证据与等待项快照；旧对话不会复制过去。
+                    会停掉当前 run、撤销旧身份，由新executor用同一统一模型连接继续，并携带事实/证据与等待项快照；旧对话不会复制过去。
                   </div>
                 </div>
               )}
@@ -928,7 +928,7 @@ function NodeWorkspace({
           )}
 
 
-          {/* 重派/续话/复核备注：给操作员和下一轮决策看的历史，不是执行者约束。
+          {/* 重派/续话/复核备注：给操作员和下一轮决策看的历史，不是executor约束。
               它不在 intent.doc 里，派发提示词也不读（D72）。 */}
           {intent?.notes && intent.notes.length > 0 && (
             <Section title={`备注（决策记录，${intent.notes.length}）`}>
@@ -947,7 +947,7 @@ function NodeWorkspace({
                 </div>
               ))}
               <div className="text-meta leading-relaxed text-ink-3">
-                这是操作员/指挥官给本轮的解释，不会进入执行者的约束段。
+                这是操作员/commander给本轮的解释，不会进入executor的约束段。
               </div>
             </Section>
           )}

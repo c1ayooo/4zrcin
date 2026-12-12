@@ -559,6 +559,23 @@ func (s *Service) ProjectCapacity() (running, limit int) {
 
 // ---- start ----
 
+// CapacityError is an admission refusal caused by a full concurrency ceiling.
+// Scope is "project" or "instance"; Limit is the ceiling that was hit. It is
+// typed so the dispatch route can answer with a stable code (wait for a slot)
+// instead of an opaque 409, and so a caller can tell it apart from a direction
+// the ledger refuses to start.
+type CapacityError struct {
+	Scope string
+	Limit int
+}
+
+func (e *CapacityError) Error() string {
+	if e.Scope == "instance" {
+		return fmt.Sprintf("实例并发已到上限 %d（--max-workers）：等一个 run 结束再派发", e.Limit)
+	}
+	return fmt.Sprintf("并发已到上限 %d：等一个 run 结束，或在「项目设置 → 派发默认值 → 执行者并发」/ --max-runs 调大", e.Limit)
+}
+
 // Start claims one direction and launches its run. It is the only admission
 // entry point: handlers and the scheduler both call it, so the closing/deleting/
 // paused gates, project/instance capacity, blocked premises, CAS claim
@@ -605,11 +622,11 @@ func (s *Service) start(id, prompt, continuedFrom string, resume, keepPrompt boo
 		return "", fmt.Errorf("意图已切换运行，拒绝续接过期 run %s", continuedFrom)
 	}
 	if limit := s.o.ProjectLimit(); limit > 0 && s.o.RunningIntentCount() >= limit {
-		return "", fmt.Errorf("并发已到上限 %d：等一个 run 结束，或在「项目设置 → 派发默认值 → 执行者并发」/ --max-runs 调大", limit)
+		return "", &CapacityError{Scope: "project", Limit: limit}
 	}
 	if maxWorkers := s.o.MaxWorkers(); maxWorkers > 0 && s.o.GlobalRunning != nil {
 		if running := s.o.GlobalRunning(); running >= maxWorkers {
-			return "", fmt.Errorf("实例并发已到上限 %d（--max-workers）：等一个 run 结束再派发", maxWorkers)
+			return "", &CapacityError{Scope: "instance", Limit: maxWorkers}
 		}
 	}
 	if in.Status == model.StatusRunning {

@@ -65,7 +65,7 @@ test('the broad-coverage preset stops one step before a shell', () => {
   assert.match(preset.start, /广覆盖/)
   // The shape must not turn into a per-asset quota: the executor is a model,
   // and how deep to go on each asset is its judgement, not the preset's.
-  assert.match(preset.statement, /深浅由执行者判断/)
+  assert.match(preset.statement, /深浅由executor判断/)
   assert.doesNotMatch([preset.statement, preset.start].join('\n'), /每台.*(一条|两条)|各留一条|最多.*次/)
   // The expansion is bounded: one hop of related assets is in scope, anything
   // further is only recorded as a candidate — the preset must not read as

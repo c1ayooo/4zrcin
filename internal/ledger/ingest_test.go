@@ -341,7 +341,7 @@ func TestDeclaredSiblingCaseEvidenceIsRegistered(t *testing.T) {
 	workDir := filepath.Join(caseRoot, "in_b")
 	writeFile(t, filepath.Join(caseRoot, "in_a", "raw", "proof.txt"), "the proof")
 	writeFile(t, filepath.Join(workDir, HandoffDir, HandoffFile),
-		`{"kind":"vuln","title":"上一轮的证据","summary":"s","evidence":["../in_a/raw/proof.txt"]}`+"\n")
+		`{"kind":"vuln","title":"上一轮的证据","summary":"s","evidence":["../in_a/raw/proof.txt"],"severity":"high","profile":{"vuln_type":"越权","assets":["api:1001"],"impact":"可读他人订单"}}`+"\n")
 
 	run, err := st.AddRun(model.Run{IntentID: "in_b", Node: "local"})
 	if err != nil {

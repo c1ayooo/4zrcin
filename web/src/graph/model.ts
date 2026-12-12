@@ -130,11 +130,11 @@ export function intentOrigin(it: Pick<Intent, 'created_by_participant_id'>): Int
 export function originLabel(origin: IntentOrigin | undefined): string {
   switch (origin) {
     case 'commander':
-      return '指挥官'
+      return 'commander'
     case 'operator':
       return '操作员'
     case 'executor':
-      return '执行者'
+      return 'executor'
     default:
       return '未记录'
   }

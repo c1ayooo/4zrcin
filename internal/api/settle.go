@@ -126,6 +126,7 @@ func (s *Server) settleIntent(w http.ResponseWriter, r *http.Request) {
 		i.DoneFactClaims = doneClaims
 		i.DoneReceiptStale = false
 		i.DoneReceiptChanged = nil
+		i.DoneReceiptPartial = nil
 		i.Wait = nil
 		i.Notes = append(i.Notes, model.IntentNote{
 			At: at, Kind: model.IntentNoteSettle, Text: note, RefFact: firstRef(factIDs),

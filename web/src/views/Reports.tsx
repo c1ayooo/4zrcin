@@ -1,5 +1,5 @@
 import { useContext, useEffect, useRef, useState } from 'react'
-import { ArrowUpRight, CheckCircle2, Download, FileText, Plus, Send, XCircle } from 'lucide-react'
+import { ArrowUpRight, Bot, CheckCircle2, Download, FileText, Plus, Send, XCircle } from 'lucide-react'
 import {
   Badge,
   Button,
@@ -12,6 +12,7 @@ import {
   SheetTitle,
   SkeletonList,
   StatusIndicator,
+  Switch,
   Tabs,
   TabsContent,
   TabsList,
@@ -22,6 +23,8 @@ import { DetailSection, VulnProfileSections } from '@/components/VulnSections'
 import { DetailSheet } from '@/components/DetailSheet'
 import { EvidencePreview } from '@/components/EvidencePreview'
 import { MiniMarkdown } from '@/components/MiniMarkdown'
+import { ReportAgentPanel } from '@/components/ReportAgentPanel'
+import { ReportStructureCard } from '@/components/ReportStructureCard'
 import { Page, Panel, ProjectChromeContext } from '@/components/Page'
 import { ApiError, api, projectID } from '@/lib/api'
 import { reportEvidencePreviewFile, type PreviewFile } from '@/lib/evidence-preview'
@@ -90,14 +93,47 @@ export function Reports({
         // of calling every non-ready outcome a generation failure.
         setNote(
           completed.status === 'ready'
-            ? '报告已生成，可在下方查看和下载。'
+            ? '报告已生成，正文已在左侧打开；可下载或查看校验结果。'
             : `报告已产出（${statusLabel(completed.status)}），正文不对外提供；下方报告行可看状态与校验结果。`,
         )
+        // 不跳会话：就地打开刚写完的那份报告预览，让人立刻看到结果。
+        if (completed.status === 'ready') showReport(completed.id)
       }
     }
   }, [pendingReport, completed, trackedRun])
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('')
+  // 生成前的写侧要求：随 createReport 提交并落进 report.json 留痕；不是事实来源，
+  // 不改可写结论与校验。输入在生成期间锁定，避免让人以为能中途插话。
+  const [instructions, setInstructions] = useState('')
+  // 自动报告是项目清单里的开关，不是通知通道的配置。null = 还没读到：开关锁住
+  // 并说出读失败，不用「关闭」冒充一个没读到的值。
+  const [autoReport, setAutoReport] = useState<boolean | null>(null)
+  const [autoBusy, setAutoBusy] = useState(false)
+  const [autoError, setAutoError] = useState('')
+  useEffect(() => {
+    let live = true
+    api.reportSettings()
+      .then((s) => { if (live) setAutoReport(s.auto_report) })
+      .catch((e) => { if (live) setAutoError(`读取自动报告开关失败：${e instanceof Error ? e.message : String(e)}`) })
+    return () => { live = false }
+  }, [])
+  /** 翻转自动报告开关。只影响之后的触发点（下一次漏洞入库 / 目标达成），
+   *  已经排队的运行不受影响。 */
+  async function toggleAutoReport(on: boolean) {
+    setAutoBusy(true)
+    setAutoError('')
+    try {
+      const s = await api.setReportSettings(on)
+      setAutoReport(s.auto_report)
+    } catch (e) {
+      setAutoError(`保存失败：${e instanceof Error ? e.message : String(e)}`)
+    } finally {
+      setAutoBusy(false)
+    }
+  }
+  // 右侧 Agent 面板：生成时自动展开，可手动收起。runID 决定订阅哪条事件流。
+  const [agentOpen, setAgentOpen] = useState(false)
   const location = useConsoleLocation()
   // The reason a precheck read failed. Kept apart from the generic poll error:
   // this one stops generation until the operator chooses retry or proceed.
@@ -120,11 +156,12 @@ export function Reports({
     setNote('')
     setFailure('')
     try {
-      const { run_id } = await api.createReport(push)
+      const { run_id } = await api.createReport(push, instructions)
       setNote(push
-        ? '已排入生成队列：报告写完后会发布到开启了自动报告的通知通道（如飞书知识库）。'
-        : '已排入生成队列：一次独立的报告撰写运行（不占用指挥官/执行者），写完才出现在列表里。')
+        ? '已排入生成队列：报告写完后会发布到能接收报告的通知通道（如飞书知识库）。'
+        : '已排入生成队列：一次独立的报告撰写运行（不占用commander/executor），写完才出现在列表里。')
       setPendingReport(run_id)
+      setAgentOpen(true)
       list.reload()
       progress.reload()
       runs.reload()
@@ -208,6 +245,7 @@ export function Reports({
   return (
     <Page
       title="报告"
+      className="@container"
       meta={
         <PrecheckMeta
           verdict={verdict}
@@ -222,15 +260,17 @@ export function Reports({
             <Send className="h-3.5 w-3.5" /> 生成并推送
           </Button>
           <Button size="sm" onClick={generate} disabled={busy || !!generating || !!pendingReport}>
-            <Plus className="h-3.5 w-3.5" /> {busy ? '提交中…' : generating ? '生成中…' : pendingReport ? '已排队' : '生成报告'}
+            <Plus className="h-3.5 w-3.5" /> {busy ? '提交中…' : generating ? '生成中…' : pendingReport ? '已排队' : rows.length > 0 ? '重新生成报告' : '生成报告'}
           </Button>
         </>
       }
     >
+      {/* 两栏：左侧预检/列表/体例，右侧报告 Agent 的实时过程。生成不再跳会话。 */}
+      <div className="flex min-h-0 flex-col gap-3 @3xl:flex-row @3xl:gap-4">
+      <div className="min-w-0 flex-1 space-y-3">
       {(generating || pendingReport) && (
         <Callout className="mb-3">
-          <span role="status">{generating ? '报告生成中，完成后会自动出现在下方。' : '已排队，正在等待报告运行。'}</span>
-          <a className="ml-2 underline underline-offset-2" href="?view=runs">查看运行进度</a>
+          <span role="status">{generating ? '报告生成中，右侧显示撰写过程；完成后正文会在这里自动打开。' : '已排队，正在等待报告运行。'}</span>
         </Callout>
       )}
       {pendingReport && !generating && progress.data && !progress.error && !runs.error && !list.error && (
@@ -251,6 +291,49 @@ export function Reports({
         </Callout>
       )}
       {note && <Callout tone="info" className="mb-3">{note}</Callout>}
+
+      {/* 生成设置一张卡：先决定「要不要自动写」，再写本次的要求。
+          自动出稿是项目级开关（清单字段），通知通道只提供目的地与级别门槛；
+          生成前的附加要求是写侧偏好，原样留痕进 report.json。生成中锁定输入，
+          不明示可中途插话——报告运行没有注入通道，点了也不会生效。 */}
+      <div className="rounded-lg border border-hairline bg-surface-2/30 px-3 py-2.5">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <label htmlFor="report-auto" className="flex items-center gap-2 text-ui text-ink-2">
+            <Switch
+              id="report-auto"
+              checked={autoReport === true}
+              disabled={autoReport === null || autoBusy}
+              onCheckedChange={(on) => void toggleAutoReport(on)}
+              aria-label="自动生成报告"
+            />
+            自动生成报告
+          </label>
+          <span className="text-meta text-ink-3">
+            {autoReport === null && !autoError
+              ? '读取中…'
+              : '漏洞入库（达到通知通道的级别门槛）与目标达成时自己出稿并推送；关闭时只手动生成。'}
+          </span>
+        </div>
+        {autoError && <p role="alert" className="mt-1 text-caption text-destructive">{autoError}</p>}
+        <div className="mt-2.5 border-t border-hairline pt-2.5">
+          <label htmlFor="report-instructions" className="zrcin-eyebrow block text-ink-3">
+            给报告 Agent 的要求（生成前填写）
+          </label>
+          <textarea
+            id="report-instructions"
+            value={instructions}
+            disabled={busy || !!generating || !!pendingReport}
+            maxLength={4000}
+            rows={2}
+            placeholder="例如：复现步骤按时间排序；把凭据类结论放在正文最前。只调整写法与侧重，不改变可写事实与校验。"
+            onChange={(e) => setInstructions(e.target.value)}
+            className="zrcin-break mt-1.5 w-full resize-y rounded-md border border-hairline bg-card px-2.5 py-1.5 text-caption leading-relaxed text-ink placeholder:text-ink-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60"
+          />
+          <p className="zrcin-nums mt-1 font-mono text-meta text-ink-3">
+            {instructions.length}/4000 · 只调整写法与侧重，不改可写事实、体例与校验
+          </p>
+        </div>
+      </div>
 
       {evidenceIssue.length > 0 && (
         <Callout tone="destructive" className="mb-3" data-testid="evidence-precheck">
@@ -321,10 +404,15 @@ export function Reports({
         )}
 
         {!list.loading && !list.error && !generating && !pendingReport && rows.length === 0 && (
-          <EmptyState
-            icon={FileText}
-            title="还没有报告"
-          />
+          <div className="flex flex-col items-center gap-3 py-3">
+            <EmptyState
+              icon={FileText}
+              title="尚无报告"
+            />
+            <Button size="sm" onClick={generate} disabled={busy || !!generating || !!pendingReport}>
+              <Plus className="h-3.5 w-3.5" /> 从当前证据生成首份报告
+            </Button>
+          </div>
         )}
 
         {rows.length > 0 && (
@@ -410,6 +498,33 @@ export function Reports({
           </ul>
         )}
       </Panel>
+
+        <ReportStructureCard />
+      </div>{/* /左栏 */}
+
+      {/* 右栏：报告 Agent 的实时过程。生成时由 queueReport 自动展开，可收起。
+          收起时宽屏不保留固定列宽，只留一条展开入口。 */}
+      <aside className={cn('min-w-0', agentOpen && '@3xl:w-[clamp(320px,32%,440px)] @3xl:shrink-0')}>
+        {agentOpen ? (
+          <div className="h-[32rem] @3xl:h-[calc(100vh-11rem)] @3xl:min-h-[28rem]">
+            <ReportAgentPanel
+              runID={pendingReport || trackedRun?.id || null}
+              statusLabel={pendingReport ? statusLabel(trackedRun?.status ?? 'running') : ''}
+              onClose={() => setAgentOpen(false)}
+            />
+          </div>
+        ) : (
+          <button
+            type="button"
+            onClick={() => setAgentOpen(true)}
+            className="flex w-full items-center gap-2 rounded-xl border border-dashed border-hairline bg-card/50 px-3.5 py-3 text-left text-caption text-ink-3 transition-colors hover:border-primary/40 hover:text-ink-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+          >
+            <Bot className="h-4 w-4 shrink-0" aria-hidden="true" />
+            展开报告 Agent 面板，查看撰写过程
+          </button>
+        )}
+      </aside>
+      </div>{/* /两栏 */}
 
       {openedMissing && (
         <Callout tone="warning" className="mb-3" data-testid="report-not-found">

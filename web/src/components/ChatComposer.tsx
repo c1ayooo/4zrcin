@@ -91,13 +91,13 @@ function Composer({ onSent, paused, runningExecutors, autoFocus = false, compact
   function hint(): string {
     if (target === 'commander') {
       return paused
-        ? '项目已暂停：消息会排队，点「继续项目」后由指挥官的下一轮读取。'
-        : `只影响指挥官下一轮决策；要加意图、加资产或放宽范围，就发在这里。${runningDirectionsHint(runningExecutors)}。`
+        ? '项目已暂停：消息会排队，点「继续项目」后由commander的下一轮读取。'
+        : `只影响commander下一轮决策；要加意图、加资产或放宽范围，就发在这里。${runningDirectionsHint(runningExecutors)}。`
     }
     if (selected) {
-      return `只送达这个意图（${statusLabel(selected.status)}）：正在跑就插话，否则排到它下一轮；同时上报指挥官裁决。`
+      return `只送达这个意图（${statusLabel(selected.status)}）：正在跑就插话，否则排到它下一轮；同时上报commander裁决。`
     }
-    return '只送达选中的意图；同时上报指挥官裁决。'
+    return '只送达选中的意图；同时上报commander裁决。'
   }
 
   async function send() {
@@ -157,11 +157,11 @@ function Composer({ onSent, paused, runningExecutors, autoFocus = false, compact
   const placeholder = target === 'commander'
     ? '例如：这台机器的日志审计也在范围内；订阅可以测；先补 /api 的授权模型。'
     : '例如：这个意图先停在只读验证；portal.example 主站也在范围内。'
-  const label = target === 'commander' ? '发给指挥官' : '发给意图'
+  const label = target === 'commander' ? '发给commander' : '发给意图'
 
   const targetPicker = (
     <ToggleGroup value={target} onValueChange={(value) => chooseTarget(value as DirectiveTarget)} disabled={busy} ariaLabel="下发对象">
-      <ToggleGroupItem value="commander" className={choiceClass}>指挥官</ToggleGroupItem>
+      <ToggleGroupItem value="commander" className={choiceClass}>commander</ToggleGroupItem>
       <ToggleGroupItem value="intent" className={choiceClass}>某个意图</ToggleGroupItem>
     </ToggleGroup>
   )
@@ -229,7 +229,7 @@ function Composer({ onSent, paused, runningExecutors, autoFocus = false, compact
             autoFocus={autoFocus}
             enterKeyHint="send"
             aria-describedby="composer-hint"
-            placeholder={target === 'commander' ? '给指挥官写消息…' : '给选中的意图写消息…'}
+            placeholder={target === 'commander' ? '给commander写消息…' : '给选中的意图写消息…'}
             className="h-12 min-h-[44px] min-w-0 flex-1 text-body leading-relaxed placeholder:text-ink-2 @sm:h-auto sm:text-caption"
             aria-label="下发内容"
           />
@@ -265,7 +265,7 @@ function Composer({ onSent, paused, runningExecutors, autoFocus = false, compact
           <span className="text-meta text-ink-3">对象</span>
           {targetPicker}
         </div>
-        <span className="text-meta text-ink-3">给指挥官的会进入它下一轮；给意图的只到那个意图</span>
+        <span className="text-meta text-ink-3">给commander的会进入它下一轮；给意图的只到那个意图</span>
       </div>
       {directionPicker}
       <Textarea

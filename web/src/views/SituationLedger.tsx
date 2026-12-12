@@ -22,8 +22,8 @@ import { FlowStage } from '@/situation/stage'
 /**
  * 运行态势：项目级大屏，数据全部来自 board / api.changes / api.usageBreakdown。
  * 没有上报的数字显示「未知」，不显示 0；计数条里的「线索」读 facts.notes
- * （kind=note 的事实行计数）。执行者没有固定阵列——运行中意图 + 脉冲就是
- * 执行者本身；左总线是运行中的意图、右总线是待派发的意图，槽位按意图 ID
+ * （kind=note 的事实行计数）。executor没有固定阵列——运行中意图 + 脉冲就是
+ * executor本身；左总线是运行中的意图、右总线是待派发的意图，槽位按意图 ID
  * 稳定取 --actor-* 标识色，没有意图归属的行保持灰阶。
  *
  * 观感是本页专用的 HUD 框架（.zrcin-hud-*，UI DESIGN.md §5.5 登记的变体）：
@@ -89,8 +89,8 @@ function usageRow(label: string, total: number | undefined) {
 function usageBuckets(usage: UsageBreakdown | undefined) {
   if (!usage) return null
   return [
-    usageRow('指挥官', usage.commander?.total),
-    usageRow('执行者（含支援）', usage.executor_total?.total),
+    usageRow('commander', usage.commander?.total),
+    usageRow('executor（含支援）', usage.executor_total?.total),
     usageRow('裁判 JEV', usage.judge?.jev?.total),
     usageRow('裁判 LLM', usage.judge?.llm?.total),
     usageRow('合计', usage.all?.total),
@@ -120,7 +120,7 @@ function CommanderPanel({ board }: { board?: BoardResponse }) {
   const dec = board?.decider
   const phase = phaseOf(dec)
   const active = isPhaseActive(phase)
-  // 指挥官相关一律 --primary（语义判定照旧走语义色）。
+  // commander相关一律 --primary（语义判定照旧走语义色）。
   const dot = active || !dec?.paused ? 'bg-primary' : 'bg-warning'
   const ctxTokens = dec?.context_tokens
   const ctxWindow = dec?.context_window
@@ -132,7 +132,7 @@ function CommanderPanel({ board }: { board?: BoardResponse }) {
         ? (ctxTokens / ctxWindow) * 100
         : null
   return (
-    <Hud index="01" title="指挥官" testid="situation-commander" count={dec ? `第 ${fmtInt(dec.rounds)} 轮` : undefined}>
+    <Hud index="01" title="commander" testid="situation-commander" count={dec ? `第 ${fmtInt(dec.rounds)} 轮` : undefined}>
       {!dec ? (
         <SkeletonList count={3} />
       ) : (
@@ -149,7 +149,7 @@ function CommanderPanel({ board }: { board?: BoardResponse }) {
               </span>
             </div>
             {ctxPercent !== null && (
-              <Meter value={ctxPercent} max={100} tone="primary" aria-label="指挥官上下文占用" />
+              <Meter value={ctxPercent} max={100} tone="primary" aria-label="commander上下文占用" />
             )}
           </div>
           <div className="flex items-baseline justify-between gap-2">

@@ -21,14 +21,14 @@ import {
 } from '@cyber/ui'
 import { cn } from '@cyber/theme'
 import { MiniMarkdown } from '@/components/MiniMarkdown'
-import { EvidencePreview } from '@/components/EvidencePreview'
+import { EvidencePreview, InlineEvidence } from '@/components/EvidencePreview'
 import { DataError } from '@/components/DataError'
 import { DetailSheet } from '@/components/DetailSheet'
 import { Page, Panel } from '@/components/Page'
 import { SearchField } from '@/components/SearchField'
 import { DetailSection, VulnProfileSections } from '@/components/VulnSections'
 import { api } from '@/lib/api'
-import { vulnEvidencePreviewFile, type PreviewFile } from '@/lib/evidence-preview'
+import { defaultEvidencePath, vulnEvidencePreviewFile, type PreviewFile } from '@/lib/evidence-preview'
 import {
   fmtTime,
   oneLine,
@@ -639,6 +639,26 @@ function VulnSheet({
   const review = vuln?.review
   const evidence = vuln?.evidence ?? []
   const dropped = vuln?.evidence_dropped ?? []
+  // 条目一打开就内联第一份证据，不再等第二次点击。列表与步骤引用只切换这一份，
+  // 不再叠开第二层 Sheet。默认落在复现步骤引用的第一份在库证据上——那一步的
+  // 请求与响应才是读者要看的现场；没有步骤引用（旧条目）才退回列表第一份。
+  const [activeEvidence, setActiveEvidence] = useState('')
+  useEffect(() => {
+    setActiveEvidence(defaultEvidencePath(vuln))
+  }, [vuln?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const activeFile = activeEvidence && evidence.includes(activeEvidence)
+    ? evidenceLabelFile(activeEvidence, vuln)
+    : null
+  // 用声明路径（如 raw/resp.txt）做标题，hash 只作下载名——hash 文件名不可读。
+  function displayEvidenceName(path: string): string {
+    const entries = Object.entries(vuln?.evidence_by_source ?? {})
+    const hit = entries.find(([, libPath]) => libPath === path)
+    return hit ? hit[0] : path.split('/').pop() || path
+  }
+  function evidenceLabelFile(path: string, entry: typeof vuln): PreviewFile {
+    const base = vulnEvidencePreviewFile(path)
+    return { ...base, name: displayEvidenceName(path) }
+  }
   // 评分由操作员填写：失焦或回车才保存——向量长、度量名大小写敏感，防抖
   // 会在输入半截时就发出 400；显式保存让错误只出现在输入完成后。非法向量
   // 的原因显示在输入框旁，输入原样保留，不静默清空。
@@ -694,9 +714,17 @@ function VulnSheet({
                     已撤回
                   </Badge>
                 )}
-                {vuln.severity && (
+                {vuln.severity ? (
                   <Badge size="sm" variant={severityVariant(vuln.severity)}>
                     {severityLabel(vuln.severity)}
+                  </Badge>
+                ) : (
+                  <Badge
+                    size="sm"
+                    variant="muted"
+                    title="来源事实没有写等级，详情里也没有定级依据：不能用它排优先级，判断以证据为准"
+                  >
+                    未标注等级
                   </Badge>
                 )}
                 {vuln.review?.verdict === 'needs_evidence' && <ReviewChip review={vuln.review} />}
@@ -753,11 +781,12 @@ function VulnSheet({
                     }
                     renderStepEvidence={(cite) => {
                       const libPath = vuln.evidence_by_source?.[cite]
+                      const inLibrary = libPath && evidence.includes(libPath)
                       return libPath ? (
                         <button
                           type="button"
-                          onClick={() => onPreviewEvidence(libPath)}
-                          title="预览证据（不离开漏洞页，不下载）"
+                          onClick={() => inLibrary ? setActiveEvidence(libPath) : onPreviewEvidence(libPath)}
+                          title={inLibrary ? '在下方证据区显示这份副本' : '预览证据（不离开漏洞页，不下载）'}
                           className="flex min-w-0 items-center gap-1 rounded font-mono text-meta text-info hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
                         >
                           <Eye className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -829,32 +858,55 @@ function VulnSheet({
                     </p>
                   )}
                   {evidence.length > 0 && (
-                    <div className="space-y-1.5">
-                      {evidence.map((p) => (
-                        <div
-                          key={p}
-                          className="flex items-center gap-1.5 rounded-lg border border-hairline bg-surface-2/40 p-1 pl-2 transition-colors hover:border-ink-3/30"
-                        >
+                    <div className="space-y-2">
+                      {/* 证据成了切换器：点一下换视图内容，不再叠开第二层抽屉。 */}
+                      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="证据副本">
+                        {evidence.map((p) => (
                           <button
+                            key={p}
                             type="button"
-                            onClick={() => onPreviewEvidence(p)}
-                            title="预览证据（不离开漏洞页，不下载）"
-                            className="zrcin-break flex min-w-0 flex-1 items-center gap-1.5 rounded py-1 text-left font-mono text-meta leading-4 text-info hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                            role="tab"
+                            aria-selected={activeEvidence === p}
+                            onClick={() => setActiveEvidence(p)}
+                            title={p}
+                            className={cn(
+                              'zrcin-break max-w-full rounded-md border px-2 py-1 text-left font-mono text-meta leading-4 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50',
+                              activeEvidence === p
+                                ? 'border-primary/40 bg-primary/[0.09] text-ink'
+                                : 'border-hairline bg-surface-2/40 text-info hover:border-ink-3/30 hover:underline',
+                            )}
                           >
-                            <Eye className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                            <span className="min-w-0 truncate">{p}</span>
+                            {displayEvidenceName(p)}
                           </button>
-                          <a
-                            href={api.vulnEvidenceDownloadURL(p)}
-                            download={p.split('/').pop() || undefined}
-                            title="下载证据原件（显式保存）"
-                            aria-label={`下载 ${p}`}
-                            className="shrink-0 rounded-md p-1.5 text-ink-3 transition-colors hover:bg-surface-3 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
-                          >
-                            <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                          </a>
+                        ))}
+                      </div>
+                      {activeFile && (
+                        <div className="zrcin-inset rounded-lg border border-hairline">
+                          <div className="flex items-center justify-between gap-2 border-b border-hairline px-3 py-1.5">
+                            <span className="zrcin-break min-w-0 flex-1 font-mono text-meta text-ink-3" title={activeEvidence}>
+                              {displayEvidenceName(activeEvidence)}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => onPreviewEvidence(activeEvidence)}
+                              title="放大查看（保留原始字节视图）"
+                              className="shrink-0 rounded p-1 text-ink-3 transition-colors hover:bg-surface-3 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                            >
+                              <Eye className="h-3.5 w-3.5" aria-hidden="true" /> <span className="text-caption">放大</span>
+                            </button>
+                            <a
+                              href={api.vulnEvidenceDownloadURL(activeEvidence)}
+                              download={activeEvidence.split('/').pop() || undefined}
+                              title="下载证据原件"
+                              aria-label="下载证据原件"
+                              className="shrink-0 rounded p-1 text-ink-3 transition-colors hover:bg-surface-3 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+                            >
+                              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                            </a>
+                          </div>
+                          <InlineEvidence file={activeFile} className="p-2" />
                         </div>
-                      ))}
+                      )}
                     </div>
                   )}
                   {dropped.length > 0 && (
@@ -1017,12 +1069,27 @@ function VulnSheet({
 }
 
 /**
- * 没有 profile 的旧条目按现状布局：摘要 + 详情/复现 + 证据。这是「字段不在」
- * 的诚实呈现——同一组件的两个分支，不摆十个空标题。
+ * 没有 profile 的旧条目按现状布局：有等级就摆等级与依据，再摘要 + 详情/复现，
+ * 最后说明缺的是剖面（复现步骤、危害、修复建议）。这是「字段不在」的诚实
+ * 呈现——同一组件的两个分支，不摆十个空标题；缺的部分指到底部「按证据补写」。
  */
 function VulnLegacySections({ vuln }: { vuln: VulnEntry }) {
   return (
     <>
+      {(vuln.severity || vuln.severity_note) && (
+        <DetailSection title="等级与依据">
+          <div className="flex flex-wrap items-center gap-2">
+            {vuln.severity && (
+              <Badge size="sm" variant={severityVariant(vuln.severity)}>
+                {severityLabel(vuln.severity)}
+              </Badge>
+            )}
+            {vuln.severity_note && (
+              <p className="zrcin-break text-caption text-ink-2">{vuln.severity_note}</p>
+            )}
+          </div>
+        </DetailSection>
+      )}
       <DetailSection title="摘要">
         {vuln.summary ? (
           <p className="zrcin-break whitespace-pre-wrap text-ui leading-relaxed text-ink-2">
@@ -1041,6 +1108,11 @@ function VulnLegacySections({ vuln }: { vuln: VulnEntry }) {
           <p className="text-caption leading-relaxed text-ink-3">这条结论没有写入详情。</p>
         )}
       </DetailSection>
+      <Callout tone="info">
+        <span className="zrcin-break">
+          这条条目没有写剖面：类型、影响资产、复现步骤、危害与修复建议都没有落进事实。上面是摘要与正文，判断以证据原文为准；底部「按证据补写」会按证据重写正文并写全剖面与定级依据。
+        </span>
+      </Callout>
     </>
   )
 }

@@ -633,6 +633,7 @@ func renderBoard(out *cliWriter, resp *cliBoardResponse) {
 			"title", f.Title,
 			"status", f.Status,
 			"ready", cliBool(f.Ready),
+			"independent", cliBool(f.Independent),
 			"prerequisites", cliInt(f.Prerequisites),
 			"no_premise", cliBool(f.NoPremise),
 			"blocked", strings.Join(f.Blocked, ","),

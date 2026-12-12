@@ -87,11 +87,10 @@ func TestExecutorRegistersAPendingIntentOnTheParticipantSurface(t *testing.T) {
 		t.Fatalf("registering started a run: %+v", runs)
 	}
 
-	// The participant face has no dispatch action: registering cannot make the
-	// work run by itself.
-	if rec := participantCall(t, s, id, http.MethodPost, "/api/intents/"+registered.ID+"/run", nil); rec.Code != http.StatusNotFound {
-		t.Fatalf("participant run = %d, want 404 (dispatch stays on the project face)", rec.Code)
-	}
+	// Registration alone starts nothing (no run rows above). Dispatch is a
+	// separate explicit call; its participant-face scope — including refusing
+	// parked, stopped and non-independent work — is covered by
+	// TestExecutorDispatchRefusesWorkOutsideItsScope.
 
 	// The row is a normal pending intent: the ordinary dispatch path accepts it
 	// and claims it, which is where a run starts.

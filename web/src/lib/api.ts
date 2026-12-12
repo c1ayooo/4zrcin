@@ -13,8 +13,10 @@ import type {
   LlmRouteWrite,
   ExternalAction,
   AccessEntry, BrowserLease, OperatorRequest, AuthorizationRequest, OperatorInbox, NativeArtifact,
+  IMConfigView, IMPlatform,
   NotifyChannel, NotifyDelivery, NotifyMeta,
   AppendGoalRequest, AppendGoalResult,
+  Acceptance,
   BoardResponse,
   ChatResult,
   ChatTarget,
@@ -65,6 +67,9 @@ import type {
   KillWorkerResponse,
   ModelsCatalog,
   NodesResponse,
+  ExecutorSpec,
+  ExecutorInput,
+  ExecutorTunnel,
   HubAppEntry,
   HubSessionsResponse,
   HubStatusResponse,
@@ -620,6 +625,16 @@ export const api = {
   setNodes: (nodes: string[], def: string) =>
     put<NodesResponse>(`${pbase()}/api/nodes`, { nodes, default: def }),
 
+  // ---- 执行器舰队（executorctl）：登记远程机器、预览接入命令、SSH 一键部署。
+  executors: () => get<{ executors: ExecutorSpec[] }>(`${pbase()}/api/executors`),
+  createExecutor: (input: ExecutorInput) => post<{ executor: ExecutorSpec }>(`${pbase()}/api/executors`, input),
+  deleteExecutor: (id: string) => del<{ deleted: string }>(`${pbase()}/api/executors/${encodeURIComponent(id)}`),
+  deployExecutor: (id: string) => post<{ command: string; output?: string; mode: 'ssh' | 'command'; tunnel: ExecutorTunnel }>(`${pbase()}/api/executors/${encodeURIComponent(id)}/deploy`, {}),
+  previewExecutorCommand: (params: { id?: string; os: string; arch: string; run_mode: string }) => {
+    const q = queryString({ id: params.id, os: params.os, arch: params.arch, run_mode: params.run_mode })
+    return get<{ command: string; tunnel: ExecutorTunnel }>(`${pbase()}/api/executors/preview${q}`)
+  },
+
   // ---- Hub admin face (operator-only): roster, guarded delete, self-report
   // and the Hub UI entry. The Hub token equals a shell on this machine, and
   // the entry endpoint hands it out verbatim (no-store): the console shows it
@@ -715,6 +730,7 @@ export const api = {
     description: string
     doc?: string
     eval?: string
+    acceptance?: Acceptance
     from_fact_ids?: string[]
     skills?: string[]
     node?: string
@@ -967,6 +983,14 @@ export const api = {
       (r) => r.decisions ?? [],
     ),
   decide: (reason = 'operator') => post<{ queued: boolean }>(`${pbase()}/api/decide`, { reason }),
+  // One explicit planning round. dispatch=true registers the proposals and
+  // starts them up to the free slots; the server refuses (409) when no slot is
+  // free, so the proposals never pile up in the pending queue.
+  plan: (dispatch = true) =>
+    post<{ reason: string; intents?: { id: string }[]; skipped?: boolean }>(
+      `${pbase()}/api/planner/plan`,
+      { dispatch },
+    ),
   pauseDecider: () => post<DeciderStatus>(`${pbase()}/api/decider/pause`),
   resumeDecider: () => post<DeciderStatus>(`${pbase()}/api/decider/resume`),
   // The whole-project switch: pause the commander and cancel every live run.
@@ -1049,9 +1073,21 @@ export const api = {
   /** Generation-time check: the same evidence verification the report itself
    *  runs, so a missing original or altered digest is shown before the run. */
   reportPrecheckEvidence: () => get<ReportPrecheck>(`${pbase()}/api/reports/precheck?evidence=1`),
-  /** push=true 走自动入口：落盘后由自动报告编排发布到开启 auto_report 的通道。 */
-  createReport: (push?: boolean) =>
-    post<{ queued: boolean; run_id: string }>(`${pbase()}/api/reports`, push ? { push: true } : undefined),
+  /** 自动报告开关是项目清单里的字段（不是某条通知通道的配置）：开着的项目在
+   *  漏洞入库（达到通道级别门槛）与目标达成时自己出稿；关着只手动生成。 */
+  reportSettings: () => get<{ auto_report: boolean }>(`${pbase()}/api/reports/settings`),
+  setReportSettings: (auto_report: boolean) =>
+    put<{ auto_report: boolean }>(`${pbase()}/api/reports/settings`, { auto_report }),
+  /** push=true 走自动入口：落盘后由自动报告编排发布到能接收报告的通知通道。
+   *  instructions 是生成前的写侧要求：落进 report.json 留痕，并附在写侧 prompt
+   *  末尾；不改可写事实、体例与校验。 */
+  createReport: (push?: boolean, instructions?: string) =>
+    post<{ queued: boolean; run_id: string }>(
+      `${pbase()}/api/reports`,
+      push || instructions?.trim()
+        ? { ...(push ? { push: true } : {}), ...(instructions?.trim() ? { instructions: instructions.trim() } : {}) }
+        : undefined,
+    ),
   report: (id: string) => get<ReportMeta>(`${pbase()}/api/reports/${encodeURIComponent(id)}`),
   // A body is only served for a report that passed its own checks and still
   // matches the ledger; anything else comes back as 409 with the reason, which
@@ -1218,6 +1254,12 @@ export const api = {
     post<{ ok: boolean }>(`/api/notify/deliveries/${encodeURIComponent(id)}/retry`),
   notifySaveSettings: (body: { enabled?: boolean; base_url?: string; digest_minutes?: number }) =>
     put<{ ok: boolean }>('/api/notify/settings', body),
+  // IM 双向网关（docs/notify.md）：实例级配置与通知设置同在 notify.json。
+  // 读回只给 *_set 布尔，掩码值原样回传 = 保留服务端原凭据。
+  notifyIM: (options?: RequestOptions) => get<IMConfigView>('/api/notify/im', options),
+  notifySaveIM: (body: Record<string, unknown>) => put<IMConfigView>('/api/notify/im', body),
+  notifyTestIM: (body: { platform: IMPlatform; chat: string; text: string }) =>
+    post<{ ok: boolean }>('/api/notify/im/test', body),
 
   // ---- GitHub 情报（全局页 ?view=github）。令牌只回掩码，保存是 add/remove
   // 增量而不是整表覆盖，删掉的令牌不会因为漏传而被静默保留。----
