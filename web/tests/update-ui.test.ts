@@ -84,7 +84,10 @@ test('the header badge is injected once by the shell and stays silent on failure
 
   assert.ok(page.includes('GlobalChromeContext'), 'Page reserves a global header slot')
   assert.ok(page.includes('data-testid="global-header-badge"'), 'the slot has a stable test handle')
-  assert.ok(shell.includes('<GlobalChromeContext.Provider value={updateBadge}>'), 'the shell injects one badge for every page')
+  assert.ok(shell.includes('<GlobalChromeContext.Provider value={headerChrome}>'), 'the shell injects one slot for every page')
+  // 槽位先写当前构建（一次 api.version），更新标只追加在它后面。
+  assert.match(shell, /useLoad\(api\.version, \[\]\)/, 'the shell reads the running build once')
+  assert.ok(shell.includes('data-testid="global-version"'), 'the build identity has a stable test handle')
   // 失败不伪装成「已是最新」：只有一个 warning 分支和一个 verified 分支。
   assert.match(shell, /update\.data\?\.state === 'update_available'/, 'badge shows only for a real update')
   assert.match(shell, /update\.data\?\.verified/, 'the other badge state is a verified artifact')

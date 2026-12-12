@@ -128,6 +128,23 @@ export function GlobalShell() {
   // The page-header update badge reads the same cached check as the settings
   // panel. A failed check stays silent here: the panel owns the raw reason.
   const update = usePoll(api.updateCheck, 5 * 60 * 1000)
+  // The build running right now, from /api/version (the same value the update
+  // panel lists). A read failure stays silent: the header never reports errors.
+  const build = useLoad(api.version, [])
+  const versionChip = build.data ? (
+    <span
+      className="font-mono text-meta text-ink-3"
+      data-testid="global-version"
+      title={[
+        `当前构建 ${build.data.version}`,
+        build.data.commit ? `提交 ${build.data.commit.slice(0, 7)}` : '',
+        build.data.build_time ? `构建于 ${build.data.build_time}` : '',
+        build.data.dirty ? '工作树有未提交改动' : '',
+      ].filter(Boolean).join(' · ')}
+    >
+      {build.data.version}
+    </span>
+  ) : null
   const updateBadge = update.data?.state === 'update_available' ? (
     <button
       type="button"
@@ -148,6 +165,13 @@ export function GlobalShell() {
     >
       <Badge size="sm" variant="info">待重启</Badge>
     </button>
+  ) : null
+  // Header slot: the build identity always shows; the update state appends to it.
+  const headerChrome = versionChip || updateBadge ? (
+    <span className="flex items-center gap-2">
+      {versionChip}
+      {updateBadge}
+    </span>
   ) : null
 
   // The tab names the instance page. No "全局" prefix: this shell *is* the
@@ -235,7 +259,7 @@ export function GlobalShell() {
             only supplies navigation. The Suspense fallback mirrors the page
             header so the banner never jumps when the lazy chunk lands. */}
         <div className="min-h-0 flex-1 overflow-hidden">
-          <GlobalChromeContext.Provider value={updateBadge}>
+          <GlobalChromeContext.Provider value={headerChrome}>
             <Suspense fallback={<PageSkeleton />}>
               {view === 'fleet' ? (
                 <Fleet />

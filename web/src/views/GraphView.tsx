@@ -17,7 +17,7 @@
 // back (T2's contract), which only the always-mounted shell can do. GraphPanel
 // receives it as a prop and owns every graph-local poll (runs / changes).
 
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   Activity,
   BookMarked,
@@ -141,7 +141,7 @@ const NAV = [
   { id: 'settings', label: '项目设置', icon: FolderCog },
   // 运行态势是同一块 board 的大屏皮肤，已收进概览页的第二个 tab（`?view=overview
   // &tab=situation`）：不占侧栏一格，旧 `?view=situation` 由别名归一到该 tab，
-  // 概览/图谱页头的图标入口与全屏模式都不变。
+  // 概览/图谱页头的「更多」跳转与全屏模式都不变。
 ] as const
 
 type ViewID = (typeof NAV)[number]['id']
@@ -187,7 +187,7 @@ const OVERVIEW_TAB_ITEMS: readonly TabItem<OverviewTab>[] = [
 const VIEW_ALIASES: Record<string, { view: ViewID; tab?: TabID }> = {
   overview: { view: 'overview' },
   graph: { view: 'graph' },
-  // 运行态势成了概览页的第二个 tab：旧深链接与页头图标都落在这里。
+  // 运行态势成了概览页的第二个 tab：旧深链接与页头「更多」的跳转都落在这里。
   situation: { view: 'overview', tab: 'situation' },
   // 状态/通信 retired into the console conversation surface (docs/04 M3).
   state: { view: 'runs' },
@@ -436,7 +436,6 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
     setSelected(hash && hash !== 'new' ? hash : factParam ? `f:${factParam}` : null)
     setCreating(hash === 'new')
   }, [hash, factParam])
-  const [deciding, setDeciding] = useState(false)
   const [pausing, setPausing] = useState(false)
   // The explicit "append a goal and continue" action (not chat): see
   // internal/api/goal_continue.go. goalRefreshSeq lets the always-mounted
@@ -651,19 +650,6 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
     onRefresh()
   }
 
-  async function decideRound() {
-    setDeciding(true)
-    setActionError('')
-    try {
-      await api.decide('operator')
-      onRefresh()
-    } catch (e) {
-      setActionError(e instanceof Error ? e.message : String(e))
-    } finally {
-      setDeciding(false)
-    }
-  }
-
   /** The whole-project switch: stop deciding *and* stop the executors. The
    *  canceled directions go back to pending, so resuming re-dispatches them. */
   async function toggleProject(resumeGoalID?: string) {
@@ -828,6 +814,64 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
   // so the kill switch is never buried in one view. One compact size (h-8) and
   // one hierarchy: a single primary CTA (新建意图) on the right, the rest
   // outline/ghost so the header has one thing to click first.
+  //
+  // Frequent state controls (pause/resume, account route) stay direct. 更多 is
+  // the one stable entry for the rest: jumps that leave this page (运行态势,
+  // 项目设置) plus the paused-only closeout/append actions. Keeping the trigger
+  // constant matters more than the item count — a trigger that appears and
+  // disappears with state moves every neighbour after it.
+  //
+  // 跑一轮 is gone on purpose: the decider loop already wakes on ledger changes,
+  // heartbeat, retry, its own deadline and restart/resume. The button only
+  // queued `Wake("operator")`, i.e. a forced round on an unchanged board — no
+  // new input, one more model turn, and its visibility never checked whether a
+  // round was already in flight.
+  const appendGoalReady = paused && (projectClosed || finished) && (board?.goals.total ?? 0) > 0
+  const moreActions: {
+    key: string
+    label: string
+    title: string
+    icon: ReactNode
+    onClick: () => void
+    disabled?: boolean
+  }[] = []
+  if (closeoutGoal) {
+    moreActions.push({
+      key: 'closeout',
+      label: '收口项目并完成目标',
+      title: '让commander核对已有事实与证据并整理收口；项目保持暂停',
+      icon: <Target className="h-4 w-4" />,
+      onClick: () => setSealGoal(closeoutGoal),
+    })
+  }
+  if (appendGoalReady) {
+    moreActions.push({
+      key: 'append-goal',
+      label: '追加目标并继续',
+      title: '追加一个新的独立目标，并按这次显式操作恢复派发；旧目标的完成收据保持不变。普通消息不会自动恢复暂停的项目。',
+      icon: <Target className="h-4 w-4" />,
+      onClick: () => setAppendGoalOpen(true),
+    })
+  }
+  if (!situationActive) {
+    moreActions.push({
+      key: 'situation',
+      label: '运行态势',
+      title: '运行态势：全屏现场',
+      icon: <Radar className="h-4 w-4" />,
+      onClick: () => selectView('situation'),
+    })
+  }
+  if (view !== 'settings') {
+    moreActions.push({
+      key: 'project-settings',
+      label: '项目设置',
+      title: '项目设置：范围、围栏与派发默认值',
+      icon: <FolderCog className="h-4 w-4" />,
+      onClick: () => selectView('settings'),
+    })
+  }
+
   const controls = (
     <>
       {runWindowLabel && (
@@ -886,12 +930,7 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
           without leaving the engagement. It renders nothing until the route
           has ≥2 usable keys, so single-key pages stay as they were. */}
       <LlmRouteSwitcher />
-      {/* Occasional controls sit behind one grouped entry: close out, append a
-          goal after a closed engagement, run one round. None is a daily click,
-          and each keeps its state and validation on its own button. */}
-      {(closeoutGoal ||
-        (paused && (projectClosed || finished) && (board?.goals.total ?? 0) > 0) ||
-        (!paused && board?.decider.enabled)) && (
+      {moreActions.length > 0 && (
         <Popover>
           <PopoverTrigger asChild>
             <Button size="sm" variant="ghost" className="gap-1.5 px-3" aria-label="更多项目操作" title="更多项目操作">
@@ -899,56 +938,21 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
             </Button>
           </PopoverTrigger>
           <PopoverContent align="end" className="w-60 p-1.5">
-            {closeoutGoal && (
+            {moreActions.map((action) => (
               <Button
+                key={action.key}
                 size="sm"
                 variant="ghost"
                 className="w-full justify-start"
-                onClick={() => setSealGoal(closeoutGoal)}
-                title="让commander核对已有事实与证据并整理收口；项目保持暂停"
+                onClick={action.onClick}
+                disabled={action.disabled}
+                title={action.title}
               >
-                <Target className="h-4 w-4" /> 收口项目并完成目标
+                {action.icon} {action.label}
               </Button>
-            )}
-            {paused && (projectClosed || finished) && (board?.goals.total ?? 0) > 0 && (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="w-full justify-start"
-                onClick={() => setAppendGoalOpen(true)}
-                title="追加一个新的独立目标，并按这次显式操作恢复派发；旧目标的完成收据保持不变。普通消息不会自动恢复暂停的项目。"
-              >
-                <Target className="h-4 w-4" /> 追加目标并继续
-              </Button>
-            )}
-            {!paused && board?.decider.enabled && (
-              <Button
-                size="sm"
-                variant="ghost"
-                className="w-full justify-start"
-                onClick={decideRound}
-                disabled={deciding}
-                title="让commander立刻跑一轮"
-              >
-                <Play className="h-4 w-4" /> 跑一轮
-              </Button>
-            )}
+            ))}
           </PopoverContent>
         </Popover>
-      )}
-      {/* 运行态势 now lives in the 概览 tab strip, but the pages it skins keep a
-          one-click entry: the icon opens (or returns to) that tab. Icon-only
-          with a title, the way the other quiet header controls are drawn. */}
-      {(view === 'graph' || (view === 'overview' && !situationActive)) && (
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label="运行态势"
-          title="运行态势：全屏现场"
-          onClick={() => selectView('situation')}
-        >
-          <Radar className="h-4 w-4" />
-        </Button>
       )}
       {/* One saturated action per page: the graph page itself has no other
           primary, so 新建意图 owns the accent there. Other pages have their own
