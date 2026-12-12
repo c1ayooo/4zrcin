@@ -144,6 +144,10 @@ type kit struct {
 	// open failure. Delete closes it before removing the directory — an open
 	// SQLite handle keeps the tree alive on Windows.
 	assets *assetsmirror.Service
+	// assetBackfillDone closes when the boot backfill goroutine returns; nil
+	// when no pass was armed. Teardown waits on it before closing the library
+	// or removing the project directory.
+	assetBackfillDone <-chan struct{}
 }
 
 type hub struct {
@@ -725,7 +729,7 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 	// project, at <项目目录>/assets/assets.db. The handle is structurally
 	// scoped — this server cannot reach another project's store. nil on an
 	// open failure; this project's asset endpoints answer 503 then.
-	assets := attachAssetLibrary(p)
+	assets, assetBackfillDone := attachAssetLibrary(p)
 	srv.AssetLibrary = assets
 	// The instance red-line Set for the candidate registration review: the
 	// saved fence config through scope's WireSet, rebuilt per call so a
@@ -908,7 +912,7 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 	srv.Register(mux)
 	mux.HandleFunc("GET /{$}", web.Index())
 
-	k := &kit{proj: p, srv: srv, mux: mux, cancel: cancel, ctx: ctx, assets: assets}
+	k := &kit{proj: p, srv: srv, mux: mux, cancel: cancel, ctx: ctx, assets: assets, assetBackfillDone: assetBackfillDone}
 
 	// IOA-native mail that was saved while a participant had no live run rides
 	// that participant's next prompt. The closure binds this kit: participant
@@ -1183,6 +1187,25 @@ func (h *hub) backfill(p *project.Project) {
 			}
 		}
 		h.recordVuln(p, nil, f, uris)
+	}
+}
+
+// waitAssetBackfill waits until the project's boot backfill returns, bounded.
+// A kit without an armed pass (or no kit) is immediately done. Callers wait
+// before closing the asset library or removing the project directory: the pass
+// writes assets.db, so tearing the tree down under it fails the cleanup or the
+// write itself.
+func waitAssetBackfill(k *kit, d time.Duration) bool {
+	if k == nil || k.assetBackfillDone == nil {
+		return true
+	}
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-k.assetBackfillDone:
+		return true
+	case <-timer.C:
+		return false
 	}
 }
 
@@ -3101,6 +3124,12 @@ func (h *hub) deleteProject(w http.ResponseWriter, r *http.Request, id string) {
 			})
 			return
 		}
+		// The boot backfill writes this project's assets.db. It is not a run, so
+		// WaitIdle does not cover it: wait before the library is closed and the
+		// tree removed, bounded so a slow disk cannot hold the delete open.
+		if !waitAssetBackfill(k, deleteCancelSettleTimeout) {
+			log.Printf("project: %s 的资产回填未在 %s 内结束，继续删除", id, deleteCancelSettleTimeout)
+		}
 		if err := k.srv.CheckBrowserReleaseForDeletion(); err != nil {
 			k.srv.SetDeleting(false)
 			writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error()})
@@ -3233,6 +3262,11 @@ func (h *hub) DrainAll(timeout time.Duration) int {
 			}
 			if !k.srv.WaitIdle(drainSettleTimeout) {
 				log.Printf("shutdown: %s 仍有运行未在 %s 内结束", id, drainSettleTimeout)
+			}
+			// The boot backfill is not a run; wait for its write too, or the
+			// process exits while assets.db is still being written.
+			if !waitAssetBackfill(k, drainSettleTimeout) {
+				log.Printf("shutdown: %s 的资产回填未在 %s 内结束", id, drainSettleTimeout)
 			}
 			// The commander's session credential belongs to this runtime; drop it
 			// once the rounds are gone (same rule the old shutdown path had).

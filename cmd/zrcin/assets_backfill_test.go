@@ -39,6 +39,8 @@ func assetsHubFixture(t *testing.T) (*hub, *project.Project) {
 		t.Fatal("attach must open the project's own asset library")
 	}
 	t.Cleanup(func() {
+		// 回填 goroutine 先收尾，再关卡与删目录，否则它会往已关闭的库里写。
+		waitAssetBackfill(k, 5*time.Second)
 		_ = k.assets.Store.Close()
 		_ = p.Store.Close()
 	})

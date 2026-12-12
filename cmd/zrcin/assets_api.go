@@ -15,19 +15,29 @@ import (
 // library. A failure degrades to nil — this project's asset endpoints answer
 // 503, the facts stay untouched — never a fatal attach. Deleting the project
 // removes the directory and the library with it; no separate cleanup.
-func attachAssetLibrary(p *project.Project) *assetsmirror.Service {
+//
+// The second result closes when the backfill goroutine returns (nil when no
+// backfill was armed). Teardown — delete, process stop, test cleanup — waits
+// on it before closing the library or removing the directory: the boot pass
+// writes assets.db, so removing the tree under it either resurrects the
+// directory (TempDir cleanup: "directory not empty") or reports a write into a
+// closed store.
+func attachAssetLibrary(p *project.Project) (*assetsmirror.Service, <-chan struct{}) {
 	svc, fresh, err := assetsmirror.OpenLibrary(p.Dir)
 	if err != nil {
 		log.Printf("assets: 项目 %s 资产库打开失败：%v（该项目的资产接口不可用，账本不受影响）", p.ID, err)
-		return nil
+		return nil, nil
 	}
 	if fresh || assetsmirror.NeedsBackfill(svc) {
+		done := make(chan struct{})
 		go func() {
+			defer close(done)
 			facts := svc.Backfill(p.ID, p.Store)
 			if fresh {
 				log.Printf("assets: 项目 %s 初始回填完成：%d 条事实镜像进库", p.ID, facts)
 			}
 		}()
+		return svc, done
 	}
-	return svc
+	return svc, nil
 }

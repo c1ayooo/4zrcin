@@ -383,6 +383,9 @@ func shutdownKits(h *hub) {
 			k.srv.BeginShutdown()
 			k.srv.WaitIdle(2 * time.Second)
 		}
+		// 启动回填不是 run，WaitIdle 不等它；不等就会在 t.TempDir 删目录时
+		// 往 assets.db 里写（CI run 48952316989：directory not empty）。
+		waitAssetBackfill(k, 5*time.Second)
 	}
 }
 
