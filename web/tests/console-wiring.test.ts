@@ -122,11 +122,11 @@ test('没有执行会话的意图：左栏卡片走选中态，右栏有意图�
   // 输入框对意图选中态禁用并给出专属占位文字。
   assert.match(source, /意图只读/, '输入框占位文字')
   // 事件流：这种选中态不连任何 run 的流——activeStreamRunID 只在commander
-  // 选中态回退到最新回合。
+  // 选中态取刚发出的回合（send 返回的 run id，先于 runs 轮询）或最新回合。
   assert.match(
     source,
-    /selected\.kind === 'commander' \? newestRound\?\.id \?\? null : null/,
-    '意图选中态不连事件流',
+    /selected\.kind === 'commander'\s*\n?\s*\?\s*\(sentRunID \?\? newestRound\?\.id \?\? null\)/,
+    '意图选中态不连事件流，commander 优先接刚发出的回合',
   )
   // 深链：?intent= 意图有执行会话时照旧选中会话；没有执行会话就选中意图
   // 视图，不再判断状态。

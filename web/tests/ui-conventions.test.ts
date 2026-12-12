@@ -170,14 +170,24 @@ test('TabBar 的滑动胶囊只是装饰层，选中状态仍由 aria-selected �
 })
 
 // UI/UX Pro Max 的 accessibility 规则（§1 CRITICAL）落地契约：
-// 失败原因：读屏器读不出骨架屏内容、提示文案、选中态与页签归属；头像白字在
-// 冰蓝/薄荷/薰衣草底上只有 1.5–2:1。这些都是可搜索验证的界面事实。
+// 失败原因：读屏器读不出骨架屏内容、提示文案、选中态与页签归属；头像曾用
+// 白字压在冰蓝/薄荷/薰衣草身份底上，对比度只有 1.5–2:1。现在头像不再用身份
+// 色块：沿用侧栏的安静语言——hairline 方框 + surface-2 底 + ink-3 图标。
 const readSrc = (p: string) => readFileSync(new URL(`../${p}`, import.meta.url), 'utf8')
 
-test('头像不用白字压浅色身份底：前景取 text-background', () => {
+test('头像与侧栏同一种安静语言：hairline 方框 + ink-3 图标，不再用身份色块压字', () => {
   const src = readSrc('src/console/ConsoleView.tsx')
-  assert.match(src, /text-background/)
-  assert.doesNotMatch(src, /text-white/)
+  const avatar = /function Avatar\([^)]*\)[\s\S]*?\n\}/.exec(src)
+  assert.ok(avatar, 'Avatar 组件可定位')
+  assert.match(avatar![0], /rounded-lg/, '头像用侧栏同款圆角方块')
+  assert.match(avatar![0], /border-hairline/, '头像有 hairline 边框')
+  assert.match(avatar![0], /bg-surface-2/, '头像底是 surface-2')
+  assert.match(avatar![0], /text-ink-3/, '图标取 ink-3')
+  assert.doesNotMatch(avatar![0], /text-background|rounded-full/, '不再用身份色圆底与深墨字')
+  assert.doesNotMatch(src, /text-white/, '不出现白字')
+  // 两个对话方都是图标，不再是「操 / 执」两个汉字。
+  assert.match(src, /<UserRound className="h-4 w-4" aria-hidden="true" \/>/, '操作员头像用图标')
+  assert.match(src, /<Sparkles className="h-4 w-4" aria-hidden="true" \/>/, 'commander 头像用图标')
 })
 
 test('Callout 关闭按钮用中文可访问名', () => {

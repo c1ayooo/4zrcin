@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Check, ChevronDown, ChevronRight, MessageCircleQuestion, Paperclip, X } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, MessageCircleQuestion, Paperclip, Sparkles, UserRound, X } from 'lucide-react'
 import { api, ApiError } from '@/lib/api'
 import { useConsoleLocation, usePoll } from '@/lib/hooks'
 import { navigate } from '@/lib/navigation'
@@ -167,11 +167,39 @@ export function ConsoleView({
   const sessionlessIntent = selected.kind === 'intent' ? findIntent(allIntents, selected.intentID) : undefined
 
   // ---- one active stream: the selected exec run, or the newest assistant round ----
+  // The send below pins the run id the POST just returned, so the stream attaches
+  // before the 5s runs poll notices the round. Without it the first seconds of a
+  // reply were read from a round the page had not listed yet.
+  const [awaitingRound, setAwaitingRound] = useState<{ runID?: string; since: number } | null>(null)
+  const sentRunID = awaitingRound?.runID
   // 意图选中态不连任何 run 的事件流。
   const newestRound = rounds[0]
   const activeStreamRunID =
-    selected.kind === 'exec' ? selected.runID : selected.kind === 'commander' ? newestRound?.id ?? null : null
+    selected.kind === 'exec'
+      ? selected.runID
+      : selected.kind === 'commander'
+        ? (sentRunID ?? newestRound?.id ?? null)
+        : null
   const { events: streamEvents, status: streamStatus } = useRunEventsStream(activeStreamRunID)
+
+  // The events on screen the moment the run id changes still belong to the
+  // previous round. `send` awaits runs.reload(), so "the sent run is listed"
+  // is the moment the stream is genuinely this round's — only then may its
+  // events end the wait. A round that fails writes an `error` row instead.
+  const roundSettled = sentRunID !== undefined && rounds.some((r) => r.id === sentRunID)
+  const roundHasReply =
+    roundSettled &&
+    streamEvents.some(
+      (e) => e.kind === 'message_delta' || (e.kind === 'message' && (!e.role || e.role === 'assistant')),
+    )
+  const roundFailed = roundSettled && streamEvents.some((e) => e.kind === 'error')
+  // No run id yet (the POST is in flight) is still a wait.
+  const awaitingReply = Boolean(awaitingRound) && !roundHasReply
+
+  useEffect(() => {
+    if (!awaitingRound?.runID) return
+    if (roundHasReply || roundFailed) setAwaitingRound(null)
+  }, [awaitingRound, roundHasReply, roundFailed])
 
   // The commander round is detached (docs/04 M4): drafts and the settled run
   // row land in the ledger after the POST has answered. One reload when the
@@ -386,10 +414,12 @@ export function ConsoleView({
   // landing right after the operator started scrolling up would otherwise
   // yank the view back (measured: 600px up, back at the bottom within
   // 300ms).
-  // Pinned growth has two sources: the journal (flowLength) and the intent's
+  // Pinned growth has three sources: the journal (flowLength), the intent's
   // fact rows (factsSummary — the facts list sits above the step list and
-  // grows when the executor registers new facts).
-  const flowLength = (selected.kind === 'exec' ? execEvents.length : commanderEvents.length) + drafts.length
+  // grows when the executor registers new facts), and the 思考中 row, which
+  // appears on the send click before any journal event for the new round.
+  const flowLength =
+    (selected.kind === 'exec' ? execEvents.length : commanderEvents.length) + drafts.length + (awaitingReply ? 1 : 0)
   const finishedExec = selected.kind === 'exec' && selectedRun !== undefined && selectedRun.status !== 'running'
   useLayoutEffect(() => {
     const el = scrollRef.current
@@ -451,14 +481,19 @@ export function ConsoleView({
   const send = async () => {
     const value = text.trim()
     if (!value || sending) return
+    const startedAt = Date.now()
+    // The bubble starts on the click, not when the POST answers: the wait the
+    // operator notices begins here. The returned run id then pins the stream.
+    setAwaitingRound({ since: startedAt })
     setSending(true)
     setComposerError('')
     try {
-      await api.consoleMessage({
+      const out = await api.consoleMessage({
         text: value,
         attachments: attached.length ? attached : undefined,
         idempotency_key: crypto.randomUUID(),
       })
+      setAwaitingRound({ runID: out.run_id, since: startedAt })
       setText('')
       setAttached([])
       setThumbs((prev) => {
@@ -468,6 +503,7 @@ export function ConsoleView({
       setPinned(true)
       await runs.reload()
     } catch (e) {
+      setAwaitingRound(null)
       setComposerError(e instanceof ApiError ? e.message : '发送失败')
     } finally {
       setSending(false)
@@ -922,8 +958,9 @@ export function ConsoleView({
             {selected.kind === 'commander' && (
               <FlowView
                 items={flow}
-                empty={commanderEvents.length === 0}
+                empty={commanderEvents.length === 0 && !awaitingReply}
                 commander
+                waitingSince={awaitingReply ? awaitingRound?.since : undefined}
                 onEditLast={(t) => {
                   setText(t)
                   setComposerError('')
@@ -1050,11 +1087,15 @@ function FlowView({
   empty,
   commander,
   onEditLast,
+  waitingSince,
 }: {
   items: FlowItem[]
   empty: boolean
   commander: boolean
   onEditLast: (text: string) => void
+  /** Epoch ms the operator's message was sent; renders the wait bubble after
+   *  the last item until the round's first assistant event lands. */
+  waitingSince?: number
 }) {
   const lastUserIndex = (() => {
     for (let i = items.length - 1; i >= 0; i--) if (items[i].type === 'user') return i
@@ -1078,7 +1119,9 @@ function FlowView({
           const text = item.text
           return (
             <div key={i} className="group flex flex-row-reverse items-start gap-2.5">
-              <Avatar tone="op">操</Avatar>
+              <Avatar tone="op">
+                <UserRound className="h-4 w-4" aria-hidden="true" />
+              </Avatar>
               <div className="flex min-w-0 max-w-[min(72ch,78%)] flex-col items-end gap-1">
                 <div className="rounded-[10px] rounded-br-sm bg-info/10 px-3.5 py-2 text-body text-ink-1">
                   <MiniMarkdown text={text} />
@@ -1107,7 +1150,9 @@ function FlowView({
         if (item.type === 'assistant') {
           return (
             <div key={i} className="flex items-start gap-2.5">
-              <Avatar tone="exec">执</Avatar>
+              <Avatar tone="assistant">
+                <Sparkles className="h-4 w-4" aria-hidden="true" />
+              </Avatar>
               <div className="min-w-0 max-w-[min(72ch,78%)] flex-col">
                 <div className="rounded-[10px] rounded-bl-sm border border-[var(--border)] bg-card px-3.5 py-2 text-body text-ink-1">
                   <MiniMarkdown text={item.text || '…'} />
@@ -1178,14 +1223,57 @@ function FlowView({
           </div>
         )
       })}
+      {waitingSince !== undefined && <ThinkingRow since={waitingSince} />}
     </div>
   )
 }
 
-function Avatar({ tone, children }: { tone: 'op' | 'exec' | 'cmd'; children: ReactNode }) {
-  const cls = tone === 'op' ? 'bg-primary' : tone === 'cmd' ? 'bg-ai' : 'bg-success'
+/** The wait between sending and the round's first assistant event. Measured
+ *  rounds spent 20–70s there with nothing on screen; the row says what is
+ *  happening and how long, and never invents progress. */
+function ThinkingRow({ since }: { since: number }) {
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(id)
+  }, [])
+  const seconds = Math.max(0, Math.floor((now - since) / 1000))
   return (
-    <div className={`mt-0.5 flex h-7 w-7 flex-none items-center justify-center rounded-full text-caption font-bold text-background ${cls}`}>
+    <div className="flex items-start gap-2.5">
+      <Avatar tone="assistant">
+        <Sparkles className="h-4 w-4" aria-hidden="true" />
+      </Avatar>
+      <div className="min-w-0 max-w-[min(72ch,78%)]">
+        <div className="rounded-[10px] rounded-bl-sm border border-[var(--border)] bg-card px-3.5 py-2 text-body text-ink-1">
+          <span className="inline-flex items-center gap-2">
+            <span className="flex items-center gap-1" aria-hidden="true">
+              <span className="h-1.5 w-1.5 rounded-full bg-ink-3 motion-safe:animate-pulse" />
+              <span className="h-1.5 w-1.5 rounded-full bg-ink-3 motion-safe:animate-pulse [animation-delay:150ms]" />
+              <span className="h-1.5 w-1.5 rounded-full bg-ink-3 motion-safe:animate-pulse [animation-delay:300ms]" />
+            </span>
+            <span className="text-meta text-ink-3">
+              commander思考中
+              <span aria-hidden="true" className="zrcin-nums font-mono"> · {seconds}s</span>
+            </span>
+            <span role="status" aria-live="polite" className="sr-only">
+              commander思考中，回复到达后显示在这里
+            </span>
+          </span>
+          {seconds >= 20 && (
+            <p className="mt-1 text-meta text-ink-3">模型仍在生成，通常需要 20–60 秒；消息已送达，不用重发。</p>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}
+
+function Avatar({ tone, children }: { tone: 'op' | 'assistant'; children: ReactNode }) {
+  return (
+    <div
+      title={tone === 'op' ? '操作员' : 'commander'}
+      className="mt-0.5 flex h-7 w-7 flex-none items-center justify-center rounded-lg border border-hairline bg-surface-2 text-ink-3"
+    >
       {children}
     </div>
   )
@@ -1356,7 +1444,6 @@ function Composer({
           </button>
         </div>
       )}
-      {sending && <div className="mb-1.5 text-meta text-ink-3">● 助手思考中…</div>}
       {error && <div className="mb-1.5 rounded-md bg-destructive/10 px-3 py-1.5 text-caption text-destructive">{error}</div>}
       {attached.length > 0 && (
         <div className="mb-2 flex flex-wrap gap-1.5">
