@@ -4,6 +4,7 @@ import { Panel } from '@/components/Page'
 import {
   CALENDAR_WINDOWS,
   buildVulnCalendar,
+  calendarColumns,
   type CalendarDay,
   type CalendarUnit,
   type CalendarWindowId,
@@ -66,14 +67,12 @@ export function VulnCalendar({ vulns, loading }: { vulns: VulnEntry[]; loading?:
   const labels = dayGrid ? monthLabels(cal.days) : []
   // 单行格子的轴标签：小时每 4 格、60 分钟每 10 格、30 分钟每 5 格。
   const every = cal.unit === 'hour' ? 4 : cal.window === 'minute30' ? 5 : 10
+  // 日窗列等分卡片宽度；短窗每格固定 14px，不随卡片变宽把小时/分钟格撑大。
+  const tickClass = dayGrid ? 'min-w-[11px] flex-1 text-ink-3' : 'w-3.5 shrink-0 text-ink-3'
+  const columnClass = dayGrid ? 'flex min-w-[11px] flex-1 flex-col gap-[3px]' : 'flex w-3.5 shrink-0 flex-col gap-[3px]'
 
-  // 日窗按列（周）分组，7 天一列，首日周日；短窗只有一行。
-  const columns: CalendarDay[][] = []
-  if (dayGrid) {
-    for (let i = 0; i < cal.days.length; i += 7) columns.push(cal.days.slice(i, i + 7))
-  } else {
-    columns.push(cal.days)
-  }
+  // 日窗 7 天一列；短窗按小时/分钟粒度每格一列，横向单行。
+  const columns = calendarColumns(cal.days, cal.unit)
 
   return (
     <Panel
@@ -101,13 +100,13 @@ export function VulnCalendar({ vulns, loading }: { vulns: VulnEntry[]; loading?:
                   ? columns.map((_, wi) => {
                     const label = labels.find((l) => l.week === wi)
                     return (
-                      <span key={wi} className="min-w-[11px] flex-1 text-ink-3">
+                      <span key={wi} className={tickClass}>
                         {label?.label ? <span className="relative left-0 top-0 block w-[40px] text-eyebrow leading-none">{label.label}</span> : null}
                       </span>
                     )
                   })
                   : cal.days.map((day, index) => (
-                    <span key={day.date} className="min-w-[11px] flex-1 text-ink-3">
+                    <span key={day.date} className={tickClass}>
                       {index % every === 0
                         ? <span className="block whitespace-nowrap text-eyebrow leading-none">{tickLabel(day, cal.unit)}</span>
                         : null}
@@ -123,7 +122,7 @@ export function VulnCalendar({ vulns, loading }: { vulns: VulnEntry[]; loading?:
                   </div>
                 )}
                 {columns.map((col, wi) => (
-                  <div key={wi} className="flex min-w-[11px] flex-1 flex-col gap-[3px]">
+                  <div key={wi} className={columnClass}>
                     {col.map((day) => (
                       <span
                         key={day.date}

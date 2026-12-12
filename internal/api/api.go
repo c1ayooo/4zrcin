@@ -1635,6 +1635,12 @@ func (s *Server) startRunWith(id, prompt, continuedFrom string, resume, keepProm
 // the shared model connection, while admission, the claim and the launch live in
 // the lifecycle service.
 func (s *Server) planRun(in model.Intent, continuedFrom string) (model.Run, string, error) {
+	// A server without an executor cannot run the turn it is about to admit.
+	// Refusing here keeps the refusal a returned error instead of a goroutine
+	// that dereferences a nil executor after the run row is already claimed.
+	if s.Exec == nil {
+		return model.Run{}, "", errors.New("没有可用的执行器：控制面未配置执行器，不能派发")
+	}
 	nodeID, err := s.resolveNode(in.Node)
 	if err != nil {
 		return model.Run{}, "", err

@@ -116,7 +116,11 @@ func main() {
 	}
 
 	if *showVersion {
-		fmt.Println("zrcin", buildVersion)
+		fmt.Print("zrcin ", buildVersion)
+		if buildCommit != "" {
+			fmt.Print(" (", buildCommit, ")")
+		}
+		fmt.Println()
 		return
 	}
 

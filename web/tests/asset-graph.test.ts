@@ -7,7 +7,7 @@
 // 边界：空库、单根无子、含未知类型都覆盖。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { assetTypeDistribution, layoutAssetGraph } from '../src/lib/asset-graph.ts'
+import { assetTypeDistribution, layoutAssetGraph, overviewAssetComposition } from '../src/lib/asset-graph.ts'
 import type { AssetGroup } from '../src/lib/types.ts'
 
 function member(id: number, type: string, label = `a${id}`) {
@@ -66,4 +66,29 @@ test('类型分布按真实分组计数，含根节点与未知类型', () => {
   assert.equal(byType.get('ip'), 2)
   assert.equal(byType.get('weird_type'), 1)
   assert.equal(dist.reduce((s, d) => s + d.count, 0), 5)
+})
+
+// 失败原因：项目概览的资产构成若直接复用来源类型分布，service 会单列成第四类，
+// 操作员要的「接口地址」就少了服务；域名也会被 root_domain/subdomain 拆成两行。
+test('概览资产构成合并域名与接口地址，service 计入接口地址', () => {
+  const composition = overviewAssetComposition([
+    group(1, 'root_domain', [
+      member(2, 'subdomain'),
+      member(3, 'ip'),
+      member(4, 'service'),
+      member(5, 'endpoint'),
+      member(6, 'app'),
+      member(7, 'weird_type'),
+    ]),
+  ])
+  assert.deepEqual(composition, [
+    { label: 'IP', count: 1 },
+    { label: '域名', count: 2 },
+    { label: '接口地址', count: 2 },
+  ])
+  assert.deepEqual(overviewAssetComposition([]), [
+    { label: 'IP', count: 0 },
+    { label: '域名', count: 0 },
+    { label: '接口地址', count: 0 },
+  ])
 })

@@ -345,6 +345,7 @@ func TestBuildBackfillPrompt(t *testing.T) {
 		"<资产> 存在 <漏洞类型>，<终局危害>",
 		"摘要固定两句：第一句说问题",
 		"分层成段，一段一件事",
+		"根因 → 危害 → 关键验证结论",
 		"没有数字或事实支撑的空话",
 		// 长度上限是一句带数字的事实：重写轮的机器检查就是查这些数。
 		"长度上限按字符数计",
@@ -363,6 +364,11 @@ func TestBuildBackfillPrompt(t *testing.T) {
 	} {
 		if !strings.Contains(p, want) {
 			t.Fatalf("backfill prompt missing %q:\n%s", want, p)
+		}
+	}
+	for _, gone := range []string{"攻击者能做什么", "攻击者能干什么"} {
+		if strings.Contains(p, gone) {
+			t.Fatalf("backfill prompt still says %q:\n%s", gone, p)
 		}
 	}
 	// 授权原文恰好一次。

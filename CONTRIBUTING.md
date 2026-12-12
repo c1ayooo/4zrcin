@@ -18,7 +18,7 @@ pnpm install
 
 ### 构建前提
 
-控制面编译时链接引擎与六个伴生模块，它们都不在本仓库。`go.mod` 的 `replace` 指向与本仓库同级的本地检出，缺任何一个，`go build`、`go vet`、`go test` 都无法解析依赖：
+控制面编译时链接引擎与八个伴生模块，它们都不在本仓库。`go.mod` 的 `replace` 指向与本仓库同级的本地检出，缺任何一个，`go build`、`go vet`、`go test` 都无法解析依赖：
 
 | 同级目录 | 内容 |
 | --- | --- |
@@ -29,10 +29,11 @@ pnpm install
 | `../4zcontrol` | 运行控制纯库（模型失败分类 `llmfail`、运行窗口 `runwindow`、WAF 出站策略 `wafpolicy`） |
 | `../4zreport` | 报告伴生模块（引用核验、CVSS 评分、复现包、复测状态机） |
 | `../4zassets` | 资产库模块（实体模型、镜像存储、查询语言与覆盖度） |
+| `../4zherald` | 发布信标模块（版本检测与比较、产物选择、SHA-256 校验） |
 
 ### 本地 gate
 
-提交前在仓库根目录运行本地 gate。项目没有持续集成，用本地 gate 替代。检查只有一份实现（`cmd/zrcin-gate`），`scripts/gate.ps1` 与 `scripts/gate.sh` 只负责定位仓库根并透传参数和退出码，`make gate` 等价。两平台的检查项相同。
+提交前在仓库根目录运行本地 gate，与 CI 完全同一条命令。检查只有一份实现（`cmd/zrcin-gate`），`scripts/gate.ps1` 与 `scripts/gate.sh` 只负责定位仓库根并透传参数和退出码，`make gate` 等价。两平台的检查项相同。
 
 另一条独立命令是 `cmd/zrcin-report-eval`（报告评测，见 docs/report-eval.md）：改报告模板前后对固定合成样本跑一次真实生成并比较，不属于本地 gate 的一部分——它调用实例配置的模型，只在显式给出实例地址与令牌的环境变量时运行，且要求目标实例以 `-report-eval` 启动（临时数据目录的隔离实例；真实实例上两条评测路由是 404）。
 
@@ -66,6 +67,12 @@ Go 命令不用 `./...`：默认数据目录 `./data` 在模块内，一次真�
 gate 默认对 active provider 发一次 `max_tokens=1` 的模型请求以记录真实 model id。模型配置来自 `--harness-config` / `ZRCIN_HARNESS_CONFIG` / `~/.cyber/cyber.yaml`；无配置或探测失败只记录原因，不使 gate 失败。清单只记录是否设置了 API key，不写入 key 本身；它记录本机路径，不提交。
 
 前端测试包含纯函数和真实 React 组件的状态回归，不需要运行控制面或调用模型。前端测试直接执行 `.ts`，需要 Node 运行时启用 TypeScript 支持：`node -p "process.config.variables.node_use_amaro"` 应为 `true`，否则改用官方 Node 二进制包。`internal/web/static` 是入库的嵌入产物，前端源码修改后必须重新构建并一并提交；gate 在构建前后比较该目录，只有本次重建新产生的差异才算失败（工作树原本就脏不算失败）。资源不足时可用 `go test -p 1 ./cmd/... ./internal/...`。在 WSL 中直接跑 Windows 上的 checkout 时先执行 `git config --global core.autocrlf true`（与 Git for Windows 默认一致），否则 git 会把整棵树当作已修改。
+
+### 持续集成与发布
+
+`.github/workflows/ci.yml` 在 `master` 的推送与每个 PR 上跑同一份 gate：先按上面的布局检出控制面与八个伴生模块（`work/4zrcin` 与 `work/<仓名>`，清单在 `.github/actions/checkout-siblings`），装 Go、Node 与 pnpm，然后 `./scripts/gate.sh -no-model-probe`。CI 不增删检查项，本地 gate 通过就等于 CI 通过；要加检查改 `cmd/zrcin-gate`，不在 workflow 里另写一套。伴生模块的改动没合进各自默认分支时 CI 编不过（`cyber-harness`、`4znotify` 是 `master`，其余是 `main`）；私有仓需要给 `SIBLING_TOKEN`。
+
+`.github/workflows/release.yml` 由 `v*` 标签触发，交叉编译 `linux`/`darwin` 的 `amd64`/`arm64` 与 `windows/amd64`（`CGO_ENABLED=0`），产物名形如 `zrcin_<tag>_<os>_<arch>[.exe]`，附一份合并的 `SHA256SUMS`。发布二进制必须用 `-ldflags "-X main.buildVersion=<tag> -X main.buildCommit=<sha>"` 把版本号打进去，否则运行时报 `dev`，版本面板永远不报更新。同一发布只放一个同类二进制：产物选择取第一个名称同时含 OS 与 arch 的资产，多放一个会让它选错。
 
 ### 世界知识内置条目
 

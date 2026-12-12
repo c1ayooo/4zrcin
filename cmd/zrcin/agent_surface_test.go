@@ -175,6 +175,8 @@ func TestAgentTokenSeesOnlyTheBattlefield(t *testing.T) {
 		{http.MethodPost, "/api/bundles/export"},
 		{http.MethodGet, "/api/bundles/b1"},
 		{http.MethodGet, "/api/version"},
+		{http.MethodGet, "/api/update/check"},
+		{http.MethodPost, "/api/update/prepare"},
 		{http.MethodGet, "/p/p1/api/graph/export"},
 		{http.MethodPost, "/p/p1/api/playbooks/pb_1/archive"},
 		{http.MethodPost, "/p/p1/api/retrieval/unknown"},

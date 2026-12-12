@@ -40,6 +40,7 @@ import { RetryIntentDialog } from '@/components/RetryIntentDialog'
 import { StopIntentButton } from '@/components/StopIntentButton'
 import { StopIntentDialog, type StopTarget } from '@/components/StopIntentDialog'
 import { api } from '@/lib/api'
+import { overviewAssetComposition } from '@/lib/asset-graph'
 import { dispatchIntentBatch } from '@/lib/intent-dispatch'
 import { DashboardToolbar, InsightFocusBoard } from '@/components/OverviewInsights'
 import { TREND_WINDOWS, type TrendWindow } from '@/lib/overview-insights'
@@ -114,6 +115,14 @@ export function Overview({
   const nodes = usePoll(api.nodes, 30000)
   // 漏洞日历是参考读取，低频刷新即可；只取本项目、按更新时间倒序的条目。
   const vulns = usePoll(() => api.vulns({ project: current, limit: 5000 }), 60000)
+  // 资产构成同样只读项目面资产库（pbase 已带项目 id），60s 低频刷新。
+  const assets = usePoll(api.assetMembers, 60000)
+  const assetComposition = useMemo(
+    () => overviewAssetComposition(assets.data?.groups ?? []),
+    [assets.data?.groups],
+  )
+  const assetMax = Math.max(1, ...assetComposition.map((slice) => slice.count))
+  const assetTotal = assetComposition.reduce((sum, slice) => sum + slice.count, 0)
 
   // The append-goal dialog lives in the project shell; when it succeeds the
   // overview's own goals poll must pick the new goal up right away.
@@ -188,12 +197,13 @@ export function Overview({
     goals.reload()
     runs.reload()
     nodes.reload()
+    assets.reload()
     // The inbox is the shell's read: onRefresh reloads the shared board and
     // inbox, so the page does not send its own copy.
     onRefresh()
   }
 
-  const dataError = goals.error || runs.error || nodes.error
+  const dataError = goals.error || runs.error || nodes.error || assets.error
   const scope = project?.scope?.trim() || '未指定——按操作员当前有效指令与项目授权口径执行，executor不自行扩大目标'
 
   return (
@@ -305,6 +315,46 @@ export function Overview({
                 the operator's at-a-glance read, so it sits above the status and
                 work panels instead of between the trend board and the goals. */}
             <VulnCalendar vulns={vulns.data?.vulns ?? []} loading={vulns.loading} />
+
+            {/* 项目资产构成只挂概览：IP / 域名 / 接口地址三类，service 并入接口地址。 */}
+            <Panel
+              data-testid="overview-assets"
+              title={<PanelTitle icon={Network}>资产构成</PanelTitle>}
+              extra={<span className="text-meta text-ink-3">IP · 域名 · 接口地址</span>}
+              bodyClassName="p-4"
+            >
+              {assets.loading && !assets.data ? (
+                <div className="space-y-2" aria-busy="true" data-testid="overview-assets-loading">
+                  {assetComposition.map((slice) => (
+                    <div key={slice.label} className="flex items-center gap-2">
+                      <span className="h-3 w-[72px] motion-safe:animate-pulse rounded bg-surface-2" />
+                      <span className="h-1.5 flex-1 rounded-full bg-surface-2" />
+                      <span className="h-3 w-10 motion-safe:animate-pulse rounded bg-surface-2" />
+                    </div>
+                  ))}
+                </div>
+              ) : assetTotal === 0 ? (
+                <div className="flex flex-wrap items-center gap-2 text-caption text-ink-3">
+                  <span>还没有资产，导入扫描结果后这里会显示构成。</span>
+                  <Button size="xs" variant="ghost" onClick={() => onNavigate?.('assets')}>资产库</Button>
+                </div>
+              ) : (
+                <div className="flex flex-wrap gap-x-6 gap-y-2">
+                  {assetComposition.map((slice) => (
+                    <div key={slice.label} className="flex min-w-[150px] items-center gap-2">
+                      <span className="w-[72px] shrink-0 text-caption text-ink-2">{slice.label}</span>
+                      <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-2">
+                        <span
+                          className={cn('block h-full rounded-full', slice.count === assetMax ? 'bg-primary' : 'bg-ink-3/45')}
+                          style={{ width: `${(slice.count / assetMax) * 100}%` }}
+                        />
+                      </span>
+                      <span className="zrcin-nums w-10 shrink-0 text-right font-mono text-meta text-ink-3">{slice.count}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </Panel>
 
             {/* The rest answers, in this order: what the engagement is doing
                 (项目状态), how far the goals are (目标进度), and why work is not

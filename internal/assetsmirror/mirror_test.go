@@ -159,3 +159,68 @@ func TestEntityForFactHostFactTitledHostPortIsAService(t *testing.T) {
 		t.Fatal("a prose title became an asset")
 	}
 }
+
+// CTF 账本的事实很少是 host/service：vuln 把受影响面写在 profile.assets，
+// note/loot 用 entity_ref 指被观察主机。只看标题形状时这些资产全部被跳过，
+// 资产页显示 0（线上数据：23 条 vuln、53 条 note 一条都没进库）。
+func TestEntityForFactDeclaredSurfaceAndEntityRef(t *testing.T) {
+	vuln := shellmodel.Fact{
+		ID: "f-vuln", Kind: "vuln", ClaimVersion: 1,
+		Title:   "合同下载接口未校验文件路径，登录用户可读取服务器任意文件",
+		Profile: &shellmodel.VulnDetails{Assets: []string{"http://10.0.181.144/download.php"}},
+	}
+	entity, ok := EntityForFact(vuln)
+	if !ok || entity.Type() != model.TypeEndpoint {
+		t.Fatalf("vuln profile asset = %v, %t; want an endpoint", entity, ok)
+	}
+	if got := entity.Parent().Key(); got != "http|10.0.181.144|80" {
+		t.Fatalf("endpoint parent = %q, want the HTTP service", got)
+	}
+	if got := entity.Parent().Parent().Key(); got != "10.0.181.144" {
+		t.Fatalf("service parent = %q, want the IP", got)
+	}
+
+	telnet := shellmodel.Fact{
+		ID: "f-telnet", Kind: "vuln", ClaimVersion: 1, Title: "telnet 服务不校验身份",
+		Profile: &shellmodel.VulnDetails{Assets: []string{"telnet://10.0.181.146:23"}},
+	}
+	entity, ok = EntityForFact(telnet)
+	if !ok || entity.Type() != model.TypeService {
+		t.Fatalf("telnet profile asset = %v, %t; want a service", entity, ok)
+	}
+	if got := entity.Parent().Key(); got != "10.0.181.146" {
+		t.Fatalf("telnet parent = %q, want the IP", got)
+	}
+
+	// The scheme-less host:port form some vulns declare.
+	bare := shellmodel.Fact{
+		ID: "f-bare", Kind: "vuln", ClaimVersion: 1, Title: "后台弱口令配合上传",
+		Profile: &shellmodel.VulnDetails{Assets: []string{"10.0.181.144:80"}},
+	}
+	if entity, ok := EntityForFact(bare); !ok || entity.Key() != "|10.0.181.144|80|" {
+		t.Fatalf("host:port profile asset = %v, %t", entity, ok)
+	}
+
+	// A note names its host only through entity_ref.
+	note := shellmodel.Fact{
+		ID: "f-note", Kind: "note", ClaimVersion: 1,
+		Title: "b-01 剩余 flag3/flag4 未取", EntityRef: "host:10.0.181.146",
+	}
+	if entity, ok := EntityForFact(note); !ok || entity.Key() != "10.0.181.146" {
+		t.Fatalf("note entity_ref = %v, %t; want the IP", entity, ok)
+	}
+	if entity, ok := EntityForFact(shellmodel.Fact{
+		ID: "f-ref", Kind: "service", ClaimVersion: 1, Title: "平台实例槽被占用",
+		EntityRef: "service:10.0.181.146:22",
+	}); !ok || entity.Key() != "|10.0.181.146|22|" {
+		t.Fatalf("service entity_ref = %v, %t", entity, ok)
+	}
+
+	// artifact: refs are provenance, not assets.
+	if _, ok := EntityForFact(shellmodel.Fact{
+		ID: "f-artifact", Kind: "note", ClaimVersion: 1,
+		Title: "f2-05 二进制里的 32 字节密文不是 flag", EntityRef: "artifact:f205-validator",
+	}); ok {
+		t.Fatal("artifact entity_ref became an asset")
+	}
+}

@@ -45,3 +45,18 @@ test('外壳按「概览里开着态势」处理 dock、侧栏与标题', async 
   assert.match(shell, /situationActive && situationImmersive \? null :/, '全屏时隐藏侧栏')
   assert.match(shell, /situationActive \? '运行态势' :/, '浏览器标题用大屏名字')
 })
+
+// 失败原因：资产构成曾只留在资产页，项目概览拿不到「这台项目有多少 IP / 域名 /
+// 接口地址」的第一眼读数；放错卡片流还会把它压到项目状态之后。边界：只锁
+// 概览页的挂载位置与数据源，三类归并由 asset-graph.test.ts 负责。
+test('概览页在漏洞日历后、项目状态前展示资产构成', async () => {
+  const overview = await read('views/Overview.tsx')
+  const calendarAt = overview.indexOf('<VulnCalendar')
+  const assetsAt = overview.indexOf('data-testid="overview-assets"')
+  const statusAt = overview.indexOf('<ProjectStatusSection')
+  assert.ok(calendarAt >= 0, '漏洞日历仍在概览页')
+  assert.ok(assetsAt > calendarAt, '资产构成在漏洞日历之后')
+  assert.ok(statusAt > assetsAt, '资产构成在项目状态之前')
+  assert.match(overview, /usePoll\(api\.assetMembers, 60000\)/, '只读项目面资产库')
+  assert.match(overview, /overviewAssetComposition\(assets\.data\?\.groups \?\? \[\]\)/, '三类归并来自纯函数')
+})

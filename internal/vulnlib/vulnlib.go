@@ -432,6 +432,24 @@ func (l *Library) Count(projectID, q string) int {
 	return n
 }
 
+// CountActive counts the same filter as Count but excludes withdrawn entries.
+// The graph page's vuln chip reads board.facts.by_kind, which skips retracted
+// facts; the evidence page reports this number so the two pages agree.
+// Withdrawn entries stay in List (with their badge) for audit.
+func (l *Library) CountActive(projectID, q string) int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	n := 0
+	for _, key := range l.order {
+		e := *l.byKey[key]
+		if e.Withdrawn || !keep(e, projectID, q) {
+			continue
+		}
+		n++
+	}
+	return n
+}
+
 // keep is the single filter predicate shared by List and Count. If the two had
 // their own copies, a filter change to one would silently make the displayed
 // count disagree with the rows.

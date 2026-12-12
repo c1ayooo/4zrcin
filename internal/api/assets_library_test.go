@@ -152,7 +152,7 @@ func TestProjectRebuildResetsAndRefills(t *testing.T) {
 	if _, ok, _ := svc.Store.GetMeta("stale"); ok {
 		t.Fatal("Reset left a stale marker behind")
 	}
-	if _, ok, _ := svc.Store.GetMeta("backfill_done"); !ok {
+	if _, ok, _ := svc.Store.GetMeta("backfill_done_v2"); !ok {
 		t.Fatal("rebuild finished without its done marker")
 	}
 

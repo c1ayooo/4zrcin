@@ -27,13 +27,13 @@ import {
   SkeletonList,
   StatTile,
   StatusIndicator,
-  type StatusKind,
 } from '@cyber/ui'
 import { DataError } from '@/components/DataError'
 import { Page, Panel } from '@/components/Page'
 import { FleetTimeline } from '@/components/FleetTimeline'
 import { api } from '@/lib/api'
-import { isPhaseActive, PHASE_LABEL, phaseDetail, phaseOf, phaseProgress } from '@/lib/decider'
+import { isPhaseActive, phaseDetail, phaseOf, phaseProgress } from '@/lib/decider'
+import { fleetProjectState } from '@/lib/fleet-status'
 import { fmtDuration, fmtInt, fmtTime, runStatusLabel, runStatusKind } from '@/lib/format'
 import { usePoll, useNow } from '@/lib/hooks'
 import type { FleetProject, FleetRun, FleetTask } from '@/lib/types'
@@ -48,14 +48,6 @@ function openProject(id: string, opts: { view?: string; run?: string; intent?: s
 }
 
 /** Commander phase → the one status vocabulary every list shares. */
-function phaseStatus(phase: string): StatusKind {
-  if (isPhaseActive(phase)) return 'running'
-  if (phase === 'paused') return 'warning'
-  if (phase === 'blocked') return 'error'
-  if (phase === 'loading') return 'pending'
-  return 'idle'
-}
-
 const STATUS_TEXT: Record<string, string> = {
   running: '在跑',
   pending: '待办',
@@ -74,11 +66,21 @@ const STATUS_TEXT: Record<string, string> = {
 function ProjectCard({ project, now }: { project: FleetProject; now: number }) {
   const dec = project.decider
   const phase = phaseOf(dec)
+  const state = fleetProjectState(project)
   const active = isPhaseActive(phase)
   const since = dec.activity?.since ? new Date(dec.activity.since).getTime() : 0
   const elapsed = since > 0 ? Math.max(0, Math.round((now - since) / 1000)) : 0
   const bar = active ? phaseProgress(elapsed) : 0
-  const detail = phaseDetail(dec)
+  // While the commander idles between rounds, the line under the phase still
+  // has to agree with the status: name what the executor is running instead of
+  // claiming the project is waiting.
+  const detail = !active
+    ? state.tasks > 0
+      ? `执行中：${project.running[0].title || '—'}`
+      : state.runs > 0
+        ? `执行侧在跑 ${state.runs} 个运行`
+        : phaseDetail(dec)
+    : phaseDetail(dec)
   const recent = project.recent_runs?.[0]
   const tokens = project.tokens ?? 0
   const goalsOpen = Math.max(0, project.goals.total - project.goals.met)
@@ -101,8 +103,8 @@ function ProjectCard({ project, now }: { project: FleetProject; now: number }) {
           </div>
         </div>
         <StatusIndicator
-          status={phaseStatus(phase)}
-          label={PHASE_LABEL[phase] ?? phase}
+          status={state.status}
+          label={state.label}
           compact
           className="shrink-0"
         />
@@ -161,7 +163,10 @@ function ProjectCard({ project, now }: { project: FleetProject; now: number }) {
               未达目标 <span className="zrcin-nums font-mono">{fmtInt(goalsOpen)}</span>
             </span>
           )}
-          <span className="ml-auto inline-flex items-center gap-1.5 zrcin-nums font-mono">
+          <span
+            className="ml-auto inline-flex items-center gap-1.5 zrcin-nums font-mono"
+            title="账本全部 run 的合计（含 commander、报告与复核），与项目页头同源"
+          >
             累计 {fmtInt(tokens)} tok
             <ArrowUpRight aria-hidden="true" className="size-3.5 shrink-0 text-ink-3 group-hover:text-ink" />
           </span>

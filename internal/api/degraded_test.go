@@ -50,6 +50,34 @@ func TestDegradedLocalHostRefusesDispatch(t *testing.T) {
 	})
 }
 
+// 失败原因：没有执行器的 Server 仍能通过准入，run 行落账后 dispatch 的 goroutine
+// 在 s.Exec.Run 上解引用 nil 接口（api.go:2907，addr=0x20），整个测试进程 SIGSEGV
+// 退出——不是可断言的失败，也没有失败原因可看，撞上的那次运行无法复跑。
+// 边界：只锁「没有执行器 → 拒绝派发、不落 run 行、意图状态不变」；具体文案只要求
+// 提到执行器，不锁整句。
+func TestDispatchWithoutAnExecutorIsRefused(t *testing.T) {
+	dir := t.TempDir()
+	st, err := store.Open(filepath.Join(dir, "ledger.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	s := New(st, nil, dir, filepath.Join(dir, "cases"))
+	in, err := st.CreateIntent(model.Intent{Title: "没有执行器"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := s.StartRun(in.ID); err == nil || !strings.Contains(err.Error(), "执行器") {
+		t.Fatalf("dispatch without an executor = %v, want a refusal naming the executor", err)
+	}
+	if runs := st.Runs(); len(runs) != 0 {
+		t.Fatalf("a refused dispatch left run rows: %+v", runs)
+	}
+	if got, _ := st.GetIntent(in.ID); got.Status != model.StatusPending || got.RunID != "" {
+		t.Fatalf("a refused dispatch changed the direction: %+v", got)
+	}
+}
+
 // The commander is a purpose run on the same local host, so D101's gate must
 // cover it too: dispatching a round while the host is restarting burned a
 // failed round whose harness error ("agent provider is nil") told the operator

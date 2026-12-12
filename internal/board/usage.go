@@ -28,6 +28,16 @@ func Tokens(st *store.Store, now time.Time) TokenUsage {
 	return TokensFromRuns(st.Runs(), now)
 }
 
+// RunTokens is one run's spend as the ledger records it: the retained scalar,
+// unless the provider reported a measured total (Usage.Known), which wins.
+// Every reader uses this one definition so a run can never carry two totals.
+func RunTokens(r model.Run) int {
+	if r.Usage.Known {
+		return r.Usage.TotalTokens
+	}
+	return r.Tokens
+}
+
 // TokensFromRuns aggregates over runs a caller already froze (one Snapshot for
 // a whole fleet build): re-reading the store live would aggregate a different
 // instant than the rest of the snapshot and split counts from the run list.
@@ -35,9 +45,8 @@ func TokensFromRuns(runs []model.Run, now time.Time) TokenUsage {
 	out := TokenUsage{}
 	for _, r := range runs {
 		// Tokens is retained on old runs that predate detailed Usage.
-		total := r.Tokens
+		total := RunTokens(r)
 		if r.Usage.Known {
-			total = r.Usage.TotalTokens
 			out.InputTokens += r.Usage.InputTokens
 			out.OutputTokens += r.Usage.OutputTokens
 			out.CachedInputTokens += r.Usage.CachedInputTokens

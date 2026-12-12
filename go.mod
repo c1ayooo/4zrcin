@@ -387,6 +387,7 @@ require (
 require (
 	github.com/c1ayooo/4zassets v0.0.0
 	github.com/c1ayooo/4zcontrol v0.0.0
+	github.com/c1ayooo/4zherald v0.0.0
 	github.com/c1ayooo/4znotify v0.0.0
 	github.com/c1ayooo/4zreport v0.0.0
 )
@@ -439,3 +440,6 @@ replace github.com/c1ayooo/4zassets => ../4zassets
 
 // 报告伴生模块：引用核验、CVSS 评分、复现包、复测状态机。
 replace github.com/c1ayooo/4zreport => ../4zreport
+
+// 发布信标模块：通用版本检测、semver 比较、产物选择与摘要校验。
+replace github.com/c1ayooo/4zherald => ../4zherald

@@ -60,7 +60,8 @@ type Project struct {
 	// the last three hours. It is attributed to the moment a run finished,
 	// because that is when the harness reports its token total.
 	TokenSeries []TokenPoint `json:"token_series,omitempty"`
-	// Tokens is the ledger's sum over the runs carried here, not an estimate.
+	// Tokens is the ledger's whole-run sum (same figure as Usage.TotalTokens
+	// and the project page header), not the sum of the 30 carried rows.
 	Tokens int `json:"tokens"`
 }
 
@@ -158,11 +159,15 @@ func Build(now time.Time, sources []Source, nodes []executor.NodeInfo, health ma
 			Intents: b.Intents, Facts: b.Facts, Evidence: b.Evidence,
 			Goals: b.Goals, Runs: b.Runs,
 
-			Usage:       board.Tokens(src.Store, now),
+			Usage:       board.TokensFromRuns(runs, now),
 			Running:     make([]Task, 0, len(b.Running)),
 			Open:        make([]Task, 0, len(b.Open)),
 			TokenSeries: tokenSeries(runs, now),
 		}
+		// The card's 累计 is the ledger's whole total, not just the rows the
+		// timeline carries: 30 recent runs would under-report a long project
+		// several times over. Same source as the project page header.
+		p.Tokens = p.Usage.TotalTokens
 
 		for _, it := range b.Running {
 			t := Task{
@@ -206,10 +211,9 @@ func Build(now time.Time, sources []Source, nodes []executor.NodeInfo, health ma
 				Status: r.Status, Purpose: r.Purpose, StopReason: r.StopReason,
 				CancelCause: r.CancelCause,
 				StartedAt:   r.StartedAt, EndedAt: r.EndedAt, LastEventAt: r.LastEventAt,
-				Events: r.Events, Tokens: r.Tokens, Declared: r.DeclaredFacts,
+				Events: r.Events, Tokens: board.RunTokens(r), Declared: r.DeclaredFacts,
 				ContextTokens: r.ContextTokens, ContextWindow: r.ContextWindow,
 			})
-			p.Tokens += r.Tokens
 		}
 
 		out.Projects = append(out.Projects, p)
@@ -243,7 +247,8 @@ func tokenSeries(runs []model.Run, now time.Time) []TokenPoint {
 	}
 	byBucket := map[key]*TokenPoint{}
 	for _, r := range runs {
-		if r.Tokens <= 0 {
+		spent := board.RunTokens(r)
+		if spent <= 0 {
 			continue
 		}
 		at := r.StartedAt
@@ -260,7 +265,7 @@ func tokenSeries(runs []model.Run, now time.Time) []TokenPoint {
 			point = &TokenPoint{At: at, Node: r.Node}
 			byBucket[k] = point
 		}
-		point.Tokens += r.Tokens
+		point.Tokens += spent
 		point.Runs++
 	}
 	out := make([]TokenPoint, 0, len(byBucket))

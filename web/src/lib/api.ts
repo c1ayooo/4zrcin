@@ -350,6 +350,34 @@ const upload = <T>(url: string, file: Blob) =>
 
 // ---- instance: projects, vuln library, health ----
 
+export interface HeraldAsset {
+  name: string
+  url: string
+  sha256?: string
+  os?: string
+  arch?: string
+  size?: number
+}
+
+export interface HeraldStatus {
+  state: 'unknown' | 'up_to_date' | 'update_available' | 'check_failed'
+  current: { tag: string; commit?: string; build_time?: string; dirty?: boolean }
+  latest?: {
+    tag: string
+    commit?: string
+    url?: string
+    notes?: string
+    published_at?: string
+    assets?: HeraldAsset[]
+  }
+  checked_at?: string
+  reason?: string
+  stale?: boolean
+  update_available: boolean
+  prepared?: string
+  verified?: boolean
+}
+
 export const api = {
   externalActions: () => get<{actions: ExternalAction[]}>(`${pbase()}/api/actions`),
   resolveAction: (id: string, body: {version:number;state:'completed'|'unknown';result:string;result_ref?:string}) =>
@@ -429,7 +457,9 @@ export const api = {
   artifacts: (query = '') => get<{artifacts: NativeArtifact[]}>(`${pbase()}/api/artifacts${queryString({ q: query, limit: 100 })}`).then(r => r.artifacts),
   artifactURL: (ref: string) => `${pbase()}/api/artifacts/data${queryString({ ref })}`,
   health: (options?: RequestOptions) => get<{ ok: boolean; executor: string }>(`${pbase()}/api/health`, options),
-  version: () => get<{ version: string }>('/api/version'),
+  version: () => get<{ version: string; commit?: string; build_time?: string; dirty?: boolean }>('/api/version'),
+  updateCheck: (refresh = false) => get<HeraldStatus>(`/api/update/check${refresh ? '?refresh=1' : ''}`),
+  updatePrepare: () => post<HeraldStatus>('/api/update/prepare', {}),
 
   // The offline knowledge library is instance-level: every project reads the
   // same world knowledge, so it is not under /p/<id>/ either.
@@ -603,7 +633,7 @@ export const api = {
       q: params.q,
       limit: params.limit || undefined,
     })
-    return get<{ vulns: VulnEntry[]; total: number; matched?: number }>(`/api/vulns${suffix}`)
+    return get<{ vulns: VulnEntry[]; total: number; matched?: number; active?: number }>(`/api/vulns${suffix}`)
   },
   vulnEvidenceURL: (path: string) => `/api/vulns/evidence/${path.split('/').map(encodeURIComponent).join('/')}`,
   // 评分是操作员手工字段：非法向量 400 带库的原因上屏，合法返回保存后的整条

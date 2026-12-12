@@ -9,12 +9,12 @@ import (
 
 // attachAssetLibrary opens the project's own asset library at
 // <项目目录>/assets/assets.db (docs/assets.md) and arms the boot backfill:
-// a fresh library (or one whose done marker is missing — a crashed pass)
-// re-mirrors this ledger's host and service facts in the background, reading
-// the ledger and writing only the library. A failure degrades to nil — this
-// project's asset endpoints answer 503, the facts stay untouched — never a
-// fatal attach. Deleting the project removes the directory and the library
-// with it; no separate cleanup.
+// a fresh library (or one whose done marker is missing or from an older
+// coverage version — a crashed pass included) re-mirrors the assets this
+// ledger describes in the background, reading the ledger and writing only the
+// library. A failure degrades to nil — this project's asset endpoints answer
+// 503, the facts stay untouched — never a fatal attach. Deleting the project
+// removes the directory and the library with it; no separate cleanup.
 func attachAssetLibrary(p *project.Project) *assetsmirror.Service {
 	svc, fresh, err := assetsmirror.OpenLibrary(p.Dir)
 	if err != nil {

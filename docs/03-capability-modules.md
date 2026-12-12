@@ -10,6 +10,7 @@
 | `4zreport` | 结论能否被证据支持：引用核验、评分、评测样本、复现包、修复后复测 | `evidencecheck`、`cvss`、`eval`、`replay`、`retest` |
 | `4zcontrol` | 什么时候必须停、什么时候要慢：运行窗口、模型失败分类、WAF 识别与出站减速 | `runwindow`、`llmfail`、`wafpolicy`、`extension/wafslowdown` |
 | `4znotify` | IM 通知、投递引擎、飞书知识库发布、模型异常暂停事件 | `notify`、`feishudoc` |
+| `4zherald` | 有没有新版本：版本检测、semver 比较、产物选择、SHA-256 校验 | `herald` |
 
 - 模块路径都是 `github.com/c1ayooo/<仓名>`，远端在 `c1ayooo` 名下，本仓 `go.mod` 用 `replace => ../<仓名>` 组合，写法同 4zops、4zwebshell。各仓自带 `LICENSE`（AGPL-3.0）与 `NOTICE`。
 - 三个新仓的纯库只依赖标准库与必要依赖，零引擎、零本仓依赖；本仓的 `internal` 也 import 不到它们。要在节点上生效的行为放该仓的 `extension/`，由引擎 fork 在 `pkg/assembly` 装配，目前只有 4zcontrol 的 `extension/wafslowdown`。
@@ -39,12 +40,13 @@
 | 冷节点折叠 | — | 图谱筛选面板的开关，纯视图 | 图谱随项目变密 |
 | 旁路提问 | 引擎 fork | `internal/api/sidequestion.go`、会话页的提问面板，见[统一控制台](04-unified-console.md)第 8 节 | 想追问一句就得打断主线 |
 | 技能库 | — | 实例技能库 `internal/skills`，逐个保留来源与许可 | 压过模型判断的步骤 |
+| 版本检测与产物校验 | `4zherald` | `/api/version`、`/api/update/check`、`/api/update/prepare`；页头小标与设置 → 版本与更新，下载止于「已校验·待部署」 | 从源码运行显示有新版本；把没核对摘要的产物当可部署 |
 
 各项在界面的落位见根目录 `UI DESIGN.md`。
 
 ## 3. 边界
 
-- **资产库是项目所属的实体索引**。每个项目一份库（`<项目目录>/assets/assets.db`），只装本项目账本镜像出的事实；事实仍只在项目账本；host 与 service 事实写入时单向镜像进本项目库；撤回只更新来源状态，不移除资产。
+- **资产库是项目所属的实体索引**。每个项目一份库（`<项目目录>/assets/assets.db`），只装本项目账本镜像出的事实；事实仍只在项目账本；事实写入时单向镜像进本项目库（标题形状，或自由文本标题下声明的 `profile.assets` / `profile.urls` / `entity_ref`）；撤回只更新来源状态，不移除资产。
 - **辅助运行对会话不可见**：报告、复核与复测的运行及其产物对指挥官和执行者一律 404；按意图归集运行行的各处（提示词里的本意图历史与已探过表、意图用量、重派预算、交接上下文）同样不计它们。
 - **减速是工具调用粒度**。引擎没有全局出站口，单次工具调用内部的并发出站（扫描引擎一批包）不在约束内。不自动规避、不换出口、不做指纹识别。
 - **单位归属只由操作员显式指派**，不做规则自动归属，也不分层级。漏洞不加归属字段，经所挂资产归属。

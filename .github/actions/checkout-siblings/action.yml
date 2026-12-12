@@ -1,0 +1,73 @@
+name: checkout siblings
+description: >-
+  把 go.mod 里 replace 指向的八个同级检出放到 work/ 下。
+  控制面自身的检出在 work/4zrcin，于是 ../<name> 正好解析到 work/<name>。
+
+inputs:
+  token:
+    description: 读取伴生模块的令牌；公开仓库用默认 GITHUB_TOKEN 即可，私有仓库传有读权限的 PAT
+    required: false
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    # 分支按各仓当前的默认分支写死：cyber-harness 与 4znotify 是 master，其余是 main。
+    # 伴生模块的改动没合进默认分支时，CI 编不过——先合并，不要在 .github 里钉特性分支。
+    - name: cyber-harness
+      uses: actions/checkout@v4
+      with:
+        repository: c1ayooo/cyber-harness
+        ref: master
+        path: work/cyber-harness
+        token: ${{ inputs.token }}
+
+    - name: 4zops
+      uses: actions/checkout@v4
+      with:
+        repository: c1ayooo/4zops
+        path: work/4zops
+        token: ${{ inputs.token }}
+
+    - name: 4zwebshell
+      uses: actions/checkout@v4
+      with:
+        repository: c1ayooo/4zwebshell
+        path: work/4zwebshell
+        token: ${{ inputs.token }}
+
+    - name: 4znotify
+      uses: actions/checkout@v4
+      with:
+        repository: c1ayooo/4znotify
+        ref: master
+        path: work/4znotify
+        token: ${{ inputs.token }}
+
+    - name: 4zcontrol
+      uses: actions/checkout@v4
+      with:
+        repository: c1ayooo/4zcontrol
+        path: work/4zcontrol
+        token: ${{ inputs.token }}
+
+    - name: 4zreport
+      uses: actions/checkout@v4
+      with:
+        repository: c1ayooo/4zreport
+        path: work/4zreport
+        token: ${{ inputs.token }}
+
+    - name: 4zassets
+      uses: actions/checkout@v4
+      with:
+        repository: c1ayooo/4zassets
+        path: work/4zassets
+        token: ${{ inputs.token }}
+
+    - name: 4zherald
+      uses: actions/checkout@v4
+      with:
+        repository: c1ayooo/4zherald
+        path: work/4zherald
+        token: ${{ inputs.token }}

@@ -8,7 +8,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { buildVulnCalendar, calendarRange } from '../src/lib/vuln-calendar.ts'
+import { buildVulnCalendar, calendarColumns, calendarRange } from '../src/lib/vuln-calendar.ts'
 import type { VulnEntry } from '../src/lib/types.ts'
 
 const NOW = new Date('2026-12-11T12:00:00Z')
@@ -116,6 +116,27 @@ test('最近一小时与三十分钟按本地分钟收口，窗口外的旧条�
   assert.equal(half.first, '2026-12-11T14:41')
   assert.equal(half.total, 3)
   assert.equal(half.days.find((d) => d.date === '2026-12-11T15:09')?.tone, 'critical')
+})
+
+// 失败原因：短窗曾把 24/60/30 个格子塞进同一个 flex-col，格子被 w-full +
+// aspect-square 撑到卡片宽，切「今日」时整卡变成一根巨柱。每格一列才是
+// 小时/分钟粒度，卡片尺寸也才和日窗一致。
+test('短窗按小时/分钟每格一列，日窗仍是整周 7 天一列', () => {
+  const hours = buildVulnCalendar([], 'today', NOW).days
+  assert.equal(calendarColumns(hours, 'hour').length, 24)
+  assert.deepEqual(calendarColumns(hours, 'hour').map((c) => c.length), Array(24).fill(1))
+
+  const minutes = buildVulnCalendar([], 'minute30', NOW).days
+  assert.deepEqual(calendarColumns(minutes, 'minute').map((c) => c.length), Array(30).fill(1))
+
+  const days = buildVulnCalendar([], 2, NOW).days
+  assert.deepEqual(calendarColumns(days, 'day').map((c) => c.length), [7, 7])
+})
+
+test('短窗格子列固定宽度，不随卡片拉伸也不堆进单列', () => {
+  const component = readFileSync(new URL('../src/components/VulnCalendar.tsx', import.meta.url), 'utf8')
+  assert.match(component, /w-3\.5 shrink-0 flex-col/)
+  assert.doesNotMatch(component, /columns\.push\(cal\.days\)/)
 })
 
 test('日历卡给出五档时间范围并声明本地口径', () => {

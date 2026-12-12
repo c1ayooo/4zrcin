@@ -447,3 +447,36 @@ func TestValidEmptyIndexIsNotQuarantined(t *testing.T) {
 		t.Fatalf("合法空索引产生了备份：%v", matches)
 	}
 }
+
+// 项目内页头要与图谱漏洞数一致：/api/vulns 必须同时给出含撤回的 matched
+// 与不含撤回的 active，前端用后者；撤回条目仍在列表里带徽标可查。
+func TestServeVulnsReportsActiveCount(t *testing.T) {
+	lib, err := vulnlib.Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range []vulnlib.Entry{
+		{ProjectID: "p", SourceID: "f1", Title: "有效漏洞"},
+		{ProjectID: "p", SourceID: "f2", Title: "已撤回漏洞", Withdrawn: true},
+	} {
+		if _, err := lib.Upsert(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	h := &hub{vulns: lib}
+	rec := httptest.NewRecorder()
+	h.serveVulns(rec, httptest.NewRequest(http.MethodGet, "/api/vulns?project=p", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("应 200，得到 %d：%s", rec.Code, rec.Body.String())
+	}
+	var out struct {
+		Matched int `json:"matched"`
+		Active  int `json:"active"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	if out.Matched != 2 || out.Active != 1 {
+		t.Fatalf("matched/active = %d/%d，want 2/1", out.Matched, out.Active)
+	}
+}

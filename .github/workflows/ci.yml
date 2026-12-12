@@ -1,0 +1,60 @@
+name: ci
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      # 控制面检出放在 work/4zrcin：go.mod 的 replace 用 ../<name>，同级的伴生模块
+      # 因此在 work/ 下，与 README 5.2 的推荐布局一致。
+      - name: Checkout 4zrcin
+        uses: actions/checkout@v4
+        with:
+          path: work/4zrcin
+
+      - name: Checkout 伴生模块
+        uses: ./work/4zrcin/.github/actions/checkout-siblings
+        with:
+          token: ${{ secrets.SIBLING_TOKEN || github.token }}
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: work/4zrcin/go.mod
+          cache-dependency-path: work/4zrcin/go.sum
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.34.9
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: work/4zrcin/pnpm-lock.yaml
+
+      - name: 安装前端依赖
+        working-directory: work/4zrcin
+        run: pnpm install --frozen-lockfile
+
+      # 与本地同一条命令：构建、vet、测试、前端、嵌入产物新鲜度、文档、harness、
+      # 二进制与构建清单。CI 没有模型配置，关掉探测以免把网络等待算进耗时。
+      - name: gate
+        working-directory: work/4zrcin
+        run: ./scripts/gate.sh -no-model-probe

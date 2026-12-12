@@ -268,7 +268,7 @@ func buildGolden(t *testing.T) goldenDoc {
 	}
 	return goldenDoc{
 		Schema:         "zrcin.prompt-golden/v1",
-		Version:        16,
+		Version:        17,
 		Description:    "P0-5 提示词/日志金样：固定夹具下的派发任务书与指挥官回合提示词版本化段落、预算常量与日志锚点。",
 		Normalization:  []string{"统一换行到 \\n", "唯一动态数据「当前时间：<RFC3339>」整行替换为「当前时间：<normalized-time>」", "夹具不含绝对路径、随机 id 或平台相关路径"},
 		Budgets:        goldenBudgets(),
@@ -297,6 +297,7 @@ func buildGolden(t *testing.T) goldenDoc {
 			"v13 漏洞内容按骨架补齐：声明体示例与「结论可复核」行扩 vuln 的 profile/severity_note 槽位（doc 承载功能→根因→攻击者→验证结论的叙事，复现的请求块与逐字结果进 steps，否定对照是正式一步，accounts 只写角色与获取路径）；证据段的「复现命令写进 doc」随迁到 profile。",
 			"v14 事实声明用中文写清：新增「语言」行（标题/摘要/正文/内容槽位的叙述文字用简体中文，接口路径、报文、字段名、命令、错误原文与标识符保持原文，contract.ChineseFactText 单一来源）；title 构成改「资产 + 问题 + 终局危害」；summary 一两句话、报文与验证过程归正文步骤证据；doc 分层成段一段一件事；危害写成已验证的事实、无数字支撑的空话不写；退役「英文原文与响应逐字内容放进 summary/doc」的旧措辞（它是英文摘要的来源）。",
 			"v15 写作规则改为固定句式：标题「<资产> 存在 <漏洞类型>，<终局危害>」；摘要固定两句（问题、后果），不出现报文与参数；impact 是终局危害扩成的一句；harms 每条一句结论不贴响应原文。",
+			"v16 漏洞描述分层把「攻击者能干什么/做什么」统一成「危害」，与详情里的「危害」段同名；补写任务书同源更新。",
 		},
 	}
 }
@@ -484,6 +485,11 @@ func TestPromptGoldenSectionsExist(t *testing.T) {
 	// as a golden change instead of passing silently.
 	if !strings.Contains(dispatch.Prompt, untrustedInputHeading) {
 		t.Fatal("dispatch golden lost the untrusted-input boundary")
+	}
+	if !strings.Contains(dispatch.Prompt, "根因 → 危害 → 关键验证结论") ||
+		strings.Contains(dispatch.Prompt, "攻击者能干什么") ||
+		strings.Contains(dispatch.Prompt, "攻击者能做什么") {
+		t.Fatal("dispatch golden must name the doc's third section 危害, not 攻击者能干什么/做什么")
 	}
 	if strings.Contains(dispatch.Prompt, "持续指令") || strings.Contains(dispatch.Prompt, "持久指令") {
 		t.Fatal("the executor brief describes commander-only messages")

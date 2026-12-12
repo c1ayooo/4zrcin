@@ -149,10 +149,13 @@ type kit struct {
 type hub struct {
 	auxiliaryGate *executor.Gate
 	cfg           hubConfig
-	mgr           *project.Manager
-	ctx           context.Context
-	settings      *settings.Store
-	rules         *rules.Store
+	// herald is the release beacon adapter. It reports current/latest version
+	// and prepares a verified artifact; it never replaces the running binary.
+	herald   *updateService
+	mgr      *project.Manager
+	ctx      context.Context
+	settings *settings.Store
+	rules    *rules.Store
 	// ruleSource is the remote rule source manager (rules_source_api.go); nil
 	// when the library or the instance settings are unavailable.
 	ruleSource *rulesource.Manager
@@ -269,6 +272,7 @@ func newHub(ctx context.Context, cfg hubConfig, mgr *project.Manager,
 	h := &hub{
 		auxiliaryGate: executor.NewGate(auxCapacity),
 		cfg:           cfg,
+		herald:        newUpdateService(cfg.DataDir),
 		mgr:           mgr,
 		ctx:           ctx,
 		settings:      st,
@@ -1337,7 +1341,16 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// the build. Version sits behind auth on /api/version.
 		writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 	case r.URL.Path == "/api/version":
-		writeJSON(w, http.StatusOK, map[string]any{"version": buildVersion})
+		writeJSON(w, http.StatusOK, map[string]any{
+			"version":    buildVersion,
+			"commit":     buildCommit,
+			"build_time": buildTime,
+			"dirty":      buildDirty,
+		})
+	case r.URL.Path == "/api/update/check":
+		h.serveUpdateCheck(w, r)
+	case r.URL.Path == "/api/update/prepare":
+		h.serveUpdatePrepare(w, r)
 	case r.URL.Path == "/api/settings":
 		h.serveSettings(w, r)
 	case r.URL.Path == "/api/skills" || strings.HasPrefix(r.URL.Path, "/api/skills/"):
@@ -1461,6 +1474,34 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 // serveSettings is the instance-level model configuration. It edits the active
 // profile of the harness's own file (~/.cyber/cyber.yaml), so the value the
 // console shows is the value the harness, the REPL and every local run use.
+func (h *hub) serveUpdateCheck(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "只支持 GET"})
+		return
+	}
+	st, err := h.herald.Check(r.Context(), r.URL.Query().Get("refresh") == "1")
+	// A failed fresh check with a cached release is still a useful projection:
+	// the UI shows the raw reason plus the stale tag, never invents "no update".
+	if err != nil && st.Latest.Tag == "" {
+		writeJSON(w, http.StatusBadGateway, map[string]any{"error": st.Reason})
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
+}
+
+func (h *hub) serveUpdatePrepare(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		writeJSON(w, http.StatusMethodNotAllowed, map[string]any{"error": "只支持 POST"})
+		return
+	}
+	st, err := h.herald.Prepare(r.Context())
+	if err != nil && st.Latest.Tag == "" {
+		writeJSON(w, http.StatusBadGateway, map[string]any{"error": st.Reason})
+		return
+	}
+	writeJSON(w, http.StatusOK, st)
+}
+
 func (h *hub) serveSettings(w http.ResponseWriter, r *http.Request) {
 	switch r.Method {
 	case http.MethodGet:
@@ -3223,6 +3264,10 @@ func (h *hub) serveVulns(w http.ResponseWriter, r *http.Request) {
 		// including rows beyond this page's limit.
 		"total":   h.vulns.Len(),
 		"matched": h.vulns.Count(project, q),
+		// active excludes withdrawn entries, matching the graph page's
+		// board.facts.by_kind.vuln (which skips retracted facts). The evidence
+		// page uses it for the project header so the two counts agree.
+		"active": h.vulns.CountActive(project, q),
 	})
 }
 

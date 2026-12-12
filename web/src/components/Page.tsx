@@ -26,6 +26,11 @@ export interface ProjectChrome {
 
 export const ProjectChromeContext = createContext<ProjectChrome | null>(null)
 
+/** Instance-wide header badge injected by the shell (for example 有新版本).
+ * A product adapter supplies the node; Page only reserves a fixed slot so the
+ * one-line header height never depends on update state. */
+export const GlobalChromeContext = createContext<ReactNode>(null)
+
 /** Page-level tab strips are supplied by the shell/group but rendered by Page,
  *  directly under the header and outside the scrolling body. That keeps them
  *  visible while long panels (rules, queries, evidence) scroll. */
@@ -197,6 +202,7 @@ interface PageProps {
 /** The frame every view sits in: one header row, then a body that owns the scroll. */
 export function Page({ title, status, meta, actions, tabs, children, scroll = true, className }: PageProps) {
   const chrome = useContext(ProjectChromeContext)
+  const globalBadge = useContext(GlobalChromeContext)
   const contextTabs = useContext(PageTabsContext)
   const tabStrip = tabs ?? contextTabs
   // The reading position survives leaving and re-entering a view (docs/34 §2).
@@ -247,8 +253,10 @@ export function Page({ title, status, meta, actions, tabs, children, scroll = tr
           {/* justify-start keeps the tracks at their content sizes when the
               column has slack (auto-max tracks would otherwise stretch and
               push the title away from the eyebrow); under squeeze only the
-              eyebrow track shrinks, down to zero. */}
-          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 lg:grid lg:grid-cols-[minmax(0,auto)_auto_max-content] lg:justify-start lg:gap-x-2">
+              eyebrow track shrinks, down to zero. The fourth track is the
+              shell's badge slot: a fourth uncovered child would land on an
+              implicit second row at lg and grow the header. */}
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1 lg:grid lg:grid-cols-[minmax(0,auto)_auto_max-content_max-content] lg:justify-start lg:gap-x-2">
             <span className="zrcin-eyebrow min-w-0 max-w-[16rem] truncate text-ink-3" title={chrome ? (chrome.projectName || '项目工作区') : undefined}>
               {chrome ? (chrome.projectName || '项目工作区') : '全局控制台'}
             </span>
@@ -261,6 +269,9 @@ export function Page({ title, status, meta, actions, tabs, children, scroll = tr
             </span>
             {status && (
               <span className="flex shrink-0 items-center">{status}</span>
+            )}
+            {globalBadge && (
+              <span className="flex shrink-0 items-center" data-testid="global-header-badge">{globalBadge}</span>
             )}
           </div>
         </div>

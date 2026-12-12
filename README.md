@@ -134,9 +134,9 @@ flowchart LR
 | `docs/` | 架构、关键机制、能力模块、会话页、规则库、世界知识、通知、GitHub 情报、远程操作、WebShell、报告与评测 |
 | `internal/web/static` | 前端构建产物，入库；Go 用 `go:embed` 打进二进制 |
 
-### 5.2 必须同级的七个检出
+### 5.2 必须同级的八个检出
 
-控制面编译时链接引擎与六个伴生模块，它们都不在本仓库。`go.mod` 的 `replace` 指向与本仓库**同级**的本地检出，缺任何一个，`go build`、`go vet`、`go test` 都无法解析依赖：
+控制面编译时链接引擎与八个伴生模块，它们都不在本仓库。`go.mod` 的 `replace` 指向与本仓库**同级**的本地检出，缺任何一个，`go build`、`go vet`、`go test` 都无法解析依赖：
 
 | 同级目录 | 内容 |
 | --- | --- |
@@ -147,6 +147,7 @@ flowchart LR
 | `../4zcontrol` | 运行窗口、模型失败分类、WAF 出站减速 |
 | `../4zreport` | 引用核验、CVSS 评分、复现包、修复后复测、报告评测 |
 | `../4zassets` | 资产实体模型、镜像存储、查询语言、覆盖度 |
+| `../4zherald` | 发布信标：版本检测与 semver 比较、产物选择、SHA-256 校验 |
 
 推荐的目录布局：
 
@@ -159,7 +160,8 @@ work/
 ├── 4znotify/
 ├── 4zcontrol/
 ├── 4zreport/
-└── 4zassets/
+├── 4zassets/
+└── 4zherald/
 ```
 
 harness 源码也可以单独放在任意目录，构建时用 `HARNESS_DIR` 指过去；不要把 harness 源码或二进制复制进本仓库。编译控制面本身仍然需要上面的同级检出。
@@ -308,6 +310,8 @@ curl --fail --silent --show-error http://127.0.0.1:8080/healthz
 /g/?view=github&tab=rules
 ```
 
+两个壳共用一枚页头小标：上游有新版本时显示「有新版本」，本机把发布产物下载并校验完成后显示「待重启」，都跳到设置 → 版本与更新。检查失败不在页头提示，原因只写在版本面板里。
+
 ### 7.1 项目导航（13 项，3 组）
 
 | 分组 | 页面 | 内容 |
@@ -337,7 +341,7 @@ curl --fail --silent --show-error http://127.0.0.1:8080/healthz
 | 规则库 | 指纹 / POC / 字典与规则源同步 |
 | GitHub 情报 | 公开代码与仓库巡检，见下 |
 | 通知中心 | 通知通道与投递历史 |
-| 设置 | 模型连接 / 工具与扩展 / 测绘源 / 出口与流量 / 运行与围栏 / 账号六个 tab |
+| 设置 | 模型连接 / 工具与扩展 / 测绘源 / 出口与流量 / 运行与围栏 / 版本与更新 / 账号七个 tab |
 
 ### 7.3 GitHub 情报
 
@@ -350,6 +354,16 @@ curl --fail --silent --show-error http://127.0.0.1:8080/healthz
 | 设置 | 令牌池（掩码列表、增量增删）、查询与巡检参数 |
 
 GitHub 情报是**实例级**监控：命中保存为**线索**，不进任何项目账本、不生成证据、不参与指挥官决策。操作员看过并接受之后，才由人决定是否带进某个项目。取回的第三方文件先按内容 SHA-256 进隔离区，再经 `cyber-audit` 审计；进程失败、超时、报告缺失或不可读一律按 `dangerous`（fail closed）。令牌原值只在 `tokens.json` 里，接口只返回掩码。详见 [GitHub 情报](docs/gh.md)。
+
+### 7.4 版本与更新
+
+页头小标与「设置 → 版本与更新」读同一份状态。`GET /api/update/check` 用发布信标模块 `4zherald` 读 `c1ayooo/4zrcin` 的最新发布，结果缓存 30 分钟，`?refresh=1` 强制重取；`POST /api/update/prepare` 按本机 OS/arch 选产物，下载到 `<数据目录>/update/staging`（目录 0700、文件 0600）并核对 SHA-256。
+
+状态只有四种：`unknown`、`up_to_date`、`update_available`、`check_failed`。`buildVersion` 还是 `dev` 的构建永远不报更新，从源码运行时不会出现假提示。检查失败时接口仍回 200 并带原因，页头不提示，原因原文写在面板里；只有连发布信息都没拿到时接口才回 502。
+
+prepare 只做下载与校验：产物名过不了路径检查、大小超过 512 MiB、没有对应 SHA-256 或摘要不匹配都直接失败，成功后面板标「已校验·待部署」。替换文件与重启由部署流程执行，控制面不自我替换，也不在面板里声称做过。
+
+`GET /api/version` 返回 `version`、`commit`、`build_time`、`dirty`；`zrcin --version` 打印版本与提交。
 
 ## 8. 关键机制
 
@@ -384,7 +398,7 @@ GitHub 情报是**实例级**监控：命中保存为**线索**，不进任何�
 
 ### 8.5 资产、规则与世界知识
 
-- **资产库**是项目所属的实体索引，事实只在项目账本；host 与 service 事实写入时单向镜像进本项目库。扫描结果（gogo / neutron）与 HAR 可导入，服务资产可导出为 gogo 形工件与 Hub 资产面板互通。候选入库前按范围规则表与红线复核。
+- **资产库**是项目所属的实体索引，事实只在项目账本；事实写入时单向镜像进本项目库——标题形状（IP / 域名 / `host:port` / URL），或自由文本标题下声明的 `profile.assets` / `profile.urls` / `entity_ref`。扫描结果（gogo / neutron）与 HAR 可导入，服务资产可导出为 gogo 形工件与 Hub 资产面板互通。候选入库前按范围规则表与红线复核。
 - **规则库**按种类目录保存指纹、POC、字典、spray、extract、workflow 等十余种规则文件，来源分内置、本实例与执行者生成；可从 Git 仓库按分支同步，保存后节点热重载，是否生效以节点报告为准，并可镜像到远端节点。
 - **世界知识**按 id 三层合并：内置（构建期从 `templates@4z/kb` 拉取）< 远端（知识源同步）< 本实例（操作员与模型发布）。每次派发把合并快照复制进案例目录的 `.zrcin/kb`，执行者读副本，指挥官经项目面 `GET /api/kb` 检索。
 
@@ -432,7 +446,7 @@ pnpm build          # 输出到 internal/web/static
 
 ### 10.2 本地 gate
 
-项目没有持续集成，用本地 gate 替代。检查只有一份实现（`cmd/zrcin-gate`），`scripts/gate.ps1`、`scripts/gate.sh` 与 `make gate` 只是入口。
+CI 与本地跑同一条 gate。`.github/workflows/ci.yml` 在 `master` 推送与每个 PR 上按 5.2 的布局检出控制面与八个伴生模块，装好 Go、Node 与 pnpm 后执行 `./scripts/gate.sh -no-model-probe`；检查项只在 `cmd/zrcin-gate` 里实现，workflow 不另写一套。`.github/workflows/release.yml` 由 `v*` 标签触发，交叉编译五个平台并发布带 `SHA256SUMS` 的资产，口径见[贡献指南](CONTRIBUTING.md#持续集成与发布)。检查只有一份实现（`cmd/zrcin-gate`），`scripts/gate.ps1`、`scripts/gate.sh` 与 `make gate` 只是入口。
 
 ```bash
 make gate

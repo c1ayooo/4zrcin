@@ -1,10 +1,9 @@
-// Package assetsmirror mirrors host and service facts from a project ledger
-// into the instance asset library (4zassets/store). The direction is one-way:
-// facts stay in the ledger, the library only gains entities, sources and
-// membership. Nothing a mirror does can fail a fact write — the ledger is the
-// claim, the library is a derived index — so every error here is swallowed
-// into logs and counters, and the unreadable-title case is a counted skip,
-// never a silent drop.
+// Package assetsmirror mirrors the assets a project ledger describes into the
+// instance asset library (4zassets/store). The direction is one-way: facts stay
+// in the ledger, the library only gains entities, sources and membership.
+// Nothing a mirror does can fail a fact write — the ledger is the claim, the
+// library is a derived index — so every error here is swallowed into logs and
+// counters, and the unreadable-fact case is a counted skip, never a silent drop.
 package assetsmirror
 
 import (
@@ -65,7 +64,7 @@ func (s *Service) MirrorFact(projectID string, f shellmodel.Fact, uris []string)
 	entity, ok := EntityForFact(f)
 	if !ok {
 		s.skipped.Add(1)
-		log.Printf("assetmirror: project %s fact %s 标题不可解析（%q），未镜像", projectID, f.ID, f.Title)
+		log.Printf("assetmirror: project %s fact %s 标题、受影响资产与实体引用都不构成资产（%q），未镜像", projectID, f.ID, f.Title)
 		return false
 	}
 	_, err := s.Store.Mirror(assetstore.MirrorInput{
@@ -90,18 +89,43 @@ func observedAt(f shellmodel.Fact) time.Time {
 	return time.Time{}
 }
 
-// EntityForFact is the deterministic fact→entity mapping: a host fact's
-// title is an IP or a domain name (subdomain when strictly below its
-// registrable domain), a service fact's title is host:port — the shapes the
-// scan importer and the traffic recorder write (internal/assets,
-// internal/traffic). Model-declared titles that parse as URLs classify
-// through the store's raw classifier; anything else is not an asset and
-// returns false. EntityRef is deliberately not a mirror key: a model-written
-// ref must agree with the title or the title wins — a ref alone never mints
-// an asset identity.
+// EntityForFact is the deterministic fact→entity mapping. The title decides
+// when it has the shapes the scan importer and the traffic recorder write: a
+// host fact's title is an IP or a domain name (subdomain when strictly below
+// its registrable domain), a service fact's title is host:port. When the title
+// is prose — the vuln/note/loot shape — the fact's own declared surface
+// decides: the first parseable profile.assets entry (its primary affected
+// asset), then profile.urls, then the entity_ref `host:`/`service:` form.
+// Model-declared URL titles classify through the store's raw classifier;
+// anything else is not an asset and returns false. EntityRef is deliberately
+// not a mirror key: a model-written ref must agree with the title or the title
+// wins — a ref alone never mints an asset identity, and only the host/service
+// schemes name something the library can hold (artifact:/… stay ledger-only).
 func EntityForFact(f shellmodel.Fact) (model.Entity, bool) {
-	title := strings.TrimSpace(f.Title)
-	switch f.Kind {
+	if entity, ok := entityForTitle(f.Kind, f.Title); ok {
+		return entity, true
+	}
+	if f.Profile != nil {
+		for _, raw := range f.Profile.Assets {
+			if entity, ok := entityForSurface(raw); ok {
+				return entity, true
+			}
+		}
+		for _, raw := range f.Profile.URLs {
+			if entity, ok := entityForSurface(raw); ok {
+				return entity, true
+			}
+		}
+	}
+	if entity, ok := entityForRef(f.EntityRef); ok {
+		return entity, true
+	}
+	return nil, false
+}
+
+func entityForTitle(kind, title string) (model.Entity, bool) {
+	title = strings.TrimSpace(title)
+	switch kind {
 	case "host":
 		if entity, err := classifyHost(title); err == nil {
 			return entity, true
@@ -121,6 +145,47 @@ func EntityForFact(f shellmodel.Fact) (model.Entity, bool) {
 		if entity, err := assetstore.ClassifyRaw(title, ""); err == nil {
 			return entity, true
 		}
+	}
+	return nil, false
+}
+
+// entityForSurface parses one declared surface: a URL (any scheme), a bare
+// host:port, or a host name / address. It uses the same constructors as the
+// title path so the two can never mint two identities for one surface.
+func entityForSurface(raw string) (model.Entity, bool) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, false
+	}
+	if strings.Contains(raw, "://") {
+		if entity, err := assetstore.ClassifyRaw(raw, ""); err == nil {
+			return entity, true
+		}
+		return nil, false
+	}
+	if host, port, ok := splitHostPort(raw); ok {
+		if entity, err := model.NewOtherService(domainPart(host), ipPart(host), port, ""); err == nil {
+			return entity, true
+		}
+		return nil, false
+	}
+	if entity, err := classifyHost(raw); err == nil {
+		return entity, true
+	}
+	return nil, false
+}
+
+// entityForRef reads the fact's recorded entity identity (`host:10.0.0.5`,
+// `service:10.0.0.5:22`). Only the two schemes the library can hold are
+// accepted; artifact:/credential-like refs stay ledger-only.
+func entityForRef(ref string) (model.Entity, bool) {
+	scheme, payload, ok := strings.Cut(strings.TrimSpace(ref), ":")
+	if !ok {
+		return nil, false
+	}
+	switch scheme {
+	case "host", "service":
+		return entityForSurface(payload)
 	}
 	return nil, false
 }

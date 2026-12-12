@@ -45,6 +45,34 @@ func TestUpsertKeepsOneRowPerFact(t *testing.T) {
 	}
 }
 
+// 失败原因：漏洞库 Count 把已撤回条目也算进去，图谱芯片（board.facts.by_kind）
+// 却跳过 retracted 事实；项目内两处数字因此不一致。项目页改读 active，列表
+// 仍保留撤回条目供审计。
+func TestCountActiveExcludesWithdrawnButListKeepsIt(t *testing.T) {
+	l, err := Open(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range []Entry{
+		{ProjectID: "acme", SourceID: "f_1", Title: "有效漏洞"},
+		{ProjectID: "acme", SourceID: "f_2", Title: "已撤回漏洞", Withdrawn: true},
+		{ProjectID: "other", SourceID: "f_3", Title: "别的项目"},
+	} {
+		if _, err := l.Upsert(e); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := l.Count("acme", ""); got != 2 {
+		t.Fatalf("Count(acme) = %d, want 2（含撤回）", got)
+	}
+	if got := l.CountActive("acme", ""); got != 1 {
+		t.Fatalf("CountActive(acme) = %d, want 1（不含撤回）", got)
+	}
+	if got := len(l.List("acme", "", 100)); got != 2 {
+		t.Fatalf("List(acme) = %d rows, want 2（撤回条目仍在）", got)
+	}
+}
+
 // The library must be self-contained: proof mode and the latest review record
 // are copied in at capture time, so they survive a restart (and a project
 // delete) with no ledger left to ask (D105).

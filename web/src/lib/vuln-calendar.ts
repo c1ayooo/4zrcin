@@ -94,6 +94,18 @@ export function calendarKeys(window: CalendarWindowId | number, now: Date): { ke
   }
 }
 
+/**
+ * 画格子的列分组：日窗按整周 7 天一列（GitHub 贡献图风格）；短窗按小时或
+ * 分钟粒度每格一列，横向单行。短窗曾把 24/60/30 个格子塞进同一个 flex-col，
+ * 格子被 w-full + aspect-square 撑到卡片宽，切「今日」时整卡变成一根巨柱。
+ */
+export function calendarColumns(days: CalendarDay[], unit: CalendarUnit): CalendarDay[][] {
+  if (unit !== 'day') return days.map((day) => [day])
+  const columns: CalendarDay[][] = []
+  for (let i = 0; i < days.length; i += 7) columns.push(days.slice(i, i + 7))
+  return columns
+}
+
 const TONE_RANK: Record<CalendarDay['tone'], number> = { none: 0, low: 1, medium: 2, high: 3, critical: 4 }
 
 function bucket(key: string): CalendarDay {

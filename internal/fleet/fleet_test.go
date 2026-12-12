@@ -129,3 +129,28 @@ func TestBuildAggregatesProjectsAndNodes(t *testing.T) {
 		t.Fatalf("empty collections should encode as arrays: %s", raw)
 	}
 }
+
+// The card's 累计 is the ledger's whole total: only RecentRuns travel to the
+// page, so a long project must not have its spend truncated to the timeline
+// window. On the live CTF ledger the last-30 sum was 57.8M of 241.5M.
+func TestBuildTokenTotalCoversRunsBeyondTheTimelineWindow(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "ledger.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const perRun = 1000
+	total := RecentRuns + 5
+	for i := 0; i < total; i++ {
+		if _, err := st.AddRun(model.Run{IntentID: "in_long", Node: "lab", Tokens: perRun}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	p := Build(time.Now(), []Source{{ID: "p1", Name: "长项目", Store: st}}, nil, nil).Projects[0]
+	if len(p.RecentRuns) != RecentRuns {
+		t.Fatalf("recent runs = %d, want the timeline window %d", len(p.RecentRuns), RecentRuns)
+	}
+	if want := total * perRun; p.Tokens != want || p.Usage.TotalTokens != want {
+		t.Fatalf("cumulative tokens = %d / usage %d, want every run's %d", p.Tokens, p.Usage.TotalTokens, want)
+	}
+}

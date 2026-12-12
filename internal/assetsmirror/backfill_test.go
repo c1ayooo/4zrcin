@@ -27,7 +27,7 @@ func ledgerFact(kind, title string) shellmodel.Fact {
 	return shellmodel.Fact{Kind: kind, Title: title, DeclaredConfidence: "observed"}
 }
 
-// Backfill reads one ledger's host and service facts into the service's own
+// Backfill reads one ledger's asset-bearing facts into the service's own
 // library and writes the done marker into that same library — the library is
 // the project's (docs/assets.md), so its marker lives with it, and a ledger
 // fact that is not an asset (the vuln title) never lands.
@@ -49,7 +49,7 @@ func TestBackfillMirrorsOneLedgerIntoItsOwnStore(t *testing.T) {
 	if facts := svc.Backfill(p.ID, p.Store); facts != 2 {
 		t.Fatalf("backfill = %d facts, want 2 (the vuln title is not an asset)", facts)
 	}
-	if _, ok, _ := svc.Store.GetMeta("backfill_done"); !ok {
+	if _, ok, _ := svc.Store.GetMeta(backfillMarker); !ok {
 		t.Fatal("backfill finished without writing its done marker")
 	}
 	if needsBackfill(svc) {
@@ -83,6 +83,43 @@ func TestBackfillMirrorsOneLedgerIntoItsOwnStore(t *testing.T) {
 	}
 	if rows == 0 {
 		t.Fatal("backfill left no source rows behind")
+	}
+}
+
+// CTF 账本的资产写在 vuln 的 profile.assets 与 note 的 entity_ref 上，没有
+// host/service 行。按 kind 过滤的回填会把整个项目读成 0 个资产。
+func TestBackfillMirrorsDeclaredSurfaces(t *testing.T) {
+	p := ledgerFixture(t)
+	if _, err := p.Store.AddFact(shellmodel.Fact{
+		Kind: "vuln", Title: "合同下载接口未校验文件路径，登录用户可读取任意文件",
+		DeclaredConfidence: "observed",
+		Profile:            &shellmodel.VulnDetails{Assets: []string{"http://10.0.181.144/download.php"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Store.AddFact(shellmodel.Fact{
+		Kind: "note", Title: "b-01 剩余 flag3/flag4 未取", EntityRef: "host:10.0.181.146",
+		DeclaredConfidence: "observed",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.Store.AddFact(shellmodel.Fact{
+		Kind: "note", Title: "f2-05 二进制里的密文不是 flag", EntityRef: "artifact:f205-validator",
+		DeclaredConfidence: "observed",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	svc := testService(t)
+	if facts := svc.Backfill(p.ID, p.Store); facts != 2 {
+		t.Fatalf("backfill = %d facts, want 2 (the vuln surface and the note host; artifact refs are not assets)", facts)
+	}
+	roots, err := svc.Store.Roots()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(roots) != 2 {
+		t.Fatalf("roots = %+v, want the endpoint chain and the bare IP", roots)
 	}
 }
 
@@ -126,7 +163,7 @@ func TestBackfillResumesHalfWrittenIndex(t *testing.T) {
 	svc := testService(t)
 	// Simulate the crash: the pass mirrored a fact and died before the marker.
 	svc.MirrorFact(p.ID, shellmodel.Fact{ID: "f-half", Kind: "host", Title: "half.example.com", ClaimVersion: 1}, nil)
-	if _, ok, _ := svc.Store.GetMeta("backfill_done"); ok {
+	if _, ok, _ := svc.Store.GetMeta(backfillMarker); ok {
 		t.Fatal("fixture failed to leave the marker unset")
 	}
 	if !needsBackfill(svc) {
@@ -135,7 +172,7 @@ func TestBackfillResumesHalfWrittenIndex(t *testing.T) {
 	if facts := svc.Backfill(p.ID, p.Store); facts != 1 {
 		t.Fatalf("resumed backfill = %d facts, want 1", facts)
 	}
-	if _, ok, _ := svc.Store.GetMeta("backfill_done"); !ok {
+	if _, ok, _ := svc.Store.GetMeta(backfillMarker); !ok {
 		t.Fatal("resumed backfill finished without its marker")
 	}
 	if needsBackfill(svc) {

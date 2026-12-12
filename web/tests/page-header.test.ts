@@ -222,8 +222,8 @@ test('from lg up the header is one line, and the title is the slot that never yi
     'the name column floors at min-width:auto — its grid’s unwrappable parts',
   )
   assert.ok(
-    source.includes('lg:grid-cols-[minmax(0,auto)_auto_max-content]'),
-    'the title group is a grid at lg: the eyebrow track contributes nothing to the floor, title and stance never shrink',
+    source.includes('lg:grid-cols-[minmax(0,auto)_auto_max-content_max-content]'),
+    'the title group is a grid at lg: the eyebrow track contributes nothing to the floor, title and stance never shrink, and the shell badge has its own track (an uncovered fourth child would wrap to a second row and grow the header)',
   )
   assert.ok(
     source.includes('lg:whitespace-nowrap'),

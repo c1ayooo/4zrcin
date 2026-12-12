@@ -60,7 +60,7 @@ func TestAttachOpensTheProjectsOwnLibrary(t *testing.T) {
 	// The attach-time backfill of the fresh library converges on its marker.
 	deadline := time.Now().Add(2 * time.Second)
 	for {
-		if _, ok, _ := k.assets.Store.GetMeta("backfill_done"); ok {
+		if _, ok, _ := k.assets.Store.GetMeta("backfill_done_v2"); ok {
 			break
 		}
 		if time.Now().After(deadline) {

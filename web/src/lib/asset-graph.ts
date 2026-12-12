@@ -156,3 +156,25 @@ export function assetTypeDistribution(groups: AssetGroup[]): AssetTypeSlice[] {
     .map(([type, count]) => ({ type, count }))
     .sort((a, b) => b.count - a.count || a.type.localeCompare(b.type))
 }
+
+export interface OverviewAssetSlice {
+  label: string
+  count: number
+}
+
+// 项目概览只按操作员关心的三类读资产：service 与 endpoint 同属接口地址，
+// root_domain 与 subdomain 同属域名；app 与未知类型不冒充这三类。
+const OVERVIEW_ASSET_TYPES = [
+  { label: 'IP', types: ['ip'] },
+  { label: '域名', types: ['root_domain', 'subdomain'] },
+  { label: '接口地址', types: ['endpoint', 'service'] },
+] as const
+
+/** 概览资产构成：固定三类、固定顺序，零资产也显示三行，避免切换项目时布局跳动。 */
+export function overviewAssetComposition(groups: AssetGroup[]): OverviewAssetSlice[] {
+  const counts = new Map(assetTypeDistribution(groups).map(({ type, count }) => [type, count]))
+  return OVERVIEW_ASSET_TYPES.map(({ label, types }) => ({
+    label,
+    count: types.reduce((sum, type) => sum + (counts.get(type) ?? 0), 0),
+  }))
+}

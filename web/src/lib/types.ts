@@ -3145,7 +3145,8 @@ export interface FleetProject {
   recent_runs: FleetRun[]
   /** Sparse per-minute token spend for the last three hours. */
   token_series?: TokenPoint[]
-  /** Sum of the run tokens carried in this snapshot. */
+  /** The ledger's whole-run token total (same figure as `usage.total_tokens`),
+   *  not the sum over the 30 rows carried in `recent_runs`. */
   tokens: number
 
 }

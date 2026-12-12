@@ -111,6 +111,13 @@ func TestAdoptRefusesDraftWhosePremiseIsNotMountable(t *testing.T) {
 	// 边界：事实不存在与事实已撤回都拒绝，草案留在待确认；前提完好时照常进入
 	// 待派发。store 创建草案时不查前提，所以这里能直接造出带病草案。
 	s, ts, _ := consoleTestServer(t, "")
+	// 最后一问断言「确认即派发」，派发需要可用的执行器；consoleTestServer 是
+	// 只为模型回合搭的最小壳（Exec 为空），这里补一个立即完成的本地执行器。
+	s.Exec = nodeExec{}
+	t.Cleanup(func() {
+		s.CancelAll()
+		s.WaitIdle(2 * time.Second)
+	})
 	missing, err := s.Store.CreateIntent(model.Intent{Title: "前提不存在", Status: model.StatusDraft, FromFactIDs: []string{"in_nofact"}})
 	if err != nil {
 		t.Fatal(err)

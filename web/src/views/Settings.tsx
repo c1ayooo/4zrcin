@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import { Cable, Check, Eye, EyeOff, Globe, KeyRound, Network, Plus, Puzzle, SlidersHorizontal, Trash2, TriangleAlert, Upload, X } from 'lucide-react'
+import { Cable, Check, Download, Eye, EyeOff, Globe, KeyRound, Network, Plus, Puzzle, RadioTower, RefreshCw, SlidersHorizontal, Trash2, TriangleAlert, Upload, X } from 'lucide-react'
 import { Badge, Button, Callout, Checkbox, EmptyState, Input, Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue, Skeleton, SkeletonList, Textarea, useConfirm } from '@cyber/ui'
 import { Page, Panel } from '@/components/Page'
 import { GuardrailPolicyCard } from '@/components/GuardrailPolicyCard'
@@ -37,6 +37,7 @@ const SETTINGS_TABS = [
   { id: 'recon', label: '测绘源', icon: Globe },
   { id: 'network', label: '出口与流量', icon: Network },
   { id: 'ops', label: '运行与围栏', icon: SlidersHorizontal },
+  { id: 'update', label: '版本与更新', icon: RadioTower },
   { id: 'account', label: '账号', icon: KeyRound },
 ] as const
 
@@ -90,13 +91,20 @@ function SettingsColumn({ children }: { children: ReactNode }) {
   return <div className="flex min-w-0 flex-col gap-4">{children}</div>
 }
 
-export function SettingsPage() {
+export function SettingsPage({ tab: tabProp, onTab }: { tab?: SettingsTab; onTab?: (tab: SettingsTab) => void } = {}) {
  const settings = useLoad(api.settings, [])
  const runtime = useLoad(api.runtimeSettings, [])
  // 路由的 run 是运行态（当前号、冷却、休眠、待应用）：设置卡与页头面板一样
  // 轮询，重新采用/在线切换的确认不需要手动刷新页面。
  const route = usePoll(api.llmRoute, 15000)
- const [tab, setTab] = useState<SettingsTab>('model')
+ // tab 由外壳按 `?tab=` 传入（页头小标与深链都写 `?tab=update`），与 GitHub /
+ // 应用目录页同构。直接挂载（测试、无外壳）时退回本地 state，坏参数落默认栏。
+ const [localTab, setLocalTab] = useState<SettingsTab>('model')
+ const tab = tabProp ?? localTab
+ const setTab = (next: SettingsTab) => {
+   if (tabProp === undefined) setLocalTab(next)
+   onTab?.(next)
+ }
  return <Page
   title="设置"
   tabs={
@@ -152,11 +160,120 @@ export function SettingsPage() {
      />}
     </SettingsColumn>
    </div>
+   <div role="tabpanel" id="settings-panel-update" aria-labelledby="settings-tab-update" hidden={tab !== 'update'} className="space-y-4">
+    <UpdatePanel />
+   </div>
    <div role="tabpanel" id="settings-panel-account" aria-labelledby="settings-tab-account" hidden={tab !== 'account'} className="space-y-4">
     <AccountPanel />
    </div>
   </div>
  </Page>
+}
+
+/**
+ * 版本与更新（4zherald 的 4zrcin 适配面）：只读地展示「当前构建 / 上游最新发布 / 检查结果」，
+ * 两个动作分别强制检查与下载校验。这里只到「产物已下载并校验」为止——停机、替换与重启
+ * 属部署流程，文案不声称已经更新或重启。检查失败时把上游原因原文上屏，不拿「暂无更新」掩盖。
+ * 与页头小标共用同一份 `api.updateCheck` 缓存（服务端 30 分钟 TTL）。
+ */
+function UpdatePanel() {
+ const status = usePoll(api.updateCheck, 5 * 60 * 1000)
+ const [checking, setChecking] = useState(false)
+ const [preparing, setPreparing] = useState(false)
+ const [actionError, setActionError] = useState('')
+ const [notice, setNotice] = useState('')
+ const data = status.data
+
+ async function checkNow() {
+  if (checking) return
+  setChecking(true); setActionError(''); setNotice('')
+  try { status.setData(await api.updateCheck(true)) }
+  catch (e) { setActionError(e instanceof Error ? e.message : String(e)) }
+  finally { setChecking(false) }
+ }
+ async function prepare() {
+  if (preparing) return
+  setPreparing(true); setActionError(''); setNotice('')
+  try {
+   const next = await api.updatePrepare()
+   status.setData(next)
+   setNotice('产物已下载并通过 SHA-256 校验，暂存于本机；替换与重启由部署流程执行。')
+  } catch (e) {
+   setActionError(e instanceof Error ? e.message : String(e))
+  } finally { setPreparing(false) }
+ }
+
+ const badge = !data ? <Badge size="sm" variant="muted">读取中</Badge>
+  : data.state === 'check_failed' ? <Badge size="sm" variant="danger">检查失败</Badge>
+  : data.verified ? <Badge size="sm" variant="info">已校验 · 待部署</Badge>
+  : data.state === 'update_available' ? <Badge size="sm" variant="warning">有新版本</Badge>
+  : data.state === 'up_to_date' ? <Badge size="sm" variant="success">已是最新</Badge>
+  : <Badge size="sm" variant="muted">未知</Badge>
+ const current = data?.current
+ const latest = data?.latest
+ const isDev = !current?.tag || current.tag.toLowerCase() === 'dev'
+ const published = latest?.published_at ? new Date(latest.published_at).toLocaleString() : '—'
+ const checked = data?.checked_at ? new Date(data.checked_at).toLocaleString() : '—'
+
+ return <Panel
+  title="版本与更新"
+  extra={badge}
+  bodyClassName="@container space-y-4"
+  data-testid="version-update"
+ >
+  <p className="text-body text-ink-2">
+   检查上游发布、按需下载并校验当前平台的产物。开发版本不参与更新比较；产物只暂存于本机，替换与重启由部署流程执行。
+  </p>
+  {(data?.reason || status.error || actionError) && (
+   <Callout tone="destructive">
+    <span className="zrcin-break">{data?.reason || status.error || actionError}</span>
+   </Callout>
+  )}
+  {notice && <Callout tone="success"><span className="zrcin-break">{notice}</span></Callout>}
+  <div className="grid gap-4 @2xl:grid-cols-2">
+   <section className="space-y-2" aria-label="当前构建">
+    <h3 className="zrcin-section-title">当前构建</h3>
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-caption">
+     <dt className="text-ink-3">版本</dt>
+     <dd className="zrcin-break font-mono text-ink-2">{current?.tag || 'dev'}{isDev && '（开发版本）'}</dd>
+     <dt className="text-ink-3">提交</dt>
+     <dd className="zrcin-break font-mono text-ink-2">{current?.commit || '—'}</dd>
+     <dt className="text-ink-3">构建时间</dt>
+     <dd className="zrcin-break text-ink-2">{current?.build_time || '—'}</dd>
+     <dt className="text-ink-3">工作树</dt>
+     <dd className="text-ink-2">{current ? (current.dirty ? '有未提交改动' : '干净') : '—'}</dd>
+     <dt className="text-ink-3">上次检查</dt>
+     <dd className="text-ink-2">{checked}{data?.stale ? '（缓存，检查失败）' : ''}</dd>
+    </dl>
+   </section>
+   <section className="space-y-2" aria-label="上游最新发布">
+    <h3 className="zrcin-section-title">上游最新发布</h3>
+    <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1.5 text-caption">
+     <dt className="text-ink-3">版本</dt>
+     <dd className="zrcin-break font-mono text-ink-2">{latest?.tag || '—'}</dd>
+     <dt className="text-ink-3">发布时间</dt>
+     <dd className="text-ink-2">{published}</dd>
+     <dt className="text-ink-3">发布页</dt>
+     <dd className="zrcin-break text-ink-2">
+      {latest?.url
+       ? <a href={latest.url} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">{latest.url}</a>
+       : '—'}
+     </dd>
+    </dl>
+    {latest?.notes && <pre className="zrcin-break zrcin-scroll max-h-48 whitespace-pre-wrap rounded-lg border border-hairline bg-surface-2/40 p-3 font-mono text-meta text-ink-2">{latest.notes}</pre>}
+   </section>
+  </div>
+  <div className="zrcin-settings-actions flex flex-wrap items-center gap-2">
+   <Button size="sm" variant="outline" onClick={() => void checkNow()} disabled={checking || preparing} loading={checking} loadingLabel="检查中…">
+    <RefreshCw className="size-3.5" aria-hidden="true" /> 检查更新
+   </Button>
+   <Button size="sm" variant="secondary" onClick={() => void prepare()} disabled={preparing || checking || !data?.update_available || data?.verified} loading={preparing} loadingLabel="下载并校验中…">
+    <Download className="size-3.5" aria-hidden="true" /> 下载并校验
+   </Button>
+   {data?.prepared && <span className="zrcin-break text-caption text-ink-3">已暂存于 {data.prepared}</span>}
+  </div>
+  <div aria-live="polite" className="sr-only">{checking ? '正在检查更新' : preparing ? '正在下载并校验' : ''}</div>
+ </Panel>
 }
 
 /**

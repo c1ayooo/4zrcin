@@ -11,8 +11,9 @@ import {
   TriangleAlert,
   Waypoints,
 } from 'lucide-react'
-import { Button, Callout } from '@cyber/ui'
+import { Badge, Button, Callout } from '@cyber/ui'
 import { ConsoleRail } from '@/components/ConsoleRail'
+import { GlobalChromeContext } from '@/components/Page'
 import { PageSkeleton } from '@/components/PageSkeleton'
 import { SideNav } from '@/components/SideNav'
 import { api, gotoProject } from '@/lib/api'
@@ -50,6 +51,10 @@ type GlobalView = NavView | 'notifications'
 const GITHUB_TAB_IDS = ['intel', 'rules', 'settings'] as const satisfies readonly GithubTab[]
 const KNOWLEDGE_TAB_IDS = ['kb', 'rules'] as const
 type KnowledgeTab = (typeof KNOWLEDGE_TAB_IDS)[number]
+// 设置页的 tab 与 `?tab=` 同名（页头更新小标深链到 `?tab=update`）。名单只放
+// id，不从懒加载的设置页引入运行时值，否则会把整页提前拉进外壳包。
+const SETTINGS_TAB_IDS = ['model', 'tools', 'recon', 'network', 'ops', 'update', 'account'] as const
+type SettingsTab = (typeof SETTINGS_TAB_IDS)[number]
 // 应用目录：接入清单、MCP 注册表与通知中心各占一 tab；默认「应用」，旧书签
 // `/g/?view=apps`（没有 tab）仍落在清单上，`?view=notifications` 落到通知 tab。
 const APP_TAB_IDS = ['apps', 'mcp', 'notifications'] as const
@@ -105,6 +110,7 @@ export function GlobalShell() {
     : KNOWLEDGE_TAB_IDS.find((id) => id === initialParams.get('tab')) ?? 'kb'
   const appsTab: AppsTab = APP_TAB_IDS.find((id) => id === initialParams.get('tab'))
     ?? (rawView === 'notifications' ? 'notifications' : 'apps')
+  const settingsTab: SettingsTab = SETTINGS_TAB_IDS.find((id) => id === initialParams.get('tab')) ?? 'model'
   // The index carries both the projects that loaded and the data-root
   // directories that did not: one request, and the page can say which project is
   // missing instead of quietly showing a shorter list.
@@ -119,6 +125,30 @@ export function GlobalShell() {
   // run 和最近一次 run 的时间；快照还没到就退回索引第一个，按钮不闪也不消失。
   const fleet = usePoll(api.fleet, 30000)
   const entryProject = mostRecentlyActiveProject(list, fleet.data?.projects ?? [])
+  // The page-header update badge reads the same cached check as the settings
+  // panel. A failed check stays silent here: the panel owns the raw reason.
+  const update = usePoll(api.updateCheck, 5 * 60 * 1000)
+  const updateBadge = update.data?.state === 'update_available' ? (
+    <button
+      type="button"
+      className="inline-flex shrink-0 items-center rounded-md focus-visible:outline-none"
+      aria-label={`有新版本 ${update.data.latest?.tag ?? ''}，打开版本与更新`}
+      title={`已发布 ${update.data.latest?.tag ?? '新版本'}，点击查看发布说明`}
+      onClick={() => navigate('/g/?view=settings&tab=update')}
+    >
+      <Badge size="sm" variant="warning">有新版本</Badge>
+    </button>
+  ) : update.data?.verified ? (
+    <button
+      type="button"
+      className="inline-flex shrink-0 items-center rounded-md focus-visible:outline-none"
+      aria-label="更新已下载并校验，等待重启"
+      title="更新产物已下载并校验，替换与重启由部署流程执行"
+      onClick={() => navigate('/g/?view=settings&tab=update')}
+    >
+      <Badge size="sm" variant="info">待重启</Badge>
+    </button>
+  ) : null
 
   // The tab names the instance page. No "全局" prefix: this shell *is* the
   // instance, and the project pages are the ones that need disambiguating.
@@ -142,6 +172,10 @@ export function GlobalShell() {
 
   function selectAppsTab(next: AppsTab) {
     navigate(`/g/?view=apps&tab=${next}`)
+  }
+
+  function selectSettingsTab(next: SettingsTab) {
+    navigate(`/g/?view=settings&tab=${next}`)
   }
 
   return (
@@ -201,29 +235,31 @@ export function GlobalShell() {
             only supplies navigation. The Suspense fallback mirrors the page
             header so the banner never jumps when the lazy chunk lands. */}
         <div className="min-h-0 flex-1 overflow-hidden">
-          <Suspense fallback={<PageSkeleton />}>
-            {view === 'fleet' ? (
-              <Fleet />
-            ) : view === 'projects' ? (
-              <Projects projects={list} skipped={skipped} quarantine={quarantine} current="" onChanged={projects.reload} loading={projects.loading} refreshing={projects.refreshing} onDeleted={(id: string) => {
-                // Commit the confirmed deletion before revalidating. The reload
-                // also retires reads started before the mutation succeeded.
-                const index = projects.data
-                if (index) projects.setData({ ...index, projects: index.projects.filter(project => project.id !== id) })
-                projects.reload()
-              }} />
-            ) : view === 'kb' ? (
-              <KnowledgeHub tab={knowledgeTab} onTab={selectKnowledgeTab} />
-            ) : view === 'vulns' ? (
-              <Vulns projects={list} />
-            ) : view === 'github' ? (
-              <GithubView tab={githubTab} onTab={selectGithubTab} />
-            ) : view === 'apps' ? (
-              <Applications tab={appsTab} onTab={selectAppsTab} />
-            ) : (
-              <SettingsPage />
-            )}
-          </Suspense>
+          <GlobalChromeContext.Provider value={updateBadge}>
+            <Suspense fallback={<PageSkeleton />}>
+              {view === 'fleet' ? (
+                <Fleet />
+              ) : view === 'projects' ? (
+                <Projects projects={list} skipped={skipped} quarantine={quarantine} current="" onChanged={projects.reload} loading={projects.loading} refreshing={projects.refreshing} onDeleted={(id: string) => {
+                  // Commit the confirmed deletion before revalidating. The reload
+                  // also retires reads started before the mutation succeeded.
+                  const index = projects.data
+                  if (index) projects.setData({ ...index, projects: index.projects.filter(project => project.id !== id) })
+                  projects.reload()
+                }} />
+              ) : view === 'kb' ? (
+                <KnowledgeHub tab={knowledgeTab} onTab={selectKnowledgeTab} />
+              ) : view === 'vulns' ? (
+                <Vulns projects={list} />
+              ) : view === 'github' ? (
+                <GithubView tab={githubTab} onTab={selectGithubTab} />
+              ) : view === 'apps' ? (
+                <Applications tab={appsTab} onTab={selectAppsTab} />
+              ) : (
+                <SettingsPage tab={settingsTab} onTab={selectSettingsTab} />
+              )}
+            </Suspense>
+          </GlobalChromeContext.Provider>
         </div>
       </div>
     </div>

@@ -104,6 +104,8 @@ export function Vulns({
   const rows = list.data?.vulns ?? []
   const total = list.data?.total ?? 0
   const matched = list.data?.matched ?? rows.length
+  // 项目内页头用 active（不含已撤回），与图谱漏洞数一致；撤回条目仍在列表里带徽标可查。
+  const active = list.data?.active ?? matched
   // 已载入的只有这一页（limit 200，且受搜索/项目筛选限制），所以页内计数不能冒充全库，
   // 也不能拿来判断「项目里还有没有该核验的」——批量复核是项目级的，见下面 verifyAll。
   // Severity is the only reading aid over one loaded page; the server still owns
@@ -283,7 +285,9 @@ export function Vulns({
   }
 
   const meta = locked ? (
-    <span className="text-meta text-ink-3">已入库 <span className="font-mono zrcin-nums">{matched}</span> 条</span>
+    <span className="text-meta text-ink-3" title="不含已撤回条目，与图谱漏洞数一致；已撤回条目仍在列表中可查">
+      有效 <span className="font-mono zrcin-nums">{active}</span> 条
+    </span>
   ) : (
     // 页头 meta 是唯一计数出口；筛选计数带 live 语义，筛选变化时读屏播报
     // 结果数，替掉了删掉的「显示 x / y」工具条状态区。

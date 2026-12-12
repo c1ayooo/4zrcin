@@ -189,35 +189,36 @@ test('saving the search-credential panel preserves an unsaved retention draft', 
 })
 
 test('the settings tablist has one tab stop and arrow keys move it with the panel', async () => {
-  // 期望值是写死的字面量（6 个标签及其顺序），不从 Settings.tsx 的 SETTINGS_TABS
-  // 自动对齐：这条测试的意义是独立核对页面。现状 6 档来自 5ccb2b1 的有意拆分
-  // （模型连接、工具与扩展、测绘源、出口与流量、运行与围栏、账号）；曾按 3 档
-  // 断言，拆分后连面板 id（settings-panel-projects 等）都指向不存在的节点。
+  // 期望值是写死的字面量（7 个标签及其顺序），不从 Settings.tsx 的 SETTINGS_TABS
+  // 自动对齐：这条测试的意义是独立核对页面。现状 7 档 = 5ccb2b1 的 6 档拆分
+  // （模型连接、工具与扩展、测绘源、出口与流量、运行与围栏、账号）加上 4zherald
+  // 的版本与更新（落在账号之前）；曾按 3 档断言，拆分后连面板 id
+  // （settings-panel-projects 等）都指向不存在的节点。
   await mountSettings()
   const list = renderer!.root.findByProps({ role: 'tablist' })
   const tabs = () => renderer!.root.findAll((node) => node.type === 'button' && node.props.role === 'tab')
   assert.deepEqual(tabs().map((node: any) => renderedText(node)), [
-    '模型连接', '工具与扩展', '测绘源', '出口与流量', '运行与围栏', '账号',
+    '模型连接', '工具与扩展', '测绘源', '出口与流量', '运行与围栏', '版本与更新', '账号',
   ])
-  assert.deepEqual(tabs().map((node: any) => node.props['aria-selected']), [true, false, false, false, false, false])
-  assert.deepEqual(tabs().map((node: any) => node.props.tabIndex), [0, -1, -1, -1, -1, -1])
+  assert.deepEqual(tabs().map((node: any) => node.props['aria-selected']), [true, false, false, false, false, false, false])
+  assert.deepEqual(tabs().map((node: any) => node.props.tabIndex), [0, -1, -1, -1, -1, -1, -1])
   assert.equal(tabs()[0].props['aria-controls'], 'settings-panel-model')
 
   await act(async () => { list.props.onKeyDown({ key: 'ArrowRight', preventDefault() {} }) })
-  assert.deepEqual(tabs().map((node: any) => node.props['aria-selected']), [false, true, false, false, false, false])
-  assert.deepEqual(tabs().map((node: any) => node.props.tabIndex), [-1, 0, -1, -1, -1, -1])
+  assert.deepEqual(tabs().map((node: any) => node.props['aria-selected']), [false, true, false, false, false, false, false])
+  assert.deepEqual(tabs().map((node: any) => node.props.tabIndex), [-1, 0, -1, -1, -1, -1, -1])
   assert.equal(renderer!.root.findByProps({ id: 'settings-panel-model' }).props.hidden, true)
   assert.equal(renderer!.root.findByProps({ id: 'settings-panel-tools' }).props.hidden, false)
 
   await act(async () => { list.props.onKeyDown({ key: 'End', preventDefault() {} }) })
-  assert.deepEqual(tabs().map((node: any) => node.props['aria-selected']), [false, false, false, false, false, true])
-  assert.deepEqual(tabs().map((node: any) => node.props.tabIndex), [-1, -1, -1, -1, -1, 0])
+  assert.deepEqual(tabs().map((node: any) => node.props['aria-selected']), [false, false, false, false, false, false, true])
+  assert.deepEqual(tabs().map((node: any) => node.props.tabIndex), [-1, -1, -1, -1, -1, -1, 0])
   assert.equal(renderer!.root.findByProps({ id: 'settings-panel-account' }).props.hidden, false)
   assert.equal(renderer!.root.findByProps({ id: 'settings-panel-ops' }).props.hidden, true)
 
   await act(async () => { list.props.onKeyDown({ key: 'Home', preventDefault() {} }) })
-  assert.deepEqual(tabs().map((node: any) => node.props['aria-selected']), [true, false, false, false, false, false])
-  assert.deepEqual(tabs().map((node: any) => node.props.tabIndex), [0, -1, -1, -1, -1, -1])
+  assert.deepEqual(tabs().map((node: any) => node.props['aria-selected']), [true, false, false, false, false, false, false])
+  assert.deepEqual(tabs().map((node: any) => node.props.tabIndex), [0, -1, -1, -1, -1, -1, -1])
 })
 
 test('the model record form carries autofill hygiene on address, model and key fields', async () => {
