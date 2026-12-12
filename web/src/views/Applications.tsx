@@ -16,11 +16,22 @@ import { Badge, Button, Callout, Chip, Field, Input, Textarea } from '@cyber/ui'
 import { Page, Panel, PageTabsContext } from '@/components/Page'
 import { TabBar, type TabItem } from '@/components/TabBar'
 import { api } from '@/lib/api'
+import {
+  ALL_APPS,
+  appsHref,
+  collabState,
+  imFocus,
+  registrySummary,
+  type AppEntry,
+  type AppKind,
+  type CollabPlatform,
+} from '@/lib/app-catalog'
 import { useCopyFeedback } from '@/lib/use-copy-feedback'
-import { useLoad, type AsyncState } from '@/lib/hooks'
+import { useConsoleLocation, useLoad, type AsyncState } from '@/lib/hooks'
 import { blankMcpRow, buildMcpServers, mcpFormRows, mcpShareJSON, type McpFormField, type McpFormProblem, type McpFormRow } from '@/lib/mcp-form'
+import { navigate } from '@/lib/navigation'
 import { settingsApplyNotice, settingsModelPayload } from '@/lib/settings'
-import type { SettingsView } from '@/lib/types'
+import type { IMConfigView, SettingsView } from '@/lib/types'
 import { Notifications } from '@/views/Notifications'
 
 /**
@@ -32,8 +43,9 @@ import { Notifications } from '@/views/Notifications'
  * mcp_servers 与 /api/notify/*，保存契约不变。
  *
  * 页内三个 tab（`?tab=` 驱动，与其它合并页同一套 TabBar）：「应用」是接入清单，
- * 「MCP」是注册表表单，「通知」是原通知中心。外部 Agent 卡片的按钮只切到
- * MCP tab，不伪造跳转。
+ * 「MCP」是注册表表单，「通知」是原通知中心。卡片按钮落到真正存凭据的位置：
+ * 办公协作跳到通知 tab 并用 `im=` 定位到该平台的 IM 卡片，外部 Agent 跳到
+ * MCP 注册表。清单只显示读到的状态，不在卡片上伪造连接或接入。
  */
 
 export type ApplicationsTab = 'apps' | 'mcp' | 'notifications'
@@ -44,35 +56,12 @@ export const APPLICATIONS_TABS: readonly TabItem<ApplicationsTab>[] = [
   { id: 'notifications', label: '通知' },
 ]
 
-type AppKind = 'collab' | 'agent'
-
-interface AppEntry {
-  id: string
-  name: string
-  kind: AppKind
-  desc: string
-  capability: string
-  glyph: string
-}
-
-const COLLAB_APPS: AppEntry[] = [
-  { id: 'feishu', name: '飞书', kind: 'collab', glyph: '飞', capability: '消息读取（只读） · 消息推送', desc: '在飞书里接收意图进度通知、推送结论；可搜索历史消息、下载聊天文件与知识库文档。' },
-  { id: 'dingtalk', name: '钉钉', kind: 'collab', glyph: '钉', capability: '消息读取（只读） · 消息推送', desc: '用 Stream 模式接入收发群消息，指令交互与通知推送都走同一个机器人。' },
-  { id: 'wecom', name: '企业微信', kind: 'collab', glyph: '企', capability: '消息读取（只读） · 消息触发', desc: '手动或配置只接收某些群、某些人的消息，用于群里发指令、接收进度与结论。' },
-]
-
-const AGENT_APPS: AppEntry[] = [
-  'Claude Code', 'Cursor', 'VS Code', 'Codex', 'Python', 'Trae', 'Qwen Code',
-  'Kimi Code CLI', 'Windsurf', 'Cline', 'Roo Code', 'Gemini CLI',
-].map((name) => ({
-  id: name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-  name, kind: 'agent' as const, glyph: name.slice(0, 1),
-  capability: '访问项目（MCP）', desc: '通过 MCP 访问本项目：读账本事实、意图与证据，按项目口径回答。',
-}))
-
-const ALL_APPS = [...COLLAB_APPS, ...AGENT_APPS]
-
-function AppCard({ app, onConfigure }: { app: AppEntry; onConfigure: () => void }) {
+function AppCard({ app, state, onOpen }: {
+  app: AppEntry
+  state?: ReturnType<typeof collabState>
+  onOpen: () => void
+}) {
+  const collab = app.kind === 'collab'
   return (
     <div className="zrcin-panel flex min-w-0 flex-col gap-3 rounded-xl p-4">
       <div className="flex items-start gap-3">
@@ -80,33 +69,39 @@ function AppCard({ app, onConfigure }: { app: AppEntry; onConfigure: () => void 
           {app.glyph}
         </span>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <h3 className="truncate text-ui font-medium text-ink">{app.name}</h3>
-            {app.kind === 'agent' && <Badge size="sm" variant="muted">外部 Agent</Badge>}
+            {collab
+              ? state && <Badge size="sm" variant={state.variant}>{state.label}</Badge>
+              : <Badge size="sm" variant="muted">外部 Agent</Badge>}
           </div>
           <p className="mt-1 text-caption leading-relaxed text-ink-3">{app.desc}</p>
         </div>
       </div>
       <div className="mt-auto flex items-center justify-between gap-2 border-t border-hairline pt-3">
         <span className="min-w-0 truncate text-caption text-ink-3" title={app.capability}>{app.capability}</span>
-        <div className="flex shrink-0 items-center gap-1.5">
-          {app.kind === 'agent' && (
-            <Button size="xs" variant="ghost" onClick={onConfigure} title="切到 MCP 配置 tab">
-              <Puzzle className="h-3.5 w-3.5" /> MCP 配置
-            </Button>
-          )}
-          {app.kind === 'collab' && (
-            <Button size="xs" variant="outline" title="连接与授权由实例通知渠道配置承载">
-              连接与授权 <ArrowUpRight className="h-3 w-3" />
-            </Button>
-          )}
-        </div>
+        <Button
+          size="xs"
+          variant={collab ? 'outline' : 'ghost'}
+          className="shrink-0"
+          onClick={onOpen}
+          title={collab ? '打开通知 tab，并定位到这个平台的 IM 配置' : '打开 MCP 服务器注册表'}
+        >
+          {collab
+            ? <>配置接入 <ArrowUpRight className="h-3 w-3" /></>
+            : <><Puzzle className="h-3.5 w-3.5" /> MCP 配置</>}
+        </Button>
       </div>
     </div>
   )
 }
 
-function CatalogTab({ onConfigure }: { onConfigure: () => void }) {
+/** 清单本身不取数：状态由调用方读一次 IM 配置与 settings 传进来，测试可直接喂状态。 */
+export function CatalogView({ im, settings, onOpen }: {
+  im: AsyncState<IMConfigView>
+  settings: AsyncState<SettingsView>
+  onOpen: (app: AppEntry) => void
+}) {
   const [filter, setFilter] = useState<'all' | AppKind>('all')
   const [query, setQuery] = useState('')
 
@@ -135,22 +130,38 @@ function CatalogTab({ onConfigure }: { onConfigure: () => void }) {
             <Chip active={filter === 'agent'} onClick={() => setFilter('agent')}>外部 Agent</Chip>
           </div>
         </div>
+        {im.error && (
+          <p className="mt-2 text-caption leading-relaxed text-ink-3">
+            办公协作的连接状态读取失败（{im.error}）；卡片状态暂缺，进入通知 tab 可重试。
+          </p>
+        )}
       </Panel>
 
       {collab.length > 0 && (
         <section className="mt-4 space-y-2">
           <h2 className="zrcin-section-title flex items-center gap-2"><MessagesSquare className="h-4 w-4 text-ink-3" /> 办公协作 <span className="zrcin-nums text-meta font-normal text-ink-3">{collab.length}</span></h2>
           <div className="grid auto-rows-fr grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-            {collab.map((app) => <AppCard key={app.id} app={app} onConfigure={onConfigure} />)}
+            {collab.map((app) => (
+              <AppCard
+                key={app.id}
+                app={app}
+                state={app.platform ? collabState(im.data, app.platform) : null}
+                onOpen={() => onOpen(app)}
+              />
+            ))}
           </div>
         </section>
       )}
 
       {agents.length > 0 && (
         <section className="mt-5 space-y-2">
-          <h2 className="zrcin-section-title flex items-center gap-2"><Bot className="h-4 w-4 text-ink-3" /> 外部 Agent <span className="zrcin-nums text-meta font-normal text-ink-3">{agents.length}</span></h2>
+          <h2 className="zrcin-section-title flex items-center gap-2">
+            <Bot className="h-4 w-4 text-ink-3" /> 外部 Agent
+            <span className="zrcin-nums text-meta font-normal text-ink-3">{agents.length}</span>
+            <span className="text-meta font-normal text-ink-3">{registrySummary(settings.data, settings.error)}</span>
+          </h2>
           <div className="grid auto-rows-fr grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
-            {agents.map((app) => <AppCard key={app.id} app={app} onConfigure={onConfigure} />)}
+            {agents.map((app) => <AppCard key={app.id} app={app} onOpen={() => onOpen(app)} />)}
           </div>
         </section>
       )}
@@ -160,6 +171,13 @@ function CatalogTab({ onConfigure }: { onConfigure: () => void }) {
       )}
     </Page>
   )
+}
+
+function CatalogTab({ onOpen }: { onOpen: (app: AppEntry) => void }) {
+  // 两张清单的状态各读一次：IM 助手给办公协作卡，settings 给注册表小结。
+  const im = useLoad(() => api.notifyIM(), [])
+  const settings = useLoad<SettingsView>(api.settings)
+  return <CatalogView im={im} settings={settings} onOpen={onOpen} />
 }
 
 /** 行内的接入方式/工具挂载是二选一，用同一个分组样式；两个 Chip 各自暴露
@@ -593,20 +611,23 @@ function McpTab() {
   )
 }
 
-function NotificationsTab() {
+function NotificationsTab({ focus }: { focus: CollabPlatform | null }) {
   // 通知中心搬进应用目录后仍是同一份实现：只换入口，不复制通道与投递历史。
-  return <Notifications />
+  return <Notifications focus={focus} />
 }
 
 export function Applications({ tab, onTab }: { tab: ApplicationsTab; onTab: (tab: ApplicationsTab) => void }) {
+  const location = useConsoleLocation()
+  // 办公协作卡片用 `?im=<平台>` 把通知 tab 定位到对应 IM 卡片；其它值不猜平台。
+  const focus = imFocus(new URLSearchParams(location.search).get('im'))
   return (
     <PageTabsContext.Provider value={<TabBar tabs={APPLICATIONS_TABS} tab={tab} onTab={onTab} ariaLabel="应用目录" panelId="apps-panel" />}>
       <div id="apps-panel" role="tabpanel" aria-labelledby={`apps-panel-tab-${tab}`} className="isolate h-full min-h-0 min-w-0 overflow-hidden bg-background">
         {tab === 'mcp'
           ? <McpTab />
           : tab === 'notifications'
-            ? <NotificationsTab />
-            : <CatalogTab onConfigure={() => onTab('mcp')} />}
+            ? <NotificationsTab focus={focus} />
+            : <CatalogTab onOpen={(app) => navigate(appsHref(app))} />}
       </div>
     </PageTabsContext.Provider>
   )

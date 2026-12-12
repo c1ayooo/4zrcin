@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { RefreshCw, Send } from 'lucide-react'
 import {
   Badge,
@@ -16,6 +16,7 @@ import {
 } from '@cyber/ui'
 import { Panel } from '@/components/Page'
 import { api } from '@/lib/api'
+import type { CollabPlatform } from '@/lib/app-catalog'
 import { useLoad } from '@/lib/hooks'
 import {
   IM_SECRET_MASK,
@@ -40,11 +41,13 @@ interface ImConfigPanelProps {
   /** 通知通道：飞书来源为通知通道时，卡片显示来源并复用既有编辑弹窗。 */
   channels?: NotifyChannel[]
   onEditChannel?: (ch: NotifyChannel) => void
+  /** 从应用目录的办公协作卡片跳来时定位的平台：滚到该卡片并短暂高亮。 */
+  focus?: CollabPlatform | null
 }
 
 /** 通知 tab 里的 IM 双向网关配置。四平台共用一份 notify.json；保存走
  *  PUT /api/notify/im，服务端停旧循环起新循环，进程不重启。 */
-export function ImConfigPanel({ channels = [], onEditChannel }: ImConfigPanelProps) {
+export function ImConfigPanel({ channels = [], onEditChannel, focus = null }: ImConfigPanelProps) {
   const view = useLoad(() => api.notifyIM(), [])
   const [draft, setDraft] = useState<IMDraft | null>(null)
   const [busy, setBusy] = useState(false)
@@ -55,10 +58,26 @@ export function ImConfigPanel({ channels = [], onEditChannel }: ImConfigPanelPro
   const [newPlatform, setNewPlatform] = useState<IMPlatform>('feishu')
   const [newChat, setNewChat] = useState('')
   const [newProject, setNewProject] = useState('')
+  const sectionRefs = useRef<Partial<Record<CollabPlatform, HTMLDivElement | null>>>({})
+  const [highlight, setHighlight] = useState<CollabPlatform | null>(null)
 
   useEffect(() => {
     if (view.data && draft === null) setDraft(imDraftFromView(view.data))
   }, [view.data, draft])
+
+  // 只在卡片都渲染出来之后定位一次；之后编辑表单不再回滚页面。
+  const ready = draft !== null
+  useEffect(() => {
+    if (!focus || !ready) return
+    // 高亮不依赖 DOM 节点：定位是尽力而为，渲染器不给宿主实例时（测试、
+    // 服务端渲染）仍在对应卡片上标出「刚才点的是这里」。
+    setHighlight(focus)
+    const el = sectionRefs.current[focus]
+    el?.scrollIntoView?.({ block: 'center' })
+    el?.focus?.({ preventScroll: true })
+    const timer = setTimeout(() => setHighlight(null), 2400)
+    return () => clearTimeout(timer)
+  }, [focus, ready])
 
   const projects = view.data?.projects ?? []
   const status = view.data?.status ?? {}
@@ -150,6 +169,7 @@ export function ImConfigPanel({ channels = [], onEditChannel }: ImConfigPanelPro
       ) : !draft ? null : (
         <div className="grid gap-3">
           <ImSection platform="feishu" label="飞书" enabled={draft.feishu.enabled} status={status.feishu ?? ''} busy={busy}
+            sectionRef={(el) => { sectionRefs.current.feishu = el }} highlighted={highlight === 'feishu'}
             onToggle={(v) => patch('feishu', { enabled: v })}>
             {draft.feishu.source === 'notify-channel' ? (
               <div className="col-span-full rounded-md border border-hairline bg-surface-1/40 p-3">
@@ -179,6 +199,7 @@ export function ImConfigPanel({ channels = [], onEditChannel }: ImConfigPanelPro
           </ImSection>
 
           <ImSection platform="dingtalk" label="钉钉" enabled={draft.dingtalk.enabled} status={status.dingtalk ?? ''} busy={busy}
+            sectionRef={(el) => { sectionRefs.current.dingtalk = el }} highlighted={highlight === 'dingtalk'}
             onToggle={(v) => patch('dingtalk', { enabled: v })}>
             <Field label="Client ID"><Input value={draft.dingtalk.client_id} onChange={(e) => patch('dingtalk', { client_id: e.target.value })} /></Field>
             <SecretField label="Client Secret" value={draft.dingtalk.client_secret} set={Boolean(view.data?.dingtalk?.client_secret_set)}
@@ -195,6 +216,7 @@ export function ImConfigPanel({ channels = [], onEditChannel }: ImConfigPanelPro
           </ImSection>
 
           <ImSection platform="wecom" label="企业微信" enabled={draft.wecom.enabled} status={status.wecom ?? ''} busy={busy}
+            sectionRef={(el) => { sectionRefs.current.wecom = el }} highlighted={highlight === 'wecom'}
             onToggle={(v) => patch('wecom', { enabled: v })}>
             <Field label="Corp ID"><Input value={draft.wecom.corp_id} onChange={(e) => patch('wecom', { corp_id: e.target.value })} /></Field>
             <SecretField label="Corp Secret" value={draft.wecom.corp_secret} set={Boolean(view.data?.wecom?.corp_secret_set)}
@@ -270,17 +292,24 @@ export function ImConfigPanel({ channels = [], onEditChannel }: ImConfigPanelPro
   )
 }
 
-function ImSection({ platform, label, enabled, status, busy, onToggle, children }: {
+function ImSection({ platform, label, enabled, status, busy, onToggle, sectionRef, highlighted, children }: {
   platform: IMPlatform
   label: string
   enabled: boolean
   status: string
   busy: boolean
   onToggle: (v: boolean) => void
+  /** 应用目录跳过来时的定位点与短暂高亮；普通渲染不传，行为不变。 */
+  sectionRef?: (el: HTMLDivElement | null) => void
+  highlighted?: boolean
   children: ReactNode
 }) {
   return (
-    <div className="rounded-md border border-hairline p-3">
+    <div
+      ref={sectionRef}
+      tabIndex={sectionRef ? -1 : undefined}
+      className={`rounded-md border border-hairline p-3 focus:outline-none ${highlighted ? 'ring-2 ring-ring/60' : ''}`}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-ui font-medium">
           <Switch checked={enabled} onCheckedChange={onToggle} disabled={busy} aria-label={`启用 ${label} IM`} />

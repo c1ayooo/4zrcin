@@ -26,6 +26,7 @@ import {
 import { Page, Panel } from '@/components/Page'
 import { ImConfigPanel } from '@/components/ImConfigPanel'
 import { api } from '@/lib/api'
+import type { CollabPlatform } from '@/lib/app-catalog'
 import {
   CHANNEL_FIELDS,
   SEVERITY_OPTIONS,
@@ -62,7 +63,7 @@ function emptyDraft(kind: string): Draft {
   return { name: '', kind, enabled: true, mode: 'realtime', rate_per_min: 0, events: [], details: [], min_severity: '', config: {} }
 }
 
-export function Notifications() {
+export function Notifications({ focus = null }: { focus?: CollabPlatform | null } = {}) {
   const meta = useLoad(() => api.notifyMeta(), [])
   const channels = useLoad(() => api.notifyChannels(), [])
   const deliveries = useLoad(() => api.notifyDeliveries(), [])
@@ -264,7 +265,7 @@ export function Notifications() {
         </Panel>
       )}
 
-      <ImConfigPanel channels={channels.data ?? []} onEditChannel={openEdit} />
+      <ImConfigPanel channels={channels.data ?? []} onEditChannel={openEdit} focus={focus} />
 
       <Panel title="通知通道" extra={<span className="text-caption text-ink-3">{channels.data?.length ?? 0} 个通道</span>}>
         {note?.scope === 'channels' && (

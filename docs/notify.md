@@ -28,7 +28,7 @@
 - 普通文本走项目自己的 `purpose=console` 助手回合（`POST /api/console/messages` 的同一实现）：先给「收到，正在处理…」，回合结束后把最终回复发回聊天。助手产生的意图草案会登记进账本，IM 里只回条数与「需要在 web 控制台逐条确认后才会派发」——**IM 不确认草案、不派发意图**。
 - Telegram 的轮询游标在 `<data>/im-telegram-offsets.json`，属于运行态而非配置，重启最多重放一个轮询窗口。
 - 实例接口：`GET/PUT /api/notify/im`（配置、状态、项目列表），`POST /api/notify/im/test`（测试发送）。
-- 配置界面是应用目录「通知」tab 里的「IM 双向助手」面板（`web/src/components/ImConfigPanel.tsx`）：四平台按卡片分组，开关与凭据、Telegram proxy、企微回调地址、聊天→项目绑定、测试发送都在同一 tab；已保存凭据显示 `***`，原样回传即保留，清空即删除。飞书卡片在 `source=notify-channel` 时只显示来源通道、脱敏 App ID 与密钥已配置，不重复填写凭证，编辑走通知通道的 `ChannelDialog`；保存 IM 只提交开关与绑定，不把派生值写回 `im_bot`。掩码换算只在 `web/src/lib/notify-fields.ts`，保存走上列两个接口，不重启进程。
+- 配置界面是应用目录「通知」tab 里的「IM 双向助手」面板（`web/src/components/ImConfigPanel.tsx`）：四平台按卡片分组，开关与凭据、Telegram proxy、企微回调地址、聊天→项目绑定、测试发送都在同一 tab；已保存凭据显示 `***`，原样回传即保留，清空即删除。飞书卡片在 `source=notify-channel` 时只显示来源通道、脱敏 App ID 与密钥已配置，不重复填写凭证，编辑走通知通道的 `ChannelDialog`；保存 IM 只提交开关与绑定，不把派生值写回 `im_bot`。应用目录「应用」tab 的飞书/钉钉/企业微信卡片读同一份状态，「配置接入」跳到 `?view=apps&tab=notifications&im=<平台>`，通知 tab 据 `im` 定位并短暂高亮该平台的 IM 卡片。掩码换算只在 `web/src/lib/notify-fields.ts`，保存走上列两个接口，不重启进程。
 
 ## 事件
 
