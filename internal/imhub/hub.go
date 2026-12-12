@@ -65,7 +65,8 @@ func New(ctx context.Context, store *notify.Store, turn TurnFunc, projects func(
 	}
 }
 
-func (h *Hub) LoadConfig() Config { return Load(h.store) }
+// LoadConfig 给出实际生效的配置：飞书未单独配置时沿用通知通道的凭证。
+func (h *Hub) LoadConfig() Config { return LoadEffective(h.store) }
 
 func (h *Hub) Start() { h.ApplyConfig() }
 
@@ -146,8 +147,10 @@ func (h *Hub) Status() map[string]string {
 }
 
 // SetConfig 合并表单值、落盘并热重启各平台循环。返回的是回显 payload。
+// 合并必须基于持久化的 im_bot 原值，而不是 LoadConfig 的生效视图：否则
+// 从通知通道派生的飞书 app_id 会被写回 im_bot，通道后续改动就不再生效。
 func (h *Hub) SetConfig(in map[string]any) (map[string]any, error) {
-	cfg := h.LoadConfig().Apply(in)
+	cfg := Load(h.store).Apply(in)
 	for key, id := range cfg.Bindings {
 		if !h.knownProject(id) {
 			return nil, fmt.Errorf("聊天 %s 绑定了不存在的项目的 id：%s", key, id)
@@ -157,7 +160,7 @@ func (h *Hub) SetConfig(in map[string]any) (map[string]any, error) {
 		return nil, err
 	}
 	h.ApplyConfig()
-	payload := cfg.Payload(h.baseURL())
+	payload := h.LoadConfig().Payload(h.baseURL())
 	payload["status"] = h.Status()
 	payload["projects"] = h.projectOptions()
 	return payload, nil

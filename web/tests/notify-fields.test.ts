@@ -171,11 +171,41 @@ test('imChatKey 与服务端 ChatKey 同形，去掉聊天 ID 两端空白', () 
   assert.equal(imChatKey('telegram', '42'), 'telegram:42')
 })
 
+// 失败原因：飞书已在通知通道表单配好，IM 面板却要求重填 App ID/Secret；
+// 若把服务端的派生值随表单写回，im_bot 会留下旧值，通道改凭据后 IM 不再跟随。
+test('飞书来源为通知通道时只提交开关，不回写派生凭据', () => {
+  const derived: IMConfigView = {
+    ...imView,
+    feishu: {
+      enabled: true,
+      app_id: 'cli_from_channel',
+      app_secret_set: true,
+      source: 'notify-channel',
+      source_channel_id: 'nfeishu01',
+      source_channel_name: '飞书安全报告',
+    },
+  }
+  const draft = imDraftFromView(derived)
+  assert.equal(draft.feishu.source, 'notify-channel')
+  const body = imWriteBody(draft) as Record<string, Record<string, unknown>>
+  assert.equal(body.feishu.enabled, true)
+  assert.equal('app_id' in body.feishu, false)
+  assert.equal('app_secret' in body.feishu, false)
+  assert.deepEqual(body.bindings, derived.bindings)
+})
+
+test('飞书卡沿用通知通道配置，不重复 App ID 输入且能打开既有通道编辑', () => {
+  const panel = readFileSync(new URL('../src/components/ImConfigPanel.tsx', import.meta.url), 'utf8')
+  assert.match(panel, /draft\.feishu\.source === 'notify-channel'/)
+  assert.match(panel, /source_channel_name/, '卡片应显示来源通道名')
+  assert.match(panel, /编辑通道配置/, '卡片应复用通知通道的编辑弹窗')
+})
+
 test('IM 面板挂在已合并的通知 tab，四平台与绑定表单都在同一份面板里', () => {
   const notifications = readFileSync(new URL('../src/views/Notifications.tsx', import.meta.url), 'utf8')
   const panel = readFileSync(new URL('../src/components/ImConfigPanel.tsx', import.meta.url), 'utf8')
   assert.match(notifications, /import \{ ImConfigPanel \} from '@\/components\/ImConfigPanel'/)
-  assert.match(notifications, /<ImConfigPanel \/>/)
+  assert.match(notifications, /<ImConfigPanel channels=/)
   for (const platform of ['feishu', 'dingtalk', 'telegram', 'wecom']) {
     assert.match(panel, new RegExp(`platform="${platform}"`), `${platform} 不在 IM 面板里`)
   }

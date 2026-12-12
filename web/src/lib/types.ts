@@ -3633,6 +3633,10 @@ export type IMPlatform = 'feishu' | 'dingtalk' | 'telegram' | 'wecom'
 
 export interface IMPlatformView {
   enabled: boolean
+  /** 飞书凭据来源：notify-channel=沿用通知通道，im_bot=独立配置，none=未配置。 */
+  source?: 'notify-channel' | 'im_bot' | 'none'
+  source_channel_id?: string
+  source_channel_name?: string
   app_id?: string
   app_secret_set?: boolean
   client_id?: string

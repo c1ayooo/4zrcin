@@ -24,7 +24,7 @@ import {
   imWriteBody,
   type IMDraft,
 } from '@/lib/notify-fields'
-import type { IMConfigView, IMPlatform } from '@/lib/types'
+import type { IMConfigView, IMPlatform, NotifyChannel } from '@/lib/types'
 
 const PLATFORMS: { id: IMPlatform; label: string }[] = [
   { id: 'feishu', label: '飞书' },
@@ -36,9 +36,15 @@ const PLATFORMS: { id: IMPlatform; label: string }[] = [
 const statusVariant = (status: string): 'success' | 'destructive' | 'muted' =>
   status === '连接中' || status === '等待回调' ? 'success' : status === '已断开' ? 'destructive' : 'muted'
 
+interface ImConfigPanelProps {
+  /** 通知通道：飞书来源为通知通道时，卡片显示来源并复用既有编辑弹窗。 */
+  channels?: NotifyChannel[]
+  onEditChannel?: (ch: NotifyChannel) => void
+}
+
 /** 通知 tab 里的 IM 双向网关配置。四平台共用一份 notify.json；保存走
  *  PUT /api/notify/im，服务端停旧循环起新循环，进程不重启。 */
-export function ImConfigPanel() {
+export function ImConfigPanel({ channels = [], onEditChannel }: ImConfigPanelProps) {
   const view = useLoad(() => api.notifyIM(), [])
   const [draft, setDraft] = useState<IMDraft | null>(null)
   const [busy, setBusy] = useState(false)
@@ -56,6 +62,7 @@ export function ImConfigPanel() {
 
   const projects = view.data?.projects ?? []
   const status = view.data?.status ?? {}
+  const sourceChannel = channels.find((ch) => ch.id === view.data?.feishu?.source_channel_id)
   const bindings = Object.entries(draft?.bindings ?? {}).sort(([a], [b]) => a.localeCompare(b))
   const enabledCount = draft
     ? [draft.feishu.enabled, draft.dingtalk.enabled, draft.telegram.enabled, draft.wecom.enabled].filter(Boolean).length
@@ -141,12 +148,34 @@ export function ImConfigPanel() {
       {view.loading && !view.data ? (
         <SkeletonList count={3} />
       ) : !draft ? null : (
-        <div className="divide-y">
+        <div className="grid gap-3">
           <ImSection platform="feishu" label="飞书" enabled={draft.feishu.enabled} status={status.feishu ?? ''} busy={busy}
             onToggle={(v) => patch('feishu', { enabled: v })}>
-            <Field label="App ID"><Input value={draft.feishu.app_id} onChange={(e) => patch('feishu', { app_id: e.target.value })} placeholder="cli_…" /></Field>
-            <SecretField label="App Secret" value={draft.feishu.app_secret} set={Boolean(view.data?.feishu?.app_secret_set)}
-              onChange={(v) => patch('feishu', { app_secret: v })} />
+            {draft.feishu.source === 'notify-channel' ? (
+              <div className="col-span-full rounded-md border border-hairline bg-surface-1/40 p-3">
+                <div className="flex flex-wrap items-center gap-2 text-ui text-ink-2">
+                  来源：通知通道「{view.data?.feishu?.source_channel_name || '已配置通道'}」
+                  {sourceChannel && onEditChannel && (
+                    <Button size="xs" variant="outline" onClick={() => onEditChannel(sourceChannel)} disabled={busy}>
+                      编辑通道配置
+                    </Button>
+                  )}
+                </div>
+                <div className="mt-1 text-caption text-ink-3">
+                  App ID <span className="font-mono text-meta text-ink-2">{view.data?.feishu?.app_id || '—'}</span>
+                  {' · '}密钥已配置，沿用通知表单，不在此重复填写
+                </div>
+                {view.data?.feishu?.app_secret_set === false && (
+                  <div className="mt-1 text-caption text-destructive">通道密钥缺失，飞书 IM 无法连接</div>
+                )}
+              </div>
+            ) : (
+              <>
+                <Field label="App ID"><Input value={draft.feishu.app_id} onChange={(e) => patch('feishu', { app_id: e.target.value })} placeholder="cli_…" /></Field>
+                <SecretField label="App Secret" value={draft.feishu.app_secret} set={Boolean(view.data?.feishu?.app_secret_set)}
+                  onChange={(v) => patch('feishu', { app_secret: v })} />
+              </>
+            )}
           </ImSection>
 
           <ImSection platform="dingtalk" label="钉钉" enabled={draft.dingtalk.enabled} status={status.dingtalk ?? ''} busy={busy}
@@ -182,7 +211,7 @@ export function ImConfigPanel() {
             </Field>
           </ImSection>
 
-          <div className="py-4">
+          <div className="rounded-md border border-hairline p-3">
             <div className="text-ui font-medium">聊天绑定</div>
             <p className="mt-1 text-caption text-ink-3">一个聊天固定对应一个项目；IM 里可用 /project 查看与解绑。改动需点「保存配置」生效。</p>
             {bindings.length === 0 ? (
@@ -216,7 +245,7 @@ export function ImConfigPanel() {
             </div>
           </div>
 
-          <div className="py-4">
+          <div className="rounded-md border border-hairline p-3">
             <div className="text-ui font-medium">测试发送</div>
             <div className="mt-3 grid gap-3 sm:grid-cols-3">
               <Field label="平台"><PlatformSelect value={testPlatform} onChange={setTestPlatform} busy={busy} /></Field>
@@ -230,7 +259,7 @@ export function ImConfigPanel() {
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-3 pt-4">
+          <div className="flex flex-wrap items-center gap-3 pt-1">
             <Button onClick={save} loading={busy} loadingLabel="保存中">保存配置</Button>
             <Button variant="outline" onClick={() => setDraft(null)} disabled={busy}>放弃改动</Button>
             <span className="text-caption text-ink-3">保存即停旧连接、起新连接，无需重启进程。</span>
@@ -251,7 +280,7 @@ function ImSection({ platform, label, enabled, status, busy, onToggle, children 
   children: ReactNode
 }) {
   return (
-    <div className="py-4 first:pt-0">
+    <div className="rounded-md border border-hairline p-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-ui font-medium">
           <Switch checked={enabled} onCheckedChange={onToggle} disabled={busy} aria-label={`启用 ${label} IM`} />
@@ -260,7 +289,7 @@ function ImSection({ platform, label, enabled, status, busy, onToggle, children 
         </div>
         <span className="font-mono text-meta text-ink-3">{platform}</span>
       </div>
-      {enabled && <div className="mt-3 grid gap-3 sm:grid-cols-2">{children}</div>}
+      {enabled && <div className="mt-3 grid gap-3 border-t border-hairline pt-3 sm:grid-cols-2">{children}</div>}
     </div>
   )
 }

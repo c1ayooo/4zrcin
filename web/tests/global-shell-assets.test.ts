@@ -143,7 +143,8 @@ test('全局壳：通知中心并入应用目录，旧 view=notifications 落到
     stats: { pending: 0, sent: 0, failed: 0, dropped: 0 },
     event_kinds: [], channel_kinds: [], event_details: {},
   })
-  api.notifyChannels = async () => ({ channels: [] })
+  // api.notifyChannels 已 unwrap 成数组，mock 必须同形。
+  api.notifyChannels = async () => []
   api.notifyDeliveries = async () => ({ deliveries: [] })
 
   const text = await renderShell('?view=notifications')

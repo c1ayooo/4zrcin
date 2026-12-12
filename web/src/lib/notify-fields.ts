@@ -179,7 +179,7 @@ export function formatRecipients(v: unknown): string {
 export const IM_SECRET_MASK = '***'
 
 export interface IMDraft {
-  feishu: { enabled: boolean; app_id: string; app_secret: string }
+  feishu: { enabled: boolean; app_id: string; app_secret: string; source: 'notify-channel' | 'im_bot' | 'none' }
   dingtalk: { enabled: boolean; client_id: string; client_secret: string }
   telegram: { enabled: boolean; bot_token: string; proxy: string }
   wecom: {
@@ -201,6 +201,7 @@ export function imDraftFromView(view: IMConfigView): IMDraft {
       enabled: Boolean(view.feishu?.enabled),
       app_id: view.feishu?.app_id ?? '',
       app_secret: imSecret(view.feishu?.app_secret_set),
+      source: view.feishu?.source ?? 'im_bot',
     },
     dingtalk: {
       enabled: Boolean(view.dingtalk?.enabled),
@@ -226,10 +227,15 @@ export function imDraftFromView(view: IMConfigView): IMDraft {
 
 /** 草稿 → PUT body。带上全部字段让 masked 值显式表达「保留」，空值表达「清除」。 */
 export function imWriteBody(draft: IMDraft): Record<string, unknown> {
+  const feishu: Record<string, unknown> = { enabled: draft.feishu.enabled }
+  // 来源为通知通道时 app_id/app_secret 是服务端的派生值；随表单回写会让
+  // im_bot 留下旧值，通知通道日后改凭据 IM 却不再跟着变。只提交开关。
+  if (draft.feishu.source !== 'notify-channel') {
+    feishu.app_id = draft.feishu.app_id
+    feishu.app_secret = draft.feishu.app_secret
+  }
   return {
-    feishu: {
-      enabled: draft.feishu.enabled, app_id: draft.feishu.app_id, app_secret: draft.feishu.app_secret,
-    },
+    feishu,
     dingtalk: {
       enabled: draft.dingtalk.enabled, client_id: draft.dingtalk.client_id,
       client_secret: draft.dingtalk.client_secret,

@@ -2,10 +2,13 @@ package imhub
 
 // IM 网关的复现测试。失败原因：掩码写回会把服务端原凭据清空；通知设置保存
 // 会把 notify.json 里的 im_bot 段冲掉；聊天没绑项目却仍把消息发给模型；
-// 助手草案在 IM 里被当成已确认的派发。这里只测业务层，不接真实平台。
+// 助手草案在 IM 里被当成已确认的派发；im_bot 没填飞书时不得要求重复配置，
+// 也不能把沿用的通知通道密钥写回 im_bot 或回显给浏览器。这里只测业务层，
+// 不接真实平台。
 
 import (
 	"context"
+	"encoding/json"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -68,6 +71,88 @@ func TestNotifySettingsSaveKeepsIMConfig(t *testing.T) {
 	}
 	if got := Load(store).Bindings[ChatKey("dingtalk", "cid1")]; got != "p-1" {
 		t.Fatalf("IM 绑定被通知设置保存冲掉了：%q", got)
+	}
+}
+
+// 失败原因：im_bot 没有飞书凭证时，前端只能重新填一遍 App ID/Secret；
+// 若回显把通知通道的密钥明文吐出来又等于绕过掩码。派生只发生在服务内部，
+// API 只拿到来源与 *_set。
+func TestFeishuDerivesFromNotifyChannelWithoutLeakingSecret(t *testing.T) {
+	store, err := notify.OpenStore(filepath.Join(t.TempDir(), "notify.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	const secret = "channel-secret-123456"
+	f := store.View()
+	f.Channels = []notify.ChannelConfig{{
+		ID: "nfeishu01", Name: "飞书安全报告", Kind: notify.KindFeishu, Enabled: true,
+		Config: map[string]any{"mode": "app", "app_id": "cli_from_channel", "app_secret": secret},
+	}}
+	if err := store.Save(f); err != nil {
+		t.Fatal(err)
+	}
+
+	cfg := LoadEffective(store)
+	if cfg.Feishu.AppID != "cli_from_channel" || cfg.Feishu.AppSecret != secret {
+		t.Fatalf("应从通知通道派生飞书凭证，得到 %+v", cfg.Feishu)
+	}
+	if cfg.FeishuSource != FeishuSourceNotifyChannel || cfg.FeishuSourceID != "nfeishu01" || cfg.FeishuSourceName != "飞书安全报告" {
+		t.Fatalf("来源信息应指向通知通道，得到 %s/%s/%s", cfg.FeishuSource, cfg.FeishuSourceID, cfg.FeishuSourceName)
+	}
+
+	raw, err := json.Marshal(cfg.Payload(""))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), secret) {
+		t.Fatal("Payload 不能回传明文密钥")
+	}
+	var payload struct {
+		Feishu struct {
+			Source          string `json:"source"`
+			AppID           string `json:"app_id"`
+			SecretSet       bool   `json:"app_secret_set"`
+			SourceChannelID string `json:"source_channel_id"`
+		} `json:"feishu"`
+	}
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.Feishu.Source != FeishuSourceNotifyChannel || payload.Feishu.SourceChannelID != "nfeishu01" {
+		t.Fatalf("回显应带来源，得到 %+v", payload.Feishu)
+	}
+	if payload.Feishu.AppID != "cli_from_channel" || !payload.Feishu.SecretSet {
+		t.Fatalf("回显应带脱敏 App ID 与已配置标记，得到 %+v", payload.Feishu)
+	}
+
+	// 独立配置优先：im_bot 一旦填了凭证，不再从通知通道派生。
+	if err := Save(store, Config{Feishu: FeishuConfig{AppID: "cli_own", AppSecret: "own-secret"}}); err != nil {
+		t.Fatal(err)
+	}
+	own := LoadEffective(store)
+	if own.FeishuSource != FeishuSourceIMBot || own.Feishu.AppID != "cli_own" {
+		t.Fatalf("独立配置应优先，得到 %+v", own)
+	}
+}
+
+// 失败原因：保存 IM 开关时前端只提交 enabled，若服务端拿生效视图合并，
+// 派生的 app_id/app_secret 会被写进 im_bot，通道日后改凭据 IM 却仍用旧值。
+func TestSetConfigNeverPersistsDerivedFeishuCredentials(t *testing.T) {
+	h, store, _ := testHub(t, nil)
+	f := store.View()
+	f.Channels = []notify.ChannelConfig{{
+		ID: "nfeishu01", Kind: notify.KindFeishu, Enabled: true,
+		Config: map[string]any{"mode": "app", "app_id": "cli_from_channel", "app_secret": "channel-secret"},
+	}}
+	if err := store.Save(f); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := h.SetConfig(map[string]any{"feishu": map[string]any{"enabled": false}}); err != nil {
+		t.Fatal(err)
+	}
+	saved := Load(store)
+	if saved.Feishu.AppID != "" || saved.Feishu.AppSecret != "" {
+		t.Fatalf("派生凭证不应写回 im_bot，得到 %+v", saved.Feishu)
 	}
 }
 

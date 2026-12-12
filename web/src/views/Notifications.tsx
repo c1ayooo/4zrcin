@@ -264,7 +264,7 @@ export function Notifications() {
         </Panel>
       )}
 
-      <ImConfigPanel />
+      <ImConfigPanel channels={channels.data ?? []} onEditChannel={openEdit} />
 
       <Panel title="通知通道" extra={<span className="text-caption text-ink-3">{channels.data?.length ?? 0} 个通道</span>}>
         {note?.scope === 'channels' && (
@@ -277,9 +277,9 @@ export function Notifications() {
         ) : (channels.data?.length ?? 0) === 0 ? (
           <EmptyState icon={Bell} title="还没有通知通道" />
         ) : (
-          <div className="divide-y">
+          <div className="grid gap-2">
             {(channels.data ?? []).map((ch) => (
-              <div key={ch.id} className="flex flex-col gap-3 py-3 sm:flex-row sm:items-start sm:justify-between">
+              <div key={ch.id} className="flex flex-col gap-3 rounded-md border border-hairline p-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2 text-ui font-medium">
                     {ch.name}

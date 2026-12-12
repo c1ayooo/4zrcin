@@ -18,6 +18,15 @@ const SecretMask = "***"
 // WecomCallbackPath 是企业微信回调端点：宿主注册路由与配置回显共用。
 const WecomCallbackPath = "/api/im/wecom/callback"
 
+// 飞书 IM 凭据来源。notify-channel 表示 im_bot 未单独配置，改用已启用的
+// 飞书通知通道（app 模式）的 app_id/app_secret；明文只在服务内部传递，
+// 回显里只有 app_id 与 app_secret_set，不把 secret 交给浏览器。
+const (
+	FeishuSourceNone          = "none"
+	FeishuSourceIMBot         = "im_bot"
+	FeishuSourceNotifyChannel = "notify-channel"
+)
+
 type FeishuConfig struct {
 	Enabled   bool   `json:"enabled"`
 	AppID     string `json:"app_id,omitempty"`
@@ -52,6 +61,11 @@ type Config struct {
 	Wecom    WecomConfig    `json:"wecom"`
 	// Bindings 的键是 platform+":"+chatID，值是项目 id。一个 IM 聊天固定一个项目。
 	Bindings map[string]string `json:"bindings,omitempty"`
+
+	// 以下三项只在内存里标记飞书凭据的实际来源，不写进 im_bot。
+	FeishuSource     string `json:"-"`
+	FeishuSourceID   string `json:"-"`
+	FeishuSourceName string `json:"-"`
 }
 
 func ChatKey(platform, chatID string) string { return platform + ":" + chatID }
@@ -75,6 +89,44 @@ func Load(store *notify.Store) Config {
 	return cfg
 }
 
+// LoadEffective 返回当前实际生效的 IM 配置。飞书是唯一有「沿用通知表单配置」
+// 语义的平台：im_bot 里没填任何飞书凭证（app_id 与 app_secret 都空）时，
+// 从通知通道里挑第一条启用的 app 模式飞书通道，用它的 app_id/app_secret
+// 启动 IM 长连接；来源随 Payload 回显，明文不出服务进程。
+func LoadEffective(store *notify.Store) Config {
+	cfg := Load(store)
+	cfg.FeishuSource = FeishuSourceIMBot
+	if cfg.Feishu.AppID != "" || cfg.Feishu.AppSecret != "" {
+		return cfg
+	}
+	if store == nil {
+		cfg.FeishuSource = FeishuSourceNone
+		return cfg
+	}
+	for _, ch := range store.View().Channels {
+		if !ch.Enabled || ch.Kind != notify.KindFeishu {
+			continue
+		}
+		mode, _ := ch.Config["mode"].(string)
+		if mode != "app" {
+			continue
+		}
+		appID, _ := ch.Config["app_id"].(string)
+		secret, _ := ch.Config["app_secret"].(string)
+		if strings.TrimSpace(appID) == "" || secret == "" || notify.IsMasked(secret) {
+			continue
+		}
+		cfg.Feishu.AppID = strings.TrimSpace(appID)
+		cfg.Feishu.AppSecret = secret
+		cfg.FeishuSource = FeishuSourceNotifyChannel
+		cfg.FeishuSourceID = ch.ID
+		cfg.FeishuSourceName = ch.Name
+		return cfg
+	}
+	cfg.FeishuSource = FeishuSourceNone
+	return cfg
+}
+
 func Save(store *notify.Store, cfg Config) error {
 	if store == nil {
 		return fmt.Errorf("IM 配置不可用：notify.json 未打开")
@@ -88,6 +140,15 @@ func Save(store *notify.Store, cfg Config) error {
 	return store.Save(f)
 }
 
+// sourceOrIMBot 让直接构造 Config 再调用 Payload 的旧路径（测试等）保持原语义；
+// 只有 LoadEffective 才会产出 none / notify-channel。
+func sourceOrIMBot(source string) string {
+	if source == "" {
+		return FeishuSourceIMBot
+	}
+	return source
+}
+
 // Payload 给 API 的回显形态：凭据只给 *_set，项目列表由宿主补进 map。
 func (c Config) Payload(baseURL string) map[string]any {
 	callback := strings.TrimRight(baseURL, "/") + WecomCallbackPath
@@ -95,6 +156,9 @@ func (c Config) Payload(baseURL string) map[string]any {
 		"feishu": map[string]any{
 			"enabled": c.Feishu.Enabled, "app_id": c.Feishu.AppID,
 			"app_secret_set": c.Feishu.AppSecret != "",
+			"source": sourceOrIMBot(c.FeishuSource),
+			"source_channel_id": c.FeishuSourceID,
+			"source_channel_name": c.FeishuSourceName,
 		},
 		"dingtalk": map[string]any{
 			"enabled": c.Dingtalk.Enabled, "client_id": c.Dingtalk.ClientID,

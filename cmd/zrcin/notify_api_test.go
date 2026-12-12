@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/c1ayooo/4znotify/notify"
+	"github.com/c1ayooo/4zrcin/internal/imhub"
 )
 
 // notifyHubFixture 构造一个只挂通知组件的 hub：通知 handler 只依赖这两个字段。
@@ -116,6 +118,48 @@ func TestNotifyChannelUpdateRejectsDestinationSwapWithoutSecrets(t *testing.T) {
 	})
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("改地址不重新表态凭据应 400，得到 %d：%s", rec.Code, rec.Body.String())
+	}
+}
+
+// 失败原因：/api/notify/im 过去只读 im_bot，飞书已在通知通道配好却仍要求
+// 在 IM 面板重填；若直接回传通道密钥又绕过掩码。这里锁住 API 的来源回显
+// 与「密钥不出现在响应里」。
+func TestNotifyIMPayloadDerivesFeishuFromChannel(t *testing.T) {
+	h := notifyHubFixture(t)
+	h.im = imhub.New(context.Background(), h.notifyStore, nil, nil, t.TempDir())
+	const secret = "channel-secret-abcdef"
+	f := h.notifyStore.View()
+	f.Channels = []notify.ChannelConfig{{
+		ID: "nfeishu01", Name: "飞书安全报告", Kind: notify.KindFeishu, Enabled: true,
+		Config: map[string]any{"mode": "app", "app_id": "cli_from_channel", "app_secret": secret},
+	}}
+	if err := h.notifyStore.Save(f); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := notifyRequest(t, h, http.MethodGet, "/api/notify/im", nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("/api/notify/im 应 200，得到 %d：%s", rec.Code, rec.Body.String())
+	}
+	if bytes.Contains(rec.Body.Bytes(), []byte(secret)) {
+		t.Fatal("/api/notify/im 不能回传通知通道的明文密钥")
+	}
+	var payload struct {
+		Feishu struct {
+			Source          string `json:"source"`
+			SourceChannelID string `json:"source_channel_id"`
+			AppID           string `json:"app_id"`
+			SecretSet       bool   `json:"app_secret_set"`
+		} `json:"feishu"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.Feishu.Source != imhub.FeishuSourceNotifyChannel || payload.Feishu.SourceChannelID != "nfeishu01" {
+		t.Fatalf("飞书应标记为沿用通知通道，得到 %+v", payload.Feishu)
+	}
+	if payload.Feishu.AppID != "cli_from_channel" || !payload.Feishu.SecretSet {
+		t.Fatalf("应回显脱敏 App ID 与已配置标记，得到 %+v", payload.Feishu)
 	}
 }
 

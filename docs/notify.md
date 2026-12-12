@@ -21,14 +21,14 @@
 
 ## IM 双向网关
 
-通知中心（应用目录「通知」tab）同时承载 IM 双向接入。配置跟通道一起存在 `notify.json` 的 `im_bot` 段，读回只给 `*_set` 布尔；掩码 `***` 表示保留服务端原凭据，空串表示清除。保存即停旧循环、起新循环，不需要重启进程（二进制本身当然要先载入）。
+通知中心（应用目录「通知」tab）同时承载 IM 双向接入。配置跟通道一起存在 `notify.json` 的 `im_bot` 段，读回只给 `*_set` 布尔；掩码 `***` 表示保留服务端原凭据，空串表示清除。飞书是唯一可沿用通知表单配置的平台：`im_bot` 没填任何飞书凭证时，IM 实际使用第一条启用的飞书通知通道（`mode: app`）的 `app_id/app_secret`；`/api/notify/im` 回显 `feishu.source=notify-channel` 与来源通道 id/名称，密钥只在服务内部传递，不回传浏览器。保存即停旧循环、起新循环，不需要重启进程（二进制本身当然要先载入）。
 
 - 飞书、钉钉走平台 WebSocket 长连接，Telegram 用官方 Bot API 长轮询（该平台没有 bot 侧 WebSocket），企业微信走 `/api/im/wecom/callback` 回调（Token/AESKey 自验签，鉴权层只放行这一条公开路径）。协议层改编自同级 `../4zreco/internal/imhub`（AGPL-3.0，与本项目一致；已在源码注明来源），会话与任务模型换成 4zrcin 的项目绑定与助手回合。
 - 每个 IM 聊天（platform + chat_id）用 `/project <项目 id>` 绑定一个项目；`/project` 列项目，`/project off` 解绑，`/help` 给指令说明。没绑定的聊天只回绑定提示，不会调用模型。
 - 普通文本走项目自己的 `purpose=console` 助手回合（`POST /api/console/messages` 的同一实现）：先给「收到，正在处理…」，回合结束后把最终回复发回聊天。助手产生的意图草案会登记进账本，IM 里只回条数与「需要在 web 控制台逐条确认后才会派发」——**IM 不确认草案、不派发意图**。
 - Telegram 的轮询游标在 `<data>/im-telegram-offsets.json`，属于运行态而非配置，重启最多重放一个轮询窗口。
 - 实例接口：`GET/PUT /api/notify/im`（配置、状态、项目列表），`POST /api/notify/im/test`（测试发送）。
-- 配置界面是应用目录「通知」tab 里的「IM 双向助手」面板（`web/src/components/ImConfigPanel.tsx`）：四平台开关与凭据、Telegram proxy、企微回调地址、聊天→项目绑定、测试发送；已保存凭据显示 `***`，原样回传即保留，清空即删除。掩码换算只在 `web/src/lib/notify-fields.ts`，保存走上列两个接口，不重启进程。
+- 配置界面是应用目录「通知」tab 里的「IM 双向助手」面板（`web/src/components/ImConfigPanel.tsx`）：四平台按卡片分组，开关与凭据、Telegram proxy、企微回调地址、聊天→项目绑定、测试发送都在同一 tab；已保存凭据显示 `***`，原样回传即保留，清空即删除。飞书卡片在 `source=notify-channel` 时只显示来源通道、脱敏 App ID 与密钥已配置，不重复填写凭证，编辑走通知通道的 `ChannelDialog`；保存 IM 只提交开关与绑定，不把派生值写回 `im_bot`。掩码换算只在 `web/src/lib/notify-fields.ts`，保存走上列两个接口，不重启进程。
 
 ## 事件
 
