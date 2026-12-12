@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/c1ayooo/4zrcin/internal/executor"
 	"github.com/c1ayooo/4zrcin/internal/model"
@@ -107,12 +108,15 @@ func TestAdoptQueuesWhenNoSlotAndTheSchedulerRunsItWhenOneOpens(t *testing.T) {
 	// Settlement is what frees the slot, and settlement is what calls pump.
 	waitRun(t, p, occupantRun)
 	s.pump()
+	// StartRun 同步记账，但 run 本身在 goroutine 里起来（执行器先发 started
+	// 再等取消）。这里断言的是「调度器会起它」，不是「同一刻已发出」：负载高
+	// 的 runner 上 goroutine 还没被调度到就会误判，所以给启动留一个窗口。
 	select {
 	case id := <-started:
 		if id != draft.ID {
 			t.Fatalf("scheduler started %s, want the confirmed %s", id, draft.ID)
 		}
-	default:
+	case <-time.After(5 * time.Second):
 		t.Fatal("a slot opened and the confirmed intent was not started")
 	}
 }
