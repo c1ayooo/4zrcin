@@ -65,6 +65,11 @@ func newNativeFixture(t *testing.T, endpoint string) *nativeFixture {
 	}
 	ex := &sessionExec{endpoint: endpoint}
 	s := New(st, ex, dir, filepath.Join(dir, "cases"))
+	// The resume fallback dispatches its replacement run in the background; a
+	// test that only waits for the RPC side can return while that run is still
+	// writing its journal, and t.TempDir then fails with "directory not empty"
+	// (seen once on CI). Stop and drain before the temp dir is removed.
+	t.Cleanup(func() { s.SetPaused(true); s.CancelAll(); s.WaitIdle(5 * time.Second) })
 	f := &nativeFixture{server: s, dir: dir, exec: ex}
 	in, err := st.CreateIntent(model.Intent{Title: "会话读取"})
 	if err != nil {
