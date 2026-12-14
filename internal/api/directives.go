@@ -178,7 +178,6 @@ func (s *Server) writeCommanderDirective(w http.ResponseWriter, r *http.Request,
 		s.writeDirectiveMessageError(w, collab.CommanderID, err)
 		return
 	}
-	s.Decider.Wake("operator") // 4z: 发给指挥官的消息立即排一轮决策；暂停时 Wake 不动作，消息照旧排队
 	s.recordAction("directive", collab.CommanderID, text)
 	writeJSON(w, http.StatusAccepted, directiveResult{
 		Kind: "message", Target: "commander", Created: true, Delivery: msg.Status, Message: &msg,

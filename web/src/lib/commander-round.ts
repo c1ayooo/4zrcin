@@ -87,14 +87,30 @@ export function latestCommanderRound(runs: readonly Run[]): Run | null {
   return latest
 }
 
+/** Wake reasons that mean "the operator asked for this round". */
+const OPERATOR_WAKES = new Set(['message', 'operator'])
+
 /**
- * Whether the thread should show a round: while it runs, or after it settled,
- * but only when it answers something the operator wrote — a round that started
- * before the last message (a heartbeat, a round someone else triggered) is not
- * a reply to it.
+ * Whether the thread should show a round: only one the operator's own message
+ * (or 「开始运行」) woke, and only while it runs or right after it settled. A
+ * round woken by the ledger, a heartbeat or a deadline is the commander
+ * looking at the project, not an answer to what the operator wrote.
  */
-export function roundAnswers(run: Run, thread: readonly { side: string; createdAt?: string }[]): boolean {
+export function roundAnswers(
+  run: Run,
+  thread: readonly { side: string; createdAt?: string }[],
+  wake: string | undefined,
+): boolean {
+  if (!wake || !OPERATOR_WAKES.has(wake)) return false
   if (!thread.some((message) => message.side === 'operator')) return false
   const last = thread.at(-1)?.createdAt
   return Date.parse(run.started_at) > (last ? Date.parse(last) : 0)
+}
+
+/** The wake reason of the commander's latest round: the live one, or the last that ran. */
+export function latestRoundWake(status: { activity?: { wake?: string; phase?: string }; last_wake?: string } | undefined): string | undefined {
+  if (!status) return undefined
+  const activity = status.activity
+  if (activity?.wake && activity.phase && activity.phase !== 'idle') return activity.wake
+  return status.last_wake ?? activity?.wake
 }

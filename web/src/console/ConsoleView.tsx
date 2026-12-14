@@ -14,7 +14,7 @@ import type { BoardResponse, Event, Run } from '@/lib/types'
 import { CommanderConversation, ConversationStreamStatus } from './CommanderConversation'
 import { CommanderComposer } from './CommanderComposer'
 import { useIOAStream } from '@/lib/ioa-stream'
-import { latestCommanderRound, roundAnswers } from '@/lib/commander-round'
+import { latestCommanderRound, latestRoundWake, roundAnswers } from '@/lib/commander-round'
 import { commanderConversation } from '@/lib/commander-conversation'
 import { CommanderThreadEntry } from './CommanderThreadEntry'
 import { SharedScene } from './SharedScene'
@@ -157,7 +157,7 @@ export function ConsoleView({
   const ioaParticipants = ioaData?.participants
   const conversationThread = useMemo(() => commanderConversation(ioaMessages, ioaParticipants), [ioaMessages, ioaParticipants])
   // 指挥官最近一轮：只有在回应操作员写的话时才进对话（思考中 / 过程），也只为它连事件流。
-  const roundShown = Boolean(selected.kind === 'commander' && latestRound && roundAnswers(latestRound, conversationThread))
+  const roundShown = Boolean(selected.kind === 'commander' && latestRound && roundAnswers(latestRound, conversationThread, latestRoundWake(board?.decider)))
   const activeStreamRunID =
     selected.kind === 'exec' ? selected.runID : roundShown ? (latestRound as Run).id : null
   const { events: streamEvents, status: streamStatus } = useRunEventsStream(activeStreamRunID)

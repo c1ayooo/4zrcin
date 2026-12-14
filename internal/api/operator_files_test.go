@@ -4,7 +4,6 @@ package api
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"mime/multipart"
 	"net/http"
@@ -13,9 +12,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
-
-	"github.com/c1ayooo/4zrcin/internal/decider"
 )
 
 func uploadBody(t *testing.T, field, name string, content []byte) (*bytes.Buffer, string) {
@@ -160,51 +156,5 @@ func TestOperatorFilesRefuseWhatTheyCannotRepresent(t *testing.T) {
 	req.Header.Set("Content-Type", "text/plain")
 	if rec := serveMux(t, s, req); rec.Code != http.StatusBadRequest {
 		t.Fatalf("non-multipart upload answered %d %s", rec.Code, rec.Body.String())
-	}
-}
-
-// 2026-12-14，操作员要求对话「在回复之前显示思考中」。发给指挥官的消息此前只落
-// 账、不唤醒指挥官：回复要等下一次心跳。这里锁住：发给指挥官的下发立即排一轮
-// 决策；指挥官暂停时唤醒不动作，消息照旧入账。
-func TestCommanderDirectiveWakesTheDecider(t *testing.T) {
-	s, _ := newBindingServer(t)
-	installPostRecorder(s)
-	r := decider.NewRunner(s.Store, nil, "")
-	r.ModelName, r.Debounce, r.Heartbeat = "fixture", time.Millisecond, time.Hour
-	rounds := make(chan struct{}, 4)
-	r.Commander = func(context.Context, string, bool) (decider.RoundResult, error) {
-		rounds <- struct{}{}
-		return decider.RoundResult{}, nil
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	s.Decider = r
-	r.Start(ctx)
-
-	send := func() int {
-		t.Helper()
-		rec := serveMux(t, s, httptest.NewRequest(http.MethodPost, "/api/directives", strings.NewReader(
-			`{"text":"把日志审计也纳入范围","target":"commander","persistent":false,"steer":false,"idempotency_key":"k1"}`)))
-		return rec.Code
-	}
-	if code := send(); code != http.StatusAccepted {
-		t.Fatalf("directive answered %d", code)
-	}
-	select {
-	case <-rounds:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the directive did not start a commander round")
-	}
-
-	// 暂停：消息仍然入账（202），但不排决策。
-	r.Pause()
-	code := send()
-	if code != http.StatusAccepted {
-		t.Fatalf("directive while paused answered %d", code)
-	}
-	select {
-	case <-rounds:
-		t.Fatal("a paused commander was woken")
-	case <-time.After(300 * time.Millisecond):
 	}
 }
