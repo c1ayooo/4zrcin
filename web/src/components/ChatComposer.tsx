@@ -42,6 +42,9 @@ type ComposerProps = {
   autoFocus?: boolean
   /** Chat-page density: choices on one row without the explanatory paragraph. */
   compact?: boolean
+  /** Lock the recipient to the commander and keep a draft of its own: the 会话
+   *  page's commander conversation is with the commander alone. */
+  fixedTarget?: 'commander'
 }
 
 export function ChatComposer(props: ComposerProps) {
@@ -50,15 +53,19 @@ export function ChatComposer(props: ComposerProps) {
   return <Composer {...props} />
 }
 
-function Composer({ onSent, paused, runningExecutors, autoFocus = false, compact = false }: ComposerProps) {
-  const [target, setTarget] = useSessionState<DirectiveTarget>('composer.target', 'commander')
-  const [intentID, setIntentID] = useSessionState('composer.intentID', '')
-  const [text, setText] = useSessionState('composer.text', '')
+function Composer({ onSent, paused, runningExecutors, autoFocus = false, compact = false, fixedTarget }: ComposerProps) {
+  // The fixed-recipient form keeps a draft of its own: a half-written message to
+  // the commander on the 会话 page is not the Overview's draft.
+  const stateKey = (name: string) => (fixedTarget ? `composer.${fixedTarget}.${name}` : `composer.${name}`)
+  const [target, setTarget] = useSessionState<DirectiveTarget>(stateKey('target'), 'commander')
+  const [intentID, setIntentID] = useSessionState(stateKey('intentID'), '')
+  const [text, setText] = useSessionState(stateKey('text'), '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [receipt, setReceipt] = useState('')
 
-  const intents = usePoll(api.intents, 8000)
+  // A composer locked on the commander never lists directions: one read, no polling.
+  const intents = usePoll(api.intents, fixedTarget ? 0 : 8000)
   // A settled direction cannot receive a message; drop stale ids as the poll moves.
   const directions = useMemo(() => oneShotDirections(intents.data ?? []), [intents.data])
   const selected = target === 'intent' ? directions.find((i) => i.id === intentID) : undefined
@@ -70,7 +77,7 @@ function Composer({ onSent, paused, runningExecutors, autoFocus = false, compact
 
   // One key per directive: a transport retry of the same content/recipient must
   // not create a second row; changing anything regenerates the key.
-  const [savedKey, setSavedKey] = useSessionState('composer.request', { fingerprint: '', key: '' })
+  const [savedKey, setSavedKey] = useSessionState(stateKey('request'), { fingerprint: '', key: '' })
   const keyRef = useRef(savedKey)
   const draftScope = `draft:${window.location.pathname}`
   const active = useRef(true)
@@ -122,12 +129,12 @@ function Composer({ onSent, paused, runningExecutors, autoFocus = false, compact
       if (!active.current) {
         // A successful response may arrive after navigating away. Only clear
         // this submission, never a newer draft written in the other view.
-        const stored = readViewMemory<{ key: string }>(draftScope, 'composer.request')
+        const stored = readViewMemory<{ key: string }>(draftScope, stateKey('request'))
         if (stored?.key === keyRef.current.key &&
-            readViewMemory<string>(draftScope, 'composer.text')?.trim() === content &&
-            (readViewMemory<string>(draftScope, 'composer.target') ?? 'commander') === target &&
-            (target !== 'intent' || readViewMemory<string>(draftScope, 'composer.intentID') === intentID)) {
-          writeViewMemory(draftScope, 'composer.text', '')
+            readViewMemory<string>(draftScope, stateKey('text'))?.trim() === content &&
+            (readViewMemory<string>(draftScope, stateKey('target')) ?? 'commander') === target &&
+            (target !== 'intent' || readViewMemory<string>(draftScope, stateKey('intentID')) === intentID)) {
+          writeViewMemory(draftScope, stateKey('text'), '')
         }
         return
       }
@@ -245,13 +252,15 @@ function Composer({ onSent, paused, runningExecutors, autoFocus = false, compact
           </Button>
         </div>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <div className="flex items-center gap-1.5">
-            <span className="text-meta text-ink-3">对象</span>
-            {targetPicker}
-          </div>
+          {!fixedTarget && (
+            <div className="flex items-center gap-1.5">
+              <span className="text-meta text-ink-3">对象</span>
+              {targetPicker}
+            </div>
+          )}
           <span className="zrcin-nums ml-auto font-mono text-meta text-ink-3">{text.trim().length}/4000</span>
         </div>
-        {directionPicker}
+        {!fixedTarget && directionPicker}
         {hintLine}
         {tail}
       </div>
@@ -260,14 +269,16 @@ function Composer({ onSent, paused, runningExecutors, autoFocus = false, compact
 
   return (
     <div className="shrink-0 space-y-2 p-3" data-directive-composer>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="text-meta text-ink-3">对象</span>
-          {targetPicker}
+      {!fixedTarget && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-meta text-ink-3">对象</span>
+            {targetPicker}
+          </div>
+          <span className="text-meta text-ink-3">给commander的会进入它下一轮；给意图的只到那个意图</span>
         </div>
-        <span className="text-meta text-ink-3">给commander的会进入它下一轮；给意图的只到那个意图</span>
-      </div>
-      {directionPicker}
+      )}
+      {!fixedTarget && directionPicker}
       <Textarea
         rows={2}
         value={text}

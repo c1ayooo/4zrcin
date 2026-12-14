@@ -730,6 +730,7 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
     ) : view === 'runs' ? (
       <ConsoleView
         key={current}
+        projectID={current}
         participantID={route.params.get('participant') ?? undefined}
         board={board}
         onBoardReload={boardState.reload}

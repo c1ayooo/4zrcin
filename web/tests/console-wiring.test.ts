@@ -26,7 +26,7 @@ test('运行页只接新过程视图：页签状态、旧视图与旧派生全�
   }
 })
 
-test('滚动装配：吸底判定交给纯函数，结束的执行会话停在顶部，回到最新只在运行中出现', async () => {
+test('滚动装配：吸底判定交给纯函数，结束的执行会话停在顶部，回到最新只在运行中与指挥官对话里出现', async () => {
   const source = await read('console/ConsoleView.tsx')
 
   // 吸底判定是纯函数（scroll-follow）：贴底带内吸底不论方向；贴底带外
@@ -64,12 +64,20 @@ test('滚动装配：吸底判定交给纯函数，结束的执行会话停在�
   // 交还浏览器），内容陆续到达也留在顶部。
   assert.match(source, /setPinned\(false\)/, '取消吸底')
   assert.match(source, /el\.scrollTop = 0/, '滚到顶部')
-  // 「回到最新」只在运行中的会话里出现：结束的会话停在顶部读结论，没有
-  // 「最新」可回。
+  // 「回到最新」只在有「最新」可回的选中态里出现：运行中的执行会话，和与
+  // 指挥官的对话（新消息到达时同样吸底跟随）。结束的会话停在顶部读结论，
+  // 没有「最新」可回。
   assert.match(
     source,
-    /\{showJump && selectedRun\?\.status === 'running' && \(/,
-    '回到最新只在运行中出现',
+    /\{showJump && \(selected\.kind === 'commander' \|\| selectedRun\?\.status === 'running'\) && \(/,
+    '回到最新只在运行中的会话与指挥官对话里出现',
+  )
+  // 对话的内容增长来自消息条数（CommanderConversation 经 onCount 报回），
+  // 不读 run 的事件流。
+  assert.match(
+    source,
+    /const flowLength = selected\.kind === 'commander' \? conversationLength : execEvents\.length/,
+    '指挥官对话按消息条数跟随',
   )
 })
 

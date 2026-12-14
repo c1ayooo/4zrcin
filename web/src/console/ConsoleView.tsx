@@ -4,12 +4,16 @@ import { api, ApiError } from '@/lib/api'
 import { useConsoleLocation, usePoll } from '@/lib/hooks'
 import { navigate } from '@/lib/navigation'
 import { useSessionState } from '@/lib/session-state'
+import { ChatComposer } from '@/components/ChatComposer'
 import { MiniMarkdown } from '@/components/MiniMarkdown'
 import { Page } from '@/components/Page'
 import { WorkspaceSidebar } from '@/components/WorkspaceSidebar'
 import { OperatorWaitCard } from '@/components/OperatorWaitCard'
+import { PHASE_LABEL, phaseOf } from '@/lib/decider'
 import { summarizeIntentFacts, type IntentFactsSummary } from '@/lib/intent-detail'
 import type { BoardResponse, Event } from '@/lib/types'
+import { CommanderConversation, ConversationStreamStatus } from './CommanderConversation'
+import { CommanderThreadEntry } from './CommanderThreadEntry'
 import { SharedScene } from './SharedScene'
 import { fmtTokens } from '@/lib/overview-insights'
 import {
@@ -37,20 +41,29 @@ import { useRunEventsStream } from './stream'
 // Left column: the shared scene plus one group per intent. Right column of an
 // exec session: the process view — the conclusion panel on top, the intent's
 // declared facts, one row per model round-trip with the full trail on expand,
-// the collapsed event stream at the bottom. The page is read-only: composing
-// happens through intents and the 通信 page, not here.
+// the collapsed event stream at the bottom.
+//
+// The commander card in the left column is the one place on this page where
+// the operator writes: it opens the operator's conversation with the commander
+// (the project's IOA projection, `CommanderConversation`) with the shared
+// composer under it, its recipient fixed to the commander. Everything else on
+// the page is read-only; intents are composed through their own dialogs.
 // ---------------------------------------------------------------------------
 
 type Selection =
   | { kind: 'shared' }
+  | { kind: 'commander' }
   | { kind: 'exec'; runID: string }
   | { kind: 'intent'; intentID: string }
 
 export function ConsoleView({
+  projectID,
   participantID,
   board,
   onBoardReload,
 }: {
+  /** The project whose messages the commander conversation marks as shown. */
+  projectID?: string
   participantID?: string
   /** 外壳统一轮询的 board；本页不再自拉 /api/board（一次轮询一个拥有者）。 */
   board?: BoardResponse
@@ -106,6 +119,11 @@ export function ConsoleView({
         else setSelected({ kind: 'intent', intentID })
         appliedDeepLink.current = deepLinkKey
       }
+    } else if (participant === 'commander') {
+      // The commander is a participant too: its id is the deep link to the
+      // conversation with it (the unread alert and the graph dock use it).
+      setSelected({ kind: 'commander' })
+      appliedDeepLink.current = deepLinkKey
     } else if (participant) {
       // The IOA participant map is the only id space ?participant speaks; an
       // intent participant opens that intent's newest attempt, and anything
@@ -251,10 +269,12 @@ export function ConsoleView({
   // landing right after the operator started scrolling up would otherwise
   // yank the view back (measured: 600px up, back at the bottom within
   // 300ms).
-  // Pinned growth has two sources: the journal (execEvents) and the intent's
+  // Pinned growth has three sources: the journal (execEvents), the intent's
   // fact rows (factsSummary — the facts list sits above the step list and
-  // grows when the executor registers new facts).
-  const flowLength = execEvents.length
+  // grows when the executor registers new facts) and the commander
+  // conversation, which reports how many messages are on screen.
+  const [conversationLength, setConversationLength] = useState(0)
+  const flowLength = selected.kind === 'commander' ? conversationLength : execEvents.length
   const finishedExec = selected.kind === 'exec' && selectedRun !== undefined && selectedRun.status !== 'running'
   useLayoutEffect(() => {
     const el = scrollRef.current
@@ -352,6 +372,12 @@ export function ConsoleView({
           </div>
           <div className="mt-0.5 text-meta text-ink-3">前沿 · 活跃流 · 热事实</div>
         </button>
+        <CommanderThreadEntry
+          projectID={projectID}
+          board={board}
+          selected={selected.kind === 'commander'}
+          onOpen={() => selectSession({ kind: 'commander' })}
+        />
         {GROUP_ORDER.map((key) => {
           const list: IntentGroup[] = grouped[key]
           if (!list.length) return null
@@ -529,7 +555,9 @@ export function ConsoleView({
       ? board
         ? `待领活 ${board.frontier?.length ?? 0} · 在跑 ${board.runs.running} · 热事实 ${board.hot_facts?.length ?? 0}`
         : '账本视角'
-      : selected.kind === 'exec' && selectedRun
+      : selected.kind === 'commander'
+        ? board?.decider?.model ?? ''
+        : selected.kind === 'exec' && selectedRun
         ? `${selectedRun.id} · ${selectedRun.model || selectedRun.provider || selectedRun.node} · ${fmtTokens(selectedRun.tokens ?? 0)} tok · 上下文 ${runContextPct(selectedRun)}% · ${selectedRun.declared_facts ?? 0} 事实`
         : selected.kind === 'intent' && sessionlessIntent
           ? GROUP_LABEL[groupOfIntent(sessionlessIntent)]
@@ -551,7 +579,9 @@ export function ConsoleView({
               <h1 className="min-w-0 truncate text-h4 font-semibold text-ink-1">
                 {selected.kind === 'shared'
                   ? '共享现场'
-                  : selected.kind === 'exec'
+                  : selected.kind === 'commander'
+                    ? '指挥官'
+                    : selected.kind === 'exec'
                     ? selectedIntent?.title ?? selectedRun?.id ?? '执行会话'
                     : sessionlessIntent?.title ?? '意图'}
               </h1>
@@ -564,6 +594,11 @@ export function ConsoleView({
                   {selectedRun.status === 'running' ? '运行中' : selectedRun.status ?? ''}
                 </span>
               )}
+              {selected.kind === 'commander' && board && (
+                <span className="shrink-0 whitespace-nowrap rounded-full bg-surface-3 px-2.5 py-0.5 text-meta font-semibold text-ink-2">
+                  {PHASE_LABEL[phaseOf(board.decider)] ?? phaseOf(board.decider)}
+                </span>
+              )}
               {/* 没有执行会话的意图：页头状态标签用所在分组的状态标签。 */}
               {selected.kind === 'intent' && sessionlessIntent && (
                 <span className="shrink-0 whitespace-nowrap rounded-full bg-surface-3 px-2.5 py-0.5 text-meta font-semibold text-ink-2">
@@ -571,6 +606,7 @@ export function ConsoleView({
                 </span>
               )}
               <span className="truncate text-meta text-ink-3">{headerMeta}</span>
+              {selected.kind === 'commander' && <ConversationStreamStatus />}
               {streamStatus === 'live' && <span className="ml-auto whitespace-nowrap text-meta text-success">● SSE 已连接</span>}
               {streamStatus === 'closed' && <span className="ml-auto whitespace-nowrap text-meta text-ink-3">● 已结束</span>}
               {streamStatus === 'error' && <span className="ml-auto whitespace-nowrap text-meta text-destructive">● 流中断</span>}
@@ -590,12 +626,30 @@ export function ConsoleView({
             )}
             {cards}
             {sessionlessCard}
+            {selected.kind === 'commander' && (
+              <CommanderConversation projectID={projectID} onCount={setConversationLength} />
+            )}
             {selected.kind === 'exec' && process && (
               <ProcessView process={process} run={selectedRun} facts={factsSummary} events={execEvents} running={selectedRun?.status === 'running'} />
             )}
           </div>
 
-          {showJump && selectedRun?.status === 'running' && (
+          {/* The commander conversation's composer: the shell's 下发 box with its
+              recipient fixed to the commander, under the thread and outside the
+              scrolling area. */}
+          {selected.kind === 'commander' && (
+            <div className="shrink-0 border-t border-hairline">
+              <ChatComposer
+                fixedTarget="commander"
+                compact
+                paused={Boolean(board?.project_paused || board?.decider?.paused)}
+                runningExecutors={board?.runs.running ?? 0}
+                onSent={() => onBoardReload?.()}
+              />
+            </div>
+          )}
+
+          {showJump && (selected.kind === 'commander' || selectedRun?.status === 'running') && (
             <button
               onClick={scrollToLatest}
               className="absolute bottom-3 right-6 z-10 rounded-full border border-[var(--border)] bg-card px-3.5 py-1 text-caption font-semibold text-ink-2 shadow-lg hover:border-primary hover:text-ink-1"

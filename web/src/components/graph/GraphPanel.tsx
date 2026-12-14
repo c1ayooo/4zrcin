@@ -31,6 +31,7 @@ import { chainView, subtree } from '@/graph/chain'
 import { fmtTime } from '@/lib/format'
 import { hasNewContent, liveReloadDelay, shouldLiveReload } from '@/lib/graph-live'
 import { graphSelectionRoot } from '@/lib/graph-pages'
+import { navigate } from '@/lib/navigation'
 import { cycleSearchIndex, searchGraph } from '@/lib/graph-search'
 import { useSessionState } from '@/lib/session-state'
 import { api, type ChangePage } from '@/lib/api'
@@ -1035,7 +1036,8 @@ export function GraphPanel({
           onClose={() => setChatDock(false)}
           onOpenConversation={() => {
             setChatDock(false)
-            onNavigate('runs')
+            // The commander participant id is the deep link to its conversation.
+            navigate(`${window.location.pathname}?view=runs&participant=commander`)
           }}
         />
       )}

@@ -1283,7 +1283,8 @@ export interface IOARecord {
  *  person, so an address outside this map must stay unlabelled. */
 export interface IOAProjectedParticipant {
   id: string
-  kind: 'commander' | 'intent'
+  /** `operator` is the person at the console: an address, not a session. */
+  kind: 'commander' | 'intent' | 'operator'
   intent_id?: string
   title: string
   session?: string
