@@ -59,6 +59,9 @@ type View struct {
 	// built on and which of them no longer stand. Blocked_on is an annotation
 	// for the decider's judgement, not a dispatch refusal.
 	Frontier []FrontierItem `json:"frontier,omitempty"`
+	// HotFacts is the supply side of the shared scene: facts ranked by
+	// attention, unconsumed first — a planning hint, never a queue.
+	HotFacts []FactHeat `json:"hot_facts,omitempty"` // 4z: 热事实供料清单（heat.go）
 	// Ports is what the ledger observed: which hosts hold a service fact on a
 	// given port. It is an aggregate, not a family judgment — two hosts on the
 	// same port are not necessarily one product, and one product may sit on
@@ -195,6 +198,12 @@ type FrontierItem struct {
 	// are what the evidence ladder keys on — not the attempt count.
 	LastStop string `json:"last_stop,omitempty"`
 	Declared int    `json:"last_declared,omitempty"`
+	// Heat orders the frontier and explains why a direction ranks where it
+	// does; it is never an admission rule. WokenBy / SharedPremise are its
+	// inputs (heat.go).
+	Heat          *Heat    `json:"heat,omitempty"`           // 4z: 方向热度
+	WokenBy       []string `json:"woken_by,omitempty"`       // 4z: 创建之后落在同一实体上的新事实
+	SharedPremise []string `json:"shared_premise,omitempty"` // 4z: 挂了同一条前提的其他开放方向
 }
 
 // PortGroup is one port and the hosts that have a service fact on it. The
@@ -572,6 +581,7 @@ func ForPrompt(v View) View {
 		out.CoverageSummary = &summary
 	}
 	out.CoverageBlindSpots = promptBlindSpots(v.CoverageBlindSpots)
+	out.HotFacts = promptHotFacts(v.HotFacts, HotFactsCap) // 4z: 供料清单回到指挥官轮次，标题按摘要层截断（heat.go）
 	out.PromptDigest = promptDigest(out)
 	return out
 }
@@ -601,6 +611,7 @@ func ForSession(v View) View {
 	v.Facts.WithRefsOnly = 0
 	v.RecentFacts = decisionFacts(v.RecentFacts)
 	v.Coverage, v.Ports = nil, nil
+	v.HotFacts = nil // 4z: 热事实是指挥官的供料；执行者自己读账本，排过序的清单会被读成任务队列
 	for i := range v.IngestPending {
 		pending := append([]model.PendingDeclaration(nil), v.IngestPending[i].Pending...)
 		for j := range pending {
@@ -840,7 +851,9 @@ func BuildFromDB(db store.DB, limit int) View {
 	// The frontier: open directions and how their mounted facts stand. Blocked_on
 	// annotates the facts that are gone or no longer stand; it is judgement
 	// input for the decider, not a dispatch refusal.
-	for i := len(db.Intents) - 1; i >= 0 && len(v.Frontier) < limit; i-- {
+	heat := heatIndexForDB(db, factsByID, runsByID, now) // 4z: 热度在读取时算（heat.go）
+	frontier := make([]FrontierItem, 0, len(db.Intents))
+	for i := len(db.Intents) - 1; i >= 0; i-- { // 4z: 全部待派发方向先各算一次，排好再截断
 		in := db.Intents[i]
 		if in.Status != model.StatusPending {
 			continue
@@ -871,8 +884,17 @@ func BuildFromDB(db store.DB, limit int) View {
 			fi.LastStop = r.StopReason
 			fi.Declared = r.DeclaredFacts
 		}
-		v.Frontier = append(v.Frontier, fi)
+		fi.Heat, fi.WokenBy, fi.SharedPremise = heat.direction(in, &fi) // 4z
+		frontier = append(frontier, fi)
 	}
+	// 4z: 边遍历边截会让顺序变成「最新在前」，被新事实唤醒的旧方向到不了列表里；
+	// 先按热度降序排（同热度保持最新在前），再截到 limit。热度只排序，不是准入。
+	sort.SliceStable(frontier, func(i, j int) bool { return frontier[i].Heat.Score > frontier[j].Heat.Score })
+	if len(frontier) > limit {
+		frontier = frontier[:limit]
+	}
+	v.Frontier = frontier
+	v.HotFacts = heat.hotFacts(HotFactsCap) // 4z
 
 	// Declared facts lead regardless of age: a heuristic row is a trace, a
 	// declared row is evidence of work (docs/06, D18).

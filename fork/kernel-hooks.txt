@@ -83,6 +83,7 @@ hook    internal/api/prompt.go  fa1cf7d6cf9f  执行者提示词的本意图历�
 hook    internal/api/commander.go  bc00e55c9348  指挥官轮次的网关故障先交给账号链
 hook    internal/api/testdata/prompt-golden/dispatch-and-commander.json  d180f408e96b  提示词只差身份改名；哈希按改名后的文本重算
 hook    internal/api/usage.go  44b69a95758b  意图用量不含辅助运行（support_runs_test.go）
+hook    internal/board/board.go  bb45e884c7d9  热度在读取时算（heat.go）：board 带热事实供料清单，待领活方向带 heat/woken_by/shared_premise，排好序再截断；执行者会话不带清单，指挥官轮次拿回
 hook    internal/buildinfo/aopproto.go  570f1e0b1604  vendored 的生成代码多六个包（scan job、Hub 状态、裁决事件库及其依赖）
 hook    internal/buildinfo/git.go  d6b0897a0d7c  harness clone 指引指向本项目的分叉
 hook    internal/buildinfo/tree_test.go  1cf81e657360  同上

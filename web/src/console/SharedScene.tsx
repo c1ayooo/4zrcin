@@ -4,7 +4,7 @@ import { frontierMarkers, type FrontierMarker } from '@/lib/format'
 import { fmtTokens } from '@/lib/overview-insights'
 
 // ---------------------------------------------------------------------------
-// 共享现场 — 账本视角，默认打开的会话页视图（docs/04 §7）。
+// 共享现场 — 账本视角，默认打开的会话页视图（docs/04 §2）。
 //
 // 三块面板照静态打样（web/prototype/console-swarm.html）：
 //   ① 意图流 · 待领活：board.frontier 按热度排序（服务端已排，这里再显式排一次）；
