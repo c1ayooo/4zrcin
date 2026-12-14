@@ -386,10 +386,19 @@ func TestStartRetestRejectsDoubleStart(t *testing.T) {
 	waitForRetests(t, st, f.ID, func(rows []model.Retest) bool {
 		return len(rows) == 1 && rows[0].Status == model.RetestReproduced
 	})
+	// 4z: the claim is released after the row concludes, and the next start
+	// needs the claim: reading it in between refused the start as busy.
+	waitRetestReleased(t, v, f.ID)
 	if err := v.StartRetest(context.Background(), f.ID, nil); err != nil {
 		t.Fatalf("a concluded row must not block a new retest: %v", err)
 	}
-	waitForRetests(t, st, f.ID, func(rows []model.Retest) bool { return len(rows) == 2 })
+	// 4z: the second retest runs on in the background. Ending the test on its
+	// in-progress row left it writing into the case tree while TempDir's
+	// cleanup ran, which failed the test with "directory not empty".
+	waitForRetests(t, st, f.ID, func(rows []model.Retest) bool {
+		return len(rows) == 2 && rows[0].Status != model.RetestInProgress && rows[1].Status != model.RetestInProgress
+	})
+	waitRetestReleased(t, v, f.ID)
 }
 
 // 重启遗留：台账里留着进行中的行而没有运行在跑，发起同样被拒并点名它——
@@ -475,6 +484,20 @@ func TestStartRetestSettlesInBackground(t *testing.T) {
 	}
 	if reviews := st.Reviews(f.ID); len(reviews) != 1 || reviews[0].Verdict != "reject" {
 		t.Fatalf("reviews = %+v", reviews)
+	}
+}
+
+// waitRetestReleased blocks until a background start has let go of the fact.
+// The claim is released by the goroutine's last deferred call, after every
+// write to the case tree, so it is what a test must wait on before it ends. 4z
+func waitRetestReleased(t *testing.T, v *Verifier, factID string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for v.Busy(factID) {
+		if time.Now().After(deadline) {
+			t.Fatalf("the background retest of %s never released the claim", factID)
+		}
+		time.Sleep(5 * time.Millisecond)
 	}
 }
 
