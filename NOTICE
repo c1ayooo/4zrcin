@@ -1,0 +1,100 @@
+Third-party notices
+===================
+
+4zrcin is distributed under AGPL-3.0 (see LICENSE).
+
+Kernel
+------
+The control plane's kernel is taken from kksty/saker
+(https://github.com/kksty/saker) at commit
+1682e195ca454441b51456edd5433f978f8e297d, AGPL-3.0, with the identity
+renamed. fork/kernel-hooks.txt at the repository root records every file that
+differs from the upstream and why; FORK.md describes the rules. The upstream
+license and notices are retained, and this repository is distributed under the
+same license.
+
+Engine
+------
+The Hub and the scan node come from c1ayooo/cyber-harness
+(https://github.com/c1ayooo/cyber-harness): the saker/fixes branch of
+kksty/cyber-harness (https://github.com/kksty/cyber-harness) at ba1ce04, itself
+a fork of chainreactors/cyber-harness
+(https://github.com/chainreactors/cyber-harness), plus the patches recorded in
+that repository's FORK.md. AGPL-3.0.
+
+Protocol code is copied from the engine and is not edited by hand: the
+generated protobuf files under internal/aop and the vendored sources under
+internal/ioa/protocol are synced copies from the engine's source tree (module
+github.com/chainreactors/cyber), under its AGPL-3.0.
+`go run ./cmd/zrcin-gate -sync-aop-protos` and `-sync-vendored-sources` bring
+them in step with the engine checkout; `-check-aop-protos` and
+`-check-vendored-sources` verify them.
+
+Companion modules
+-----------------
+4zrcin is built against, and drives, modules that are maintained and
+distributed outside this repository, all under c1ayooo and each with its own
+LICENSE and NOTICE:
+
+- 4zops (GitHub intelligence; remote connections, SSH terminal and file
+  transfer) and 4zwebshell (managed webshell)
+- 4znotify (IM notifications and report publishing), 4zassets (asset library),
+  4zreport (evidence checking and CVSS), 4zcontrol (model gateway failure
+  classification), 4zherald (version check) and 4zfence (scope rules and
+  instance red lines)
+
+Mirrored dependencies
+---------------------
+go.mod resolves the engine's dependencies through mirrors under c1ayooo so
+that a build does not read a repository outside c1ayooo/*: the chainreactors
+modules (crtm, files, fingers, gogo, ioa, libcstx, logs, neutron, parsers,
+proton, proxyclient, rem, sdk, spray, tui, utils, words, zombie, and the
+nested packages listed there), projectdiscovery/katana and wasilibs/go-re2.
+The mirrors are forks of those upstream projects; the upstream licenses and
+copyright notices apply.
+
+Component library
+-----------------
+The console's component library lives in this repository under web/packages.
+It is not a git submodule; there is nothing to initialize.
+
+Go module dependencies
+----------------------
+Dependencies retain their respective licenses and copyright notices, as
+recorded in go.mod and go.sum.
+
+Built-in skills
+---------------
+Six built-in skills under internal/skills/product-assets adapt material from
+ARTEX-Pro (https://github.com/wpsec/ARTEX-Pro, original author Autumn-27,
+AGPL-3.0), rewritten in Simplified Chinese for 4zrcin's intent/fact/clue model
+and stripped of tool-specific instructions:
+
+- api-security-testing, application-security-testing, owasp-top-10-testing,
+  web-app-penetration-testing, find-security-vulnerabilities-in-code — adapted
+  from usestrix/strix (https://github.com/usestrix/strix, Apache License 2.0).
+  The OWASP Top 10:2025 category names in owasp-top-10-testing are attributed to
+  the OWASP Top 10 Team under CC BY 3.0; the OWASP API Security Top 10:2023
+  identifiers are attributed to the OWASP API Security Project under CC BY-SA 4.0.
+- conducting-internal-network-penetration-test — adapted from
+  mukul975/Anthropic-Cybersecurity-Skills
+  (https://github.com/mukul975/Anthropic-Cybersecurity-Skills, Apache License 2.0,
+  upstream v1.0, author mahipal).
+
+They are distributed with this repository under AGPL-3.0; the upstream licenses
+and notices remain as declared by their respective sources.
+
+Ported designs
+--------------
+The graph's cold-node folding (web/src/graph/cold-nodes.ts) follows the
+hot/cold judgement of ARTEX-Pro agent/coldgraph.go without copying its code.
+Code-level ports of ARTEX-Pro material live in the companion modules 4zassets,
+4zreport and 4zcontrol; each carries a NOTICE naming the source files.
+
+Vulnerability write-up skeleton
+-------------------------------
+The ten-section skeleton of one vulnerability, as rendered by the
+vulnerability profile (web/src/components/VulnSections.tsx) and described by
+the report structure card (web/src/components/ReportStructureCard.tsx), is
+adapted from github.com/v-yun/vuln-report-skill (MIT License, Copyright (c)
+2026 Yun).

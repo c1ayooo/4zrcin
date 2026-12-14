@@ -1,0 +1,465 @@
+import { after, afterEach, before, test } from 'node:test'
+import assert from 'node:assert/strict'
+import { fileURLToPath } from 'node:url'
+import React from 'react'
+import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { createTestServer } from './helpers/vite.ts'
+
+let server: Awaited<ReturnType<typeof createTestServer>>
+let renderer: ReactTestRenderer | undefined
+let useSessionState: any, usePoll: any, Reports: any, SettingsPage: any, ConfirmProvider: any, api: any, ApiError: any
+let EvidencePreview: any, Playbooks: any
+const storage = new Map<string, string>()
+const timers = new Map<number, () => void>()
+let timerID = 0
+const oldWindow = Object.getOwnPropertyDescriptor(globalThis, 'window')
+const oldDocument = Object.getOwnPropertyDescriptor(globalThis, 'document')
+const oldFormElement = Object.getOwnPropertyDescriptor(globalThis, 'HTMLFormElement')
+
+before(async () => {
+  server = await createTestServer({
+    root: fileURLToPath(new URL('..', import.meta.url)),
+    plugins: [{
+      name: 'zrcin-test:inline-sheet',
+      enforce: 'pre',
+      transform(_, id) {
+        if (!id.endsWith('/packages/ui/src/sheet.tsx')) return
+        // The test renderer has no DOM to mount the Radix portal into.
+        return `
+          import { createElement } from 'react'
+          export const Sheet = ({open, children}) => open ? children : null
+          export const SheetTrigger = 'button'
+          export const SheetClose = 'button'
+          export const SheetContent = ({children}) => createElement('div', null, children)
+          export const SheetHeader = 'header'
+          export const SheetFooter = 'footer'
+          export const SheetTitle = 'h2'
+          export const SheetDescription = 'p'
+        `
+        },
+      },
+      {
+        name: 'zrcin-test:inline-popover',
+        enforce: 'pre',
+        transform(_, id) {
+          if (!id.endsWith('/packages/ui/src/popover.tsx')) return
+          return `
+            import { createElement } from 'react'
+            export const Popover = ({ children }) => createElement('div', null, children)
+            export const PopoverTrigger = ({ children }) => children
+            export const PopoverClose = 'button'
+            export const PopoverContent = ({ children }) => createElement('div', { 'data-testid': 'popover-content' }, children)
+          `
+        },
+      },
+    ],
+  })
+  useSessionState = (await server.ssrLoadModule('/src/lib/session-state.ts')).useSessionState
+  usePoll = (await server.ssrLoadModule('/src/lib/hooks.ts')).usePoll
+  Reports = (await server.ssrLoadModule('/src/views/Reports.tsx')).Reports
+  Playbooks = (await server.ssrLoadModule('/src/views/Playbooks.tsx')).Playbooks
+  SettingsPage = (await server.ssrLoadModule('/src/views/Settings.tsx')).SettingsPage
+  EvidencePreview = (await server.ssrLoadModule('/src/components/EvidencePreview.tsx')).EvidencePreview
+  ConfirmProvider = (await server.ssrLoadModule('@cyber/ui')).ConfirmProvider
+  const client = await server.ssrLoadModule('/src/lib/api.ts')
+  api = client.api
+  // The generation path asks for the full evidence check; these tests mock the
+  // light precheck per case, so route the full call through the same stub.
+  api.reportPrecheckEvidence = () => api.reportPrecheck()
+  // Radix Tabs 的挂载路径用到 rAF（报告预览的页签）；node 测试进程里没有，给同步垫片。
+  Object.defineProperty(globalThis, 'requestAnimationFrame', { configurable: true, value: (cb: (t: number) => void) => { cb(0); return 0 } })
+  Object.defineProperty(globalThis, 'cancelAnimationFrame', { configurable: true, value: () => {} })
+  ApiError = client.ApiError
+  const listeners = new Map<string, Set<() => void>>()
+  const applyURL = (url: string) => {
+    const next = new URL(url, 'http://console.test')
+    window.location.pathname = next.pathname
+    window.location.search = next.search
+    window.location.hash = next.hash
+  }
+  Object.defineProperty(globalThis, 'window', {configurable: true, value: {
+    location: {pathname: '/p/alpha/', search: '', hash: '', origin: 'http://console.test'},
+    history: {pushState(_state: unknown, _title: string, url: string) { applyURL(url) }, replaceState(_state: unknown, _title: string, url: string) { applyURL(url) }},
+    sessionStorage: {getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value)},
+    setInterval: (fn: () => void) => { timers.set(++timerID, fn); return timerID },
+    clearInterval: (id: number) => timers.delete(id),
+    setTimeout, clearTimeout,
+    addEventListener(type: string, fn: () => void) {
+      const set = listeners.get(type) ?? new Set<() => void>()
+      set.add(fn)
+      listeners.set(type, set)
+    },
+    removeEventListener(type: string, fn: () => void) { listeners.get(type)?.delete(fn) },
+    dispatchEvent(event: {type: string}) { for (const fn of listeners.get(event.type) ?? []) fn(); return true },
+  }})
+  Object.defineProperty(globalThis, 'document', {configurable: true, value: {
+    visibilityState: 'visible', addEventListener() {}, removeEventListener() {},
+  }})
+  Object.defineProperty(globalThis, 'HTMLFormElement', {configurable: true, value: class {}})
+})
+afterEach(async () => {
+  await act(async () => { renderer?.unmount(); renderer = undefined })
+  storage.clear()
+  timers.clear()
+  window.location.pathname = '/p/alpha/'
+  window.location.search = ''
+  window.location.hash = ''
+})
+after(async () => {
+  if (oldWindow) Object.defineProperty(globalThis, 'window', oldWindow)
+  else Reflect.deleteProperty(globalThis, 'window')
+  if (oldDocument) Object.defineProperty(globalThis, 'document', oldDocument)
+  else Reflect.deleteProperty(globalThis, 'document')
+  if (oldFormElement) Object.defineProperty(globalThis, 'HTMLFormElement', oldFormElement)
+  else Reflect.deleteProperty(globalThis, 'HTMLFormElement')
+  await server.close()
+})
+
+test('draft edits survive immediate navigation, stay project-scoped and clear on successful submission', async () => {
+  let state: any
+  function Draft() { state = useSessionState('message', ''); return null }
+  await act(async () => { renderer = create(React.createElement(Draft)) })
+  await act(async () => { state[1]('unfinished'); renderer!.unmount() })
+  window.location.pathname = '/p/beta/'
+  await act(async () => { renderer = create(React.createElement(Draft)) })
+  assert.equal(state[0], '')
+  await act(async () => { renderer!.unmount() })
+  window.location.pathname = '/p/alpha/'
+  window.location.search = ''
+  window.location.hash = ''
+  await act(async () => { renderer = create(React.createElement(Draft)) })
+  assert.equal(state[0], 'unfinished')
+  await act(async () => { state[1](''); renderer!.unmount() })
+  await act(async () => { renderer = create(React.createElement(Draft)) })
+  assert.equal(state[0], '')
+})
+
+test('damaged persisted filters fall back to defaults instead of breaking the graph', async () => {
+  storage.set('zrcin.viewMemory.v1', JSON.stringify({'draft:/p/alpha/': {filters: null}}))
+  let value: any
+  function Filters() { [value] = useSessionState('filters', {hiddenKinds: [], hideDone: false}); return null }
+  await act(async () => { renderer = create(React.createElement(Filters)) })
+  assert.deepEqual(value, {hiddenKinds: [], hideDone: false})
+})
+
+test('failed refresh preserves data and its timestamp, then a retry clears the error', async () => {
+  let fail = false, state: any
+  const load = async () => { if (fail) throw new Error('offline'); return ['run-1'] }
+  function Monitor() { state = usePoll(load, 4000); return null }
+  await act(async () => { renderer = create(React.createElement(Monitor)) })
+  const timestamp = state.updatedAt
+  fail = true
+  await act(async () => { state.reload() })
+  assert.deepEqual(state.data, ['run-1'])
+  assert.equal(state.updatedAt, timestamp)
+  assert.equal(state.error, 'offline')
+  fail = false
+  await act(async () => { state.reload() })
+  assert.equal(state.error, undefined)
+})
+
+test('report polling continues past the first refresh and finds a completed report despite server clock skew', async () => {
+  let rows: any[] = [], runs: any[] = [], running = false, posts = 0
+  api.reports = async () => rows
+  api.runs = async () => runs
+  api.reportPrecheck = async () => ({running})
+  api.createReport = async () => { posts++; return {queued: true, run_id: 'new-run'} }
+  await act(async () => { renderer = create(React.createElement(Reports)) })
+  const generate = () => renderer!.root.findAllByType('button').find(node => ['生成报告', '重新生成报告', '从当前证据生成首份报告'].some(label => node.children.includes(label)))!
+  await act(async () => { await generate().props.onClick() })
+  assert.equal(posts, 1)
+  assert.ok(JSON.stringify(renderer!.toJSON()).includes('已排队'))
+  for (let i = 0; i < 3; i++) await act(async () => { for (const tick of timers.values()) tick() })
+  assert.ok(JSON.stringify(renderer!.toJSON()).includes('已排队'))
+  running = true
+  runs = [{id: 'new-run', purpose: 'report', status: 'running', started_at: '2020-01-01T00:00:00Z'}]
+  await act(async () => { for (const tick of timers.values()) tick() })
+  assert.ok(JSON.stringify(renderer!.toJSON()).includes('生成中'))
+  running = false
+  runs = [{...runs[0], status: 'done'}]
+  rows = [{id: 'new-report', run_id: 'new-run', status: 'ready', findings: 2, created_at: '2020-01-01T00:00:00Z'}]
+  await act(async () => { for (const tick of timers.values()) tick() })
+  assert.ok(JSON.stringify(renderer!.toJSON()).includes('new-report'))
+  assert.equal(generate().props.disabled, false)
+})
+
+test('report preview drops the old body when a report changes status or the operator opens another', async () => {
+  let rows = [
+    { id: 'report-a', status: 'ready', findings: 0, created_at: '2026-11-20T10:00:00Z' },
+    { id: 'report-b', status: 'ready', findings: 0, created_at: '2026-11-21T10:00:00Z' },
+  ]
+  let rejectBody!: (reason: unknown) => void
+  const delayedBody = new Promise<never[]>((_, reject) => { rejectBody = reject })
+  api.reports = async () => rows
+  api.runs = async () => []
+  api.reportPrecheck = async () => ({running: false})
+  api.reportFindings = async (id: string) => {
+    if (id === 'report-b') return [{ fact: 'f-b', title: '结论 B', description: 'Body of report B', reproduction: '', evidence: [] }]
+    return rows[0].status === 'ready' ? [{ fact: 'f-a', title: '结论 A', description: 'Body of report A', reproduction: '', evidence: [] }] : delayedBody
+  }
+  const text = () => JSON.stringify(renderer!.toJSON())
+  // 行的打开入口是标题按钮（编号降为小字）；没有 title 字段的报告按日期拼显示标题。
+  const open = (date: string) => renderer!.root.findAllByType('button')
+    .find(node => node.children.includes(`渗透测试报告（${date}）`))!.props.onClick()
+  await act(async () => { renderer = create(React.createElement(Reports)) })
+  await act(async () => { for (const tick of timers.values()) tick() })
+  await act(async () => { open('2026-11-20') })
+  await act(async () => {})
+  assert.ok(text().includes('Body of report A'))
+
+  rows = [{...rows[0], status: 'stale'}, rows[1]]
+  await act(async () => { for (const tick of timers.values()) tick() })
+  assert.ok(!text().includes('Body of report A'), 'stale preview still shows the previous body')
+  await act(async () => { rejectBody(new ApiError(409, '报告已过期')) })
+  assert.ok(text().includes('报告已过期'))
+
+  await act(async () => { open('2026-11-21') })
+  await act(async () => {})
+  assert.ok(text().includes('Body of report B'))
+  assert.ok(!/Body of report A|报告已过期/.test(text()))
+})
+
+test('evidence preview reloads when the same ledger ID points to a different project file', async (t) => {
+  const paths: string[] = []
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    paths.push(url)
+    return new Response(url === '/p/alpha/api/evidence/e_1' ? 'Alpha body' : 'Beta body')
+  })
+  const preview = (id: string) => {
+    const contentURL = `/p/${id}/api/evidence/e_1`
+    const file = {key: 'e_1', name: 'example.txt', uri: 'example.txt', contentURL, downloadURL: contentURL + '?download=1'}
+    return React.createElement(EvidencePreview, {file, onOpenChange() {}})
+  }
+  await act(async () => { renderer = create(preview('alpha')) })
+  assert.equal(renderer!.root.findByType('pre').children.join(''), 'Alpha body')
+  await act(async () => { renderer!.update(preview('beta')) })
+  assert.equal(renderer!.root.findByType('pre').children.join(''), 'Beta body')
+  assert.deepEqual(paths, ['/p/alpha/api/evidence/e_1', '/p/beta/api/evidence/e_1'])
+})
+
+test('expired login during evidence preview keeps the selected view and record', async (t) => {
+  const redirects: string[] = []
+  const location = window.location
+  const original = {...location}
+  const next = '/p/alpha/?view=evidence&record=e_1#details'
+  Object.assign(location, {search: '?view=evidence&record=e_1', hash: '#details', assign: (url: string) => redirects.push(url)})
+  t.after(() => {
+    Object.assign(location, original)
+    Reflect.deleteProperty(location, 'assign')
+  })
+  t.mock.method(globalThis, 'fetch', async () => new Response(null, {status: 401}))
+  const file = {key: 'e_1', name: 'example.txt', uri: 'example.txt', contentURL: '/e_1', downloadURL: '/e_1?download=1'}
+  await act(async () => {
+    renderer = create(React.createElement(EvidencePreview, {file, onOpenChange() {}}))
+  })
+  assert.equal(redirects.length, 1)
+  const redirect = new URL(redirects[0], 'http://localhost')
+  assert.equal(redirect.pathname, '/login')
+  assert.equal(redirect.searchParams.get('next'), next)
+})
+
+test('a model record save probes the candidate first and saves through the route API', async () => {
+ let checks=0, routes:any[]=[]
+ const probes:any[]=[]
+ const saved:any={base_url:'http://gateway.test/v1',model:'route',provider:'openai',api_key_set:true,configured:true}
+ api.settings=async()=>saved
+ api.llmRoute=async()=>({connections:[],keys:[],run:{},managed:false,current:{configured:false}})
+ api.projectIndex=async()=>({projects:[]})
+ api.runtimeSettings=async()=>({auxiliary_concurrency:1,max_auxiliary_concurrency:8})
+ api.checkModel=async(body:any)=>{checks++;probes.push(body);return {available:checks>1}}
+ api.saveLlmRoute=async(body:any)=>{routes.push(body);return {saved:true,managed:true}}
+ await act(async()=>{renderer=create(React.createElement(ConfirmProvider,null,React.createElement(SettingsPage)))})
+ assert.equal(checks,0,'mounting the page never probes on its own')
+ await act(async()=>{renderer!.root.findByProps({'aria-label':'模型名称'}).props.onChange({target:{value:'new-route'}})})
+ const button=(label:string)=>renderer!.root.findAllByType('button').find(node=>node.children.includes(label))!
+ // 第一次探测失败：错误上屏，路由 API 一次都不碰。
+ await act(async()=>{await button('校验并保存').props.onClick()})
+ assert.equal(checks,1)
+ assert.equal(routes.length,0,'a failed probe must not save')
+ // 第二次探测通过：写体落进路由文档，第一条记录继承生效 Key（不带 api_key）。
+ await act(async()=>{await button('校验并保存').props.onClick()})
+ assert.equal(checks,2)
+ assert.equal(routes.length,1)
+ assert.equal(routes[0].connections[0].model,'new-route')
+ assert.equal(routes[0].connections[0].base_url,'http://gateway.test/v1')
+ assert.equal('api_key' in routes[0].keys[0],false)
+ // 探测体带走草稿模型与地址（api_key 留空 = 服务端用生效 Key 兜底）。
+ assert.equal(probes[1].model,'new-route')
+ assert.equal(probes[1].base_url,'http://gateway.test/v1')
+ assert.equal('api_key' in probes[1],false)
+})
+
+test('a failed precheck read stops generation and says 预检不可用 instead of generating', async () => {
+  let posts = 0
+  api.reports = async () => []
+  api.runs = async () => []
+  api.reportPrecheck = async () => { throw new Error('预检请求超时') }
+  api.createReport = async () => { posts++; return {queued: true, run_id: 'new-run'} }
+  await act(async () => { renderer = create(React.createElement(Reports)) })
+  const generate = () => renderer!.root.findAllByType('button').find(node => ['生成报告', '重新生成报告', '从当前证据生成首份报告'].some(label => node.children.includes(label)))!
+  await act(async () => { await generate().props.onClick() })
+  const text = JSON.stringify(renderer!.toJSON())
+  assert.equal(posts, 0, 'a failed precheck must not silently fall back to generating')
+  assert.ok(text.includes('预检不可用'))
+  assert.ok(text.includes('预检请求超时'))
+  // 仍要生成 is the operator's explicit way through the missing check.
+  const proceed = renderer!.root.findAllByType('button').find(node => node.children.includes('仍要生成'))!
+  assert.ok(proceed, 'the unavailable branch must offer an explicit proceed')
+  await act(async () => { await proceed.props.onClick() })
+  assert.equal(posts, 1)
+})
+
+test('the precheck names the facts no report cites and the reports it could not count', async () => {
+  api.reports = async () => []
+  api.runs = async () => []
+  api.reportPrecheck = async () => ({
+    reportable: 3, running: false,
+    unreported: {
+      total: 2, limit: 20,
+      items: [
+        {fact: 'f_never', title: '示例：从未进过报告的结论'},
+        {fact: 'f_also', title: '示例：另一条'},
+      ],
+      note: '只按 ready 报告算差',
+      unreadable: ['rep_bad'],
+      uncounted: ['rep_failed'],
+    },
+  })
+  api.createReport = async () => ({queued: true, run_id: 'new-run'})
+  await act(async () => { renderer = create(React.createElement(Reports)) })
+  const text = JSON.stringify(renderer!.toJSON())
+  assert.ok(text.includes('未进过报告的事实'))
+  const link = renderer!.root.findAllByType('a').find(node => String(node.props.href).includes('fact=f_never'))
+  assert.ok(link, 'an unreported fact row must carry its record address')
+  assert.equal(link!.props.href, '?view=graph&fact=f_never')
+  // A report that could not be read is named, not counted as zero.
+  assert.ok(text.includes('rep_bad'))
+  assert.ok(text.includes('rep_failed'))
+})
+
+test('a linked report opens from ?report=, so Back from a fact lands on that report', async () => {
+  api.reports = async () => [{id: 'rep_live', status: 'ready', findings: 1, created_at: '2026-11-20T10:00:00Z'}]
+  api.runs = async () => []
+  api.reportPrecheck = async () => ({running: false, reportable: 1})
+  api.reportFindings = async () => [{
+    fact: 'f_a', fact_claim_version: 2, title: '示例结论',
+    description: '示例描述', reproduction: '示例复现', evidence: [],
+    review: { verdict: 'pass', claim_version: 2, at: '2026-11-20T02:00:00Z', verifier_run: 'vr_1' },
+  }]
+  const before = window.location.search
+  window.location.search = '?view=reports&report=rep_live'
+  try {
+    await act(async () => { renderer = create(React.createElement(Reports)) })
+    await act(async () => { for (const tick of timers.values()) tick() })
+    await act(async () => {})
+    const text = JSON.stringify(renderer!.toJSON())
+    assert.ok(text.includes('示例描述'), 'the linked report must open its preview (the rebuilt document)')
+    const row = renderer!.root.findAllByType('button')
+      .find(node => node.children.includes('渗透测试报告（2026-11-20）'))!
+    assert.equal(row.props['aria-expanded'], true, 'the list row must show which report is open')
+  } finally {
+    window.location.search = before
+  }
+})
+
+test('the preview renders only the narrowed finding shape as a document (old四项体例)', async () => {
+  api.reports = async () => [{id: 'rep_shape', status: 'ready', findings: 1, created_at: '2026-11-20T10:00:00Z'}]
+  api.runs = async () => []
+  api.reportPrecheck = async () => ({running: false, reportable: 1, cited: 1})
+  api.reportFindings = async () => [{
+    fact: 'f_shape',
+    fact_claim_version: 3,
+    title: '示例结论',
+    description: '描述正文：管理端口暴露。',
+    reproduction: 'curl http://10.0.0.5:9000/actuator/env',
+    evidence: ['evidence/e_1-actuator.txt'],
+    review: {
+      verdict: 'pass', notes: '在测试实例复现成功', claim_version: 3,
+      at: '2026-11-20T02:00:00Z', by: 'operator', verifier_run: 'vr_1',
+    },
+  }]
+  await act(async () => { renderer = create(React.createElement(Reports)) })
+  await act(async () => { for (const tick of timers.values()) tick() })
+
+  const open = renderer!.root.findAllByType('button')
+    .find(node => node.children.includes('渗透测试报告（2026-11-20）'))!
+  await act(async () => { open.props.onClick() })
+  await act(async () => {})
+  const text = JSON.stringify(renderer!.toJSON())
+  // A 4.1b finding row is exactly: description, reproduction, evidence files and
+  // the review record of that assertion (word + time + claim version + run).
+  assert.ok(text.includes('描述正文：管理端口暴露。'))
+  assert.ok(text.includes('curl http://10.0.0.5:9000/actuator/env'))
+  assert.ok(text.includes('e_1-actuator.txt'))
+  assert.ok(text.includes('pass（通过）'))
+  assert.ok(text.includes('断言 v3'))
+  assert.ok(text.includes('vr_1'))
+  assert.ok(text.includes('在测试实例复现成功'))
+  // No report-side grade, no confirmed/candidate state, no fixed-section tally.
+  assert.ok(!text.includes('分级'))
+  assert.ok(!text.includes('confirmed'))
+  assert.ok(!text.includes('candidate'))
+  // 证据是预览入口（点开抽屉里的 EvidencePreview），按钮上可见文件名。
+  const evidenceButton = renderer!.root.findAllByType('button')
+    .find(node => node.props.title === '预览证据' && renderedNodeText(node).includes('e_1-actuator.txt'))
+  assert.ok(evidenceButton, 'the finding carries an evidence preview entry')
+})
+
+function renderedNodeText(node: any): string {
+  if (typeof node === 'string') return node
+  return ((node?.children ?? []) as any[]).map(renderedNodeText).join('')
+}
+
+test('a report id that is not in the list says so instead of opening the first report', async () => {
+  const fetched: string[] = []
+  api.reports = async () => [{id: 'rep_first', status: 'ready', findings: 1, created_at: '2026-11-20T10:00:00Z'}]
+  api.runs = async () => []
+  api.reportPrecheck = async () => ({running: false, reportable: 1})
+  api.reportFindings = async (id: string) => { fetched.push(id); return [] }
+  const before = window.location.search
+  window.location.search = '?view=reports&report=rep_gone'
+  try {
+    await act(async () => { renderer = create(React.createElement(Reports)) })
+    await act(async () => { for (const tick of timers.values()) tick() })
+    const text = JSON.stringify(renderer!.toJSON())
+    renderer!.root.findByProps({'data-testid': 'report-not-found'})
+    assert.ok(text.includes('没有找到这份报告'))
+    assert.ok(text.includes('rep_gone'))
+    // A stale link must not swap in the first row or fetch another report's body.
+    assert.deepEqual(fetched, [])
+    assert.ok(!text.includes('FIRST BODY'))
+    const row = renderer!.root.findAllByType('button')
+      .find(node => node.children.includes('渗透测试报告（2026-11-20）'))!
+    assert.equal(row.props['aria-expanded'], false)
+  } finally {
+    window.location.search = before
+  }
+})
+
+// Candidates from an executor can already have an execution record. The detail
+// must explain the source requirements without attributing them to the commander.
+test('battlefield knowledge explains each candidate by its recorded origin', async () => {
+  const candidate = {
+    status: 'candidate', when: '示例条件', outcome: 'success', tags: [],
+    created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z',
+  }
+  api.playbooksPage = async () => ({
+    playbooks: [
+      { ...candidate, id: 'pb_a', title: 'executor样例', origin: 'executor', from_fact_ids: ['f_a'] },
+      { ...candidate, id: 'pb_b', title: 'commander样例', origin: 'commander' },
+    ],
+    counts: { candidate: 2 }, total: 2,
+  })
+  await act(async () => {
+    renderer = create(React.createElement(ConfirmProvider, null, React.createElement(Playbooks)))
+  })
+  const body = () => JSON.stringify(renderer!.toJSON())
+  assert.match(body(), /executor已声明这条知识/)
+  assert.match(body(), /缺少原始证据登记/)
+  const commander = renderer!.root.findAllByType('button').find(node =>
+    node.findAllByType('span').some(span => span.children.includes('commander样例')))
+  assert.ok(commander)
+  await act(async () => { commander.props.onClick() })
+  assert.match(body(), /commander提名，目前显示为候选/)
+  assert.doesNotMatch(body(), /executor已声明这条知识/)
+})

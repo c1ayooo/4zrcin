@@ -1,0 +1,564 @@
+{
+  "items": [
+    {
+      "name": ".png",
+      "lines": 0
+    },
+    {
+      "name": ".jpg",
+      "lines": 0
+    },
+    {
+      "name": ".jpeg",
+      "lines": 0
+    },
+    {
+      "name": ".gif",
+      "lines": 0
+    },
+    {
+      "name": ".gifv",
+      "lines": 0
+    },
+    {
+      "name": ".bmp",
+      "lines": 0
+    },
+    {
+      "name": ".ico",
+      "lines": 0
+    },
+    {
+      "name": ".tif",
+      "lines": 0
+    },
+    {
+      "name": ".tiff",
+      "lines": 0
+    },
+    {
+      "name": ".psd",
+      "lines": 0
+    },
+    {
+      "name": ".xcf",
+      "lines": 0
+    },
+    {
+      "name": ".svg",
+      "lines": 0
+    },
+    {
+      "name": ".webp",
+      "lines": 0
+    },
+    {
+      "name": ".mp4",
+      "lines": 0
+    },
+    {
+      "name": ".avi",
+      "lines": 0
+    },
+    {
+      "name": ".mkv",
+      "lines": 0
+    },
+    {
+      "name": ".mov",
+      "lines": 0
+    },
+    {
+      "name": ".flv",
+      "lines": 0
+    },
+    {
+      "name": ".wmv",
+      "lines": 0
+    },
+    {
+      "name": ".webm",
+      "lines": 0
+    },
+    {
+      "name": ".mpeg",
+      "lines": 0
+    },
+    {
+      "name": ".mpg",
+      "lines": 0
+    },
+    {
+      "name": ".3gp",
+      "lines": 0
+    },
+    {
+      "name": ".3g2",
+      "lines": 0
+    },
+    {
+      "name": ".h264",
+      "lines": 0
+    },
+    {
+      "name": ".m4v",
+      "lines": 0
+    },
+    {
+      "name": ".ogv",
+      "lines": 0
+    },
+    {
+      "name": ".ogm",
+      "lines": 0
+    },
+    {
+      "name": ".vob",
+      "lines": 0
+    },
+    {
+      "name": ".swf",
+      "lines": 0
+    },
+    {
+      "name": ".mp3",
+      "lines": 0
+    },
+    {
+      "name": ".wav",
+      "lines": 0
+    },
+    {
+      "name": ".ogg",
+      "lines": 0
+    },
+    {
+      "name": ".m4a",
+      "lines": 0
+    },
+    {
+      "name": ".rm",
+      "lines": 0
+    },
+    {
+      "name": ".ttf",
+      "lines": 0
+    },
+    {
+      "name": ".otf",
+      "lines": 0
+    },
+    {
+      "name": ".woff",
+      "lines": 0
+    },
+    {
+      "name": ".woff2",
+      "lines": 0
+    },
+    {
+      "name": ".eot",
+      "lines": 0
+    },
+    {
+      "name": ".exe",
+      "lines": 0
+    },
+    {
+      "name": ".dll",
+      "lines": 0
+    },
+    {
+      "name": ".so",
+      "lines": 0
+    },
+    {
+      "name": ".dylib",
+      "lines": 0
+    },
+    {
+      "name": ".sys",
+      "lines": 0
+    },
+    {
+      "name": ".drv",
+      "lines": 0
+    },
+    {
+      "name": ".msi",
+      "lines": 0
+    },
+    {
+      "name": ".deb",
+      "lines": 0
+    },
+    {
+      "name": ".rpm",
+      "lines": 0
+    },
+    {
+      "name": ".pkg",
+      "lines": 0
+    },
+    {
+      "name": ".class",
+      "lines": 0
+    },
+    {
+      "name": ".pyc",
+      "lines": 0
+    },
+    {
+      "name": ".o",
+      "lines": 0
+    },
+    {
+      "name": ".a",
+      "lines": 0
+    },
+    {
+      "name": ".zip",
+      "lines": 0
+    },
+    {
+      "name": ".tar",
+      "lines": 0
+    },
+    {
+      "name": ".gz",
+      "lines": 0
+    },
+    {
+      "name": ".7z",
+      "lines": 0
+    },
+    {
+      "name": ".rar",
+      "lines": 0
+    },
+    {
+      "name": ".apk",
+      "lines": 0
+    },
+    {
+      "name": ".jar",
+      "lines": 0
+    },
+    {
+      "name": ".iso",
+      "lines": 0
+    },
+    {
+      "name": ".pdf",
+      "lines": 0
+    },
+    {
+      "name": ".doc",
+      "lines": 0
+    },
+    {
+      "name": ".ppt",
+      "lines": 0
+    },
+    {
+      "name": ".xls",
+      "lines": 0
+    },
+    {
+      "name": ".xlsx",
+      "lines": 0
+    },
+    {
+      "name": ".lock",
+      "lines": 0
+    },
+    {
+      "name": ".map",
+      "lines": 0
+    },
+    {
+      "name": ".axd",
+      "lines": 0
+    },
+    {
+      "name": "node_modules",
+      "lines": 0
+    },
+    {
+      "name": "bower_components",
+      "lines": 0
+    },
+    {
+      "name": "vendor",
+      "lines": 0
+    },
+    {
+      "name": "site-packages",
+      "lines": 0
+    },
+    {
+      "name": ".npm",
+      "lines": 0
+    },
+    {
+      "name": ".yarn",
+      "lines": 0
+    },
+    {
+      "name": ".pnpm-store",
+      "lines": 0
+    },
+    {
+      "name": "__pycache__",
+      "lines": 0
+    },
+    {
+      "name": ".tox",
+      "lines": 0
+    },
+    {
+      "name": ".eggs",
+      "lines": 0
+    },
+    {
+      "name": ".mypy_cache",
+      "lines": 0
+    },
+    {
+      "name": ".pytest_cache",
+      "lines": 0
+    },
+    {
+      "name": ".venv",
+      "lines": 0
+    },
+    {
+      "name": "venv",
+      "lines": 0
+    },
+    {
+      "name": ".uv",
+      "lines": 0
+    },
+    {
+      "name": ".goenv",
+      "lines": 0
+    },
+    {
+      "name": ".cargo",
+      "lines": 0
+    },
+    {
+      "name": ".rustup",
+      "lines": 0
+    },
+    {
+      "name": "target",
+      "lines": 0
+    },
+    {
+      "name": ".rbenv",
+      "lines": 0
+    },
+    {
+      "name": ".gem",
+      "lines": 0
+    },
+    {
+      "name": ".bundle",
+      "lines": 0
+    },
+    {
+      "name": ".nvm",
+      "lines": 0
+    },
+    {
+      "name": ".gradle",
+      "lines": 0
+    },
+    {
+      "name": ".m2",
+      "lines": 0
+    },
+    {
+      "name": ".ivy2",
+      "lines": 0
+    },
+    {
+      "name": ".sdkman",
+      "lines": 0
+    },
+    {
+      "name": ".nuget",
+      "lines": 0
+    },
+    {
+      "name": ".composer",
+      "lines": 0
+    },
+    {
+      "name": ".hex",
+      "lines": 0
+    },
+    {
+      "name": ".mix",
+      "lines": 0
+    },
+    {
+      "name": ".stack",
+      "lines": 0
+    },
+    {
+      "name": ".cabal",
+      "lines": 0
+    },
+    {
+      "name": ".opam",
+      "lines": 0
+    },
+    {
+      "name": ".julia",
+      "lines": 0
+    },
+    {
+      "name": ".pub-cache",
+      "lines": 0
+    },
+    {
+      "name": ".dartServer",
+      "lines": 0
+    },
+    {
+      "name": ".rye",
+      "lines": 0
+    },
+    {
+      "name": ".pdm-build",
+      "lines": 0
+    },
+    {
+      "name": ".cpan",
+      "lines": 0
+    },
+    {
+      "name": ".swiftpm",
+      "lines": 0
+    },
+    {
+      "name": "Pods",
+      "lines": 0
+    },
+    {
+      "name": ".build",
+      "lines": 0
+    },
+    {
+      "name": ".sbt",
+      "lines": 0
+    },
+    {
+      "name": ".bloop",
+      "lines": 0
+    },
+    {
+      "name": ".metals",
+      "lines": 0
+    },
+    {
+      "name": ".conan",
+      "lines": 0
+    },
+    {
+      "name": "vcpkg_installed",
+      "lines": 0
+    },
+    {
+      "name": ".zig-cache",
+      "lines": 0
+    },
+    {
+      "name": ".deno",
+      "lines": 0
+    },
+    {
+      "name": ".bun",
+      "lines": 0
+    },
+    {
+      "name": ".conda",
+      "lines": 0
+    },
+    {
+      "name": ".mamba",
+      "lines": 0
+    },
+    {
+      "name": ".pixi",
+      "lines": 0
+    },
+    {
+      "name": ".android",
+      "lines": 0
+    },
+    {
+      "name": ".luarocks",
+      "lines": 0
+    },
+    {
+      "name": ".nx",
+      "lines": 0
+    },
+    {
+      "name": ".turbo",
+      "lines": 0
+    },
+    {
+      "name": ".parcel-cache",
+      "lines": 0
+    },
+    {
+      "name": ".next",
+      "lines": 0
+    },
+    {
+      "name": ".cache",
+      "lines": 0
+    },
+    {
+      "name": ".svn",
+      "lines": 0
+    },
+    {
+      "name": ".hg",
+      "lines": 0
+    },
+    {
+      "name": ".idea",
+      "lines": 0
+    },
+    {
+      "name": ".vscode",
+      "lines": 0
+    },
+    {
+      "name": ".eclipse",
+      "lines": 0
+    },
+    {
+      "name": ".vs",
+      "lines": 0
+    },
+    {
+      "name": ".vscode-server",
+      "lines": 0
+    },
+    {
+      "name": ".terraform",
+      "lines": 0
+    },
+    {
+      "name": ".serverless",
+      "lines": 0
+    }
+  ]
+}

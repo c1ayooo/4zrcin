@@ -1,0 +1,106 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build ${{ matrix.goos }}/${{ matrix.goarch }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { goos: linux, goarch: amd64 }
+          - { goos: linux, goarch: arm64 }
+          - { goos: darwin, goarch: amd64 }
+          - { goos: darwin, goarch: arm64 }
+          - { goos: windows, goarch: amd64 }
+    steps:
+      - name: Checkout 4zrcin
+        uses: actions/checkout@v4
+        with:
+          path: work/4zrcin
+          fetch-depth: 0
+
+      - name: Checkout 伴生模块
+        uses: ./work/4zrcin/.github/actions/checkout-siblings
+        with:
+          token: ${{ secrets.SIBLING_TOKEN || github.token }}
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: work/4zrcin/go.mod
+          cache-dependency-path: work/4zrcin/go.sum
+
+      # 版本号写进 buildVersion：updateService 用它与上游 tag 比较。留 dev 的构建
+      # 永远不报更新，所以发布产物必须打这组 -ldflags。
+      # 只发布 zrcin：PickAsset 取第一个名称同时含 OS 与 arch 的资产，同一发布里放
+      # 第二个同类二进制会让它选错。zrcin-repair 仍由本地 gate 构建。
+      - name: 构建
+        working-directory: work/4zrcin
+        env:
+          GOOS_TARGET: ${{ matrix.goos }}
+          GOARCH_TARGET: ${{ matrix.goarch }}
+        run: |
+          set -eu
+          version="${GITHUB_REF_NAME}"
+          name="zrcin_${version}_${GOOS_TARGET}_${GOARCH_TARGET}"
+          [ "${GOOS_TARGET}" = windows ] && name="${name}.exe"
+          stamp=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          mkdir -p dist
+          CGO_ENABLED=0 GOOS="${GOOS_TARGET}" GOARCH="${GOARCH_TARGET}" \
+            go build -trimpath \
+              -ldflags "-X main.buildVersion=${version} -X main.buildCommit=${GITHUB_SHA} -X main.buildTime=${stamp}" \
+              -o "dist/${name}" ./cmd/zrcin
+          (cd dist && sha256sum "${name}" > "${name}.sha256")
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zrcin-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: work/4zrcin/dist/
+          if-no-files-found: error
+
+  publish:
+    name: publish
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: 合并校验和并自检
+        working-directory: dist
+        run: |
+          set -eu
+          cat ./*.sha256 > SHA256SUMS
+          sha256sum -c SHA256SUMS
+
+      - name: 发布
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        working-directory: dist
+        run: |
+          set -eu
+          files=$(ls zrcin_* | grep -v '\.sha256$' || true)
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" ${files} SHA256SUMS --clobber
+          else
+            gh release create "${TAG}" ${files} SHA256SUMS \
+              --verify-tag --title "${TAG}" --generate-notes
+          fi

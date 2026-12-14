@@ -1,0 +1,97 @@
+import { useEffect, useRef, useState } from 'react'
+import { Badge, Button, Callout, Field, Input } from '@cyber/ui'
+import { Panel } from './Page'
+import { api } from '@/lib/api'
+import { durationLabel, mergeProjectSettings, projectSettingsDraft, projectSettingsPatch } from '@/lib/settings'
+import type { ProjectInfo } from '@/lib/types'
+
+/**
+ * One project's defaults. Every field is optional: an empty value means "follow
+ * the instance", and the effective value is spelled out in the hint so the
+ * operator never has to guess what a blank will do at dispatch time.
+ */
+export function ProjectSettingsCard({ project, defaults, onSaved, onDirty }: {
+  project: ProjectInfo
+  defaults: { max_runs: number; round_timeout_seconds: number }
+  onSaved: () => void
+  onDirty: (id: string, dirty: boolean) => void
+}) {
+  const baseline = useRef(projectSettingsDraft(project))
+  const [draft, setDraft] = useState(baseline.current)
+  const [busy, setBusy] = useState(false)
+  const lock = useRef(false)
+  const [error, setError] = useState('')
+  const [note, setNote] = useState('')
+  const [fieldError, setFieldError] = useState<'max_runs' | null>(null)
+  const maxRunsRef = useRef<HTMLInputElement>(null)
+  const dirty = Object.keys(draft).some(key => draft[key as keyof typeof draft] !== baseline.current[key as keyof typeof draft])
+
+  useEffect(() => {
+    const incoming = projectSettingsDraft(project)
+    const previous = baseline.current
+    baseline.current = incoming
+    setDraft(current => mergeProjectSettings(previous, incoming, current))
+  }, [project])
+  useEffect(() => { onDirty(project.id, dirty) }, [project.id, dirty, onDirty])
+  useEffect(() => () => onDirty(project.id, false), [project.id, onDirty])
+
+  async function save() {
+    if (lock.current) return
+    // The concurrency draft is the one field this card can reject locally; the
+    // request would otherwise fail with a payload-level message and no field to
+    // land on. Validate first, mark the field and move the focus there.
+    const maxRuns = draft.max_runs.trim()
+    if (maxRuns && !/^\d+$/.test(maxRuns)) {
+      setFieldError('max_runs')
+      setError('executor并发必须是非负整数，留空表示跟随实例。')
+      setNote('')
+      maxRunsRef.current?.focus()
+      return
+    }
+    lock.current = true
+    setBusy(true); setError(''); setNote(''); setFieldError(null)
+    try {
+      const patch = projectSettingsPatch(baseline.current, draft)
+      if (!Object.keys(patch).length) return
+      const saved = await api.updateProject(project.id, patch)
+      baseline.current = projectSettingsDraft(saved)
+      setDraft(baseline.current)
+      setNote('已保存。并发从后续派发生效，单轮时限从下一轮决策生效。')
+      onSaved()
+    } catch (e) { setError(e instanceof Error ? e.message : String(e)) }
+    finally { lock.current = false; setBusy(false) }
+  }
+
+  return <Panel
+    title="派发默认值"
+    extra={dirty ? <Badge variant="warning" size="sm">未保存</Badge> : undefined}
+    bodyClassName="@container space-y-4"
+  >
+    <fieldset disabled={busy} className="min-w-0 space-y-4">
+      <div className="grid min-w-0 gap-4 @md:grid-cols-2">
+        <Field
+          label="executor并发"
+          hint={`留空跟随实例（${defaults.max_runs || '不限'}）；0 表示不限`}
+          error={fieldError === 'max_runs' ? '必须是非负整数；留空表示跟随实例。' : undefined}
+        >
+          <Input ref={maxRunsRef} aria-label={`${project.name} 的executor并发`} aria-invalid={fieldError === 'max_runs' ? true : undefined} data-user-invalid={(fieldError === 'max_runs' ? true : undefined) ? 'true' : undefined} type="number" min={0} step={1} inputMode="numeric" enterKeyHint="next" value={draft.max_runs} placeholder="跟随实例"
+            onChange={e => { setFieldError(null); setDraft(current => ({ ...current, max_runs: e.target.value })) }} />
+        </Field>
+        <Field label="commander单轮时限" hint={`留空跟随实例（${durationLabel(defaults.round_timeout_seconds)}）；0 表示不限`}>
+          <Input aria-label={`${project.name} 的commander单轮时限`} spellCheck={false} autoCapitalize="none" enterKeyHint="done" value={draft.round_timeout} placeholder="例如 15m / 90s"
+            onChange={e => setDraft(current => ({ ...current, round_timeout: e.target.value }))} />
+        </Field>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 border-t border-hairline pt-4">
+        <Button size="sm" variant="soft" onClick={() => void save()} disabled={!dirty} loading={busy} loadingLabel="保存中…">
+          保存项目设置
+        </Button>
+        <Button size="sm" variant="ghost" disabled={busy || !dirty} onClick={() => { setDraft(baseline.current); setFieldError(null); setError(''); setNote('') }}>撤销改动</Button>
+      </div>
+    </fieldset>
+    <div aria-live="polite" className="space-y-2">
+      {note && <Callout tone="success">{note}</Callout>}
+      {error && <Callout tone="destructive">保存失败：{error}</Callout>}
+    </div>
+  </Panel>
+}

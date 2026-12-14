@@ -1,0 +1,63 @@
+import { useRef, useState } from 'react'
+import { Callout } from '@cyber/ui'
+import { api } from '@/lib/api'
+import { FormDialog } from './FormDialog'
+
+export interface SealGoalRef { id: string; statement: string }
+
+/** One explicit commander round; evidence selection belongs to the commander. */
+export function SealGoalDialog({ goal, open, onOpenChange, onSealed, paused = true }: {
+  paused?: boolean
+  goal: SealGoalRef | null
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onSealed?: () => void
+}) {
+  const [busy, setBusy] = useState(false)
+  const submitting = useRef(false)
+  const [error, setError] = useState('')
+  const [result, setResult] = useState('')
+  function changeOpen(next: boolean) {
+    if (busy) return
+    setError('')
+    setResult('')
+    onOpenChange(next)
+  }
+  async function submit() {
+    if (submitting.current || !paused) return
+    submitting.current = true
+    setBusy(true)
+    setError('')
+    setResult('')
+    try {
+      const out = await api.closeoutProject()
+      if (out.completed) { onSealed?.(); onOpenChange(false) }
+      else setResult('commander已完成本轮核对，目标仍未全部达成。请查看commander答复与目标缺口；项目保持暂停。')
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally { submitting.current = false; setBusy(false) }
+  }
+  return (
+    <FormDialog
+      open={open}
+      onOpenChange={changeOpen}
+      busy={busy}
+      size="sm"
+      title="让commander收口"
+      description="commander将运行一轮，核对目标与已有事实、证据，整理完成依据，无需手动选择事实。证明充分才登记完成；证明不足会说明缺口。此轮消耗模型 token，项目保持暂停。"
+      initialFocus="cancel"
+      cancelId="seal-goal-close"
+      cancelLabel="关闭"
+      onSubmit={() => void submit()}
+      submitLabel="让commander核对并收口"
+      busyLabel="commander正在整理…"
+      submitDisabled={!!result || !paused}
+    >
+      <div className="space-y-3">
+        <div className="zrcin-inset zrcin-break rounded-lg px-3 py-2 text-ui leading-relaxed text-ink-2">{goal?.statement}</div>
+        {!paused && <Callout tone="warning">请先暂停项目，再让commander核对并收口。</Callout>}
+        {result && <div role="status"><Callout tone="warning">{result}</Callout></div>}
+      </div>
+    </FormDialog>
+  )
+}

@@ -1,0 +1,108 @@
+# 内核钩子登记
+#
+# 本仓库的内核是 upstream 行所指仓库在所指提交上的代码，经身份改名后拷入。
+# 除这里登记的条目外，cmd/、internal/、scripts/ 和根目录下来自内核的文件必须与
+# 改名后的上游一致（忽略 CRLF 与 gofmt 差异）。规则与升级流程见 FORK.md。
+#
+#   upstream <owner/repo> <commit>   内核来源与钉住的提交
+#   hook    <path> <digest> <原因>   与上游不同的内核文件。digest 是这个文件当前
+#                                    内容对的摘要，由
+#                                    go run ./cmd/zrcin-gate -check-fork-drift -list 打印
+#   absent  <path> <原因>            上游有、本仓库没有带过来的文件
+#
+# 每条 hook 的 Go 文件里，每一处改动都带 "4z" 注释。改了钩子就要同步更新它的
+# digest；文件回到上游原文时删除它的登记。
+#
+# 检查：go run ./cmd/zrcin-gate -check-fork-drift   （或 scripts/check-fork-drift）
+
+upstream kksty/saker 1682e195ca454441b51456edd5433f978f8e297d
+
+
+# ---- 根目录与脚本 ----
+hook    .gitignore  59d4f5d98ce9  产品自己的忽略项（数据目录、二进制）
+hook    Makefile  821494c039f5  产品自己的目标：控制面与修复工具、前端、知识拉取，以及 cyber-audit 的构建
+hook    go.mod  f66f4b509ea0  模块路径、同级模块 replace、引擎镜像
+hook    internal/aop/client.go  dca7c9bca530  本轮带 WAF 出站减速载荷（wafslowdown.go）：间隔为正才附扩展
+hook    internal/aopexec/executor.go  e34bf80e21db  本轮请求的 WAF 出站减速透传给 TurnOptions
+hook    internal/aopexec/executor_test.go  7cbfb0d407a8  假宿主记录每轮的 WAF 出站减速载荷（wafslowdown_test.go）
+hook    internal/executor/executor.go  321fb1c32302  请求带 WAF 出站减速间隔 WafSlowdownMS（毫秒，0 为不减速）
+hook    internal/ledger/apply.go  cdcead06dab1  声明落账带上定级依据与漏洞剖面（vuln_profile.go）
+hook    internal/ledger/declare.go  2df582bbe249  声明行带 severity_note 与 profile，解析时按结构校验剖面（vuln_profile.go）
+hook    internal/ledger/structured.go  33e3995dccbe  结构化声明按结构校验剖面（vuln_profile.go）
+hook    internal/store/claim.go  f9420b1ad12b  断言指纹末尾带漏洞剖面（缺省省略，旧行哈希不变）
+hook    internal/store/instruction.go  e110436b51fb  辅助运行的冻结输入认得按证据补写的用途（backfill）
+hook    internal/store/snapshot.go  13a734ee8105  读出与写入的行都脱离剖面的切片（detachFact 克隆 Profile，vuln_profile.go）
+hook    scripts/acceptance/README.md  79472bd0e73a  界面验收脚本对着本仓库的前端
+hook    scripts/acceptance/access-ui.cjs  668322467d34  界面验收脚本对着本仓库的前端
+hook    scripts/acceptance/console-gallery.cjs  92b10b4c32e6  界面验收脚本对着本仓库的前端
+hook    scripts/acceptance/conversation-ui.cjs  b015362b353f  界面验收脚本对着本仓库的前端
+absent  scripts/acceptance/runs-ui.cjs  它驱动的旧执行器与事件流页面已不存在
+hook    scripts/build-harness.ps1  273632c36c96  harness 换成本项目的分叉，并构建 cyber-audit
+hook    scripts/build-harness.sh  352ca1c9f57e  harness 换成本项目的分叉，并构建 cyber-audit
+hook    scripts/fetch-harness.ps1  c604a4f13047  下载地址换成本项目的分叉
+hook    scripts/fetch-harness.sh  f645956296f3  下载地址换成本项目的分叉
+
+# ---- 控制面入口 ----
+hook    cmd/zrcin-gate/main.go  481dd4ed0788  第 8 步内核漂移检查与 -check-fork-drift/-list 模式（forkdrift.go、fork.go）
+hook    cmd/zrcin/auth.go  7920b4c68fdb  操作员账号 + JWT 会话取代单一控制台令牌；宿主环境带 OTLP 对；会话可读资产与 WebShell。实现见 auth_accounts.go、auth_pages.go、instance_secret.go
+hook    cmd/zrcin/hub.go  bda8b6e7dedd  产品装配：通知、资产库、规则库与规则/知识源、账号链、GitHub 情报、发布信标、实例红线、CVSS 向量、设置里的产品段、audit 节点、运行窗口（hub_runwindow.go）参数；复测按报告运行登记、启动时收口遗留复测（hub_retest.go）。处理函数都在同级的自有文件里；--report-eval 旗标送进项目 server 的评测模式（eval_seed.go）；漏洞库镜像带上定级依据、剖面与断言版本
+hook    cmd/zrcin/main.go  dec5493dceac  实例签名密钥与账号库取代控制台令牌；规则库取代 POC 库；GitHub 情报、通知引擎、OTLP 环境与第三份 harness 文档的装配；4zrouter 中继旗标与启动（routertunnel.go）；--report-eval 旗标的命令行入口
+hook    cmd/zrcin/nodehealth.go  5001713de500  节点健康翻转回调，供通知引擎发 node_unhealthy
+hook    cmd/zrcin/runtime_config.go  f19b3b9be410  cyber-audit 是第三个 harness 进程：它的严格解析器拒绝带产品段的 scan 文档，所以多一份只含模型连接的文档，并固定数据目录
+hook    cmd/zrcin/skills.go  e7ab3d6f2498  随带产品自己的六个技能（internal/skills/product-assets）
+
+# ---- 控制面入口的测试 ----
+hook    cmd/zrcin/access_auth_test.go  71f74936d17c  会话凭据是账号签发的 JWT，控制台令牌已不存在；测试改用 testAuth/operatorJWT
+hook    cmd/zrcin/agent_surface_test.go  1df8ed614d58  会话凭据是账号签发的 JWT，控制台令牌已不存在；测试改用 testAuth/operatorJWT；导出后缀是 .zrcinproj；规则库与更新接口进入仅操作员可达的清单；hostEnv 多一个 OTLP 参数
+hook    cmd/zrcin/agent_test.go  2eb900631e6b  会话凭据是账号签发的 JWT，控制台令牌已不存在；测试改用 testAuth/operatorJWT
+hook    cmd/zrcin/auth_limit_test.go  db01e3fcb856  会话凭据是账号签发的 JWT，控制台令牌已不存在；测试改用 testAuth/operatorJWT
+hook    cmd/zrcin/auth_test.go  8525fd3f25c7  会话凭据是账号签发的 JWT，控制台令牌已不存在；测试改用 testAuth/operatorJWT
+absent  cmd/zrcin/console_token_test.go  控制台令牌已不存在（ensureConsoleToken/resolveConsoleToken 未随带）
+hook    cmd/zrcin/executor_scope_test.go  3d02dd029e99  会话凭据是账号签发的 JWT，控制台令牌已不存在；测试改用 testAuth/operatorJWT
+hook    cmd/zrcin/hub_boot_pause_test.go  c84275b9c2bc  删除与关停前等待资产回填结束
+absent  cmd/zrcin/hub_wall_test.go  只读大屏页未随带
+hook    cmd/zrcin/kb_test.go  a1ff2e80847b  内置层由远端知识源同步，测试自己放一条内置条目
+hook    cmd/zrcin/runtime_config_test.go  e6f131db100a  第三份 audit 文档及其严格解析器验证
+hook    cmd/zrcin/state_gateway_test.go  dca41fb4a3b1  会话凭据是账号签发的 JWT，控制台令牌已不存在；测试改用 testAuth/operatorJWT
+hook    cmd/zrcin/verifier_credential_test.go  ed3937aec36b  会话凭据是账号签发的 JWT，控制台令牌已不存在；测试改用 testAuth/operatorJWT
+
+# ---- internal ----
+hook    internal/aop/pb/README.md  673726d478c3  升级流程里的 harness 分支名（机械改名改坏了外部专名）
+hook    internal/aop/terminal.go  cd54914faa8b  OpenTerminalKindArgs：终端打开时可带 opener 参数（SSH 源的一次性任务票）
+hook    internal/aop/workdir.go  167ecf82b698  注明在用的 harness 是 kksty/cyber-harness 的 saker/fixes
+hook    internal/api/access.go  833d93762256  执行者的人工操作请求剥离 kind/reason（WAF 停驻的控制面标记，wafwatch.go）
+hook    internal/api/agent.go  9a785c17b2e0  参与者面挂上产品路由（agent_product_routes.go）
+hook    internal/api/api.go  77b4f21358d9  ProductState；网关故障先交给账号链（route_failure.go）；项目面挂上产品路由；冻结路由键；supportPurpose 把复测算作辅助运行；RestorePauseKind 认得运行窗口的暂停；派发处按账本推导本轮的 WAF 出站减速（wafwatch.go）；按证据补写归辅助运行（supportPurpose）
+hook    internal/api/goal_continue.go  3f97454a10d6  项目状态带运行窗口的暂停种类与下次启动时刻（run_window.go）
+hook    internal/api/handoff.go  febdfce9de00  交接摘要的尝试列表不含复核/报告/复测运行（support_runs_test.go）
+hook    internal/api/journal.go  407bd3acc053  保全 HTTP 观察后交给 WAF 判定（wafwatch.go）
+hook    internal/api/node_join.go  2a68eeb0023e  4zrouter 中继发布 Hub 接入端口：接入命令的主机改写与说明（router_join.go）
+hook    internal/api/probes.go  0dc61c814cdb  探针表不含辅助运行（support_runs_test.go）
+hook    internal/api/project_actions.go  a31acd8c2d63  运行窗口暂停的「继续」动作走自己的理由码（run_window.go）
+hook    internal/api/prompt.go  fa1cf7d6cf9f  执行者提示词的本意图历史不含辅助运行（support_runs_test.go）
+hook    internal/api/commander.go  bc00e55c9348  指挥官轮次的网关故障先交给账号链
+hook    internal/api/testdata/prompt-golden/dispatch-and-commander.json  d180f408e96b  提示词只差身份改名；哈希按改名后的文本重算
+hook    internal/api/usage.go  44b69a95758b  意图用量不含辅助运行（support_runs_test.go）
+hook    internal/buildinfo/aopproto.go  570f1e0b1604  vendored 的生成代码多六个包（scan job、Hub 状态、裁决事件库及其依赖）
+hook    internal/buildinfo/git.go  d6b0897a0d7c  harness clone 指引指向本项目的分叉
+hook    internal/buildinfo/tree_test.go  1cf81e657360  同上
+hook    internal/buildinfo/vendoredsource.go  dd6c5c8826b5  来源头写本项目 harness 分叉的名字
+hook    internal/ioa/protocol/README.md  a991f0ab12ed  升级流程里的 harness 分支名
+hook    internal/ioa/protocol/message.go  d57d7583a838  来源头（由 -sync-vendored-sources 生成）
+hook    internal/ioa/v1_conformance_test.go  cc85a13d61df  注解里的 harness 分支名（机械改名改坏了外部专名）
+hook    internal/kb/kb.go  787df7beddc1  远端同步层
+hook    internal/model/model.go  a204b7954f6b  Review.QuoteCheck；人工等待的控制面标记 Kind/Reason（WAF 停驻）；运行记录是否带 WAF 出站减速；事实带定级依据与漏洞剖面
+hook    internal/project/project.go  a927c064532c  清单里的 auto_report 开关、运行窗口（run_window）与 WAF 识别策略（waf_policy）
+hook    internal/report/report.go  c18a0e039286  自动报告钩子：TrackAuto、OnAutoReady、单条结论的范围、全账本的来源摘要（auto.go）；评测模式报告的「不发布」标记（StartEvalReport）
+hook    internal/settings/guardrail_edit.go  682e3c68c458  守门策略的 on_error
+hook    internal/settings/runtime.go  77b49e91442f  账号链的 Key 也进脱敏清单
+hook    internal/settings/settings.go  60cb96bb8e76  设置里的产品段
+hook    internal/store/collab.go  5a88d2fa3bbf  waf 取消原因加入让出一家：WAF 停驻保留等待、意图落 waiting（wafwatch.go）
+hook    internal/store/memory.go  5416dc5b2258  变更审计覆盖产品行
+hook    internal/store/operator.go  66d01ec78911  人工等待的 kind 写入门：空或 waf，reason 不脱离 kind（wafwatch.go）
+hook    internal/store/rows.go  5aad7319a571  产品行类型（含复测台账）
+hook    internal/store/store.go  5d374bb946ad  产品行类型与 schema 20（含复测台账）
+hook    internal/verifier/verifier.go  de0aee7503cf  复核时检查引文（quotes.go）；复测运行登记接缝 TrackRetest（retest.go）
+hook    internal/vulnlib/vulnlib.go  7f42c9a8e716  CVSS 4.0 向量、评分与等级；条目与核验记录带定级依据、漏洞剖面与断言版本（漏洞库是事实的镜像）
+hook    internal/web/web.go  46522a9bc14b  只读大屏页未随带
+hook    internal/web/web_test.go  2ff4172d4ab7  只读大屏页未随带

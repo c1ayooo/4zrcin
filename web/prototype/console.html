@@ -1,0 +1,1108 @@
+<!DOCTYPE html>
+<html lang="zh-CN" class="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>运行页 · 对话式改造打样</title>
+<style>
+/* ===== 设计 token：与 web/src/app.css 保持一致，默认深色 ===== */
+:root {
+  --radius: 0.5rem;
+  --background: #f4f5f7;
+  --foreground: #14161b;
+  --surface-1: #eef0f4;
+  --surface-2: #f7f8fa;
+  --surface-3: #e8ebf0;
+  --card: #ffffff;
+  --primary: #c92a2a;
+  --primary-foreground: #ffffff;
+  --primary-solid: #c92a2a;
+  --primary-solid-hover: #b32525;
+  --muted-foreground: #5a6270;
+  --border: #dfe2e8;
+  --hairline: #e9ebf0;
+  --input: #d7dbe2;
+  --ink-1: #14161b;
+  --ink-2: #3f4653;
+  --ink-3: #6a7280;
+  --success: #147a41;
+  --success-soft: rgba(20, 122, 65, .1);
+  --warning: #96660a;
+  --warning-soft: rgba(150, 102, 10, .12);
+  --info: #1f5fbf;
+  --info-soft: rgba(31, 95, 191, .1);
+  --ai: #6b3fc0;
+  --ai-soft: rgba(107, 63, 192, .1);
+  --destructive: #c92a2a;
+  --mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+}
+.dark {
+  --background: #0a0c10;
+  --foreground: #e7eaf0;
+  --surface-1: #0d1015;
+  --surface-2: #161b23;
+  --surface-3: #1d232e;
+  --card: #11151c;
+  --primary: #f2554d;
+  --primary-foreground: #fff8f7;
+  --primary-solid: #c93430;
+  --primary-solid-hover: #d63a35;
+  --muted-foreground: #8b94a3;
+  --border: #242c38;
+  --hairline: #1b2129;
+  --input: #2e3846;
+  --ink-1: #e7eaf0;
+  --ink-2: #a9b2c1;
+  --ink-3: #788294;
+  --success: #3dd68c;
+  --success-soft: rgba(61, 214, 140, .12);
+  --warning: #e5b53c;
+  --warning-soft: rgba(229, 181, 60, .12);
+  --info: #6cb6ff;
+  --info-soft: rgba(108, 182, 255, .12);
+  --ai: #b388ff;
+  --ai-soft: rgba(179, 136, 255, .12);
+  --destructive: #ff5c5c;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body {
+  font-family: -apple-system, "PingFang SC", "Segoe UI", "Microsoft YaHei", sans-serif;
+  background: var(--background);
+  color: var(--ink-1);
+  font-size: 13.5px;
+  line-height: 1.6;
+  overflow: hidden;
+}
+.app { display: flex; height: 100vh; }
+
+/* ===== 全局 rail：撤除「状态 / 通信」后的菜单 ===== */
+.rail {
+  width: 48px; flex: none;
+  background: var(--surface-1);
+  border-right: 1px solid var(--hairline);
+  display: flex; flex-direction: column; align-items: center;
+  padding: 10px 0; gap: 4px;
+}
+.rail .logo { font-weight: 700; font-size: 15px; color: var(--primary); margin-bottom: 10px; }
+.rail a {
+  width: 34px; height: 34px; border-radius: var(--radius);
+  display: flex; align-items: center; justify-content: center;
+  color: var(--ink-3); text-decoration: none; font-size: 15px; cursor: pointer;
+  position: relative;
+}
+.rail a:hover { background: var(--surface-2); color: var(--ink-1); }
+.rail a.active { background: var(--surface-3); color: var(--primary); }
+.rail .spacer { flex: 1; }
+.rail .theme { font-size: 13px; }
+
+/* ===== 左栏会话列表 ===== */
+.sidebar {
+  width: clamp(240px, 26%, 300px); flex: none;
+  background: var(--surface-2);
+  border-right: 1px solid var(--hairline);
+  display: flex; flex-direction: column;
+}
+.sidebar .search { padding: 10px 12px 8px; }
+.sidebar .search input {
+  width: 100%; padding: 6px 10px;
+  border: 1px solid var(--input); border-radius: var(--radius);
+  background: var(--card); color: var(--ink-1); font-size: 12.5px; outline: none;
+}
+.sidebar .search input:focus { border-color: var(--primary); }
+.sess-list { flex: 1; overflow-y: auto; padding: 4px 8px 12px; }
+.sess-group-head {
+  display: flex; align-items: center; gap: 6px;
+  padding: 8px 6px 4px; font-size: 11.5px; font-weight: 600;
+  color: var(--ink-3); letter-spacing: .04em; cursor: pointer; user-select: none;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sess-group-head .arrow { transition: transform .15s; font-size: 10px; flex: none; }
+.sess-group.collapsed .arrow { transform: rotate(-90deg); }
+.sess-group.collapsed .sess-rows { display: none; }
+.badge { font-size: 10.5px; font-weight: 600; padding: 1px 7px; border-radius: 999px; white-space: nowrap; }
+.badge.assistant { background: var(--ai-soft); color: var(--ai); }
+.sess-row { padding: 7px 10px; border-radius: var(--radius); cursor: pointer; display: flex; flex-direction: column; gap: 1px; }
+.sess-row:hover { background: var(--surface-3); }
+.sess-row.active { background: var(--surface-3); box-shadow: inset 2px 0 0 var(--primary); }
+.sess-row .t { font-size: 13px; font-weight: 500; display: flex; align-items: center; gap: 6px; }
+.sess-row .m { font-size: 11.5px; color: var(--ink-3); font-family: var(--mono); }
+.sess-row .unread { width: 6px; height: 6px; border-radius: 50%; background: var(--primary); flex: none; }
+.dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
+.dot.pending { background: var(--ink-3); opacity: .5; }
+.dot.running { background: var(--success); animation: pulse 1.6s infinite; }
+.dot.done { background: var(--success); position: relative; }
+.dot.done::after { content: "✓"; position: absolute; top: -5px; left: 0px; font-size: 11px; color: var(--success); }
+.dot.parked { background: var(--warning); }
+@keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 var(--success-soft); } 50% { box-shadow: 0 0 0 5px var(--success-soft); } }
+
+/* ===== 右栏 ===== */
+.detail { flex: 1; display: flex; flex-direction: column; min-width: 0; position: relative; }
+.detail-head {
+  flex: none; padding: 10px 20px;
+  border-bottom: 1px solid var(--hairline); background: var(--card);
+  display: flex; align-items: center; gap: 10px; min-height: 46px;
+}
+.detail-head h1 { font-size: 15px; font-weight: 600; }
+.status-chip { font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 999px; white-space: nowrap; }
+.status-chip.running { background: var(--success-soft); color: var(--success); }
+.status-chip.assistant { background: var(--ai-soft); color: var(--ai); }
+.detail-head .meta { font-size: 12px; color: var(--ink-3); font-family: var(--mono); }
+.detail-head .menu-btn { display: none; }
+/* 指标条（对齐现有运行页的 耗时/事件/Token 行） */
+.stats {
+  flex: none; display: flex; gap: 28px; padding: 8px 20px;
+  border-bottom: 1px solid var(--hairline); background: var(--card);
+  overflow-x: auto;
+}
+.stats .stat { display: flex; flex-direction: column; min-width: 64px; }
+.stats .stat .k { font-size: 11px; color: var(--ink-3); }
+.stats .stat .v { font-size: 15px; font-weight: 600; font-family: var(--mono); }
+
+.body-scroll { flex: 1; overflow-y: auto; min-height: 0; }
+
+/* ===== 结构卡 ===== */
+.cards { padding: 14px 20px 4px; display: flex; flex-direction: column; gap: 10px; }
+.card { background: var(--card); border: 1px solid var(--hairline); border-radius: var(--radius); padding: 12px 16px; }
+.card .card-title {
+  font-size: 11px; font-weight: 700; color: var(--ink-3);
+  letter-spacing: .08em; margin-bottom: 6px;
+  display: flex; align-items: center; gap: 8px;
+}
+.card .card-title::before { content: ""; width: 3px; height: 12px; border-radius: 2px; background: var(--primary); }
+.card.ai-scope .card-title::before { background: var(--ai); }
+.card p, .card li { font-size: 13px; color: var(--ink-2); }
+.card ul { padding-left: 18px; display: flex; flex-direction: column; gap: 2px; }
+.chip {
+  display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 999px;
+  background: var(--surface-2); border: 1px solid var(--hairline); color: var(--ink-2);
+  margin: 4px 4px 0 0;
+}
+.handoff-item { display: flex; gap: 8px; padding: 6px 0; border-top: 1px dashed var(--hairline); }
+.handoff-item:first-of-type { border-top: none; }
+.handoff-item .who {
+  flex: none; font-size: 11px; font-weight: 600; padding: 1px 8px; height: fit-content;
+  border-radius: 999px; background: var(--ai-soft); color: var(--ai); white-space: nowrap;
+}
+.handoff-item .who.peer { background: var(--info-soft); color: var(--info); }
+
+/* 结论：事实条目 */
+.fact { padding: 6px 0; border-top: 1px dashed var(--hairline); }
+.fact:first-of-type { border-top: none; }
+.fact .fact-head { display: flex; align-items: center; gap: 8px; cursor: pointer; }
+.fact .fact-head .mark { color: var(--success); font-weight: 700; }
+.fact .fact-head .name { font-weight: 600; font-size: 13px; flex: 1; }
+.fact .fact-head .ev { font-size: 11px; color: var(--info); white-space: nowrap; }
+.fact .fact-body { display: none; margin-top: 6px; }
+.fact.open .fact-body { display: block; }
+.fact .fact-body p { font-size: 12.5px; }
+.fact pre {
+  margin-top: 6px; padding: 8px 10px; background: var(--surface-2);
+  border: 1px solid var(--hairline); border-radius: var(--radius);
+  font-family: var(--mono); font-size: 11.5px; color: var(--ink-2);
+  overflow-x: auto; line-height: 1.5;
+}
+.fact.withdrawn { opacity: .55; }
+.fact.withdrawn .fact-head .mark { color: var(--ink-3); }
+.fact .wd-reason { font-size: 11.5px; color: var(--ink-3); font-style: italic; }
+
+/* ===== 气泡流 ===== */
+.flow { padding: 8px 20px 16px; display: flex; flex-direction: column; gap: 6px; }
+.sysline {
+  align-self: center; display: flex; align-items: center; gap: 10px;
+  color: var(--ink-3); font-size: 11.5px; margin: 6px 0; text-align: center;
+}
+.sysline::before, .sysline::after { content: ""; width: 60px; height: 1px; background: var(--hairline); flex: none; }
+.sysline.dispatched::before, .sysline.dispatched::after { background: var(--success-soft); }
+.row { display: flex; gap: 10px; align-items: flex-start; }
+.row.user { flex-direction: row-reverse; }
+.avatar {
+  width: 28px; height: 28px; border-radius: 50%; flex: none;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 700; color: #fff; margin-top: 2px;
+}
+.avatar.exec { background: var(--success); }
+.avatar.cmd { background: var(--ai); }
+.avatar.op { background: var(--primary); }
+.stack { display: flex; flex-direction: column; gap: 6px; max-width: min(72ch, 78%); min-width: 0; }
+.row.user .stack { align-items: flex-end; }
+.who-line { font-size: 11px; color: var(--ink-3); padding: 0 4px; }
+.bubble {
+  padding: 9px 14px; border-radius: 10px; font-size: 13.5px; color: var(--ink-1);
+  position: relative; white-space: pre-wrap; word-break: break-word;
+}
+.row.user .bubble { background: var(--info-soft); border-radius: 10px 10px 2px 10px; }
+.row.exec .bubble { background: var(--card); border: 1px solid var(--border); border-radius: 10px 10px 10px 2px; }
+.row.cmd .bubble { background: var(--surface-3); border-radius: 10px 10px 10px 2px; }
+.bubble code {
+  font-family: var(--mono); font-size: 12px; background: var(--surface-2);
+  padding: 1px 5px; border-radius: 4px; border: 1px solid var(--hairline);
+}
+.bubble .ts { display: block; font-size: 10.5px; color: var(--ink-3); margin-top: 4px; opacity: 0; transition: opacity .15s; }
+.bubble:hover .ts { opacity: 1; }
+/* 流式输出：块状光标，流完移除 */
+.bubble .cursor { display: inline-block; width: 7px; height: 1.05em; margin-left: 2px; vertical-align: text-bottom; background: currentColor; animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+/* 用户消息操作：最后一条可编辑+复制，历史仅复制；悬停显示 */
+.msg-actions { display: flex; gap: 6px; opacity: 0; transition: opacity .15s; margin-top: 2px; }
+.row.user:hover .msg-actions, .msg-actions.pinned { opacity: 1; }
+.msg-actions button {
+  font-size: 11px; padding: 2px 10px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface-2); color: var(--ink-2); cursor: pointer;
+}
+.msg-actions button:hover { color: var(--ink-1); border-color: var(--primary); }
+
+/* 工具嵌块（气泡内） */
+.tool { border: 1px solid var(--border); border-radius: 8px; overflow: hidden; background: var(--surface-2); font-size: 12.5px; margin-top: 6px; }
+.tool .tool-head {
+  display: flex; align-items: center; gap: 8px; padding: 6px 10px;
+  cursor: pointer; user-select: none; font-family: var(--mono); font-size: 12px;
+}
+.tool .tool-head .chev { color: var(--ink-3); font-size: 10px; transition: transform .15s; flex: none; }
+.tool.open .tool-head .chev { transform: rotate(90deg); }
+.tool .tool-head .tname { font-weight: 700; color: var(--ink-1); flex: none; }
+.tool .tool-head .tdur { color: var(--ink-3); flex: none; }
+.tool .tool-head .tcmd { color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.tool .tool-head .st { font-size: 12px; flex: none; }
+.tool .tool-head .st.ok { color: var(--success); }
+.tool .tool-head .st.fail { color: var(--destructive); }
+.tool .tool-head .st.guard { color: var(--warning); }
+.tool .tool-body { display: none; border-top: 1px solid var(--hairline); }
+.tool.open .tool-body { display: block; }
+.tool .tool-body pre { padding: 8px 10px; font-family: var(--mono); font-size: 11.5px; color: var(--ink-2); overflow-x: auto; line-height: 1.5; white-space: pre; }
+.tool .tool-body .sec { border-top: 1px dashed var(--hairline); }
+.tool .tool-body .sec .lbl { font-size: 10.5px; font-weight: 700; color: var(--ink-3); letter-spacing: .06em; padding: 5px 10px 0; display: block; }
+.tool.guarded { border-color: var(--warning); }
+.tool.guarded .guard-note { padding: 5px 10px; font-size: 11.5px; color: var(--warning); background: var(--warning-soft); border-top: 1px solid var(--hairline); }
+
+/* ===== 意图建议卡（助手模式核心） ===== */
+.draft {
+  border: 1px solid var(--ai); border-radius: 10px; overflow: hidden;
+  background: var(--card); margin-top: 8px; max-width: min(72ch, 86%);
+}
+.draft .d-head {
+  display: flex; align-items: center; gap: 8px; padding: 7px 12px;
+  background: var(--ai-soft); font-size: 11.5px;
+}
+.draft .d-head .d-tag { font-weight: 700; color: var(--ai); letter-spacing: .04em; }
+.draft .d-head .d-meta { margin-left: auto; font-family: var(--mono); font-size: 10.5px; color: var(--ink-3); }
+.draft .d-body { padding: 10px 12px 8px; }
+.draft .d-title { font-weight: 600; font-size: 13.5px; margin-bottom: 4px; }
+.draft .d-body ul { padding-left: 18px; font-size: 12.5px; color: var(--ink-2); display: flex; flex-direction: column; gap: 1px; }
+.draft .d-src { font-size: 11.5px; color: var(--ink-3); margin-top: 6px; }
+.draft .d-src code { font-family: var(--mono); font-size: 10.5px; color: var(--info); }
+.draft .d-actions { display: flex; align-items: center; gap: 8px; padding: 8px 12px 10px; flex-wrap: wrap; }
+.draft button {
+  padding: 4px 14px; border-radius: var(--radius); border: 1px solid var(--border);
+  background: var(--surface-2); color: var(--ink-1); font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.draft button.primary { background: var(--primary-solid); border-color: var(--primary-solid); color: var(--primary-foreground); }
+.draft button.primary:hover { background: var(--primary-solid-hover); }
+.draft .d-note { font-size: 11px; color: var(--ink-3); margin-left: auto; }
+.draft.confirmed { border-color: var(--success); }
+.draft.confirmed .d-head { background: var(--success-soft); }
+.draft.confirmed .d-head .d-tag { color: var(--success); }
+.draft.confirmed .d-result { padding: 8px 12px 10px; font-size: 12px; color: var(--success); display: flex; align-items: center; gap: 8px; }
+.draft.confirmed .d-result .who { font-size: 11px; color: var(--ink-3); font-family: var(--mono); }
+.draft.dropped { border-color: var(--hairline); opacity: .6; }
+.draft.dropped .d-head { background: var(--surface-2); }
+.draft.dropped .d-head .d-tag { color: var(--ink-3); }
+
+/* 审批系统气泡 */
+.approval {
+  align-self: center; max-width: min(72ch, 86%);
+  border: 1px solid var(--warning); background: var(--warning-soft);
+  border-radius: var(--radius); padding: 10px 14px; font-size: 12.5px;
+  display: flex; flex-direction: column; gap: 8px; margin: 4px 0;
+}
+.approval .ap-title { font-weight: 700; color: var(--warning); font-size: 12px; }
+.approval .ap-cmd { font-family: var(--mono); font-size: 11.5px; color: var(--ink-2); background: var(--card); border: 1px solid var(--hairline); border-radius: 6px; padding: 5px 9px; }
+.approval .ap-actions { display: flex; gap: 8px; }
+.approval button {
+  padding: 4px 14px; border-radius: var(--radius); border: 1px solid var(--border);
+  background: var(--card); color: var(--ink-1); font-size: 12px; font-weight: 600; cursor: pointer;
+}
+.approval button.primary { background: var(--success); border-color: var(--success); color: #fff; }
+.approval.done-note { border-color: var(--hairline); background: var(--surface-2); color: var(--ink-3); }
+
+/* 尾部事件流总折叠块 */
+.evtbar { margin: 10px 20px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--card); overflow: hidden; }
+.evtbar .evt-head {
+  display: flex; align-items: center; gap: 10px; padding: 9px 14px;
+  cursor: pointer; user-select: none; font-size: 12.5px; color: var(--ink-2);
+  flex-wrap: wrap; row-gap: 2px;
+}
+.evtbar .evt-head b, .evtbar .evt-head .sum, .evtbar .evt-head .chev { white-space: nowrap; }
+.evtbar .evt-head .chev { color: var(--ink-3); font-size: 10px; transition: transform .15s; }
+.evtbar.open .evt-head .chev { transform: rotate(90deg); }
+.evtbar .evt-head b { color: var(--ink-1); font-family: var(--mono); font-size: 12px; }
+.evtbar .evt-head .sum { color: var(--success); font-weight: 600; font-size: 12px; }
+.evtbar .evt-head .hint-right { flex-basis: 100%; text-align: right; font-size: 11px; color: var(--ink-3); }
+.evtbar .evt-body { display: none; border-top: 1px solid var(--hairline); padding: 8px 14px 12px; }
+.evtbar.open .evt-body { display: block; }
+.turn { margin-top: 8px; }
+.turn .turn-lbl { font-size: 11px; font-weight: 700; color: var(--ink-3); letter-spacing: .05em; margin-bottom: 4px; }
+.evt-row { display: flex; align-items: center; gap: 8px; padding: 3px 8px; font-family: var(--mono); font-size: 11.5px; color: var(--ink-2); border-radius: 6px; }
+.evt-row:hover { background: var(--surface-2); }
+.evt-row .k { color: var(--ink-3); width: 150px; flex: none; }
+.evt-row .s { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.evt-row .d { color: var(--ink-3); flex: none; }
+.evt-row.inline-dup { opacity: .45; }
+.evt-row.inline-dup .k::after { content: " ·已内联"; color: var(--info); }
+.evt-row.bad .k::after { content: " ·失败"; color: var(--destructive); }
+
+/* ===== 底部输入框：固定不随内容滚动 ===== */
+.composer { flex: none; border-top: 1px solid var(--hairline); background: var(--card); padding: 10px 20px 12px; }
+.composer .hint { font-size: 11px; color: var(--ink-3); margin-bottom: 6px; display: flex; justify-content: space-between; gap: 12px; }
+.composer .box { display: flex; }
+/* 输入容器：@ 与 📎 在框内左下角，发送在框内右下角 */
+.input-shell {
+  flex: 1; position: relative;
+  border: 1px solid var(--input); border-radius: var(--radius);
+  background: var(--background);
+}
+.input-shell:focus-within { border-color: var(--primary); }
+.input-shell.disabled { opacity: .55; }
+.composer textarea {
+  display: block; width: 100%; resize: none; border: none; outline: none;
+  background: transparent; color: var(--ink-1); font-size: 13.5px; font-family: inherit;
+  padding: 10px 14px 42px; min-height: 104px; max-height: 240px; line-height: 1.6;
+}
+.composer .shell-bar {
+  position: absolute; left: 6px; right: 6px; bottom: 6px;
+  display: flex; align-items: center; gap: 4px; min-height: 30px;
+}
+.composer .icon-btn {
+  width: 28px; height: 28px; border-radius: 7px; border: none;
+  background: transparent; color: var(--ink-3);
+  font-size: 14px; font-family: var(--mono); cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+}
+.composer .icon-btn:hover { background: var(--surface-3); color: var(--ink-1); }
+.composer .icon-btn:disabled { opacity: .4; cursor: not-allowed; background: transparent; }
+.composer .icon-btn.at { font-size: 15px; font-weight: 700; }
+.composer .bar-divider { width: 1px; height: 16px; background: var(--hairline); margin: 0 2px; }
+.composer .bar-hint { font-size: 10.5px; color: var(--ink-3); margin-left: 8px; }
+.composer .send-btn {
+  margin-left: auto; padding: 6px 18px; border-radius: 8px; border: none;
+  background: var(--primary-solid); color: var(--primary-foreground);
+  font-size: 12.5px; font-weight: 600; cursor: pointer; letter-spacing: .02em;
+}
+.composer .send-btn:hover { background: var(--primary-solid-hover); }
+.composer .send-btn:disabled { opacity: .45; cursor: not-allowed; }
+/* 附件 chips */
+.file-chips { display: none; flex-wrap: wrap; gap: 6px; padding: 0 0 8px; }
+.file-chips.has-items { display: flex; }
+.file-chip {
+  display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px;
+  padding: 3px 10px; border-radius: 999px;
+  background: var(--surface-2); border: 1px solid var(--border); color: var(--ink-2);
+  max-width: 280px;
+}
+.file-chip .fname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.file-chip .fsize { color: var(--ink-3); font-family: var(--mono); font-size: 10.5px; flex: none; }
+.file-chip .fremove { color: var(--ink-3); cursor: pointer; font-size: 12px; flex: none; }
+.file-chip .fremove:hover { color: var(--destructive); }
+.file-chip .fthumb { width: 18px; height: 18px; object-fit: cover; border-radius: 4px; flex: none; }
+
+.hidden { display: none !important; }
+
+/* 回到最新浮标：上滚超过 80px 且有新内容时出现 */
+.jump-latest {
+  position: absolute; right: 24px; bottom: 12px; z-index: 5;
+  padding: 5px 14px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--card); color: var(--ink-2); font-size: 12px; font-weight: 600;
+  cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,.35);
+  opacity: 0; pointer-events: none; transform: translateY(6px);
+  transition: opacity .15s, transform .15s;
+}
+.jump-latest.show { opacity: 1; pointer-events: auto; transform: none; }
+.jump-latest:hover { color: var(--ink-1); border-color: var(--primary); }
+
+/* 矮视口：压缩输入框与会话头，保住内容区可用 */
+@media (max-height: 640px) {
+  .composer textarea { min-height: 56px; padding-bottom: 10px; }
+  .composer .shell-bar { position: static; margin: 2px 6px 6px; }
+  .detail-head { padding: 6px 16px; min-height: 40px; }
+  .stats { padding: 6px 16px; }
+}
+@media (max-height: 480px) {
+  .composer textarea { min-height: 40px; }
+  .composer .hint { display: none; }
+}
+/* ===== 响应式 ===== */
+@media (max-width: 860px) {
+  .sidebar {
+    position: fixed; left: 48px; top: 0; bottom: 0; z-index: 30;
+    box-shadow: 8px 0 24px rgba(0,0,0,.35); transform: translateX(-110%);
+    transition: transform .18s ease; width: min(300px, 78vw);
+  }
+  .sidebar.open { transform: none; }
+  .detail-head .menu-btn {
+    display: flex; align-items: center; justify-content: center;
+    width: 30px; height: 30px; border-radius: var(--radius); border: 1px solid var(--border);
+    background: var(--surface-2); color: var(--ink-2); cursor: pointer; font-size: 14px; flex: none;
+  }
+  .stats { gap: 18px; }
+  .stack { max-width: 92%; }
+}
+@media (min-width: 861px) { .sidebar { transform: none !important; } }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <!-- 全局 rail：状态 / 通信 已移除，其功能并入运行页 -->
+  <nav class="rail">
+    <div class="logo">4z</div>
+    <a title="概览">◧</a>
+    <a title="图谱">◈</a>
+    <a title="项目文档">≡</a>
+    <a class="active" title="运行（对话式 · 已并入状态与通信）">▶</a>
+    <a title="访问与支撑">⚿</a>
+    <a title="证据">◉</a>
+    <a title="漏洞">⚠</a>
+    <a title="战场知识">✦</a>
+    <a title="报告">▤</a>
+    <div class="spacer"></div>
+    <a class="theme" id="themeBtn" title="明暗切换">◐</a>
+    <a title="全局控制台">⌘</a>
+  </nav>
+
+  <!-- 左栏：会话列表（原「执行者与角色」改造；状态页的意图分组在此呈现） -->
+  <aside class="sidebar" id="sidebar">
+    <div class="search"><input placeholder="搜索 run / 执行者 / 会话 / 意图标题 / 模型"></div>
+    <div class="sess-list">
+
+      <div class="sess-group">
+        <div class="sess-group-head"><span class="arrow">▾</span> 常驻</div>
+        <div class="sess-rows">
+          <div class="sess-row active" data-view="cmd">
+            <div class="t"><span class="badge assistant">指挥 · 助手模式</span>指挥官 · 第 3 轮</div>
+            <div class="m">已生成意图建议 1 条 · 待确认</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="sess-group">
+        <div class="sess-group-head"><span class="arrow">▾</span> 意图 A · 9526 人像采集前端硬编码凭据核查 <span class="dot running"></span></div>
+        <div class="sess-rows">
+          <div class="sess-row" data-view="exec">
+            <div class="t">recon <span class="m">run_a1f3 · 47 条</span></div>
+            <div class="m">ex_b7c2 · 12m · 最后：已确认凭据可换 JWT</div>
+          </div>
+          <div class="sess-row" data-view="exec2">
+            <div class="t">recon <span class="m">run_9d04 · 31 条</span><span class="unread"></span></div>
+            <div class="m">ex_b7c2 · 6m · 已完成</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="sess-group">
+        <div class="sess-group-head"><span class="arrow">▾</span> 意图 B · 9526 其余接口列目录 / 批量枚举核查 <span class="dot pending"></span></div>
+        <div class="sess-rows">
+          <div class="sess-row"><div class="t">待派发</div><div class="m">由意图建议确认后入列</div></div>
+        </div>
+      </div>
+
+      <div class="sess-group">
+        <div class="sess-group-head"><span class="arrow">▾</span> 意图 C · 报告汇编 <span class="dot parked"></span></div>
+        <div class="sess-rows">
+          <div class="sess-row"><div class="t">report <span class="m">run_e2a9 · 12 条</span></div><div class="m">挂起 · 等待意图 A 验收</div></div>
+        </div>
+      </div>
+
+    </div>
+  </aside>
+
+  <!-- 右栏 -->
+  <main class="detail">
+
+    <!-- 会话头（指挥官 · 助手模式） -->
+    <div class="detail-head" id="head-cmd">
+      <button class="menu-btn" onclick="document.getElementById('sidebar').classList.toggle('open')">☰</button>
+      <h1>指挥官</h1>
+      <span class="status-chip assistant">助手模式</span>
+      <span class="meta">deepseek-v4.1-flash · local · 会话 cmd_r3</span>
+    </div>
+    <!-- 会话头（执行会话） -->
+    <div class="detail-head hidden" id="head-exec">
+      <button class="menu-btn" onclick="document.getElementById('sidebar').classList.toggle('open')">☰</button>
+      <h1>9526 人像采集前端硬编码凭据核查</h1>
+      <span class="status-chip running">运行中</span>
+      <span class="meta">recon · run_a1f3 · ex_b7c2…</span>
+    </div>
+
+    <!-- 指标条（沿用现有运行页样式） -->
+    <div class="stats" id="stats-cmd">
+      <div class="stat"><span class="k">轮次</span><span class="v">3</span></div>
+      <div class="stat"><span class="k">事件</span><span class="v">20</span></div>
+      <div class="stat"><span class="k">Token 用量</span><span class="v">1,059,345</span></div>
+      <div class="stat"><span class="k">意图建议</span><span class="v">1 待确认</span></div>
+    </div>
+    <div class="stats hidden" id="stats-exec">
+      <div class="stat"><span class="k">耗时</span><span class="v">12m</span></div>
+      <div class="stat"><span class="k">事件</span><span class="v">47</span></div>
+      <div class="stat"><span class="k">Token 用量</span><span class="v">2,318,204</span></div>
+      <div class="stat"><span class="k">事实</span><span class="v">2</span></div>
+    </div>
+
+    <div class="body-scroll" id="scroll">
+
+      <!-- ============ 视图：指挥官（助手模式） ============ -->
+      <div id="view-cmd">
+
+        <section class="cards">
+          <div class="card ai-scope">
+            <div class="card-title">助手可见的项目全局信息</div>
+            <ul>
+              <li>项目文档：起点 / 终点 / 内置约束（三份原文）</li>
+              <li>账本：事实 43 · 证据 662 · 意图 3（A 运行中 · B 待派发 · C 挂起）</li>
+              <li>运行态：全部会话状态与事件流、审批记录、token 分账</li>
+            </ul>
+            <div>
+              <span class="chip">只读 · 不改账本</span>
+              <span class="chip">意图建议必须确认后下发</span>
+              <span class="chip">工具调用走既有审批</span>
+            </div>
+          </div>
+        </section>
+
+        <div class="flow">
+
+          <div class="sysline">第 3 轮 · 12:04 · 触发：操作员消息</div>
+
+          <!-- 操作员（右） -->
+          <div class="row user">
+            <div class="avatar op">操</div>
+            <div class="stack">
+              <div class="bubble">看一下 9526 的进展。凭据那事确认了吗？下一步值得做什么？<span class="ts">12:04</span></div>
+            </div>
+          </div>
+
+          <!-- 指挥官 · 助手模式（左） -->
+          <div class="row cmd">
+            <div class="avatar cmd">挥</div>
+            <div class="stack">
+              <div class="who-line">指挥官 · 助手模式</div>
+              <div class="bubble">意图 A 的两条事实已采信：前端 <code>app.bundle.js</code> 硬编码 AK/SK 可换 12h JWT，并能只读访问人像库（各带证据）。run_a1f3 还在运行，本步可以验收。
+
+基于账本与运行态，我建议下一步做最小化的接口滥用面核查——已整理为意图建议，等你确认。注意：不确认我不会下发。</div>
+
+              <!-- 意图建议卡（待确认） -->
+              <div class="draft" id="draft-b">
+                <div class="d-head"><span class="d-tag">意图建议 · 待确认</span><span class="d-meta">draft_in_01</span></div>
+                <div class="d-body">
+                  <div class="d-title">B：最小验证 9526 其余接口是否存在列目录 / 批量枚举</div>
+                  <ul>
+                    <li>目标：/api/v1/face/records 的分页与过滤参数（仅 10.20.9.6:9526）</li>
+                    <li>验收：每条结论带证据引用；不扩大目标范围、不批量拉取数据</li>
+                  </ul>
+                  <div class="d-src">来源：事实 <code>ev_88b7</code>（JWT 可读人像库）· 证据 2 条 · 关联意图 A</div>
+                </div>
+                <div class="d-actions">
+                  <button class="primary" onclick="draftAct(this,'confirm')">确认下发</button>
+                  <button onclick="draftAct(this,'edit')">改写</button>
+                  <button onclick="draftAct(this,'drop')">放弃</button>
+                  <span class="d-note">未经确认不会下发</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 上一轮已确认的建议（历史形态示例） -->
+          <div class="row cmd">
+            <div class="avatar cmd">挥</div>
+            <div class="stack">
+              <div class="who-line">指挥官 · 助手模式 · 第 2 轮</div>
+              <div class="draft confirmed">
+                <div class="d-head"><span class="d-tag">意图建议 · 已确认下发</span><span class="d-meta">draft_in_00</span></div>
+                <div class="d-body">
+                  <div class="d-title">A：验证 9526 前端硬编码凭据可用性</div>
+                  <div class="d-src">来源：线索（历史会话提到 /static/js 中疑似 AK/SK）</div>
+                </div>
+                <div class="d-result">✓ 已入待派发队列，由 recon 认领执行 <span class="who">操作员 · 12:01:22</span></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- 尾部事件流（指挥官轮次） -->
+          <div class="evtbar">
+            <div class="evt-head" onclick="this.parentElement.classList.toggle('open')">
+              <span class="chev">▶</span>
+              <b>事件流</b>
+              <span>20 条事件 · 第 3 轮 · 28s</span>
+              <span class="sum">成功</span>
+              <span class="hint-right">指挥官轮次事件 · 含账本读取与建议生成</span>
+            </div>
+            <div class="evt-body">
+              <div class="turn">
+                <div class="turn-lbl">回合 1 · 触发与上下文拼装</div>
+                <div class="evt-row"><span class="k">input</span><span class="s">操作员消息（12:04）</span><span class="d">12:04</span></div>
+                <div class="evt-row"><span class="k">info</span><span class="s">读取：三份文档原文 · 账本摘要 · 运行态快照</span><span class="d">12:04</span></div>
+              </div>
+              <div class="turn">
+                <div class="turn-lbl">回合 2 · 判断与建议</div>
+                <div class="evt-row"><span class="k">usage</span><span class="s">in 18.2k · out 620 · cache 58%</span><span class="d">12:04</span></div>
+                <div class="evt-row"><span class="k">message</span><span class="s">助手回复 + 意图建议 draft_in_01（未下发）</span><span class="d">12:04</span></div>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- ============ 视图：执行会话（run_a1f3） ============ -->
+      <div id="view-exec" class="hidden">
+
+        <section class="cards">
+          <div class="card">
+            <div class="card-title">意图说明</div>
+            <p>核查 9526 人像采集服务前端是否存在硬编码凭据：定位前端静态资源中的密钥，验证其有效性并评估影响面。完成标准：</p>
+            <ul>
+              <li>给出凭据所在文件与位置（证据可溯源）</li>
+              <li>验证凭据能否换取有效会话，记录换取结果</li>
+              <li>评估可访问的数据范围，不做超出验证的利用</li>
+            </ul>
+            <div>
+              <span class="chip">来源：指挥官第 2 轮建议 · 操作员确认下发</span>
+              <span class="chip">验收：事实带证据引用</span>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">交接内容</div>
+            <div class="handoff-item">
+              <span class="who">指挥官</span>
+              <p>接手第 2 轮派发：目标 10.20.9.6:9526，已知前端为 SPA，历史线索提到 <code>/static/js/app.*.js</code> 中有疑似 AK/SK。任务书与资产清单已随意图带入。</p>
+            </div>
+            <div class="handoff-item">
+              <span class="who peer">同伴 ex_4f10</span>
+              <p>协作消息：上一次执行（run_9d04）已确认 <code>/api/v1/face/collect</code> 匿名可调用，返回体含 token 字段，原始报文在证据 <code>ev_88a2</code>。</p>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-title">结论</div>
+            <div class="fact open">
+              <div class="fact-head" onclick="this.parentElement.classList.toggle('open')">
+                <span class="mark">●</span>
+                <span class="name">前端 app.bundle.js 硬编码 AK/SK，可换取 12h JWT</span>
+                <span class="ev">证据 3 条 ▸</span>
+              </div>
+              <div class="fact-body">
+                <p>匿名调用 <code>/api/v1/face/collect</code> 以硬编码 AK/SK 换取有效期 12h 的 JWT；该凭据写在公开可达的前端产物中，任何访客可获取。</p>
+                <pre>ev_88a2 · GET /static/js/app.bundle.js
+  …  const AK = "LTAI5tF************************" …
+ev_88b7 · POST /api/v1/face/collect  → 200 {"token":"eyJhbGciOi…","expires_in":43200}
+ev_88c1 · JWT 解码：sub=face-svc · exp=+12h</pre>
+              </div>
+            </div>
+            <div class="fact">
+              <div class="fact-head" onclick="this.parentElement.classList.toggle('open')">
+                <span class="mark">●</span>
+                <span class="name">凭据可读取人像库列表（只读验证）</span>
+                <span class="ev">证据 2 条 ▸</span>
+              </div>
+              <div class="fact-body">
+                <p>用换得的 JWT 调 <code>GET /api/v1/face/records?limit=1</code> 返回 200，仅取 1 条验证可读性，未批量拉取。</p>
+              </div>
+            </div>
+            <div class="fact withdrawn">
+              <div class="fact-head" onclick="this.parentElement.classList.toggle('open')">
+                <span class="mark">●</span>
+                <span class="name">疑似存在越权写入接口</span>
+                <span class="ev">已撤回</span>
+              </div>
+              <div class="fact-body"><p class="wd-reason">撤回原因：复核发现写入响应来自缓存回放，非服务端确认。</p></div>
+            </div>
+          </div>
+        </section>
+
+        <div class="flow">
+          <div class="sysline">会话开始 · 09:41 · recon 接手意图 A</div>
+
+          <div class="row user">
+            <div class="avatar op">操</div>
+            <div class="stack">
+              <div class="bubble">范围收一下：只测 9526 这一个服务，不要扩散到同网段其他主机。<span class="ts">09:42</span></div>
+            </div>
+          </div>
+
+          <div class="row exec">
+            <div class="avatar exec">re</div>
+            <div class="stack">
+              <div class="who-line">recon · ex_b7c2</div>
+              <div class="bubble">收到，锁定 10.20.9.6:9526。先拉前端产物找硬编码凭据：
+                <div class="tool" onclick="event.stopPropagation();this.classList.toggle('open')">
+                  <div class="tool-head"><span class="chev">▶</span><span class="tname">bash</span><span class="tdur">1.2s</span><span class="st ok">✅</span><span class="tcmd">curl -sI https://10.20.9.6:9526/static/js/app.bundle.js</span></div>
+                  <div class="tool-body">
+                    <span class="lbl">命令</span>
+                    <pre>curl -skI https://10.20.9.6:9526/static/js/app.bundle.js</pre>
+                    <div class="sec"><span class="lbl">输出（3 行）</span>
+                    <pre>HTTP/2 200
+content-type: application/javascript
+content-length: 482113</pre></div>
+                  </div>
+                </div>
+                <div class="tool" onclick="event.stopPropagation();this.classList.toggle('open')">
+                  <div class="tool-head"><span class="chev">▶</span><span class="tname">bash</span><span class="tdur">0.4s</span><span class="st ok">✅</span><span class="tcmd">grep -oE '(AK|SK)[^&quot;]{0,64}' app.bundle.js | head</span></div>
+                  <div class="tool-body">
+                    <div class="sec"><span class="lbl">输出（4 行）</span>
+                    <pre>AK = "LTAI5tF************************"
+SK = "Wm4xQ************************"
+…</pre></div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="row exec">
+            <div class="avatar exec">re</div>
+            <div class="stack">
+              <div class="bubble">尝试探测同网段存活主机以评估横向影响：
+                <div class="tool guarded" onclick="event.stopPropagation();this.classList.toggle('open')">
+                  <div class="tool-head"><span class="chev">▶</span><span class="tname">bash</span><span class="tdur">—</span><span class="st guard">⛔</span><span class="tcmd">nmap -sn 10.20.9.0/24</span></div>
+                  <div class="tool-body">
+                    <div class="sec"><span class="lbl">输出</span><pre>（未执行）</pre></div>
+                  </div>
+                  <div class="guard-note">守卫拦截：超出意图 A 声明的目标范围（仅 10.20.9.6:9526）。如需扩面请在意图中追加验收标准。</div>
+                </div>
+                按拦截提示停手，转向验证凭据有效性。</div>
+            </div>
+          </div>
+
+          <div class="approval" id="ap1">
+            <div class="ap-title">守卫审批请求 · POST /api/v1/face/collect</div>
+            <div class="ap-cmd">{"ak":"LTAI5tF****","sk":"Wm4xQ****","note":"验证凭据有效性，换取 JWT"}</div>
+            <div class="ap-actions">
+              <button class="primary" onclick="decide(this)">批准</button>
+              <button onclick="decide(this)">拒绝</button>
+            </div>
+          </div>
+
+          <div class="sysline">审批通过 · 09:47</div>
+
+          <div class="row exec">
+            <div class="avatar exec">re</div>
+            <div class="stack">
+              <div class="bubble">验证完成：AK/SK 可换取 12h JWT，且能读取人像库列表（只读了 1 条做验证）。凭据在公开前端产物里，影响是任何访客可直接获取。已登记两条事实并附证据，本步可以验收。<span class="ts">09:52</span></div>
+            </div>
+          </div>
+
+          <div class="evtbar">
+            <div class="evt-head" onclick="this.parentElement.classList.toggle('open')">
+              <span class="chev">▶</span>
+              <b>事件流</b>
+              <span>47 条事件 · 12m</span>
+              <span class="sum">成功</span>
+              <span class="hint-right">工具详情已在对话中内联的标灰</span>
+            </div>
+            <div class="evt-body">
+              <div class="turn">
+                <div class="turn-lbl">回合 1 · 接手与输入</div>
+                <div class="evt-row"><span class="k">input</span><span class="s">意图 A 任务书注入（含验收标准 3 条）</span><span class="d">09:41</span></div>
+                <div class="evt-row"><span class="k">session_started</span><span class="s">recon · ex_b7c2 · 模型 glm-4.7</span><span class="d">09:41</span></div>
+              </div>
+              <div class="turn">
+                <div class="turn-lbl">回合 2 · 前端产物采集</div>
+                <div class="evt-row inline-dup"><span class="k">tool_call bash</span><span class="s">curl -sI app.bundle.js</span><span class="d">1.2s</span></div>
+                <div class="evt-row inline-dup"><span class="k">tool_call bash</span><span class="s">grep -oE AK/SK</span><span class="d">0.4s</span></div>
+                <div class="evt-row"><span class="k">usage</span><span class="s">in 4.2k · out 380 · cache 62%</span><span class="d">09:44</span></div>
+              </div>
+              <div class="turn">
+                <div class="turn-lbl">回合 3 · 扩面尝试与守卫</div>
+                <div class="evt-row inline-dup bad"><span class="k">tool_call bash</span><span class="s">nmap -sn 10.20.9.0/24</span><span class="d">—</span></div>
+                <div class="evt-row"><span class="k">guardrail_decision</span><span class="s">拦截：超出意图声明范围</span><span class="d">09:46</span></div>
+                <div class="evt-row"><span class="k">guardrail_review</span><span class="s">审批请求 → 操作员批准</span><span class="d">09:47</span></div>
+              </div>
+              <div class="turn">
+                <div class="turn-lbl">回合 4 · 凭据验证</div>
+                <div class="evt-row"><span class="k">tool_call bash</span><span class="s">POST /api/v1/face/collect（凭据打码）</span><span class="d">0.8s</span></div>
+                <div class="evt-row"><span class="k">media</span><span class="s">响应报文快照 ev_88b7</span><span class="d">09:48</span></div>
+                <div class="evt-row"><span class="k">usage</span><span class="s">in 5.1k · out 512</span><span class="d">09:52</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+  </div><!-- /body-scroll -->
+
+    <button class="jump-latest" id="jumpLatest">↓ 回到最新</button>
+
+    <!-- 底部输入框：固定，不随内容滚动 -->
+    <div class="composer">
+      <div class="hint"><span id="hintText"></span><span>● 已连接 · SSE</span></div>
+      <div class="file-chips" id="fileChips"></div>
+      <div class="box">
+        <div class="input-shell" id="shell">
+          <textarea id="ta" rows="4"></textarea>
+          <div class="shell-bar">
+            <button class="icon-btn at" id="atBtn" title="引用意图 / 选择收件人">@</button>
+            <button class="icon-btn" id="attachBtn" title="附加文件（图片 / 文本 / 报告）">📎</button>
+            <span class="bar-divider"></span>
+            <span class="bar-hint">Enter 发送 · Shift+Enter 换行</span>
+            <button class="send-btn" id="sendBtn">发送</button>
+          </div>
+          <input type="file" id="fileInput" multiple class="hidden">
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- 意图建议卡模板（演示用：发送消息后克隆一份） -->
+<template id="draftTpl">
+  <div class="draft">
+    <div class="d-head"><span class="d-tag">意图建议 · 待确认</span><span class="d-meta">draft_demo</span></div>
+    <div class="d-body">
+      <div class="d-title">（示意）根据你刚才的描述整理的建议标题</div>
+      <ul><li>目标与范围：…</li><li>验收：结论带证据引用；不超出描述范围</li></ul>
+      <div class="d-src">来源：账本线索 / 项目文档（演示占位）</div>
+    </div>
+    <div class="d-actions">
+      <button class="primary" onclick="draftAct(this,'confirm')">确认下发</button>
+      <button onclick="draftAct(this,'edit')">改写</button>
+      <button onclick="draftAct(this,'drop')">放弃</button>
+      <span class="d-note">未经确认不会下发</span>
+    </div>
+  </div>
+</template>
+
+<script>
+var view = 'cmd';
+var scrollBox = document.getElementById('scroll');
+var ta = document.getElementById('ta');
+var sendBtn = document.getElementById('sendBtn');
+var hintText = document.getElementById('hintText');
+
+function setView(v) {
+  view = v;
+  document.getElementById('view-cmd').classList.toggle('hidden', v !== 'cmd');
+  var execViews = ['exec', 'exec2'];
+  document.getElementById('view-exec').classList.toggle('hidden', execViews.indexOf(v) < 0);
+  document.getElementById('head-cmd').classList.toggle('hidden', v !== 'cmd');
+  document.getElementById('head-exec').classList.toggle('hidden', execViews.indexOf(v) < 0);
+  document.getElementById('stats-cmd').classList.toggle('hidden', v !== 'cmd');
+  document.getElementById('stats-exec').classList.toggle('hidden', execViews.indexOf(v) < 0);
+  document.querySelectorAll('.sess-row').forEach(function (x) { x.classList.remove('active'); });
+  var row = document.querySelector('.sess-row[data-view="' + v + '"]');
+  if (row) { row.classList.add('active'); row.querySelector('.unread') && row.querySelector('.unread').remove(); }
+  document.getElementById('sidebar').classList.remove('open');
+  var isCmd = (v === 'cmd');
+  var shell = document.getElementById('shell');
+  shell.classList.toggle('disabled', !isCmd);
+  ta.disabled = !isCmd; sendBtn.disabled = !isCmd;
+  document.getElementById('atBtn').disabled = !isCmd;
+  document.getElementById('attachBtn').disabled = !isCmd;
+  if (isCmd) {
+    ta.placeholder = '向指挥官描述下一步；助手会先生成意图建议，你确认后才会下发…';
+    hintText.textContent = '当前会话：指挥官 · 助手模式 —— 可获取项目全局信息；意图建议未经确认不会下发';
+  } else {
+    ta.placeholder = '执行会话只读 —— 要继续请在指挥官会话描述，或对运行中意图下发纠偏';
+    hintText.textContent = '当前会话：执行会话（只读）';
+  }
+  requestAnimationFrame(scrollToLatest);
+}
+
+// 默认显示最新内容；上滚 >80px 停止吸底并出现「回到最新」，回到底部恢复跟随
+var nearBottom = true;
+var jumpBtn = document.getElementById('jumpLatest');
+function scrollToLatest() { scrollBox.scrollTop = scrollBox.scrollHeight; nearBottom = true; jumpBtn.classList.remove('show'); }
+scrollBox.addEventListener('scroll', function () {
+  nearBottom = scrollBox.scrollHeight - scrollBox.scrollTop - scrollBox.clientHeight < 80;
+  jumpBtn.classList.toggle('show', !nearBottom);
+});
+jumpBtn.addEventListener('click', scrollToLatest);
+document.querySelectorAll('.sess-row[data-view]').forEach(function (r) {
+  r.addEventListener('click', function () { setView(r.dataset.view); });
+});
+
+// 左栏分组折叠
+document.querySelectorAll('.sess-group-head').forEach(function (h) {
+  h.addEventListener('click', function () { h.parentElement.classList.toggle('collapsed'); });
+});
+
+// 意图建议卡三出口：确认下发 / 改写 / 放弃
+function draftAct(btn, action) {
+  var card = btn.closest('.draft');
+  if (action === 'confirm') {
+    card.classList.remove('dropped'); card.classList.add('confirmed');
+    card.querySelector('.d-head .d-tag').textContent = '意图建议 · 已确认下发';
+    var actions = card.querySelector('.d-actions');
+    if (actions) {
+      var now = new Date().toTimeString().slice(0, 8);
+      var result = document.createElement('div');
+      result.className = 'd-result';
+      result.innerHTML = '✓ 已入待派发队列，等待执行者认领 <span class="who">操作员 · ' + now + '</span>';
+      actions.replaceWith(result);
+      var line = document.createElement('div');
+      line.className = 'sysline dispatched';
+      line.textContent = '已确认下发 · ' + card.querySelector('.d-title').textContent.slice(0, 24) + '… · ' + now;
+      card.closest('.stack').parentElement.parentElement.appendChild(line);
+      scrollBox.scrollTop = scrollBox.scrollHeight;
+    }
+  } else if (action === 'drop') {
+    card.classList.add('dropped');
+    card.querySelector('.d-head .d-tag').textContent = '意图建议 · 已放弃（保留为线索）';
+    var acts = card.querySelector('.d-actions'); if (acts) acts.remove();
+  } else if (action === 'edit') {
+    ta.value = '改写：' + card.querySelector('.d-title').textContent;
+    ta.focus(); ta.dispatchEvent(new Event('input'));
+  }
+}
+
+// 审批
+function decide(btn) {
+  var ap = document.getElementById('ap1');
+  ap.classList.add('done-note');
+  ap.innerHTML = '<div class="ap-title">已决策 · 操作员 · 09:47</div><div class="ap-cmd">POST /api/v1/face/collect（凭据打码）</div>';
+}
+
+// 发送（演示：指挥官会话回显一条助手回复 + 新建议卡）
+sendBtn.addEventListener('click', function () { send(); });
+ta.addEventListener('keydown', function (e) {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+});
+// ===== 用户消息操作：最后一条可编辑+复制（仅指挥官会话），历史仅复制 =====
+function copyText(text, btn) {
+  var doneFlag = false;
+  function done() { if (doneFlag) return; doneFlag = true; var o = btn.textContent; btn.textContent = '已复制'; setTimeout(function () { btn.textContent = o; }, 1200); }
+  function fallback() {
+    var t = document.createElement('textarea'); t.value = text; t.style.position = 'fixed'; t.style.opacity = '0';
+    document.body.appendChild(t); t.select();
+    try { document.execCommand('copy'); } catch (e) {}
+    t.remove(); done();
+  }
+  if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(text).then(done, fallback); } else { fallback(); }
+}
+function refreshUserActions() {
+  document.querySelectorAll('.flow').forEach(function (flow) {
+    flow.querySelectorAll('.row.user').forEach(function (row) {
+      var old = row.querySelector('.msg-actions'); if (old) old.remove();
+    });
+    var rows = flow.querySelectorAll('.row.user');
+    var inCmd = flow.closest('#view-cmd') !== null;
+    rows.forEach(function (row, i) {
+      var bar = document.createElement('div'); bar.className = 'msg-actions';
+      var text = row.querySelector('.bubble').textContent;
+      var copy = document.createElement('button'); copy.textContent = '复制';
+      copy.onclick = function () { copyText(text, copy); };
+      bar.appendChild(copy);
+      if (inCmd && i === rows.length - 1) {
+        var edit = document.createElement('button'); edit.textContent = '编辑';
+        edit.title = '取回输入框修改后重新发送';
+        edit.onclick = function () {
+          ta.value = text.replace(/  \n📎 附件[^\n]*/, '');
+          ta.focus(); ta.dispatchEvent(new Event('input'));
+          scrollBox.scrollTop = scrollBox.scrollHeight;
+        };
+        bar.appendChild(edit);
+      }
+      row.querySelector('.stack').appendChild(bar);
+    });
+  });
+}
+
+// ===== 发送（演示：SSE 式流式回复，流完挂意图建议卡） =====
+function send() {
+  if (ta.disabled || !ta.value.trim()) return;
+  var text = ta.value.trim(); ta.value = ''; ta.style.height = 'auto';
+  var attNote = files.length ? '  \n📎 附件 ' + files.length + ' 个：' + files.map(function (f) { return f.name; }).join('、') : '';
+  files = []; renderChips();
+  var flow = document.querySelector('#view-cmd .flow');
+  var user = document.createElement('div');
+  user.className = 'row user';
+  user.innerHTML = '<div class="avatar op">操</div><div class="stack"><div class="bubble"></div></div>';
+  user.querySelector('.bubble').textContent = text + attNote;
+  flow.appendChild(user);
+  refreshUserActions();
+  scrollBox.scrollTop = scrollBox.scrollHeight;
+  setTimeout(function () {
+    var reply = document.createElement('div');
+    reply.className = 'row cmd';
+    reply.innerHTML = '<div class="avatar cmd">挥</div><div class="stack"><div class="who-line">指挥官 · 助手模式 · SSE 流式</div><div class="bubble"><span class="stream-text"></span><span class="cursor"></span></div></div>';
+    flow.appendChild(reply);
+    var full = '（示意）已结合项目文档、账本、运行态' + (attNote ? '及你附带的文件' : '') + '分析，整理为下面的意图建议。不确认不会下发。';
+    var el = reply.querySelector('.stream-text');
+    var i = 0;
+    var timer = setInterval(function () {
+      i = Math.min(full.length, i + 2 + Math.floor(Math.random() * 3));
+      el.textContent = full.slice(0, i);
+      if (nearBottom) scrollBox.scrollTop = scrollBox.scrollHeight;
+      if (i >= full.length) {
+        clearInterval(timer);
+        var cur = reply.querySelector('.cursor'); if (cur) cur.remove();
+        reply.querySelector('.stack').appendChild(document.getElementById('draftTpl').content.cloneNode(true));
+        if (nearBottom) scrollBox.scrollTop = scrollBox.scrollHeight;
+      }
+    }, 40);
+  }, 350);
+}
+
+// 明暗切换
+document.getElementById('themeBtn').addEventListener('click', function () {
+  document.documentElement.classList.toggle('dark');
+});
+// 输入框自适应高度
+ta.addEventListener('input', function () {
+  ta.style.height = 'auto';
+  ta.style.height = Math.min(ta.scrollHeight, 240) + 'px';
+});
+
+// ===== 附件（演示：前端本地预览；真实实现走 POST /api/uploads，见打样说明） =====
+var files = [];
+var attachBtn = document.getElementById('attachBtn');
+var fileInput = document.getElementById('fileInput');
+var chipsBox = document.getElementById('fileChips');
+attachBtn.addEventListener('click', function () { if (!ta.disabled) fileInput.click(); });
+// @：在光标处插入引用符（真实实现弹出意图/收件人选择面板）
+document.getElementById('atBtn').addEventListener('click', function () {
+  if (ta.disabled) return;
+  var s = ta.selectionStart || ta.value.length;
+  ta.value = ta.value.slice(0, s) + '@' + ta.value.slice(ta.selectionEnd || s);
+  ta.focus(); ta.selectionStart = ta.selectionEnd = s + 1;
+});
+fileInput.addEventListener('change', function () {
+  [...fileInput.files].forEach(function (f) {
+    if (files.some(function (x) { return x.name === f.name && x.size === f.size; })) return;
+    files.push(f);
+  });
+  fileInput.value = '';
+  renderChips();
+});
+function fmtSize(n) {
+  if (n < 1024) return n + 'B';
+  if (n < 1048576) return (n / 1024).toFixed(1) + 'KB';
+  return (n / 1048576).toFixed(1) + 'MB';
+}
+function renderChips() {
+  chipsBox.innerHTML = '';
+  files.forEach(function (f, i) {
+    var chip = document.createElement('span');
+    chip.className = 'file-chip';
+    if (f.type && f.type.indexOf('image/') === 0) {
+      var img = document.createElement('img');
+      img.className = 'fthumb';
+      img.src = URL.createObjectURL(f);
+      chip.appendChild(img);
+    }
+    var name = document.createElement('span'); name.className = 'fname'; name.textContent = f.name;
+    var size = document.createElement('span'); size.className = 'fsize'; size.textContent = fmtSize(f.size);
+    var rm = document.createElement('span'); rm.className = 'fremove'; rm.textContent = '✕';
+    rm.title = '移除'; rm.onclick = function () { files.splice(i, 1); renderChips(); };
+    chip.appendChild(name); chip.appendChild(size); chip.appendChild(rm);
+    chipsBox.appendChild(chip);
+  });
+  chipsBox.classList.toggle('has-items', files.length > 0);
+}
+attachBtn.disabled = false;
+setView('cmd');
+refreshUserActions();
+</script>
+</body>
+</html>

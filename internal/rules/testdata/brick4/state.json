@@ -1,0 +1,138 @@
+{
+  "brick": 4,
+  "updated_at": "2026-12-01T06:33:08.998491083Z",
+  "available": true,
+  "pending": false,
+  "builtin": {
+    "fingers": 9951,
+    "pocs": 463,
+    "dicts": 14,
+    "spray-rules": 3,
+    "spray-common": 9,
+    "extract": 18,
+    "proton": 239,
+    "proton-filters": 140
+  },
+  "fallback_kinds": [],
+  "handoffs": {},
+  "files": [
+    {
+      "path": "dicts/a.txt",
+      "kind": "dicts",
+      "source": "operator",
+      "state": "applied",
+      "lines": 2,
+      "parsed": 2,
+      "compiled": 2
+    },
+    {
+      "path": "extract/a.yaml",
+      "kind": "extract",
+      "source": "operator",
+      "state": "applied",
+      "lines": 1,
+      "parsed": 1
+    },
+    {
+      "path": "fingers/custom/a.yaml",
+      "kind": "fingers",
+      "source": "operator",
+      "state": "applied",
+      "parsed": 1
+    },
+    {
+      "path": "pocs/a.yaml",
+      "kind": "pocs",
+      "source": "operator",
+      "state": "applied",
+      "parsed": 1,
+      "compiled": 1
+    },
+    {
+      "path": "proton-filters/directories.yaml",
+      "kind": "proton-filters",
+      "source": "operator",
+      "state": "applied",
+      "lines": 1,
+      "parsed": 1
+    },
+    {
+      "path": "proton-filters/extensions.yaml",
+      "kind": "proton-filters",
+      "source": "operator",
+      "state": "applied",
+      "lines": 1,
+      "parsed": 1
+    },
+    {
+      "path": "proton/keys/k.yaml",
+      "kind": "proton",
+      "source": "operator",
+      "state": "applied",
+      "lines": 1,
+      "parsed": 1
+    },
+    {
+      "path": "proton/spray-proton/sp.yaml",
+      "kind": "proton",
+      "source": "operator",
+      "state": "applied",
+      "lines": 1,
+      "parsed": 1
+    },
+    {
+      "path": "proton/spray/s.yaml",
+      "kind": "proton",
+      "source": "operator",
+      "state": "applied",
+      "lines": 1,
+      "parsed": 1
+    },
+    {
+      "path": "spray-common/a.yaml",
+      "kind": "spray-common",
+      "source": "operator",
+      "state": "applied",
+      "lines": 1,
+      "parsed": 1
+    },
+    {
+      "path": "spray-rules/a.rule",
+      "kind": "spray-rules",
+      "source": "operator",
+      "state": "applied",
+      "lines": 1,
+      "parsed": 1
+    },
+    {
+      "path": "spray-rules/gen/g.rule",
+      "kind": "spray-rules",
+      "source": "generated",
+      "state": "applied",
+      "generated_by": {
+        "project": "p1",
+        "intent": "in_1",
+        "run": "r_1",
+        "node": "local",
+        "at": "2026-12-01T00:00:00Z"
+      },
+      "lines": 1,
+      "parsed": 1
+    },
+    {
+      "path": "proton/keys/gen/kg.yaml",
+      "kind": "proton",
+      "source": "generated",
+      "state": "applied",
+      "lines": 1,
+      "parsed": 1,
+      "generated_by": {
+        "project": "p1",
+        "intent": "in_1",
+        "run": "r_1",
+        "node": "local",
+        "at": "2026-12-01T00:00:00Z"
+      }
+    }
+  ]
+}
