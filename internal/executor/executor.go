@@ -361,6 +361,11 @@ type Request struct {
 	// turn's outbound tool calls; 0 sends nothing. 4z: the WAF outbound
 	// slowdown (internal/api/wafwatch.go).
 	WafSlowdownMS int // 4z
+	// StreamText asks for the session's model text as it is generated: each
+	// streamed delta becomes a message_delta event (assistant text, or
+	// reasoning with Role "reasoning"). Off by default — only a run whose
+	// reader watches it live pays for the extra journal lines. 4z
+	StreamText bool // 4z
 }
 
 // NodeInfo is one execution location as the console sees it.

@@ -33,6 +33,7 @@ import type {
   FenceConfig,
   DirectiveRequest,
   DirectiveResponse,
+  OperatorFile,
   Evidence,
   Event,
   Fact,
@@ -802,6 +803,17 @@ export const api = {
   // versioned instruction, not a message).
   directive: (body: DirectiveRequest) =>
     post<DirectiveResponse>(`${pbase()}/api/directives`, body),
+
+  // Operator-uploaded files of the project. The multipart body sets its own
+  // Content-Type, so this request does not go through the JSON helpers.
+  uploadFile: (file: File) => {
+    const form = new FormData()
+    form.append('file', file, file.name)
+    return request<OperatorFile>(`${pbase()}/api/files`, { method: 'POST', body: form }, false)
+  },
+  deleteFile: (id: string) =>
+    request<void>(`${pbase()}/api/files/${encodeURIComponent(id)}`, { method: 'DELETE' }),
+  fileContentURL: (id: string) => `${pbase()}/api/files/${encodeURIComponent(id)}/content`,
 
   // SSE tail of a run journal. The server sends `append` frames whose SSE `id`
   // is the journal line number, so EventSource's native Last-Event-ID replay

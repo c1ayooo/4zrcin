@@ -529,6 +529,9 @@ func (e *Executor) Run(ctx context.Context, req executor.Request, emit func(exec
 			switch p := ev.GetPayload().(type) {
 			case *pb.Event_MessageDelta:
 				deltas.WriteString(p.MessageDelta.GetText())
+				if req.StreamText && emitTextDelta(emit, ev, p.MessageDelta) { // 4z
+					res.Events++ // 4z: 转发的增量也是一条事件
+				}
 				continue
 			case *pb.Event_Message:
 				if p.Message.GetRole() == "assistant" {

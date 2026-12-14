@@ -121,10 +121,10 @@ test('没有执行会话的意图：左栏卡片走选中态，右栏有意图�
   assert.match(source, /selected\.kind === 'intent'/, '右栏有意图选中态分支')
   assert.match(source, /GROUP_LABEL\[groupOfIntent\(/, '页头状态标签用所在分组的状态标签')
   // 事件流：这种选中态不连任何 run 的流——activeStreamRunID 只在执行会话
-  // 选中态取 run id。
+  // 选中态取 run id；指挥官对话只在最近一轮回应操作员的话时为它连一条。
   assert.match(
     source,
-    /const activeStreamRunID = selected\.kind === 'exec' \? selected\.runID : null/,
+    /const activeStreamRunID =\s*selected\.kind === 'exec' \? selected\.runID : roundShown \? \(latestRound as Run\)\.id : null/,
     '意图选中态不连事件流',
   )
   // 深链：?intent= 意图有执行会话时照旧选中会话；没有执行会话就选中意图

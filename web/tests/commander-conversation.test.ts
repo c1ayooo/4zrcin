@@ -7,9 +7,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  attachmentLine,
+  bodySegments,
   commanderConversation,
+  composeMessage,
   conversationKindLabel,
   deliveryLabel,
+  insertMention,
+  mentionQuery,
   operatorInboxKeys,
   splitAddressingHeader,
   unseenForOperator,
@@ -139,4 +144,66 @@ test('发给操作员的收件键集合与线程同源：提醒、角标、对�
   assert.equal(unseenForOperator(operatorInboxKeys(messages), new Set()), 2)
   assert.equal(unseenForOperator(operatorInboxKeys(messages), new Set(['m_to_op', 'm_notice'])), 0)
   assert.equal(unseenForOperator(operatorInboxKeys(messages), new Set(['m_to_op'])), 1)
+})
+
+// 2026-12-14，操作员要求对话能 @ 意图、能带文件。两者都只是消息正文的一部分：指挥官
+// 读到的就是发出的原文。这里锁住写入与读回互逆、@ 只认独立的意图 id、光标所在的
+// @ 才是正在输入的引用。
+test('附件行写出来的是名字、读取路径与字节数，读回成文件段', () => {
+  const line = attachmentLine({ id: 'file_abc2345', name: '目标清单.txt', size: 28 })
+  assert.equal(line, '- 目标清单.txt（/api/files/file_abc2345，28 字节）')
+  const segments = bodySegments(`先看这个\n\n${line}`)
+  assert.deepEqual(segments.filter((segment) => segment.kind !== 'text'), [
+    { kind: 'file', id: 'file_abc2345', name: '目标清单.txt', size: 28 },
+  ])
+  // 文本段拼回去是空行之前的原文，一个字符不丢。
+  assert.equal(
+    segments.filter((segment) => segment.kind === 'text').map((segment) => (segment as { text: string }).text).join(''),
+    '先看这个\n\n',
+  )
+  // 不是本控制面写的行，原样是正文。
+  assert.deepEqual(bodySegments('- /api/files/file_abc2345，28 字节）'), [{ kind: 'text', text: '- /api/files/file_abc2345，28 字节）' }])
+})
+
+test('消息 = 正文加每个附件一行；只有附件时没有空行', () => {
+  const files = [
+    { id: 'file_aaaaaa2', name: 'a.txt', size: 3 },
+    { id: 'file_bbbbbb2', name: 'b.txt', size: 5 },
+  ]
+  assert.equal(composeMessage('  看看这两份  ', files), '看看这两份\n\n- a.txt（/api/files/file_aaaaaa2，3 字节）\n- b.txt（/api/files/file_bbbbbb2，5 字节）')
+  assert.equal(composeMessage('   \n', files), '- a.txt（/api/files/file_aaaaaa2，3 字节）\n- b.txt（/api/files/file_bbbbbb2，5 字节）')
+  assert.equal(composeMessage('只有正文', []), '只有正文')
+})
+
+test('@ 只认独立的意图 id', () => {
+  assert.deepEqual(bodySegments('看看 @in_abc1234 的进度'), [
+    { kind: 'text', text: '看看 ' },
+    { kind: 'mention', id: 'in_abc1234' },
+    { kind: 'text', text: ' 的进度' },
+  ])
+  assert.deepEqual(bodySegments('邮箱 someone@in_abc1234.com'), [{ kind: 'text', text: '邮箱 someone@in_abc1234.com' }])
+  assert.deepEqual(bodySegments('（@in_abc1234）'), [
+    { kind: 'text', text: '（' },
+    { kind: 'mention', id: 'in_abc1234' },
+    { kind: 'text', text: '）' },
+  ])
+})
+
+test('正在输入的 @：光标所在的那个，前面必须是行首或空白', () => {
+  assert.deepEqual(mentionQuery('看看 @in_ab', 10), { start: 3, query: 'in_ab' })
+  assert.deepEqual(mentionQuery('@', 1), { start: 0, query: '' })
+  // 光标已经离开了那个 @：不是正在输入。
+  assert.equal(mentionQuery('看看 @in_ab 然后呢', 16), null)
+  // 词中间的 @ 不是引用。
+  assert.equal(mentionQuery('someone@in', 10), null)
+  // @ 之后到光标是一段没有空白的字符：可以是 id 的一部分，也可以是标题里的词。
+  assert.deepEqual(mentionQuery('看 @资产', 5), { start: 2, query: '资产' })
+  // @ 后面遇见空白：那段已经结束，不是正在输入的引用。
+  assert.equal(mentionQuery('看 @资产 清单', 8), null)
+})
+
+test('选中一个意图：替换光标处的 @，光标落在引用之后', () => {
+  assert.deepEqual(insertMention('看看 @in', 7, 'in_abc1234'), { text: '看看 @in_abc1234 ', caret: 15 })
+  // 没有正在输入的 @：什么都不改。
+  assert.deepEqual(insertMention('看看', 2, 'in_abc1234'), { text: '看看', caret: 2 })
 })

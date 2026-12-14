@@ -251,3 +251,82 @@ export function unseenForOperator(keys: readonly string[], seen: ReadonlySet<str
   for (const key of keys) if (!seen.has(key)) count += 1
   return count
 }
+
+// ---------------------------------------------------------------------------
+// 正文里的两样结构化东西：@ 意图引用与附件行。两者都只是消息文本的一部分——指挥官
+// 读到的就是操作员发出的原文，这里只负责把原文读回成可点的东西。
+// ---------------------------------------------------------------------------
+
+/** The one line the composer writes for an uploaded file. */
+export function attachmentLine(file: { id: string; name: string; size: number }): string {
+  return `- ${file.name}（/api/files/${file.id}，${file.size} 字节）`
+}
+
+const FILE_LINE = /^- (.+)（\/api\/files\/(file_[a-z2-7]{7})，(\d+) 字节）$/
+
+export type BodySegment =
+  | { kind: 'text'; text: string }
+  | { kind: 'mention'; id: string }
+  | { kind: 'file'; id: string; name: string; size: number }
+
+/** Split a message body into text, @ mentions and attachment lines. */
+export function bodySegments(body: string): BodySegment[] {
+  const out: BodySegment[] = []
+  const pushText = (text: string) => {
+    if (text) out.push({ kind: 'text', text })
+  }
+  const withMentions = (line: string) => {
+    let last = 0
+    for (const match of line.matchAll(/@(in_[a-z0-9]+)/g)) {
+      const at = match.index!
+      // "@in_x" must stand on its own: an id-like run inside a longer word is prose.
+      if (at > 0 && !/[\s(（,，;；:：]/.test(line[at - 1])) continue
+      const end = at + match[0].length
+      if (end < line.length && /[A-Za-z0-9_]/.test(line[end])) continue
+      pushText(line.slice(last, at))
+      out.push({ kind: 'mention', id: match[1] })
+      last = end
+    }
+    pushText(line.slice(last))
+  }
+  body.split('\n').forEach((line, index) => {
+    const file = FILE_LINE.exec(line)
+    if (file) {
+      if (index > 0) pushText('\n')
+      out.push({ kind: 'file', id: file[2], name: file[1], size: Number(file[3]) })
+      return
+    }
+    withMentions(index === 0 ? line : '\n' + line)
+  })
+  return out
+}
+
+/** Assemble what is sent: the typed text, then one line per uploaded file. */
+export function composeMessage(text: string, files: { id: string; name: string; size: number }[]): string {
+  const body = text.trim()
+  const lines = files.map(attachmentLine)
+  if (!lines.length) return body
+  return body ? `${body}\n\n${lines.join('\n')}` : lines.join('\n')
+}
+
+/** The "@…" the caret is in: where it starts and what was typed after it. */
+export function mentionQuery(text: string, caret: number): { start: number; query: string } | null {
+  const before = text.slice(0, caret)
+  const at = before.lastIndexOf('@')
+  if (at < 0) return null
+  if (at > 0 && !/\s/.test(before[at - 1])) return null
+  // The query runs until the caret: an id fragment, or a word of the title.
+  const query = before.slice(at + 1)
+  return /^\S*$/.test(query) ? { start: at, query } : null
+}
+
+/** Replace the "@…" at the caret with a chosen intent and put the caret after it. */
+export function insertMention(text: string, caret: number, id: string): { text: string; caret: number } {
+  const active = mentionQuery(text, caret)
+  if (!active) return { text, caret }
+  const token = `@${id} `
+  return {
+    text: text.slice(0, active.start) + token + text.slice(caret),
+    caret: active.start + token.length,
+  }
+}

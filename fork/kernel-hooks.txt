@@ -23,9 +23,9 @@ hook    .gitignore  59d4f5d98ce9  产品自己的忽略项（数据目录、二�
 hook    Makefile  821494c039f5  产品自己的目标：控制面与修复工具、前端、知识拉取，以及 cyber-audit 的构建
 hook    go.mod  f66f4b509ea0  模块路径、同级模块 replace、引擎镜像
 hook    internal/aop/client.go  dca7c9bca530  本轮带 WAF 出站减速载荷（wafslowdown.go）：间隔为正才附扩展
-hook    internal/aopexec/executor.go  e34bf80e21db  本轮请求的 WAF 出站减速透传给 TurnOptions
-hook    internal/aopexec/executor_test.go  7cbfb0d407a8  假宿主记录每轮的 WAF 出站减速载荷（wafslowdown_test.go）
-hook    internal/executor/executor.go  321fb1c32302  请求带 WAF 出站减速间隔 WafSlowdownMS（毫秒，0 为不减速）
+hook    internal/aopexec/executor.go  371a4bdcc03b  本轮请求的 WAF 出站减速透传给 TurnOptions；请求要了模型文本流时转发增量事件（streamtext.go）
+hook    internal/aopexec/executor_test.go  dae7d209ad51  假宿主记录每轮的 WAF 出站减速载荷（wafslowdown_test.go）；假宿主可发模型文本增量（streamtext_test.go）
+hook    internal/executor/executor.go  88e07a5d0664  请求带 WAF 出站减速间隔 WafSlowdownMS（毫秒，0 为不减速）与模型文本流开关 StreamText
 hook    internal/ledger/apply.go  cdcead06dab1  声明落账带上定级依据与漏洞剖面（vuln_profile.go）
 hook    internal/ledger/declare.go  2df582bbe249  声明行带 severity_note 与 profile，解析时按结构校验剖面（vuln_profile.go）
 hook    internal/ledger/structured.go  33e3995dccbe  结构化声明按结构校验剖面（vuln_profile.go）
@@ -80,7 +80,8 @@ hook    internal/api/node_join.go  2a68eeb0023e  4zrouter 中继发布 Hub 接�
 hook    internal/api/probes.go  0dc61c814cdb  探针表不含辅助运行（support_runs_test.go）
 hook    internal/api/project_actions.go  a31acd8c2d63  运行窗口暂停的「继续」动作走自己的理由码（run_window.go）
 hook    internal/api/prompt.go  fa1cf7d6cf9f  执行者提示词的本意图历史不含辅助运行（support_runs_test.go）
-hook    internal/api/commander.go  bc00e55c9348  指挥官轮次的网关故障先交给账号链
+hook    internal/api/commander.go  022943ff9ee2  指挥官轮次的网关故障先交给账号链；指挥官轮次请求模型文本流（会话页对话实时滚动，aopexec/streamtext.go）
+hook    internal/api/directives.go  73366d5997ec  发给指挥官的下发立即排一轮决策（会话页对话的回复不再等心跳）
 hook    internal/api/testdata/prompt-golden/dispatch-and-commander.json  d180f408e96b  提示词只差身份改名；哈希按改名后的文本重算
 hook    internal/api/usage.go  44b69a95758b  意图用量不含辅助运行（support_runs_test.go）
 hook    internal/board/board.go  bb45e884c7d9  热度在读取时算（heat.go）：board 带热事实供料清单，待领活方向带 heat/woken_by/shared_premise，排好序再截断；执行者会话不带清单，指挥官轮次拿回

@@ -1,6 +1,6 @@
 # 运行页与操作员下发
 
-「会话」页是账本视角的现场：左栏是共享现场入口、指挥官卡片和按状态分组的意图，右栏是共享现场、与指挥官的对话、选中的执行会话或意图的只读视图。页面上只有指挥官对话下面能写字，收件人固定是指挥官；选择收件人的下发框在「概览」页。实现是 `web/src/console/`（运行页、`CommanderConversation.tsx` 与 `CommanderThreadEntry.tsx` 的指挥官对话）、`web/src/components/ChatComposer.tsx` 与 `web/src/lib/directive.ts`（下发框）、`web/src/lib/commander-conversation.ts`（对话线程）、`web/src/lib/operator-seen.ts`（已读集合）、`internal/api/events_stream.go`（事件流）、`internal/api/directives.go`（下发接口）与 `internal/api/operator_request.go`（收件箱）。
+「会话」页是账本视角的现场：左栏是共享现场入口、指挥官卡片和按状态分组的意图，右栏是共享现场、与指挥官的对话、选中的执行会话或意图的只读视图。页面上只有指挥官对话下面能写字，收件人固定是指挥官；选择收件人的下发框在「概览」页。实现是 `web/src/console/`（运行页、`CommanderConversation.tsx` 与 `CommanderThreadEntry.tsx` 的指挥官对话、`CommanderComposer.tsx` 的对话输入框）、`web/src/lib/commander-round.ts`（指挥官轮次的折叠）、`web/src/components/ChatComposer.tsx` 与 `web/src/lib/directive.ts`（下发框）、`web/src/lib/commander-conversation.ts`（对话线程）、`web/src/lib/operator-seen.ts`（已读集合）、`internal/api/events_stream.go`（事件流）、`internal/api/directives.go`（下发接口）与 `internal/api/operator_request.go`（收件箱）。
 
 相关：[核心架构](01-architecture.md)、[关键机制](02-key-mechanisms.md)、[AGENTS.md](../AGENTS.md)。
 
@@ -52,11 +52,18 @@
 
 ## 5. 操作员下发
 
-「概览」页的「下发」面板（`components/ChatComposer.tsx`）：一条正文，两个选择——发给谁和说什么。会话页指挥官对话的下方是同一个输入框的固定收件人形态：没有对象切换与方向选择，草稿单独存（`composer.commander.*`），不列意图也不轮询，发出去的请求与概览页一样。
+「概览」页的「下发」面板（`components/ChatComposer.tsx`）：一条正文，两个选择——发给谁和说什么。
+
+会话页指挥官对话的下方有自己的输入框（`console/CommanderComposer.tsx`）：收件人固定是指挥官，没有说明段也没有回执，草稿单独存（`composer.commander.*`）。它多了两样东西，都只写在正文里——指挥官读到的就是发出的原文：
+
+- `@` 引用一个意图：弹出的列表只列未结束的意图，可按 id 或标题筛；选中后正文里是 `@in_x`，点工具栏的 `@` 在末尾起一个。
+- 附件：一次最多 5 个文件，选了就上传，正文之后每个文件一行 `- 名字（/api/files/file_x，N 字节）`。上传未完成不能发送；没随消息发出去的文件，移除时从服务端删掉。
+
+发出去的请求与概览页同一条 `POST /api/directives`。
 
 `POST /api/directives`，请求 `{text, target, intent_id?, persistent, steer, idempotency_key}`：
 
-- `target: 'commander'`：一条消息，commander 的下一轮读它。项目暂停时排队，恢复后由下一轮读取。它只影响下一轮决策，不改项目文档。
+- `target: 'commander'`：一条消息，commander 的下一轮读它，并且立即排一轮决策。指挥官或项目暂停时不排，消息照旧入账，恢复后由下一轮读取。它只影响下一轮决策，不改项目文档。
 - `target: 'intent'` 加 `intent_id`：一条消息送给这个方向——正在跑就插话，否则排到它的下一轮；服务端同时记一条上报，commander 必须裁决。已完成或已停放的方向收不到：下拉里不出现，服务端返回 409，要它收到先重开。
 - 下发框恒发 `persistent=false, steer=false`：一条下发是一次性的消息，不是持续约束。授权边界只来自项目三份文档与操作员开启的审批，下发框里没有「持续」选项，回执也不声称改了规则。
 - 同一内容、同一收件人的传输重试共用一个幂等键，不产生第二条；任一项变了就换新键。只有服务器成功应答才清空草稿，不做乐观清空。
@@ -64,13 +71,22 @@
 
 接口还接受本前端没有入口的三种形态：`persistent=true` 的持续约束（`target: 'project'` 或某个意图，版本化、可撤销的 instruction）、`steer=true` 的换向（取消当前轮次，带着这条注记继续）和 `target: 'executors'` 的群发。`POST /api/chat`（只写 IOA 记录的通信句，收件人 commander 或 all）同样没有前端入口。
 
+操作员上传的文件（`internal/api/operator_files.go`）。指挥官隔着控制面工作，没有读本地文件的工具，所以文件除了落在项目目录，还有一个它能调用的读取接口：
+
+- `POST /api/files`（multipart，字段 `file`，单个不超过 32 MiB，仅操作员）：文件存 `<项目目录>/operator-files/<id>`，记录是旁边的 `<id>.json`，没有第二份索引。
+- `GET /api/files`、`GET /api/files/{id}`、`GET /api/files/{id}/content`：项目面与参与者面都可读。元数据带 `path`（相对项目目录）、`content_url`，小文本文件另带 `text`，一次读取就够。
+- `DELETE /api/files/{id}`：仅操作员。记录先删，之后两边都是 404；消息里指向它的行还在。
+- 内容一律按 `application/octet-stream` 加附件下发，上传的页面不会在控制台源上渲染。文件不进项目导出。
+
 ## 6. commander 回到操作员
 
 - 「指挥」页三个 tab：决策（`GET /api/decisions`，最近 100 条）、待你处理（收件箱）、记忆。
 - `GET /api/operator-inbox` 是「什么事在等人」的唯一读口，合并项目级授权请求、各意图的人工交接、回执过期的目标验收、运行告警和工具审批。`summary` 供侧栏角标、概览与详情共用，数字不会对不上；`recent` 是已不再等人的行，不计入 `total`。
 - 「概览」页的「开始运行」：`POST /api/decide` `{reason: 'operator'}`，给 commander 排一轮决策。没有启用执行器或项目暂停时按钮不可点。
 - 会话页左栏的「指挥官」卡片（`console/CommanderThreadEntry.tsx`）：状态点与当前阶段读外壳已有的 board，不多发请求；角标是还没看过的、发给操作员的消息数。点开是与指挥官的对话（`console/CommanderConversation.tsx`）。
-- 对话读项目的 IOA 投影，也就是外壳那一条通信流（`/api/ioa/stream`）：只收操作员与指挥官两个方向的消息，按时间先后排；控制台注入消息时带的寻址头从正文里剥掉。操作员自己那条下面是投递位置（收件箱已接收、IOA 已保存、未送达），说的是记录在哪，不是对方读过。
+- 对话读项目的 IOA 投影，也就是外壳那一条通信流（`/api/ioa/stream`）：只收操作员与指挥官两个方向的消息，按时间先后排；控制台注入消息时带的寻址头从正文里剥掉。连着同一个人发的几条，时间只标在最后一条下面。操作员自己那条带一个投递位置图标（收件箱已接收、IOA 已保存；未送达才写字），说的是记录在哪，不是对方读过。正文里的 `@in_x` 可以点开那个意图，附件行是一个可下载的文件。
+- 指挥官的轮次在回复之前就进对话：消息发出后，页面读最近一轮指挥官运行的日志（`GET /api/runs/{id}/events/stream`），它的模型文本边生成边滚动——推理内容是灰的，正文是墨色的，状态行写它最近一次调用；一开始还没有内容时是三个点。一轮结束收成一行：回复过就只剩「思考过程」，没回复写明「这一轮没有回复」，出错带停止原因。只有开始于操作员最后一条消息之后的那一轮才算在回应，别处触发的轮次（心跳、「开始运行」）不进对话。
+- 轮次的日志里有模型文本，是因为指挥官这一轮的运行要求了它（`executor.Request.StreamText`，`internal/aopexec/streamtext.go`）：引擎本来就在流式输出增量，控制面其余运行照旧把增量折进最后一条消息，不多写日志行。流出来的字是模型打的草稿，不是结论；回复只认指挥官真正发给操作员的消息。
 - IOA 没有已读回执，已读标记只存在控制台本地（`lib/operator-seen.ts`，按项目一份 id 集合）。全局提醒（`components/OperatorAlerts.tsx`）、卡片角标与对话读同一份集合：打开对话才把发给操作员的消息记为已读，提醒随之清零；提醒上的「打开对话」跳到 `?view=runs&participant=commander`。不给服务器写任何东西，看过不等于读过。
 
 ## 7. 深链与滚动
@@ -81,6 +97,6 @@
 
 ## 8. 边界
 
-- 没有同步的助手会话：操作员的一句话由 commander 的下一轮决策读取，不会即时回复；要它现在就读，点「开始运行」。
+- 不是即问即答的助手：发给指挥官的消息立即排一轮决策，但回不回复、回复什么由指挥官判断，一轮里它没发消息，对话里写明这一轮没有回复。
 - 派发不经确认手续：共享现场与概览页的派发是操作员的显式决定，直接走普通准入；执行者自主登记与自行派发不经这里。
 - 会话页上只有指挥官对话下面能写字，且只发给指挥官：加意图用「新建意图」（`POST /api/intents`），或让 commander 划分。

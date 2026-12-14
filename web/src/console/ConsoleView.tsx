@@ -4,15 +4,18 @@ import { api, ApiError } from '@/lib/api'
 import { useConsoleLocation, usePoll } from '@/lib/hooks'
 import { navigate } from '@/lib/navigation'
 import { useSessionState } from '@/lib/session-state'
-import { ChatComposer } from '@/components/ChatComposer'
 import { MiniMarkdown } from '@/components/MiniMarkdown'
 import { Page } from '@/components/Page'
 import { WorkspaceSidebar } from '@/components/WorkspaceSidebar'
 import { OperatorWaitCard } from '@/components/OperatorWaitCard'
 import { PHASE_LABEL, phaseOf } from '@/lib/decider'
 import { summarizeIntentFacts, type IntentFactsSummary } from '@/lib/intent-detail'
-import type { BoardResponse, Event } from '@/lib/types'
+import type { BoardResponse, Event, Run } from '@/lib/types'
 import { CommanderConversation, ConversationStreamStatus } from './CommanderConversation'
+import { CommanderComposer } from './CommanderComposer'
+import { useIOAStream } from '@/lib/ioa-stream'
+import { latestCommanderRound, roundAnswers } from '@/lib/commander-round'
+import { commanderConversation } from '@/lib/commander-conversation'
 import { CommanderThreadEntry } from './CommanderThreadEntry'
 import { SharedScene } from './SharedScene'
 import { fmtTokens } from '@/lib/overview-insights'
@@ -146,11 +149,20 @@ export function ConsoleView({
   // 意图选中态：没有执行会话的意图，右栏只读展示。
   const sessionlessIntent = selected.kind === 'intent' ? findIntent(allIntents, selected.intentID) : undefined
 
-  // ---- one active stream: the selected exec run ----
-  // 意图选中态不连任何 run 的事件流。
-  const activeStreamRunID = selected.kind === 'exec' ? selected.runID : null
+  // ---- one active stream: the selected exec run, or the commander's round ----
+  // 意图选中态与共享现场不连任何 run 的事件流。
+  const latestRound = useMemo(() => latestCommanderRound(allRuns), [allRuns])
+  const ioaData = useIOAStream().data
+  const ioaMessages = ioaData?.messages
+  const ioaParticipants = ioaData?.participants
+  const conversationThread = useMemo(() => commanderConversation(ioaMessages, ioaParticipants), [ioaMessages, ioaParticipants])
+  // 指挥官最近一轮：只有在回应操作员写的话时才进对话（思考中 / 过程），也只为它连事件流。
+  const roundShown = Boolean(selected.kind === 'commander' && latestRound && roundAnswers(latestRound, conversationThread))
+  const activeStreamRunID =
+    selected.kind === 'exec' ? selected.runID : roundShown ? (latestRound as Run).id : null
   const { events: streamEvents, status: streamStatus } = useRunEventsStream(activeStreamRunID)
   const execEvents = streamEvents
+  const commanderRound = roundShown ? { run: latestRound as Run, events: streamEvents } : null
 
   // ---- conclusions: the selected intent's ledger facts (8s while selected) ----
   const selectedIntentID = selectedIntent?.id ?? ''
@@ -607,9 +619,9 @@ export function ConsoleView({
               )}
               <span className="truncate text-meta text-ink-3">{headerMeta}</span>
               {selected.kind === 'commander' && <ConversationStreamStatus />}
-              {streamStatus === 'live' && <span className="ml-auto whitespace-nowrap text-meta text-success">● SSE 已连接</span>}
-              {streamStatus === 'closed' && <span className="ml-auto whitespace-nowrap text-meta text-ink-3">● 已结束</span>}
-              {streamStatus === 'error' && <span className="ml-auto whitespace-nowrap text-meta text-destructive">● 流中断</span>}
+              {selected.kind === 'exec' && streamStatus === 'live' && <span className="ml-auto whitespace-nowrap text-meta text-success">● SSE 已连接</span>}
+              {selected.kind === 'exec' && streamStatus === 'closed' && <span className="ml-auto whitespace-nowrap text-meta text-ink-3">● 已结束</span>}
+              {selected.kind === 'exec' && streamStatus === 'error' && <span className="ml-auto whitespace-nowrap text-meta text-destructive">● 流中断</span>}
             </div>
 
           <div ref={scrollRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto">
@@ -627,27 +639,23 @@ export function ConsoleView({
             {cards}
             {sessionlessCard}
             {selected.kind === 'commander' && (
-              <CommanderConversation projectID={projectID} onCount={setConversationLength} />
+              <CommanderConversation
+                projectID={projectID}
+                onCount={setConversationLength}
+                round={commanderRound}
+                onOpenIntent={(intentID) => {
+                  const group = groups.find((g) => g.intent.id === intentID)
+                  if (group?.runs.length) selectSession({ kind: 'exec', runID: group.runs[0].id })
+                  else if (group) selectSession({ kind: 'intent', intentID })
+                }}
+              />
             )}
             {selected.kind === 'exec' && process && (
               <ProcessView process={process} run={selectedRun} facts={factsSummary} events={execEvents} running={selectedRun?.status === 'running'} />
             )}
           </div>
 
-          {/* The commander conversation's composer: the shell's 下发 box with its
-              recipient fixed to the commander, under the thread and outside the
-              scrolling area. */}
-          {selected.kind === 'commander' && (
-            <div className="shrink-0 border-t border-hairline">
-              <ChatComposer
-                fixedTarget="commander"
-                compact
-                paused={Boolean(board?.project_paused || board?.decider?.paused)}
-                runningExecutors={board?.runs.running ?? 0}
-                onSent={() => onBoardReload?.()}
-              />
-            </div>
-          )}
+          {selected.kind === 'commander' && <CommanderComposer onSent={() => onBoardReload?.()} />}
 
           {showJump && (selected.kind === 'commander' || selectedRun?.status === 'running') && (
             <button

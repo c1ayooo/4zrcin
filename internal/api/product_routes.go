@@ -8,6 +8,9 @@ import "net/http"
 // instead (the asset library's query search lives under /api/assets/search
 // because GET /api/assets stays the kernel's imported-asset list).
 func (s *Server) RegisterProduct(mux *http.ServeMux) {
+	// 操作员上传的文件：写与删只在操作员面。
+	s.registerOperatorFiles(mux)
+
 	// Report evaluation (internal/api/eval_seed.go, docs/report-eval.md): the
 	// report-eval command's operator-only seed and trigger exist only when the
 	// instance started with --report-eval. A real instance without the flag

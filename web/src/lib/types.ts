@@ -1600,6 +1600,21 @@ export interface FactHeat {
   unconsumed: boolean
 }
 
+/** One operator-uploaded file of the project (POST /api/files). */
+export interface OperatorFile {
+  id: string
+  name: string
+  size: number
+  sha256: string
+  at: string
+  /** Where the bytes are, relative to the project directory. */
+  path: string
+  url: string
+  content_url: string
+  /** Present only for a small text file. */
+  text?: string
+}
+
 export interface OperatorFrontierItem extends FrontierItem {
   /** Who stopped this direction (operator / commander / watchdog), when it
    *  carries a stop stamp. Empty means it is queued work. */

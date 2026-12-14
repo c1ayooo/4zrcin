@@ -58,6 +58,9 @@ type fakeHost struct {
 	watchIDs []string
 	// cancelOps records CancelOperation requests (subscription/PTY release).
 	cancelOps []*pb.CancelOperation
+	// streamed are model text deltas the host sends right after turn_started,
+	// under the turn's own ids. 4z (streamtext_test.go)
+	streamed []*pb.MessageDelta
 	// runGoals records the decoded zrcin.RunGoal extension of each RunTurn
 	// request, and runCriteria the AgentRunOptions eval criterion if present.
 	runGoals    []runGoalFixture
@@ -376,6 +379,9 @@ func (h *fakeHost) handler(t *testing.T) http.HandlerFunc {
 						}}})
 					}
 					event(sub, &pb.Event{SessionId: sid, TurnId: tid, Payload: &pb.Event_TurnStarted{TurnStarted: &pb.TurnStarted{}}})
+					for _, d := range h.streamed { // 4z: 模型文本增量（streamtext_test.go）
+						event(sub, &pb.Event{SessionId: sid, TurnId: tid, Payload: &pb.Event_MessageDelta{MessageDelta: d}})
+					}
 					if h.rootParent != "" {
 						// After the runtime session's lifecycle events, the harness
 						// emits the turn's content under the stable root id. These

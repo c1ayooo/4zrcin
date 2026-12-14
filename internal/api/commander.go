@@ -514,11 +514,12 @@ func (s *Server) StartCommander(ctx context.Context, prompt string, resume bool)
 	if runErr == nil {
 		s.appendEventLogged(run.ID, "input", map[string]any{"kind": "input", "at": time.Now(), "text": prompt, "prompt_section": "commander_round"})
 		res, runErr = s.Exec.Run(ctx, executor.Request{
-			Prompt:  prompt,
-			WorkDir: workDir,
-			Node:    node,
-			Purpose: "commander",
-			Resume:  resume,
+			Prompt:     prompt,
+			WorkDir:    workDir,
+			Node:       node,
+			Purpose:    "commander",
+			Resume:     resume,
+			StreamText: true, // 4z: 对话页实时滚动这一轮的模型文本（aopexec/streamtext.go）
 		}, func(ev executor.Event) {
 			s.markNativeSubagentObservation(run.ID, &ev)
 			if err := s.appendRunEvent(run.ID, ev); err != nil {

@@ -178,6 +178,7 @@ func (s *Server) writeCommanderDirective(w http.ResponseWriter, r *http.Request,
 		s.writeDirectiveMessageError(w, collab.CommanderID, err)
 		return
 	}
+	s.Decider.Wake("operator") // 4z: 发给指挥官的消息立即排一轮决策；暂停时 Wake 不动作，消息照旧排队
 	s.recordAction("directive", collab.CommanderID, text)
 	writeJSON(w, http.StatusAccepted, directiveResult{
 		Kind: "message", Target: "commander", Created: true, Delivery: msg.Status, Message: &msg,
@@ -225,8 +226,8 @@ func (s *Server) writeIntentDirective(w http.ResponseWriter, r *http.Request, te
 func (s *Server) escalateDirectionDirective(ctx context.Context, target model.Intent, src model.Message) (model.Message, error) {
 	return s.sendOutgoing(ctx, outgoingMessage{
 		To: collab.CommanderID, From: collab.OperatorID, Kind: "escalation",
-		Text:     "操作员给意图 " + target.ID + " 直发了一条消息（" + src.ID + "），原文：\n" + src.Text,
-		EventID:  messageEventID("escalation\x00" + s.projectID() + "\x00" + src.ID),
+		Text:      "操作员给意图 " + target.ID + " 直发了一条消息（" + src.ID + "），原文：\n" + src.Text,
+		EventID:   messageEventID("escalation\x00" + s.projectID() + "\x00" + src.ID),
 		InReplyTo: src.ID,
 	})
 }
