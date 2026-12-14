@@ -1643,7 +1643,7 @@ func (h *hub) applyModelPath(m settings.Model, onlineFirst bool, restartReason s
 		// scoped agent token (never the operator's login token) rides along so
 		// harness sessions keep their battlefield API access after a settings
 		// save restarts the host (D109).
-		env := h.githubHostEnv(hostEnv(m.Env(), h.cfg.SessionEnv, h.otelEnv())) // 4z
+		env := rulesEnv(h.githubHostEnv(hostEnv(m.Env(), h.cfg.SessionEnv, h.otelEnv())), h.cfg.DataDir) // 4z
 		restarting = h.cfg.LocalHost.Update(env, hubArgs, args)
 	}
 	h.applyModelState(m)
@@ -1721,7 +1721,7 @@ func (h *hub) applyModelOnline(m settings.Model, hubArgs, args, auditArgs []stri
 	if err := host.PushRuntimeConfig(ctx, local.Endpoint(), local.Token(), m.ConnectConfig(), local.Agent(), m.Provider, m.Model, host.HotApplyTimeout); err != nil {
 		return false, err.Error()
 	}
-	local.StageConfig(h.githubHostEnv(hostEnv(m.Env(), h.cfg.SessionEnv, h.otelEnv())), hubArgs, args) // 4z
+	local.StageConfig(rulesEnv(h.githubHostEnv(hostEnv(m.Env(), h.cfg.SessionEnv, h.otelEnv())), h.cfg.DataDir), hubArgs, args) // 4z
 	if h.cfg.Nodes != nil {
 		h.cfg.Nodes.SetLLM(m.Env(), auditArgs)
 	}

@@ -5,12 +5,14 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/c1ayooo/4zops/github"
 	"github.com/c1ayooo/4zrcin/internal/ghmonitor"
+	"github.com/c1ayooo/4zrcin/internal/rules"
 )
 
 func githubHubFixture(t *testing.T) *hub {
@@ -293,6 +295,28 @@ func TestGitHubConnectionCandidatesParsesSnippetWithoutWriting(t *testing.T) {
 	}
 	if rec := githubAPIRequest(t, h, http.MethodGet, "/api/github/findings/missing/connection-candidates", nil); rec.Code != http.StatusNotFound {
 		t.Fatalf("unknown finding = %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// The scan node learns the rule library through the host environment, and every
+// place that assembles that environment carries it: the one at start and the
+// two that re-stage the host after a settings save. Without it the node would
+// run the snapshot baked into its binary and never what the rule source synced.
+func TestHostEnvNamesTheRuleLibrary(t *testing.T) {
+	env := rulesEnv([]string{"A=1"}, "/data")
+	if len(env) != 2 || env[0] != "A=1" || env[1] != "CYBER_RULES_DIR=/data/"+rules.DirName {
+		t.Fatalf("rulesEnv = %q", env)
+	}
+	for _, file := range []string{"main.go", "hub.go"} {
+		source, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, line := range strings.Split(string(source), "\n") {
+			if strings.Contains(line, "githubHostEnv(hostEnv(") && !strings.Contains(line, "rulesEnv(") {
+				t.Errorf("%s assembles the host env without the rule library: %s", file, strings.TrimSpace(line))
+			}
+		}
 	}
 }
 

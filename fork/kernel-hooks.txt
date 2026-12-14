@@ -45,8 +45,8 @@ hook    scripts/fetch-harness.sh  f645956296f3  下载地址换成本项目的�
 # ---- 控制面入口 ----
 hook    cmd/zrcin-gate/main.go  481dd4ed0788  第 8 步内核漂移检查与 -check-fork-drift/-list 模式（forkdrift.go、fork.go）
 hook    cmd/zrcin/auth.go  7920b4c68fdb  操作员账号 + JWT 会话取代单一控制台令牌；宿主环境带 OTLP 对；会话可读资产与 WebShell。实现见 auth_accounts.go、auth_pages.go、instance_secret.go
-hook    cmd/zrcin/hub.go  bda8b6e7dedd  产品装配：通知、资产库、规则库与规则/知识源、账号链、GitHub 情报、发布信标、实例红线、CVSS 向量、设置里的产品段、audit 节点、运行窗口（hub_runwindow.go）参数；复测按报告运行登记、启动时收口遗留复测（hub_retest.go）。处理函数都在同级的自有文件里；--report-eval 旗标送进项目 server 的评测模式（eval_seed.go）；漏洞库镜像带上定级依据、剖面与断言版本
-hook    cmd/zrcin/main.go  dec5493dceac  实例签名密钥与账号库取代控制台令牌；规则库取代 POC 库；GitHub 情报、通知引擎、OTLP 环境与第三份 harness 文档的装配；4zrouter 中继旗标与启动（routertunnel.go）；--report-eval 旗标的命令行入口
+hook    cmd/zrcin/hub.go  5ea10104699d  产品装配：通知、资产库、规则库与规则/知识源、账号链、GitHub 情报、发布信标、实例红线、CVSS 向量、设置里的产品段、audit 节点、运行窗口（hub_runwindow.go）参数；复测按报告运行登记、启动时收口遗留复测（hub_retest.go）。处理函数都在同级的自有文件里；--report-eval 旗标送进项目 server 的评测模式（eval_seed.go）；漏洞库镜像带上定级依据、剖面与断言版本
+hook    cmd/zrcin/main.go  b88d7100db3d  实例签名密钥与账号库取代控制台令牌；规则库取代 POC 库；GitHub 情报、通知引擎、OTLP 环境与第三份 harness 文档的装配；4zrouter 中继旗标与启动（routertunnel.go）；--report-eval 旗标的命令行入口
 hook    cmd/zrcin/nodehealth.go  5001713de500  节点健康翻转回调，供通知引擎发 node_unhealthy
 hook    cmd/zrcin/runtime_config.go  f19b3b9be410  cyber-audit 是第三个 harness 进程：它的严格解析器拒绝带产品段的 scan 文档，所以多一份只含模型连接的文档，并固定数据目录
 hook    cmd/zrcin/skills.go  e7ab3d6f2498  随带产品自己的六个技能（internal/skills/product-assets）

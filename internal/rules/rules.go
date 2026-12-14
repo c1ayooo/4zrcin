@@ -32,6 +32,10 @@ const (
 	OriginGenerated = "generated"
 )
 
+// DirName is the library's directory under the data directory. The scan node
+// is told the same path and reads it when it starts.
+const DirName = "rules"
+
 // NodeDir is where the node writes back (docs/rules.md). The console reads it
 // and never writes it.
 const NodeDir = ".node"

@@ -21,6 +21,7 @@ import (
 	"github.com/c1ayooo/4zops/ops"
 	"github.com/c1ayooo/4zrcin/internal/collab"
 	"github.com/c1ayooo/4zrcin/internal/ghmonitor"
+	"github.com/c1ayooo/4zrcin/internal/rules"
 )
 
 const githubAuditTimeout = 180 * time.Second
@@ -868,4 +869,12 @@ func githubHostEnv(base []string, dataDir, auditBin string, auditArgs []string) 
 
 func (h *hub) githubHostEnv(base []string) []string {
 	return githubHostEnv(base, h.cfg.DataDir, h.cfg.GitHub.Bin, h.cfg.GitHub.Args)
+}
+
+// rulesEnv hands the scan node the rule library's directory. The node reads it
+// when it starts, after its embedded resources, so what the rule source synced
+// last is what it runs with. The library is the one the rule source writes
+// (`<数据目录>/rules`); a directory that does not exist yet is an empty library.
+func rulesEnv(base []string, dataDir string) []string {
+	return append(base, "CYBER_RULES_DIR="+filepath.Join(dataDir, rules.DirName))
 }
