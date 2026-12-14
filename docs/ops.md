@@ -49,7 +49,7 @@
 - **传输保护**：上传超过声明的 `size` 即中止且不在目标上生成文件；节点报告的完成字节数与元数据不符时不按成功记账；每次传输恰好记一条 `ops_file_upload` / `ops_file_download`。事件帧为 `ready` / `meta` / `progress` / `done` / `error`，上传上限随 `ready` 帧下发。
 - 隧道节点的指令通道（`TunnelRunner`）接口保留但未接线：直连节点即用，隧道节点待接入后支持。
 
-**节点侧执行体**在引擎 fork 上装配（`../cyber-harness/FORK.md` 的 patch 33）：`4zops/extension` 无条件装配进 scan 节点，提供 `ssh` / `file` 的 PTY opener 与 `ops` 命令；GitHub 检索与连接登记两个模型工具由 `agent.tools` 选择。`ops` 命令带操作者直连命令的上下文标记（patch 34），只在控制面的直接命令通道里可调，模型 shell 调不动它。节点没有装配执行体时，接口如实回答 503，不静默失败。模块文档：<https://github.com/c1ayooo/4zops/blob/main/docs/ops.md>。
+**节点侧执行体**在引擎 fork 上装配（`../cyber-harness/FORK.md` 的 patch 35）：`4zops/extension` 无条件装配进 scan 节点，提供 `ssh` / `file` 的 PTY opener 与 `ops` 命令；GitHub 检索与连接登记两个模型工具由 `agent.tools` 选择。`ops` 命令带操作者直连命令的上下文标记（patch 36），只在控制面的直接命令通道里可调，模型 shell 调不动它。节点没有装配执行体时，接口如实回答 503，不静默失败。模块文档：<https://github.com/c1ayooo/4zops/blob/main/docs/ops.md>。
 
 ## 已知限制
 

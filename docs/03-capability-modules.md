@@ -20,7 +20,7 @@
 
 - 模块路径都是 `github.com/c1ayooo/<仓名>`，远端在 `c1ayooo` 名下。各仓自带 `LICENSE`（AGPL-3.0）与 `NOTICE`。
 - 引擎模块一律解析到本项目的镜像（`c1ayooo/*`，见 `go.mod` 的 replace）：上游仓库消失不能影响构建。replace 不会穿过模块 replace 传递，所以每个编译引擎代码的模块（4zops、4zwebshell、4zcontrol）带同一份。
-- 节点侧的 4z 适配在引擎 fork 上装配（patch 33，登记在 `../cyber-harness/FORK.md`）：受管 WebShell 与 `ops` 执行体无条件装配，GitHub 与远程连接两个模型工具由 `agent.tools` 选择；`ops` 命令带操作者标记，模型 shell 调不动它（patch 34）。WAF 出站减速的节点扩展在 `cyber-scan` 根无条件装配（patch 37）——请求里没有载荷时它不拦任何调用；本轮请求的控制面扩展由引擎挂到工具调用的运行上下文上（patch 36）。`4zfence` 已从引擎 fork 取出，节点侧没有围栏扩展。
+- 节点侧的 4z 适配在引擎 fork 上装配（patch 35，登记在 `../cyber-harness/FORK.md`）：受管 WebShell 与 `ops` 执行体无条件装配，GitHub 与远程连接两个模型工具由 `agent.tools` 选择；`ops` 命令带操作者标记，模型 shell 调不动它（patch 36）。WAF 出站减速的节点扩展在 `cyber-scan` 根无条件装配（patch 39）——请求里没有载荷时它不拦任何调用；本轮请求的控制面扩展由引擎挂到工具调用的运行上下文上（patch 38）。`4zfence` 已从引擎 fork 取出，节点侧没有围栏扩展。
 - 界面只在本仓 `web/`，模块仓不带界面。
 
 ## 2. 逐项现状

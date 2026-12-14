@@ -70,7 +70,7 @@
 
 - **派发处从账本推导**（`internal/wafwatch/slowdown.go` 的 `SlowdownOf`，调用点在 `internal/api/wafwatch.go` 的 `wafSlowdownFor`）：意图上带着一条已经了结的 WAF 人工等待（`kind: waf` 且已有完成时刻）的这一次派发，就是「继续」产生的那一轮。不另存标记，条件随等待产生、随等待消失；其余派发（普通派发、执行者自己请求的人工操作）一律不减速。
 - **载荷随本轮请求走**（`4zcontrol/wafpolicy/slowdown_wire.go`）：类型 URL `type.googleapis.com/4zrcin.WafSlowdown`，值是 JSON `{"min_interval_ms": N}`，附在本轮 `RunTurn` 请求自有的 `extensions` 里（`internal/aop/client.go`）——协议只加不改，没有新增协议消息。间隔不为正就不附，其余回合与原来逐字节一致。控制面与节点扩展共用这一个包，线格式不会两头各写一份。
-- **节点侧**（`4zcontrol/extension/wafslowdown`，在 `cyber-scan` 根装配）：引擎把本轮请求的 `extensions` 挂到工具调用的运行上下文上（引擎 fork 补丁 36、37，见 `../cyber-harness/FORK.md`），扩展在 `tool.before` 这一个出站关口读载荷，同一会话的出站调用彼此至少相隔一个间隔。载荷只属于本轮：同会话的下一轮不带载荷就不减速。子会话（子代理）开场时共享父会话的时间线，不会绕过间隔；读不出的载荷一律不减速。
+- **节点侧**（`4zcontrol/extension/wafslowdown`，在 `cyber-scan` 根装配）：引擎把本轮请求的 `extensions` 挂到工具调用的运行上下文上（引擎 fork 补丁 38、39，见 `../cyber-harness/FORK.md`），扩展在 `tool.before` 这一个出站关口读载荷，同一会话的出站调用彼此至少相隔一个间隔。载荷只属于本轮：同会话的下一轮不带载荷就不减速。子会话（子代理）开场时共享父会话的时间线，不会绕过间隔；读不出的载荷一律不减速。
 - **运行行**记 `waf_slowdown: true`，图上的运行摘要行据此标「出站减速中」。
 
 **测试**：`internal/wafwatch/wafwatch_test.go`（三条判定路径、无策略、非法策略、扫描上限）、`internal/api/wafwatch_test.go`（停一个意图、结算保留等待、去重、辅助运行告警、轮次文案、日志钩子、防伪造、写入门、两个接口）；出站减速：`internal/wafwatch/slowdown_test.go`（哪些派发减速、间隔多少）、`internal/api/wafslowdown_test.go`（经真实唤醒路径派发：继续的那一轮带间隔并落 `waf_slowdown`、普通派发不带、未配间隔不带）、`internal/aop/wafslowdown_test.go` 与 `internal/aopexec/wafslowdown_test.go`（载荷只在本轮请求里、透传到回合选项）。前端：`web/tests/waf-policy.test.ts`、`web/tests/waf-policy-panel.test.ts`、`web/tests/waf-wait-card.test.ts`、`web/tests/graph-run-summary.test.ts`。
