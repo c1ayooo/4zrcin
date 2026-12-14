@@ -237,7 +237,7 @@ test('a save never sends an empty token, and clearing is explicit', async () => 
   assert.ok(first?.body)
   const body = JSON.parse(first!.body!)
   assert.equal(body.repo, 'acme/rules')
-  assert.equal(body.ref, 'main')
+  assert.ok(!('ref' in body), 'no branch is sent: the server stores its default')
   assert.equal(body.interval_hours, 6)
   assert.ok(!('token' in body), 'an empty token field is not sent')
   assert.ok(!('clear_token' in body), 'nothing is cleared by a plain save')

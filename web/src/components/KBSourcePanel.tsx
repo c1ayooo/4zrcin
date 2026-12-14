@@ -11,14 +11,13 @@ import type { KBSourceResponse, KBSourceResult } from '@/lib/types'
  *  the server never echoes it; an empty save keeps the stored one. */
 interface Form {
   repo: string
-  ref: string
   token: string
   proxy: string
   interval: number
   clearToken: boolean
 }
 
-const EMPTY_FORM: Form = { repo: '', ref: '', token: '', proxy: '', interval: 6, clearToken: false }
+const EMPTY_FORM: Form = { repo: '', token: '', proxy: '', interval: 6, clearToken: false }
 
 const RESULT_LABEL: Record<KBSourceResult['status'], string> = {
   synced: '已同步',
@@ -56,7 +55,6 @@ export function KBSourcePanel() {
     if (seeded || !settings) return
     setForm({
       repo: settings.repo,
-      ref: settings.ref,
       token: '',
       proxy: settings.proxy ?? '',
       interval: settings.interval_hours,
@@ -116,7 +114,6 @@ export function KBSourcePanel() {
     try {
       const res = await api.saveKBSource({
         repo: form.repo.trim(),
-        ref: form.ref.trim(),
         token: form.token.trim() || undefined,
         clear_token: form.clearToken || undefined,
         proxy: form.proxy.trim(),
@@ -125,7 +122,6 @@ export function KBSourcePanel() {
       const saved = res.settings
       setForm({
         repo: saved.repo,
-        ref: saved.ref,
         token: '',
         proxy: saved.proxy ?? '',
         interval: saved.interval_hours,
@@ -177,7 +173,7 @@ export function KBSourcePanel() {
         <Callout tone="success"><span className="zrcin-break">{notice}</span></Callout>
       )}
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+      <div className="grid grid-cols-1 gap-2">
         <Field label="仓库" hint="owner/repo">
           <Input
             value={form.repo}
@@ -186,18 +182,6 @@ export function KBSourcePanel() {
             className="font-mono text-caption"
             disabled={busy}
             aria-label="知识源仓库"
-            autoComplete="off"
-            spellCheck={false}
-          />
-        </Field>
-        <Field label="分支或标签">
-          <Input
-            value={form.ref}
-            onChange={e => change({ ref: e.target.value })}
-            placeholder="4z/kb"
-            className="font-mono text-caption"
-            disabled={busy}
-            aria-label="知识源分支或标签"
             autoComplete="off"
             spellCheck={false}
           />

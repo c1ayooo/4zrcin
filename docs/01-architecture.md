@@ -267,7 +267,7 @@ harness 还提供少量控制面没有接线的载荷与服务：节点路由、
 
 **漏洞库**在数据目录的 `vulns/`（索引 `vulns.json` 加证据目录）：每条漏洞事实写入或追加核验记录时即刻镜像进来，条目带来源项目与事实 ID，并镜像事实的等级、摘要与「声明证据路径 → 库内副本」的映射。列表按等级降序、同级按时间降序，项目页与全局页是同一个 `List`。删除项目不删条目，只标为 orphaned。证据只从保全对象复制，单个不超过 32 MiB。索引损坏时启动把文件改名隔离，以空库继续，隔离信息随项目列表报给控制台。接口（列表、标签、导出、CVSS 向量、证据读取）见第 3 节与 [4zreport 接入](4zreport.md)。
 
-**世界知识**分三层，同 id 的优先级从低到高是内置 < 远端 < 本实例：内置条目由 `c1ayooo/templates` 的 `4z/kb` 分支在构建期拉取并嵌入二进制，启动时物化到 `kb/builtin`；GitHub 知识源同步到 `kb/remote`；操作员与模型的条目在 `kb/entries`。构建期用 `make kb-fetch` 拉取，运行期经 `/api/kb/source` 热更新远端层，见 [世界知识](kb.md)。每次派发把合并后的快照复制进案例目录的 `.zrcin/kb`，执行者直接读副本；指挥官经项目面 `GET /api/kb` 检索。模型经参与者面提交晋升候选（`POST /api/kb/candidates`），必须写明为什么这条知识可以跨项目使用，由操作员定夺。语义检索需要单独的 embedding 连接（环境变量 `ZRCIN_EMBEDDING_URL`、`ZRCIN_EMBEDDING_MODEL`、`ZRCIN_EMBEDDING_KEY`），未配置时语义接口回 501；索引经 `POST /api/retrieval/index` 分页建立，每次 embedding 调用记为一条 `purpose` 为 `embedding` 的 run。
+**世界知识**分三层，同 id 的优先级从低到高是内置 < 远端 < 本实例：内置条目由 `c1ayooo/templates` 的 `master` 分支在构建期拉取并嵌入二进制，启动时物化到 `kb/builtin`；GitHub 知识源同步到 `kb/remote`；操作员与模型的条目在 `kb/entries`。构建期用 `make kb-fetch` 拉取，运行期经 `/api/kb/source` 热更新远端层，见 [世界知识](kb.md)。每次派发把合并后的快照复制进案例目录的 `.zrcin/kb`，执行者直接读副本；指挥官经项目面 `GET /api/kb` 检索。模型经参与者面提交晋升候选（`POST /api/kb/candidates`），必须写明为什么这条知识可以跨项目使用，由操作员定夺。语义检索需要单独的 embedding 连接（环境变量 `ZRCIN_EMBEDDING_URL`、`ZRCIN_EMBEDDING_MODEL`、`ZRCIN_EMBEDDING_KEY`），未配置时语义接口回 501；索引经 `POST /api/retrieval/index` 分页建立，每次 embedding 调用记为一条 `purpose` 为 `embedding` 的 run。
 
 **世界知识**、**规则库**、**通知中心**、**受管 webshell** 与**远程操作**各有专门的文档：
 

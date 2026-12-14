@@ -18,7 +18,7 @@ import (
 // Defaults for a store that has never saved a knowledge source.
 const (
 	DefaultKBSourceRepo          = "c1ayooo/templates"
-	DefaultKBSourceRef           = "4z/kb"
+	DefaultKBSourceRef           = "master"
 	DefaultKBSourceIntervalHours = 6
 	// MaxKBSourceIntervalHours bounds the automatic check to one week, like the
 	// rule source: a larger value is almost always a typo.
@@ -120,6 +120,10 @@ func ValidateKBSource(in KBSourceInput) error {
 // SetKBSource validates and persists the knowledge source, preserving every
 // other section. An empty token keeps the stored one; ClearToken removes it.
 func (s *Store) SetKBSource(in KBSourceInput) error {
+	// An omitted ref is the default branch: the console has no branch field.
+	if in.Ref = strings.TrimSpace(in.Ref); in.Ref == "" {
+		in.Ref = DefaultKBSourceRef
+	}
 	if err := ValidateKBSource(in); err != nil {
 		return err
 	}

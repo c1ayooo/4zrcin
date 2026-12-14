@@ -1,4 +1,4 @@
-// zrcin-kb-fetch pulls the templates@4z/kb knowledge source into the build
+// zrcin-kb-fetch pulls the templates@master knowledge source into the build
 // staging directory so the next `go build` bakes the entries into the binary.
 // The staged JSON is ignored by git; the source of truth is the templates
 // repository. It is a maintainer build step, not a runtime action: dry-run by
@@ -6,7 +6,7 @@
 // control plane's /api/kb/source, which writes the sync-owned remote layer
 // instead.
 //
-// Usage: go run ./cmd/zrcin-kb-fetch -repo c1ayooo/templates -ref 4z/kb -commit
+// Usage: go run ./cmd/zrcin-kb-fetch -repo c1ayooo/templates -ref master -commit
 package main
 
 import (
@@ -37,7 +37,7 @@ func main() {
 func run(args []string, stdout io.Writer) error {
 	fs := flag.NewFlagSet("zrcin-kb-fetch", flag.ContinueOnError)
 	repo := fs.String("repo", "c1ayooo/templates", "GitHub 仓库 owner/repo")
-	ref := fs.String("ref", "4z/kb", "分支或标签")
+	ref := fs.String("ref", "master", "分支或标签")
 	token := fs.String("token", "", "私有仓令牌（可选）")
 	proxy := fs.String("proxy", "", "同步代理（可选）")
 	apiBase := fs.String("api-base", "", "GitHub API 根地址（仅测试）")

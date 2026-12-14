@@ -10,7 +10,7 @@
 #   make fork-drift  内核漂移检查：内核文件只带 fork/kernel-hooks.txt 登记过的改动（FORK.md）
 #                    需要上游内核检出；没有时记 skip
 #   make web       构建控制台前端 -> internal/web/static（产物入库，跑控制面的人不需要 Node）
-#   make kb-fetch  从 templates@4z/kb 全量拉取世界知识到构建暂存 internal/kb/assets/entries（默认只预览）
+#   make kb-fetch  从 templates@master 全量拉取世界知识到构建暂存 internal/kb/assets/entries（默认只预览）
 #                  暂存的 JSON 不入库；用 KB_REPO/KB_REF/KB_TOKEN/KB_PROXY 指定源，KB_COMMIT=1 才写入；
 #                  写入后需重新 go build 才会打进二进制（运行期热更新用控制台的 /api/kb/source）。
 #   make run       从源码启动控制台（需先 make harness）
@@ -29,7 +29,7 @@ TAGS    := forceposix emptytemplates noembed osusergo full sqlite $(if $(filter 
 HARNESS_DIR ?= .build/harness-src
 
 KB_REPO ?= c1ayooo/templates
-KB_REF  ?= 4z/kb
+KB_REF  ?= master
 KB_TOKEN ?=
 KB_PROXY ?=
 KB_COMMIT ?=

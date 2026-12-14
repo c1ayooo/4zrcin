@@ -84,14 +84,14 @@ gate 默认对 active provider 发一次 `max_tokens=1` 的模型请求以记录
 
 ### 世界知识内置条目
 
-条目数据在 `c1ayooo/templates` 的 `4z/kb` 分支（`entries/<id>.json`），本仓不保存这些 JSON。`internal/kb/assets/entries` 只是构建暂存，`*.json` 被 `.gitignore` 忽略；需要内置层时先拉取，再构建：
+条目数据在 `c1ayooo/templates` 的 `master` 分支（`entries/<id>.json`），本仓不保存这些 JSON。`internal/kb/assets/entries` 只是构建暂存，`*.json` 被 `.gitignore` 忽略；需要内置层时先拉取，再构建：
 
 ```bash
 make kb-fetch
 make kb-fetch KB_COMMIT=1
 ```
 
-预览会打印提交、条目数与将被删除的过期 JSON，不改文件；`KB_COMMIT=1` 才写入，并删除远端已不存在的 `.json`，保留 `README.md`。运行期热更新不写这里，走控制台的 `/api/kb/source`，写入实例数据目录的远端层。手工增改条目在 `templates@4z/kb` 完成；两层的归属与接口见[世界知识](docs/kb.md)。
+预览会打印提交、条目数与将被删除的过期 JSON，不改文件；`KB_COMMIT=1` 才写入，并删除远端已不存在的 `.json`，保留 `README.md`。运行期热更新不写这里，走控制台的 `/api/kb/source`，写入实例数据目录的远端层。手工增改条目在 `templates@master` 完成；两层的归属与接口见[世界知识](docs/kb.md)。
 
 ### 数据竞争检测
 

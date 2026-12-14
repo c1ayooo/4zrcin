@@ -83,7 +83,8 @@ func TestSetKBSourcePersistsAcrossReload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetKBSource(KBSourceInput{Repo: "acme/kb", Ref: "4z/kb", IntervalHours: 12}); err != nil {
+	// The console has no branch field: a source saved without one reads master.
+	if err := s.SetKBSource(KBSourceInput{Repo: "acme/kb", Ref: "", IntervalHours: 12}); err != nil {
 		t.Fatal(err)
 	}
 	reloaded, err := LoadAt(path, "")
@@ -91,14 +92,14 @@ func TestSetKBSourcePersistsAcrossReload(t *testing.T) {
 		t.Fatal(err)
 	}
 	ks := reloaded.KBSource()
-	if ks.Repo != "acme/kb" || ks.Ref != "4z/kb" || ks.IntervalHours != 12 {
+	if ks.Repo != "acme/kb" || ks.Ref != "master" || ks.IntervalHours != 12 {
 		t.Fatalf("reloaded = %+v", ks)
 	}
 }
 
 func TestModelSavePreservesKBSource(t *testing.T) {
 	s := newKBSourceStore(t)
-	if err := s.SetKBSource(KBSourceInput{Repo: "acme/kb", Ref: "4z/kb", IntervalHours: 9}); err != nil {
+	if err := s.SetKBSource(KBSourceInput{Repo: "acme/kb", Ref: "main", IntervalHours: 9}); err != nil {
 		t.Fatal(err)
 	}
 	// A model-only save (the common console PUT) must not wipe the source.

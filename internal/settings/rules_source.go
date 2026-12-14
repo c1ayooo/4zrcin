@@ -18,7 +18,7 @@ import (
 // Defaults for a store that has never saved a rule source.
 const (
 	DefaultRuleSourceRepo          = "c1ayooo/templates"
-	DefaultRuleSourceRef           = "4z/rules"
+	DefaultRuleSourceRef           = "master"
 	DefaultRuleSourceIntervalHours = 6
 	// MaxRuleSourceIntervalHours bounds the automatic check interval to one
 	// week. A larger value is almost always a typo, and the operator can still
@@ -128,6 +128,10 @@ func ValidateRuleSource(in RuleSourceInput) error {
 // legacy settings.json the same way SetRuntime does — the harness file is the
 // model configuration, not the console's section store.
 func (s *Store) SetRuleSource(in RuleSourceInput) error {
+	// An omitted ref is the default branch: the console has no branch field.
+	if in.Ref = strings.TrimSpace(in.Ref); in.Ref == "" {
+		in.Ref = DefaultRuleSourceRef
+	}
 	if err := ValidateRuleSource(in); err != nil {
 		return err
 	}

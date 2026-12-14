@@ -1,12 +1,12 @@
 # 世界知识
 
-世界知识是实例级的离线参考库：内置条目由 `templates` 仓库的 `4z/kb` 分支在构建期拉取后随 `zrcin` 二进制发布，GitHub 知识源把远端条目同步进运行实例，操作员与模型发布的条目留在本实例。三层按 id 合并，优先级从低到高是 **内置（builtin） < 远端（remote） < 本实例（entries）**。每次派发把合并后的快照复制进案例目录的 `.zrcin/kb`，执行者读副本；指挥官经项目面 `GET /api/kb` 检索。项目导出与删除不包含这个库。
+世界知识是实例级的离线参考库：内置条目由 `templates` 仓库的 `master` 分支在构建期拉取后随 `zrcin` 二进制发布，GitHub 知识源把远端条目同步进运行实例，操作员与模型发布的条目留在本实例。三层按 id 合并，优先级从低到高是 **内置（builtin） < 远端（remote） < 本实例（entries）**。每次派发把合并后的快照复制进案例目录的 `.zrcin/kb`，执行者读副本；指挥官经项目面 `GET /api/kb` 检索。项目导出与删除不包含这个库。
 
 ## 目录与来源
 
 | 层 | 位置 | 写入者 | 说明 |
 | --- | --- | --- | --- |
-| 内置 | `internal/kb/assets/entries`（构建暂存，编译进二进制，启动物化到 `<数据目录>/kb/builtin`） | 构建期 `make kb-fetch` 从 `templates@4z/kb` 拉取 | JSON 不入库，随二进制发布 |
+| 内置 | `internal/kb/assets/entries`（构建暂存，编译进二进制，启动物化到 `<数据目录>/kb/builtin`） | 构建期 `make kb-fetch` 从 `templates@master` 拉取 | JSON 不入库，随二进制发布 |
 | 远端 | `<数据目录>/kb/remote` | 知识源同步 | 由同步清单记录归属，按提交整体更新 |
 | 本实例 | `<数据目录>/kb/entries` | 操作员发布、模型候选转正、删除 | 实例状态，不进入仓库或二进制 |
 
@@ -31,7 +31,7 @@
 
 ## 运行期同步
 
-设置存在实例 `settings.json` 的 `kb_source` 节：仓库（默认 `c1ayooo/templates`）、分支或标签（默认 `4z/kb`）、访问令牌（只写不回显）、同步代理、自动检查间隔（小时，默认 6，上限 168，0 表示不自动检查）。保存后下一趟使用新设置，不需要重启。
+设置存在实例 `settings.json` 的 `kb_source` 节：仓库（默认 `c1ayooo/templates`）、分支或标签（默认 `master`，控制台不再让选分支）、访问令牌（只写不回显）、同步代理、自动检查间隔（小时，默认 6，上限 168，0 表示不自动检查）。保存后下一趟使用新设置，不需要重启。
 
 一趟同步：
 
@@ -63,7 +63,7 @@
 
 ## 构建期全量拉取
 
-条目数据不存放在本仓。构建期拉取把 `templates` 仓库 `4z/kb` 分支的完整条目集写入 `internal/kb/assets/entries`，下一次 `go build` 把它打进二进制的内置层；这个目录的 `*.json` 被 `.gitignore` 忽略，只是构建暂存。默认只预览，不写文件：
+条目数据不存放在本仓。构建期拉取把 `templates` 仓库 `master` 分支的完整条目集写入 `internal/kb/assets/entries`，下一次 `go build` 把它打进二进制的内置层；这个目录的 `*.json` 被 `.gitignore` 忽略，只是构建暂存。默认只预览，不写文件：
 
 ```bash
 make kb-fetch
@@ -74,13 +74,13 @@ make kb-fetch KB_COMMIT=1 KB_REPO=owner/repo KB_REF=main
 等价的直接调用：
 
 ```bash
-go run ./cmd/zrcin-kb-fetch -repo c1ayooo/templates -ref 4z/kb
-go run ./cmd/zrcin-kb-fetch -repo c1ayooo/templates -ref 4z/kb -commit
+go run ./cmd/zrcin-kb-fetch -repo c1ayooo/templates -ref master
+go run ./cmd/zrcin-kb-fetch -repo c1ayooo/templates -ref master -commit
 ```
 
 `-token` 用于私有仓，`-proxy` 指定同步出口，`-out` 改变写入目录，`-commit` 才执行写入。写入会按本次远端条目集删除目录里已不存在的 `.json`，保留 `README.md` 等非 JSON 文件；文件内容未变时不重写。仓库没有任何可映射条目时整次失败。
 
-手工维护在 `templates@4z/kb` 完成：直接编辑或新增 `entries/<id>.json`，推送后按需执行 `make kb-fetch KB_COMMIT=1` 再构建。不要在本仓的暂存目录长期编辑，那些 JSON 不进入版本库。本实例发布的候选仍写 `<data>/kb/entries`，与远端和内置层互不覆盖。
+手工维护在 `templates@master` 完成：直接编辑或新增 `entries/<id>.json`，推送后按需执行 `make kb-fetch KB_COMMIT=1` 再构建。不要在本仓的暂存目录长期编辑，那些 JSON 不进入版本库。本实例发布的候选仍写 `<data>/kb/entries`，与远端和内置层互不覆盖。
 
 ## 控制台页面
 
@@ -92,4 +92,4 @@ go run ./cmd/zrcin-kb-fetch -repo c1ayooo/templates -ref 4z/kb -commit
 - 只接受扁平 `<id>.json`；目录嵌套、隐藏路径与非 JSON 文件不属于知识源。
 - 同一个知识包内多个文件映射到同一条目且内容不同时整批失败。
 - 同步按提交整体更新，不做逐条增量合并；部分失败不会留下半批。
-- 内置层只在构建时更新，数据源是 `templates@4z/kb`；运行期热更新只写远端层。已有案例目录里的 `.zrcin/kb` 副本不会回写，下一轮派发才取新快照。
+- 内置层只在构建时更新，数据源是 `templates@master`；运行期热更新只写远端层。已有案例目录里的 `.zrcin/kb` 副本不会回写，下一轮派发才取新快照。

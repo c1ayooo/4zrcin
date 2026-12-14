@@ -118,7 +118,8 @@ func TestRuleSourceAPISavesSettingsWithoutEchoingTheToken(t *testing.T) {
 	}
 
 	rec = call(t, h, http.MethodPut, "/api/rules/source",
-		`{"repo":"acme/rules","ref":"main","token":"ghp_secret","interval_hours":0}`)
+		// No ref: the console has no branch field, so the default branch is stored.
+		`{"repo":"acme/rules","token":"ghp_secret","interval_hours":0}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("PUT = %d: %s", rec.Code, rec.Body.String())
 	}
@@ -131,7 +132,7 @@ func TestRuleSourceAPISavesSettingsWithoutEchoingTheToken(t *testing.T) {
 	if !view.Settings.TokenSet || view.Settings.IntervalHours != 0 || view.Settings.Repo != "acme/rules" {
 		t.Fatalf("saved view = %+v", view.Settings)
 	}
-	if got := store.RuleSource(); got.Token != "ghp_secret" || got.IntervalHours != 0 {
+	if got := store.RuleSource(); got.Token != "ghp_secret" || got.IntervalHours != 0 || got.Ref != settings.DefaultRuleSourceRef {
 		t.Fatalf("stored = %+v", got)
 	}
 }

@@ -20,7 +20,7 @@ upstream kksty/saker 1682e195ca454441b51456edd5433f978f8e297d
 
 # ---- 根目录与脚本 ----
 hook    .gitignore  59d4f5d98ce9  产品自己的忽略项（数据目录、二进制）
-hook    Makefile  821494c039f5  产品自己的目标：控制面与修复工具、前端、知识拉取，以及 cyber-audit 的构建
+hook    Makefile  262deafc9424  产品自己的目标：控制面与修复工具、前端、知识拉取，以及 cyber-audit 的构建
 hook    go.mod  f66f4b509ea0  模块路径、同级模块 replace、引擎镜像
 hook    internal/aop/client.go  dca7c9bca530  本轮带 WAF 出站减速载荷（wafslowdown.go）：间隔为正才附扩展
 hook    internal/aopexec/executor.go  371a4bdcc03b  本轮请求的 WAF 出站减速透传给 TurnOptions；请求要了模型文本流时转发增量事件（streamtext.go）
@@ -61,7 +61,7 @@ absent  cmd/zrcin/console_token_test.go  控制台令牌已不存在（ensureCon
 hook    cmd/zrcin/executor_scope_test.go  3d02dd029e99  会话凭据是账号签发的 JWT，控制台令牌已不存在；测试改用 testAuth/operatorJWT
 hook    cmd/zrcin/hub_boot_pause_test.go  c84275b9c2bc  删除与关停前等待资产回填结束
 absent  cmd/zrcin/hub_wall_test.go  只读大屏页未随带
-hook    cmd/zrcin/kb_test.go  a1ff2e80847b  内置层由远端知识源同步，测试自己放一条内置条目
+hook    cmd/zrcin/kb_test.go  3f87ec4a74e9  内置层由远端知识源同步，测试自己放一条内置条目
 hook    cmd/zrcin/runtime_config_test.go  e6f131db100a  第三份 audit 文档及其严格解析器验证
 hook    cmd/zrcin/state_gateway_test.go  dca41fb4a3b1  会话凭据是账号签发的 JWT，控制台令牌已不存在；测试改用 testAuth/operatorJWT
 hook    cmd/zrcin/verifier_credential_test.go  ed3937aec36b  会话凭据是账号签发的 JWT，控制台令牌已不存在；测试改用 testAuth/operatorJWT

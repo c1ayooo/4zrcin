@@ -454,7 +454,6 @@ export const api = {
   kbSource: () => get<KBSourceResponse>('/api/kb/source'),
   saveKBSource: (body: {
     repo: string
-    ref: string
     token?: string
     clear_token?: boolean
     proxy?: string
@@ -1177,7 +1176,6 @@ export const api = {
   ruleSource: () => get<RuleSourceResponse>('/api/rules/source'),
   saveRuleSource: (body: {
     repo: string
-    ref: string
     token?: string
     clear_token?: boolean
     proxy?: string

@@ -121,7 +121,7 @@ flowchart LR
 | `cmd/zrcin-gate` | 本地门禁的唯一实现（构建、静态检查、测试、前端、嵌入产物、文档、harness、二进制、清单） |
 | `cmd/zrcin-repair` | 离线修复单个意图的交接游标与未完成入账，默认只预览 |
 | `cmd/zrcin-report-eval` | 对隔离实例跑报告质量评测（见[报告评测](docs/report-eval.md)） |
-| `cmd/zrcin-kb-fetch` | 从 `templates@4z/kb` 拉取世界知识到构建暂存 |
+| `cmd/zrcin-kb-fetch` | 从 `templates@master` 拉取世界知识到构建暂存 |
 | `cmd/zrcin-manifest` | 只生成构建清单，不跑检查 |
 | `cmd/zrcin-metrics` | 计算项目目录的纵向与能力使用指标 |
 | `cmd/ledger` | 对离线账本重建全文与关系索引 |
@@ -385,7 +385,7 @@ prepare 只做下载与校验：产物名过不了路径检查、大小超过 51
 
 - **资产库**是项目所属的实体索引，事实只在项目账本；事实写入时单向镜像进本项目库——标题形状（IP / 域名 / `host:port` / URL）或 `entity_ref` 的 `host:` / `service:` 形式。扫描结果（gogo / neutron）与 HAR 可导入，服务资产可导出为 gogo 形工件与 Hub 资产面板互通。候选入库前按范围规则表与红线复核。
 - **规则库**按种类目录保存指纹、POC、字典、spray、extract、workflow 等规则文件，来源是操作员写入、压缩包上传与远端规则源同步；扫描作业与派发简报直接读库内的 POC 目录。
-- **世界知识**按 id 三层合并：内置（构建期从 `templates@4z/kb` 拉取）< 远端（知识源同步）< 本实例（操作员与模型发布）。每次派发把合并快照复制进案例目录的 `.zrcin/kb`，执行者读副本，指挥官经项目面 `GET /api/kb` 检索。
+- **世界知识**按 id 三层合并：内置（构建期从 `templates@master` 拉取）< 远端（知识源同步）< 本实例（操作员与模型发布）。每次派发把合并快照复制进案例目录的 `.zrcin/kb`，执行者读副本，指挥官经项目面 `GET /api/kb` 检索。
 
 ### 8.6 通知、报告与模型异常
 
@@ -485,7 +485,7 @@ make kb-fetch                  # 预览：打印提交、条目数与将被删�
 make kb-fetch KB_COMMIT=1      # 写入 internal/kb/assets/entries，并删除远端已不存在的条目
 ```
 
-条目数据在 `c1ayooo/templates` 的 `4z/kb` 分支（`entries/<id>.json`），本仓只保留构建暂存，JSON 被 gitignore。写入后重新 `go build` 才会打进二进制；运行期同步走控制台 `/api/kb/source`，写实例数据目录的远端层，不动构建暂存。
+条目数据在 `c1ayooo/templates` 的 `master` 分支（`entries/<id>.json`），本仓只保留构建暂存，JSON 被 gitignore。写入后重新 `go build` 才会打进二进制；运行期同步走控制台 `/api/kb/source`，写实例数据目录的远端层，不动构建暂存。
 
 ### 10.6 与 harness 的集成测试
 
@@ -571,6 +571,6 @@ go build -o bin/zrcin-repair ./cmd/zrcin-repair
 
 ## 13. 许可与第三方
 
-项目以 [AGPL-3.0](LICENSE) 发布。第三方内容与许可见 [NOTICE](NOTICE)；控制面内核来自 `kksty/saker`（AGPL-3.0），引擎 fork 基于 `kksty/cyber-harness` 的 `saker/fixes` 分支（两者都只作来源说明，构建全部取自 `c1ayooo/*` 的镜像与同级检出，见 `go.mod` 与 `../cyber-harness/FORK.md`）；世界知识条目来源为 `c1ayooo/templates` 的 `4z/kb` 分支；内置 GitHub 检测规则摘自 gitleaks（MIT）并改写；运行态势的设计来源 `web/public/agent-display/` 按 PolyForm Noncommercial 1.0.0 保留。
+项目以 [AGPL-3.0](LICENSE) 发布。第三方内容与许可见 [NOTICE](NOTICE)；控制面内核来自 `kksty/saker`（AGPL-3.0），引擎 fork 基于 `kksty/cyber-harness` 的 `saker/fixes` 分支（两者都只作来源说明，构建全部取自 `c1ayooo/*` 的镜像与同级检出，见 `go.mod` 与 `../cyber-harness/FORK.md`）；世界知识条目来源为 `c1ayooo/templates` 的 `master` 分支；内置 GitHub 检测规则摘自 gitleaks（MIT）并改写；运行态势的设计来源 `web/public/agent-display/` 按 PolyForm Noncommercial 1.0.0 保留。
 
 4zrcin 只用于你自己拥有或已取得明确书面授权的渗透测试目标。未授权访问、越权测试与由此产生的后果不在本项目支持范围内。
