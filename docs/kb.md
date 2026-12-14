@@ -80,7 +80,7 @@ go run ./cmd/zrcin-kb-fetch -repo c1ayooo/templates -ref master -commit
 
 `-token` 用于私有仓，`-proxy` 指定同步出口，`-out` 改变写入目录，`-commit` 才执行写入。写入会按本次远端条目集删除目录里已不存在的 `.json`，保留 `README.md` 等非 JSON 文件；文件内容未变时不重写。仓库没有任何可映射条目时整次失败。
 
-手工维护在 `templates@master` 完成：直接编辑或新增 `entries/<id>.json`，推送后按需执行 `make kb-fetch KB_COMMIT=1` 再构建。不要在本仓的暂存目录长期编辑，那些 JSON 不进入版本库。本实例发布的候选仍写 `<data>/kb/entries`，与远端和内置层互不覆盖。
+手工维护在 `templates@master` 完成：直接编辑或新增 `entries/<id>.json`，不需要开分支，推送后按需执行 `make kb-fetch KB_COMMIT=1` 再构建。放哪、文件格式与校验要求见该仓 README 的「给 4zrcin 新增 POC、指纹或知识」。不要在本仓的暂存目录长期编辑，那些 JSON 不进入版本库。本实例发布的候选仍写 `<data>/kb/entries`，与远端和内置层互不覆盖。
 
 ## 控制台页面
 
