@@ -352,6 +352,7 @@ func newHub(ctx context.Context, cfg hubConfig, mgr *project.Manager,
 		log.Printf("pier: 一键部署不可用：%v", err)
 	} else {
 		h.pier = pm
+		go pm.resumeLoop(ctx) // 4z: a restart converges to the recorded publication (pier_api.go)
 	}
 	// The account-chain switch manager. Its precondition and dormancy live in
 	// llm_route.go; here it only gets the pieces the hub already owns: the

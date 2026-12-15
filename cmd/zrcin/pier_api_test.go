@@ -1,7 +1,9 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -9,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/c1ayooo/4zpier/pier/tunnel"
 	"github.com/c1ayooo/4zrcin/internal/nodesync"
 	"github.com/c1ayooo/4zrcin/internal/pierdeploy"
 	"github.com/c1ayooo/4zrcin/internal/project"
@@ -152,5 +155,121 @@ func TestPierBindingAddsNodeAndKeepsAnExistingDefault(t *testing.T) {
 	}
 	if err := pm.bindProject("no-such-project", "scan_c"); err == nil {
 		t.Fatal("binding to a missing project should fail")
+	}
+}
+
+type fakePublished struct {
+	closed bool
+}
+
+func (f *fakePublished) Host(int) string                { return "relay.example:28095" }
+func (f *fakePublished) Status() []tunnel.ForwardStatus { return nil }
+func (f *fakePublished) Close()                         { f.closed = true }
+
+// 复现：控制面重启后，持久化的部署记录描述的发布不会自己回来，已部署节点被
+// 孤立在中继后面。恢复按记录重建同一份发布：同样的端口、绑定地址与转发目标，
+// 恢复成功后节点自己回连，不需要重新部署。
+func TestPierResumeRebuildsTheRecordedPublication(t *testing.T) {
+	data := t.TempDir()
+	h := &hub{cfg: hubConfig{DataDir: data, ConsoleAddr: "127.0.0.1:28091"}}
+	pm, err := newPierManager(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rec := pierdeploy.RelayRecord{
+		Addr: "203.0.113.5:18443", Auth: "pier:pw",
+		HubPort: 28095, ConsolePort: 28096, PublishAddr: "127.0.0.1", JoinHost: "127.0.0.1",
+	}
+	if err := pm.store.PutRelay(rec); err != nil {
+		t.Fatal(err)
+	}
+
+	// The recorded publication rebuilds to the same spec, whatever the
+	// session-facing console base says.
+	// The console endpoint is the local listener; the published address the
+	// node's sessions use is computed from the record.
+	got, spec, hubHost, apiBase, err := pm.resumeTarget("http://127.0.0.1:18767", "http://127.0.0.1:28091", "4zrouter")
+	if err != nil {
+		t.Fatalf("resumeTarget: %v", err)
+	}
+	if len(spec.Forwards) != 2 ||
+		spec.Forwards[0].PublishPort != 28095 || spec.Forwards[0].Local != "127.0.0.1:18767" ||
+		spec.Forwards[1].PublishPort != 28096 || spec.Forwards[1].Local != "127.0.0.1:28091" ||
+		spec.Forwards[0].Bind != "127.0.0.1" {
+		t.Fatalf("spec = %+v", spec)
+	}
+	if hubHost != "127.0.0.1:28095" || apiBase != "http://127.0.0.1:28096" {
+		t.Fatalf("addresses = %q %q", hubHost, apiBase)
+	}
+	if got.Addr != rec.Addr || got.Auth != rec.Auth {
+		t.Fatalf("record = %+v", got)
+	}
+	// Missing engine or a broken record is a named refusal, never a partial
+	// publication.
+	if _, _, _, _, err := pm.resumeTarget("http://127.0.0.1:18767", "http://127.0.0.1:28091", ""); err == nil {
+		t.Fatal("missing engine should be refused")
+	}
+	if _, _, _, _, err := pm.resumeTarget("not-a-url", "http://127.0.0.1:28091", "4zrouter"); err == nil {
+		t.Fatal("bad hub endpoint should be refused")
+	}
+}
+
+// 复现：恢复不是一次性的——中继暂时够不着时按退避重试，直到发布回来；成功后
+// 记录被认领，同一条记录的重复恢复不再重启引擎。
+func TestPierResumeOnceRetriesUntilTheRelayAnswers(t *testing.T) {
+	data := t.TempDir()
+	h := &hub{cfg: hubConfig{DataDir: data, ConsoleAddr: "127.0.0.1:28091"}, ctx: context.Background()}
+	pm, err := newPierManager(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pm.store.PutRelay(pierdeploy.RelayRecord{
+		Addr: "203.0.113.5:18443", Auth: "pier:pw",
+		HubPort: 28095, ConsolePort: 28096, PublishAddr: "127.0.0.1", JoinHost: "127.0.0.1",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	attempts := 0
+	pm.publish = func(context.Context, tunnel.Spec, func(string, ...any)) (pierdeploy.Tunneler, error) {
+		attempts++
+		if attempts == 1 {
+			return nil, errors.New("dial tcp: i/o timeout")
+		}
+		return &fakePublished{}, nil
+	}
+	if done, err := pm.resumeOnce(h.ctx, "http://127.0.0.1:18767", "http://127.0.0.1:28091", "4zrouter"); done || err == nil {
+		t.Fatalf("first attempt = %v %v, want a failure", done, err)
+	}
+	if pm.tunnel != nil {
+		t.Fatal("a failed attempt must not adopt a publication")
+	}
+	done, err := pm.resumeOnce(h.ctx, "http://127.0.0.1:18767", "http://127.0.0.1:28091", "4zrouter")
+	if !done || err != nil {
+		t.Fatalf("second attempt = %v %v, want success", done, err)
+	}
+	if pm.tunnel == nil || pm.relay == nil || pm.relay.HubPort != 28095 {
+		t.Fatalf("adopted state = %+v %+v", pm.tunnel, pm.relay)
+	}
+	// The same record again is a reuse, not a second engine.
+	if _, err := pm.resumeOnce(h.ctx, "http://127.0.0.1:18767", "http://127.0.0.1:28091", "4zrouter"); err != nil {
+		t.Fatalf("repeat resume: %v", err)
+	}
+	if attempts != 2 {
+		t.Fatalf("publish attempts = %d, want 2 (reuse does not publish)", attempts)
+	}
+
+	// An instance without a deployment record has nothing to resume.
+	empty, err := newPierManager(&hub{cfg: hubConfig{DataDir: t.TempDir()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	loopDone := make(chan struct{})
+	go func() { empty.resumeLoop(ctx); close(loopDone) }()
+	cancel()
+	select {
+	case <-loopDone:
+	case <-time.After(time.Second):
+		t.Fatal("resumeLoop without a record did not exit at once")
 	}
 }

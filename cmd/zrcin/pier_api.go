@@ -16,12 +16,14 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/c1ayooo/4zpier/pier/deploy"
 	"github.com/c1ayooo/4zpier/pier/tunnel"
+	"github.com/c1ayooo/4zrcin/internal/api"
 	"github.com/c1ayooo/4zrcin/internal/executor"
 	"github.com/c1ayooo/4zrcin/internal/pierdeploy"
 )
@@ -35,8 +37,10 @@ type pierManager struct {
 	// deploy runs one at a time: they share the host key record, the node
 	// registry and the tunnel.
 	mu     sync.Mutex
-	tunnel *tunnel.Tunnel
+	tunnel pierdeploy.Tunneler
 	relay  *pierdeploy.RelayRecord
+	// publish starts one publication; a variable so tests can stub it.
+	publish func(ctx context.Context, spec tunnel.Spec, logf func(string, ...any)) (pierdeploy.Tunneler, error)
 }
 
 func newPierManager(h *hub) (*pierManager, error) {
@@ -48,7 +52,14 @@ func newPierManager(h *hub) (*pierManager, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := &pierManager{h: h, store: store, knownHosts: filepath.Join(dataDir, "pier-known-hosts.json"), logf: log.Printf}
+	m := &pierManager{h: h, store: store, knownHosts: filepath.Join(dataDir, "pier-known-hosts.json"), logf: log.Printf,
+		publish: func(ctx context.Context, spec tunnel.Spec, logf func(string, ...any)) (pierdeploy.Tunneler, error) {
+			t, err := tunnel.Publish(ctx, spec, logf)
+			if err != nil {
+				return nil, err
+			}
+			return t, nil
+		}}
 	if snap := store.Snapshot(); snap.Relay != nil {
 		cp := *snap.Relay
 		m.relay = &cp
@@ -236,6 +247,11 @@ func (m *pierManager) deploy(ctx context.Context, req pierDeployRequest, reuseID
 			err = fmt.Errorf("部署完成但记录节点失败：%w", perr)
 		}
 	}
+	if res.OK && res.Relay != nil && res.Relay.HubPort != 0 && res.Relay.JoinHost != "" && api.PublishedAPIBase() == "" {
+		api.SetRouterJoinHost(
+			net.JoinHostPort(res.Relay.JoinHost, strconv.Itoa(res.Relay.HubPort)),
+			"http://"+net.JoinHostPort(res.Relay.JoinHost, strconv.Itoa(res.Relay.ConsolePort)))
+	}
 	return res, err
 }
 
@@ -256,7 +272,7 @@ func (m *pierManager) publishTunnel(ctx context.Context, spec tunnel.Spec, rec p
 	if runCtx == nil {
 		runCtx = context.Background()
 	}
-	t, err := tunnel.Publish(runCtx, spec, logf)
+	t, err := m.publish(runCtx, spec, logf)
 	if err != nil {
 		return nil, err
 	}
@@ -264,6 +280,103 @@ func (m *pierManager) publishTunnel(ctx context.Context, spec tunnel.Spec, rec p
 	cp := rec
 	m.relay = &cp
 	return t, nil
+}
+
+// resumeTarget rebuilds the publication the persisted deployment record
+// describes: the spec for the tunnel engine and the two addresses nodes
+// dial. routerBin empty is refused here; the caller resolves it.
+func (m *pierManager) resumeTarget(hubEndpoint, consoleEndpoint, routerBin string) (pierdeploy.RelayRecord, tunnel.Spec, string, string, error) {
+	var rec pierdeploy.RelayRecord
+	st := m.store.Snapshot()
+	if st.Relay == nil || st.Relay.HubPort == 0 || st.Relay.ConsolePort == 0 {
+		return rec, tunnel.Spec{}, "", "", errors.New("没有可恢复的中继部署记录")
+	}
+	rec = *st.Relay
+	if rec.HubPort == rec.ConsolePort {
+		return rec, tunnel.Spec{}, "", "", fmt.Errorf("部署记录的发布端口无效：Hub 与控制台同为 %d", rec.HubPort)
+	}
+	hubLocal, err := pierdeploy.LocalDialable(hubEndpoint)
+	if err != nil {
+		return rec, tunnel.Spec{}, "", "", fmt.Errorf("本机 Hub：%w", err)
+	}
+	consoleLocal, err := pierdeploy.LocalDialable(consoleEndpoint)
+	if err != nil {
+		return rec, tunnel.Spec{}, "", "", fmt.Errorf("本机控制台：%w", err)
+	}
+	if strings.TrimSpace(routerBin) == "" {
+		return rec, tunnel.Spec{}, "", "", errors.New("找不到隧道引擎 4zrouter（放到 zrcin 同目录或 PATH）")
+	}
+	parsed, err := tunnel.ParseRelay(rec.Addr, rec.Auth)
+	if err != nil {
+		return rec, tunnel.Spec{}, "", "", err
+	}
+	spec := tunnel.Spec{Relay: parsed, Bin: strings.TrimSpace(routerBin), Forwards: []tunnel.Forward{
+		{PublishPort: rec.HubPort, Local: hubLocal, Bind: rec.PublishAddr},
+		{PublishPort: rec.ConsolePort, Local: consoleLocal, Bind: rec.PublishAddr},
+	}}
+	hubHost := net.JoinHostPort(rec.JoinHost, strconv.Itoa(rec.HubPort))
+	apiBase := "http://" + net.JoinHostPort(rec.JoinHost, strconv.Itoa(rec.ConsolePort))
+	return rec, spec, hubHost, apiBase, nil
+}
+
+const (
+	resumeRetryStart = 5 * time.Second
+	resumeRetryMax   = 5 * time.Minute
+)
+
+// resumeOnce makes one attempt at restoring the recorded publication. It
+// reports whether the publication is up. The endpoints are the Hub's and the
+// console's local listeners, read by the loop from the live config.
+func (m *pierManager) resumeOnce(ctx context.Context, hubEndpoint, consoleEndpoint, routerBin string) (bool, error) {
+	rec, spec, hubHost, apiBase, err := m.resumeTarget(hubEndpoint, consoleEndpoint, routerBin)
+	if err != nil {
+		return false, err
+	}
+	if _, err := m.publishTunnel(ctx, spec, rec, m.logf); err != nil {
+		return false, err
+	}
+	// Hand the published addresses to /api/nodes/join unless the startup
+	// router publication already owns that slot.
+	if api.PublishedAPIBase() == "" {
+		api.SetRouterJoinHost(hubHost, apiBase)
+	}
+	m.logf("pier: 已按部署记录恢复发布：Hub→%s，控制台→%s（中继 %s）", hubHost, apiBase, rec.Addr)
+	return true, nil
+}
+
+// resumeLoop restores the recorded publication after a control plane
+// restart, so deployed nodes come back on their own instead of waiting for a
+// redeploy. An instance that never deployed through a relay exits at once;
+// otherwise it retries with backoff until the publication is up or the
+// instance stops, and every failure is logged.
+func (m *pierManager) resumeLoop(ctx context.Context) {
+	if m.store.Snapshot().Relay == nil {
+		return
+	}
+	delay := resumeRetryStart
+	for ctx.Err() == nil {
+		hubEndpoint := ""
+		if local := m.h.cfg.LocalHost; local != nil {
+			hubEndpoint = local.Endpoint()
+		}
+		done, err := m.resumeOnce(ctx, hubEndpoint, "http://"+m.h.cfg.ConsoleAddr, executor.ResolveBin(tunnel.EngineName))
+		if done {
+			return
+		}
+		if ctx.Err() != nil {
+			return
+		}
+		m.logf("pier: 恢复中继发布没有成功（%v），%s 后重试", err, delay)
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(delay):
+		}
+		delay *= 2
+		if delay > resumeRetryMax {
+			delay = resumeRetryMax
+		}
+	}
 }
 
 // bindProject adds scan_<id> to the project's node allowlist; an unbound

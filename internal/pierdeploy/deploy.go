@@ -258,11 +258,11 @@ func Deploy(ctx context.Context, opts Options) (Result, error) {
 	// Tunnel: publish the Hub and the console on the relay.
 	var tunnelHost, apiBase string
 	if relay.Mode != "none" {
-		hubLocal, err := localDialable(opts.HubEndpoint)
+		hubLocal, err := LocalDialable(opts.HubEndpoint)
 		if err != nil {
 			return fail("tunnel", fmt.Errorf("本机 Hub：%w", err))
 		}
-		consoleLocal, err := localDialable(opts.ConsoleEndpoint)
+		consoleLocal, err := LocalDialable(opts.ConsoleEndpoint)
 		if err != nil {
 			return fail("tunnel", fmt.Errorf("本机控制台：%w", err))
 		}
@@ -428,10 +428,10 @@ func Deploy(ctx context.Context, opts Options) (Result, error) {
 	return res, nil
 }
 
-// localDialable is the address on this machine a forward returns to: a
+// LocalDialable is the address on this machine a forward returns to: a
 // wildcard bind dials loopback, a specific address is dialed where it
 // actually listens.
-func localDialable(endpoint string) (string, error) {
+func LocalDialable(endpoint string) (string, error) {
 	u, err := url.Parse(endpoint)
 	if err != nil || u.Host == "" {
 		return "", fmt.Errorf("无法解析本机地址 %q", endpoint)

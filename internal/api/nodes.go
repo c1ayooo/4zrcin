@@ -183,7 +183,7 @@ func (s *Server) checkNode(id string) error {
 	if id == "" {
 		return nil
 	}
-	if !s.HasNode(id) {
+	if !s.nodeExistsAfterRefresh(id) { // 4z: one discovery refresh before refusing (node_refresh.go)
 		return fmt.Errorf("节点 %s 不存在", id)
 	}
 	bound, _ := s.nodeBinding()
