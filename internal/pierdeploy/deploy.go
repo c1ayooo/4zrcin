@@ -66,11 +66,14 @@ type Options struct {
 	Relay      RelayPlan
 	KnownHosts string
 
-	// The control plane's endpoints and data directory.
-	HubEndpoint string
-	HubToken    string
-	ConsoleBase string
-	DataDir     string
+	// The control plane's endpoints and data directory. ConsoleEndpoint is
+	// where the console listens on this machine (a dialable URL); ConsoleBase
+	// is the base URL sessions are told to use (possibly a published one).
+	HubEndpoint     string
+	HubToken        string
+	ConsoleEndpoint string
+	ConsoleBase     string
+	DataDir         string
 
 	// Binaries to upload.
 	ZrcinBin  string
@@ -227,10 +230,10 @@ func Deploy(ctx context.Context, opts Options) (Result, error) {
 			pass = hex.EncodeToString(b[:])
 		}
 		svc := deploy.Service{
-			Name: "4zpier-relay",
-			Dir:  filepath.Join(opts.ServiceDirBase, "relay"),
-			Files: []deploy.File{{Remote: "4zrouter", Local: opts.RouterBin, Mode: 0o755}},
-			Argv:  []string{"./4zrouter", "-L", fmt.Sprintf("socks5://%s:%s@:%d?bind=true", user, pass, listen)},
+			Name:    "pier-relay",
+			Dir:     filepath.Join(opts.ServiceDirBase, "relay"),
+			Files:   []deploy.File{{Remote: "4zrouter", Local: opts.RouterBin, Mode: 0o755}},
+			Argv:    []string{"./4zrouter", "-L", fmt.Sprintf("socks5://%s:%s@:%d?bind=true", user, pass, listen)},
 			Restart: deploy.RestartAlways,
 			Health:  &deploy.Health{TCP: fmt.Sprintf("127.0.0.1:%d", listen), Wait: 30 * time.Second},
 		}
@@ -259,7 +262,7 @@ func Deploy(ctx context.Context, opts Options) (Result, error) {
 		if err != nil {
 			return fail("tunnel", fmt.Errorf("本机 Hub：%w", err))
 		}
-		consoleLocal, err := localDialable(opts.ConsoleBase)
+		consoleLocal, err := localDialable(opts.ConsoleEndpoint)
 		if err != nil {
 			return fail("tunnel", fmt.Errorf("本机控制台：%w", err))
 		}
@@ -365,14 +368,22 @@ func Deploy(ctx context.Context, opts Options) (Result, error) {
 	if err := os.WriteFile(joinPath, append(joinData, '\n'), 0o600); err != nil {
 		return fail("node-package", err)
 	}
+	files := []deploy.File{
+		{Remote: "zrcin", Local: opts.ZrcinBin, Mode: 0o755},
+		{Remote: "cyber-scan", Local: opts.ScanBin, Mode: 0o755},
+		{Remote: "join.json", Local: joinPath, Mode: 0o600},
+	}
+	// The tunnel engine rides along when it is available, so the pier_tunnel
+	// tool finds 4zrouter beside cyber-scan and can publish without a bin path.
+	if bin := strings.TrimSpace(opts.RouterBin); bin != "" {
+		if _, err := os.Stat(bin); err == nil {
+			files = append(files, deploy.File{Remote: "4zrouter", Local: bin, Mode: 0o755})
+		}
+	}
 	svc := deploy.Service{
-		Name: service,
-		Dir:  dir,
-		Files: []deploy.File{
-			{Remote: "zrcin", Local: opts.ZrcinBin, Mode: 0o755},
-			{Remote: "cyber-scan", Local: opts.ScanBin, Mode: 0o755},
-			{Remote: "join.json", Local: joinPath, Mode: 0o600},
-		},
+		Name:    service,
+		Dir:     dir,
+		Files:   files,
 		Argv:    []string{"./zrcin", "node", "run", "--join", dir + "/join.json", "--scan", dir + "/cyber-scan"},
 		Restart: deploy.RestartAlways,
 	}

@@ -44,10 +44,10 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/model"
 	"github.com/c1ayooo/4zrcin/internal/node"
 	"github.com/c1ayooo/4zrcin/internal/nodesync"
-	"github.com/c1ayooo/4zrcin/internal/rulepush" // 4z
 	"github.com/c1ayooo/4zrcin/internal/pocs"
 	"github.com/c1ayooo/4zrcin/internal/project"
 	"github.com/c1ayooo/4zrcin/internal/report"
+	"github.com/c1ayooo/4zrcin/internal/rulepush" // 4z
 	"github.com/c1ayooo/4zrcin/internal/rules"
 	"github.com/c1ayooo/4zrcin/internal/rulesource"
 	"github.com/c1ayooo/4zrcin/internal/settings"
@@ -63,6 +63,9 @@ type hubConfig struct {
 	// APIBase is this console's own URL. The commander session calls the
 	// control-plane API with it (D78).
 	APIBase string
+	// ConsoleAddr is this machine's console listener address (host:port), what
+	// the relay publication forwards back to. 4z
+	ConsoleAddr string
 	// 4z: the instance's signing secret replaces the kernel's console token.
 	// InstanceSecret is the instance's JWT signing key. The local host does
 	// not get the operator's session credential: zrcin derives the scoped

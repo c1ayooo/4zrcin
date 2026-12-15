@@ -209,7 +209,8 @@ func (m *pierManager) deploy(ctx context.Context, req pierDeployRequest, reuseID
 		},
 		Name: req.Name, ProjectID: strings.TrimSpace(req.Project), Workspace: workspace,
 		Relay: req.Relay, KnownHosts: m.knownHosts,
-		HubEndpoint: local.Endpoint(), HubToken: local.Token(), ConsoleBase: m.h.cfg.APIBase, DataDir: dataDir,
+		HubEndpoint: local.Endpoint(), HubToken: local.Token(),
+		ConsoleEndpoint: "http://" + m.h.cfg.ConsoleAddr, ConsoleBase: m.h.cfg.APIBase, DataDir: dataDir,
 		ZrcinBin: zrcinBin, ScanBin: scanBin, RouterBin: routerBin,
 		Registry: m.h.nodes, ReuseNodeID: reuseID,
 		Tunnel: m.publishTunnel, Bind: m.bindProject, Logf: m.logf,
@@ -249,7 +250,13 @@ func (m *pierManager) publishTunnel(ctx context.Context, spec tunnel.Spec, rec p
 		m.tunnel.Close()
 		m.tunnel = nil
 	}
-	t, err := tunnel.Publish(ctx, spec, logf)
+	// The publication outlives this request: it belongs to the instance, so
+	// it is started on the hub's context rather than the HTTP request's.
+	runCtx := m.h.ctx
+	if runCtx == nil {
+		runCtx = context.Background()
+	}
+	t, err := tunnel.Publish(runCtx, spec, logf)
 	if err != nil {
 		return nil, err
 	}

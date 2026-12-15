@@ -343,9 +343,10 @@ func TestExtractRefusesWhatIsNotAPlainFileInside(t *testing.T) {
 		return buf.Bytes()
 	}
 	dir := t.TempDir()
+	absOutside := filepath.Join(t.TempDir(), "out.txt")
 	for name, body := range map[string][]byte{
 		"逃出目录": build("../out.txt", tar.TypeReg),
-		"绝对路径": build("/tmp/out.txt", tar.TypeReg),
+		"绝对路径": build(absOutside, tar.TypeReg),
 		"符号链接": build("link.txt", tar.TypeSymlink),
 	} {
 		if _, err := Extract(dir, bytes.NewReader(body)); err == nil {
@@ -355,7 +356,7 @@ func TestExtractRefusesWhatIsNotAPlainFileInside(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "out.txt")); !errors.Is(err, os.ErrNotExist) {
 		t.Error("逃出目录的文件被写了出来")
 	}
-	if _, err := os.Stat("/tmp/out.txt"); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(absOutside); !errors.Is(err, os.ErrNotExist) {
 		t.Error("绝对路径的文件被写了出来")
 	}
 	n, err := Extract(dir, bytes.NewReader(build("raw/ok.txt", tar.TypeReg)))

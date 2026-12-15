@@ -12,6 +12,8 @@
 
 启动实例时用 `-router-relay host:port`（可选 `-router-auth user:pass`、`-router-port`、`-router-console-port`、`-router-publish-addr`、`-router-join-host`、`-router-bin`）指到中继：控制面以 4zrouter 子进程把 Hub 与控制台两个端口反向发布到中继，`/api/nodes/join` 返回的 `server_url` 与 `api_url` 改为中继上的地址（详见[架构](01-architecture.md#11-节点与执行位置)）。发布端口可绑在中继的回环地址上，只让中继本机的节点可达。
 
+节点上的会话和 commander 都按实例的 `--agent-api-base` 访问控制面，所以这个值要写成**节点可达的控制台地址**：发布端口绑在中继的回环地址（`-router-publish-addr 127.0.0.1`）时，中继所在机器上的节点直接访问 `http://127.0.0.1:<控制台发布端口>`，而控制面本机的会话要经一条 SSH 本地转发（`ssh -L 127.0.0.1:<控制台发布端口>:127.0.0.1:<控制台发布端口> root@<中继主机>`）才到得了同一个回环端口；或者把发布地址绑到节点能访问的地址并直接用那个地址。`--agent-api-base` 与 `api_url` 不填成同一个可达地址时，远端节点上的执行者调不到控制台。
+
 ## 已部署节点
 
 节点上跑 `zrcin node run --join <接入文件> --scan <cyber-scan>`：
@@ -27,7 +29,7 @@
 
 1. **中继**（`relay.mode=deploy` 才做）：上传 4zrouter 并把中继部署成主机上的服务，参数带 `?bind=true`；然后把本机 Hub 与控制台经 `pier/tunnel` 发布到它，发布地址交给 `/api/nodes/join`。`relay.mode=existing` 只用已运行的中继（`addr` 与 `auth`），`none` 不建隧道（只用现有发布地址）。
 2. **节点记录与令牌**：登记节点并签发令牌（只在接入文件里出现），令牌摘要进登记文件。
-3. **节点包**：把当前 `zrcin`、`cyber-scan` 与接入文件上传到节点目录（默认 `/opt/4zpier/node-<id前8位>`），装成服务 `zrcin-node-<id前8位>` 启动。规则库不随包上传：节点上线后由规则推送按当前版本下发（先内容、后触发）。
+3. **节点包**：把当前 `zrcin`、`cyber-scan`、接入文件，以及（本地有时）`4zrouter` 上传到节点目录（默认 `/opt/4zpier/node-<id前8位>`），装成服务 `zrcin-node-<id前8位>` 启动；`4zrouter` 放在 `cyber-scan` 旁边，节点的 `pier_tunnel` 工具不用另给引擎路径。规则库不随包上传：节点上线后由规则推送按当前版本下发（先内容、后触发）。
 4. **等心跳**：在时限内等节点登记里出现这个节点的心跳（`scan_running` 就绪）。
 5. **可选绑定项目**：请求带 `project` 时把这个节点加入项目节点白名单，项目还没有默认节点时设为默认。
 

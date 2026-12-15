@@ -143,7 +143,7 @@ func TestDeployOrchestratesRelayTunnelNodeAndBinding(t *testing.T) {
 		Host: deploy.Host{Addr: "203.0.113.5:22", User: "root", Password: "secret"},
 		Name: "lab", ProjectID: "p1", Workspace: "/data/projects/p1/cases",
 		Relay:       RelayPlan{Mode: "deploy", ListenPort: 18443, PublishAddr: "127.0.0.1", JoinHost: "127.0.0.1", HubPort: 28095, ConsolePort: 28096},
-		HubEndpoint: "http://127.0.0.1:18766", HubToken: "hub-tok", ConsoleBase: "http://127.0.0.1:18095", DataDir: "/data",
+		HubEndpoint: "http://127.0.0.1:18766", HubToken: "hub-tok", ConsoleEndpoint: "http://127.0.0.1:18095", ConsoleBase: "http://127.0.0.1:28096", DataDir: "/data",
 		ZrcinBin: zrcin, ScanBin: scan, RouterBin: router, ServiceDirBase: "/opt/4zpier",
 		Registry: reg, Deployer: fd, Wait: 3 * time.Second, Poll: 10 * time.Millisecond,
 		Tunnel: func(ctx context.Context, spec tunnel.Spec, rec RelayRecord, logf func(string, ...any)) (Tunneler, error) {
@@ -175,6 +175,12 @@ func TestDeployOrchestratesRelayTunnelNodeAndBinding(t *testing.T) {
 	if tun.spec.Forwards[0].PublishPort != 28095 || tun.spec.Forwards[0].Bind != "127.0.0.1" || tun.spec.Forwards[1].PublishPort != 28096 {
 		t.Fatalf("forwards = %+v", tun.spec.Forwards)
 	}
+	// The published console port forwards to the console's local listener,
+	// never to the published address sessions are told to use (that would be
+	// a loop through the relay back into itself).
+	if tun.spec.Forwards[1].Local != "127.0.0.1:18095" {
+		t.Fatalf("console forward local = %q, want the local listener", tun.spec.Forwards[1].Local)
+	}
 	if res.Relay == nil || res.Relay.Addr != "203.0.113.5:18443" || !strings.HasPrefix(res.Relay.Auth, "pier:") {
 		t.Fatalf("relay record = %+v", res.Relay)
 	}
@@ -182,7 +188,7 @@ func TestDeployOrchestratesRelayTunnelNodeAndBinding(t *testing.T) {
 		t.Fatalf("bound %q %q, node %+v", boundProject, boundNode, res)
 	}
 	// Two services on the host: relay then node.
-	if len(fd.svcs) != 2 || fd.svcs[0].Name != "4zpier-relay" || !strings.HasPrefix(fd.svcs[1].Name, "zrcin-node-") {
+	if len(fd.svcs) != 2 || fd.svcs[0].Name != "pier-relay" || !strings.HasPrefix(fd.svcs[1].Name, "zrcin-node-") {
 		t.Fatalf("services = %+v", fd.svcs)
 	}
 	relaySvc := fd.svcs[0]
@@ -195,7 +201,7 @@ func TestDeployOrchestratesRelayTunnelNodeAndBinding(t *testing.T) {
 	for _, f := range nodeSvc.Files {
 		files[f.Remote] = f
 	}
-	if files["zrcin"].Mode != 0o755 || files["cyber-scan"].Mode != 0o755 || files["join.json"].Mode != 0o600 {
+	if files["zrcin"].Mode != 0o755 || files["cyber-scan"].Mode != 0o755 || files["join.json"].Mode != 0o600 || files["4zrouter"].Mode != 0o755 {
 		t.Fatalf("node files = %+v", nodeSvc.Files)
 	}
 	join := fd.joins[nodeSvc.Name]

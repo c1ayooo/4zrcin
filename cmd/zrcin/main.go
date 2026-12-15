@@ -478,6 +478,7 @@ func main() {
 		LocalHost:      localHost,
 		IOA:            observer,
 		APIBase:        apiBase,
+		ConsoleAddr:    listener.Addr().String(), // 4z: what the relay publication forwards to
 		InstanceSecret: secret,
 		SessionEnv:     sessionEnv,
 		Collab:         collab.NewRegistry(24 * time.Hour),

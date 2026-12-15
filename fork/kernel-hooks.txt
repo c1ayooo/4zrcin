@@ -45,8 +45,8 @@ hook    scripts/fetch-harness.sh  f645956296f3  下载地址换成本项目的�
 # ---- 控制面入口 ----
 hook    cmd/zrcin-gate/main.go  481dd4ed0788  第 8 步内核漂移检查与 -check-fork-drift/-list 模式（forkdrift.go、fork.go）
 hook    cmd/zrcin/auth.go  5e27ffe15de5  操作员账号 + JWT 会话取代单一控制台令牌；宿主环境带 OTLP 对；节点面 /node/ 由节点令牌认证、不经控制台登录（nodesync_wiring.go）；会话可读资产与 WebShell。实现见 auth_accounts.go、auth_pages.go、instance_secret.go
-hook    cmd/zrcin/hub.go  4f2e2b74efda  产品装配：通知、资产库、规则库与规则/知识源、账号链、GitHub 情报、已部署节点的登记、节点面与文件同步（nodesync_wiring.go）、规则热更新的推送（internal/rulepush：规则库改动后先送内容再触发宿主广播）、一键部署远程节点（/api/pier/*，pier_api.go）、发布信标、实例红线、CVSS 向量、设置里的产品段、audit 节点、运行窗口（hub_runwindow.go）参数；复测按报告运行登记、启动时收口遗留复测（hub_retest.go）。处理函数都在同级的自有文件里；--report-eval 旗标送进项目 server 的评测模式（eval_seed.go）；漏洞库镜像带上定级依据、剖面与断言版本
-hook    cmd/zrcin/main.go  60c4f55ff825  实例签名密钥与账号库取代控制台令牌；规则库取代 POC 库；GitHub 情报、通知引擎、OTLP 环境与第三份 harness 文档的装配；4zrouter 中继旗标与启动（routertunnel.go：Hub 与控制台经 4zpier 发布，端口、绑定地址与节点拨的主机可配）；节点代理 zrcin node 的命令行入口（node_cli.go）；--report-eval 旗标的命令行入口
+hook    cmd/zrcin/hub.go  4049085f9f6a  产品装配：通知、资产库、规则库与规则/知识源、账号链、GitHub 情报、已部署节点的登记、节点面与文件同步（nodesync_wiring.go）、规则热更新的推送（internal/rulepush：规则库改动后先送内容再触发宿主广播）、一键部署远程节点（/api/pier/*，pier_api.go）；hubConfig 带控制台本机监听地址 ConsoleAddr 供中继发布转发、发布信标、实例红线、CVSS 向量、设置里的产品段、audit 节点、运行窗口（hub_runwindow.go）参数；复测按报告运行登记、启动时收口遗留复测（hub_retest.go）。处理函数都在同级的自有文件里；--report-eval 旗标送进项目 server 的评测模式（eval_seed.go）；漏洞库镜像带上定级依据、剖面与断言版本
+hook    cmd/zrcin/main.go  90773a687f3f  实例签名密钥与账号库取代控制台令牌；规则库取代 POC 库；GitHub 情报、通知引擎、OTLP 环境与第三份 harness 文档的装配；4zrouter 中继旗标与启动（routertunnel.go：Hub 与控制台经 4zpier 发布，端口、绑定地址与节点拨的主机可配）；节点代理 zrcin node 的命令行入口（node_cli.go）；--report-eval 旗标的命令行入口；控制台本机监听地址送进 hubConfig
 hook    cmd/zrcin/nodehealth.go  5001713de500  节点健康翻转回调，供通知引擎发 node_unhealthy
 hook    cmd/zrcin/runtime_config.go  f19b3b9be410  cyber-audit 是第三个 harness 进程：它的严格解析器拒绝带产品段的 scan 文档，所以多一份只含模型连接的文档，并固定数据目录
 hook    cmd/zrcin/skills.go  e7ab3d6f2498  随带产品自己的六个技能（internal/skills/product-assets）
