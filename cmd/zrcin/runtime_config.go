@@ -32,8 +32,9 @@ func runtimeHarnessArgs(st *settings.Store, dataDir string, m settings.Model) (h
 		return nil, nil, nil, err
 	}
 	modelArgs := m.Args()
+	// 4z: audit takes no model flags; the window and the cap travel in its document (auditArgsFor).
 	return append([]string{"--config", hubPath}, modelArgs...), append([]string{"--config", scanPath}, modelArgs...),
-		auditArgsFor(auditPath, dataDir, modelArgs), nil
+		auditArgsFor(auditPath, dataDir), nil
 }
 
 // auditArgsFor is the flag tail of a local audit run: its own document (when
@@ -42,10 +43,14 @@ func runtimeHarnessArgs(st *settings.Store, dataDir string, m settings.Model) (h
 // "workdir/.cyber first": a case that happens to carry a .cyber directory gets
 // the bundled tools extracted into it, where neither the scan nor the tools
 // page looks. The scan's directory is the shared arsenal.
-func auditArgsFor(configPath, dataDir string, modelArgs []string) []string {
+//
+// Nothing that can change after launch is in it (4z): the window and the output
+// cap travel inside the document, so arguments frozen at host launch — the
+// GitHub tool's ZRCIN_AUDIT_ARGS — keep reading the current model.
+func auditArgsFor(configPath, dataDir string) []string {
 	args := []string{}
 	if configPath != "" {
 		args = append(args, "--config", configPath)
 	}
-	return append(append(args, "--data-dir", filepath.Join(dataDir, ".cyber")), modelArgs...)
+	return append(args, "--data-dir", filepath.Join(dataDir, ".cyber")) // 4z: nothing that can change after launch
 }

@@ -44,11 +44,11 @@ hook    scripts/fetch-harness.sh  f645956296f3  下载地址换成本项目的�
 
 # ---- 控制面入口 ----
 hook    cmd/zrcin-gate/main.go  481dd4ed0788  第 8 步内核漂移检查与 -check-fork-drift/-list 模式（forkdrift.go、fork.go）
-hook    cmd/zrcin/auth.go  7920b4c68fdb  操作员账号 + JWT 会话取代单一控制台令牌；宿主环境带 OTLP 对；会话可读资产与 WebShell。实现见 auth_accounts.go、auth_pages.go、instance_secret.go
-hook    cmd/zrcin/hub.go  5ea10104699d  产品装配：通知、资产库、规则库与规则/知识源、账号链、GitHub 情报、发布信标、实例红线、CVSS 向量、设置里的产品段、audit 节点、运行窗口（hub_runwindow.go）参数；复测按报告运行登记、启动时收口遗留复测（hub_retest.go）。处理函数都在同级的自有文件里；--report-eval 旗标送进项目 server 的评测模式（eval_seed.go）；漏洞库镜像带上定级依据、剖面与断言版本
-hook    cmd/zrcin/main.go  b88d7100db3d  实例签名密钥与账号库取代控制台令牌；规则库取代 POC 库；GitHub 情报、通知引擎、OTLP 环境与第三份 harness 文档的装配；4zrouter 中继旗标与启动（routertunnel.go）；--report-eval 旗标的命令行入口
+hook    cmd/zrcin/auth.go  e59cc5b59b5d  操作员账号 + JWT 会话取代单一控制台令牌；宿主环境带 OTLP 对；会话可读资产与 WebShell。实现见 auth_accounts.go、auth_pages.go、instance_secret.go；hostEnv 不再接收模型环境变量（连接走 --config 文档，见 host_launch.go）
+hook    cmd/zrcin/hub.go  3d4d34adadc7  产品装配：通知、资产库、规则库与规则/知识源、账号链、GitHub 情报、发布信标、实例红线、CVSS 向量、设置里的产品段、audit 节点、运行窗口（hub_runwindow.go）参数；复测按报告运行登记、启动时收口遗留复测（hub_retest.go）。处理函数都在同级的自有文件里；--report-eval 旗标送进项目 server 的评测模式（eval_seed.go）；漏洞库镜像带上定级依据、剖面与断言版本；宿主启动环境取自 host_launch.go 的 hostLaunchEnv（不含模型连接），审计运行的参数里没有会变的值
+hook    cmd/zrcin/main.go  345c88abe9d4  实例签名密钥与账号库取代控制台令牌；规则库取代 POC 库；GitHub 情报、通知引擎、OTLP 环境与第三份 harness 文档的装配；4zrouter 中继旗标与启动（routertunnel.go）；--report-eval 旗标的命令行入口；本机宿主的启动环境取自 hostLaunchEnv，并剔除继承的模型环境变量（host.Config.DropEnv）
 hook    cmd/zrcin/nodehealth.go  5001713de500  节点健康翻转回调，供通知引擎发 node_unhealthy
-hook    cmd/zrcin/runtime_config.go  f19b3b9be410  cyber-audit 是第三个 harness 进程：它的严格解析器拒绝带产品段的 scan 文档，所以多一份只含模型连接的文档，并固定数据目录
+hook    cmd/zrcin/runtime_config.go  3768996ddb72  cyber-audit 是第三个 harness 进程：它的严格解析器拒绝带产品段的 scan 文档，所以多一份只含模型连接的文档，并固定数据目录；审计运行的参数只含文档路径与数据目录
 hook    cmd/zrcin/skills.go  e7ab3d6f2498  随带产品自己的六个技能（internal/skills/product-assets）
 
 # ---- 控制面入口的测试 ----
@@ -93,6 +93,7 @@ hook    internal/buildinfo/aopproto.go  570f1e0b1604  vendored 的生成代码�
 hook    internal/buildinfo/git.go  d6b0897a0d7c  harness clone 指引指向本项目的分叉
 hook    internal/buildinfo/tree_test.go  1cf81e657360  同上
 hook    internal/buildinfo/vendoredsource.go  dd6c5c8826b5  来源头写本项目 harness 分叉的名字
+hook    internal/host/host.go  eedb0de0fe41  Config.DropEnv 按确切名字剔除继承的模型环境变量（实现在 drop_env.go）：模型连接只走 --config，从 zrcin 环境继承来的 CYBER_* 模型变量会把宿主钉在那份连接上，按前缀剔除又会误伤其余 CYBER_* 设置
 hook    internal/ioa/protocol/README.md  a991f0ab12ed  升级流程里的 harness 分支名
 hook    internal/ioa/protocol/message.go  d57d7583a838  来源头（由 -sync-vendored-sources 生成）
 hook    internal/ioa/v1_conformance_test.go  cc85a13d61df  注解里的 harness 分支名（机械改名改坏了外部专名）

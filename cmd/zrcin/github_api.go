@@ -867,10 +867,6 @@ func githubHostEnv(base []string, dataDir, auditBin string, auditArgs []string) 
 	)
 }
 
-func (h *hub) githubHostEnv(base []string) []string {
-	return githubHostEnv(base, h.cfg.DataDir, h.cfg.GitHub.Bin, h.cfg.GitHub.Args)
-}
-
 // rulesEnv hands the scan node the rule library's directory. The node reads it
 // when it starts, after its embedded resources, so what the rule source synced
 // last is what it runs with. The library is the one the rule source writes

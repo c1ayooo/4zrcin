@@ -348,9 +348,13 @@ func isCommanderDeadlinePath(path string) bool {
 	return strings.HasPrefix(path, "/p/") && strings.HasSuffix(path, "/api/commander/deadline")
 }
 
-// hostEnv is the environment the local harness host starts with: the model's
-// own variables, the Python UTF-8 defaults, and the path to the session shell
-// init. No credential is placed here: every session on a host inherits this
+// hostEnv is the environment the local harness host starts with: the entries
+// the caller provides, the Python UTF-8 defaults, and the path to the session
+// shell init. 4z: the model connection is never among the provided entries —
+// it travels in the --config documents (host_launch.go) — so the one production
+// caller provides none; until 2026-12-15 it was settings.Model.Env(), which the
+// harness prefers over its configuration file. No credential is placed here:
+// every session on a host inherits this
 // environment, so a token in it belongs to the executors too. The init script
 // exports a per-session token/base from the caller's own case at shell start;
 // the operator token is dropped from the child env as well (D109). The OTEL_

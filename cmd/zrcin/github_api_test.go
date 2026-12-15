@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -298,25 +297,15 @@ func TestGitHubConnectionCandidatesParsesSnippetWithoutWriting(t *testing.T) {
 	}
 }
 
-// The scan node learns the rule library through the host environment, and every
-// place that assembles that environment carries it: the one at start and the
-// two that re-stage the host after a settings save. Without it the node would
-// run the snapshot baked into its binary and never what the rule source synced.
+// The scan node learns the rule library through the host environment. The
+// environment has one assembly point (hostLaunchEnv: at start, after a settings
+// save and after an account-chain switch), and TestHostLaunchEnvCarriesNoModelConnection
+// holds it to carrying the library. Without it the node would run the snapshot
+// baked into its binary and never what the rule source synced.
 func TestHostEnvNamesTheRuleLibrary(t *testing.T) {
 	env := rulesEnv([]string{"A=1"}, "/data")
 	if len(env) != 2 || env[0] != "A=1" || env[1] != "CYBER_RULES_DIR=/data/"+rules.DirName {
 		t.Fatalf("rulesEnv = %q", env)
-	}
-	for _, file := range []string{"main.go", "hub.go"} {
-		source, err := os.ReadFile(file)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, line := range strings.Split(string(source), "\n") {
-			if strings.Contains(line, "githubHostEnv(hostEnv(") && !strings.Contains(line, "rulesEnv(") {
-				t.Errorf("%s assembles the host env without the rule library: %s", file, strings.TrimSpace(line))
-			}
-		}
 	}
 }
 

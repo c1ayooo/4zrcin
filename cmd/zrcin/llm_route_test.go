@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -31,6 +32,8 @@ type fakeRoutePusher struct {
 	pushes     []fakePush
 	queue      []error           // consumed per push; nil entries succeed
 	nodeErrors map[string]string // served by AgentErrors (the tick's late-rejection poll)
+	staged     []string          // served by Stage: the key the store held each time it ran
+	store      *settings.Store
 }
 
 func (f *fakeRoutePusher) Push(_ context.Context, m settings.Model, window time.Duration) error {
@@ -42,6 +45,17 @@ func (f *fakeRoutePusher) Push(_ context.Context, m settings.Model, window time.
 		f.queue = f.queue[1:]
 		return err
 	}
+	return nil
+}
+
+func (f *fakeRoutePusher) Stage() error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	key := ""
+	if f.store != nil {
+		key = f.store.Effective().APIKey
+	}
+	f.staged = append(f.staged, key)
 	return nil
 }
 
@@ -61,6 +75,12 @@ func (f *fakeRoutePusher) recorded() []fakePush {
 	return append([]fakePush(nil), f.pushes...)
 }
 
+func (f *fakeRoutePusher) stagedKeys() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.staged...)
+}
+
 func routeTestChain() settings.Route {
 	return settings.Route{
 		Connections: []settings.Connection{
@@ -75,10 +95,9 @@ func routeTestChain() settings.Route {
 	}
 }
 
-// setup saves the chain and mirrors a1 into the harness file, so the manager
-// adopts a1 as the running connection at construction — the boot shape of a
-// real deployment whose route file survived a restart.
-func routeTestSetup(t *testing.T, results []error, opts ...func(*routeManager)) (*routeManager, *settings.Store, *fakeRoutePusher, *time.Time) {
+// routeTestStore is a store whose harness file names a1, so the running
+// connection is a chain key from the start.
+func routeTestStore(t *testing.T) (*settings.Store, settings.Route) {
 	t.Helper()
 	dir := t.TempDir()
 	harness := filepath.Join(dir, "cyber.yaml")
@@ -109,8 +128,17 @@ func routeTestSetup(t *testing.T, results []error, opts ...func(*routeManager)) 
 	if err := st.Save(settings.File{Model: proj}); err != nil {
 		t.Fatal(err)
 	}
+	return st, route
+}
+
+// setup saves the chain and mirrors a1 into the harness file, so the manager
+// adopts a1 as the running connection at construction — the boot shape of a
+// real deployment whose route file survived a restart.
+func routeTestSetup(t *testing.T, results []error, opts ...func(*routeManager)) (*routeManager, *settings.Store, *fakeRoutePusher, *time.Time) {
+	t.Helper()
+	st, _ := routeTestStore(t)
 	now := time.Unix(1_800_000_000, 0)
-	fake := &fakeRoutePusher{queue: results}
+	fake := &fakeRoutePusher{queue: results, store: st}
 	cfg := hubConfig{LocalHost: &host.Host{}}
 	mgr := newRouteManager(context.Background(), st, cfg, fake, classifyRouteError, nil, nil, func() time.Time { return now })
 	for _, opt := range opts {
@@ -567,4 +595,99 @@ func TestRouteManagerLateRejectionRequiresProbeEvidence(t *testing.T) {
 	if mgr.CurrentKey() != "b1" {
 		t.Fatalf("a late probe rejection must switch away: applied = %q", mgr.CurrentKey())
 	}
+}
+
+// 暂存排在落盘之后。下次启动的配置是从落盘后的文档投影出来的：2026-12-15 之前暂存
+// 发生在落盘前，崩溃重启读到的启动文档还是上一把 Key；落盘失败时磁盘上仍是旧连接，
+// 此时什么都不暂存，下次启动与磁盘一致。
+func TestRouteManagerStagesTheSwitchAfterSavingIt(t *testing.T) {
+	mgr, st, fake, _ := routeTestSetup(t, nil)
+	if handled := mgr.HandleFailure("a1", llmroute.FailureAuth, "API error (401): invalid key"); !handled {
+		t.Fatal("HandleFailure not owned although candidates exist")
+	}
+	<-mgr.waitIdle()
+	staged := fake.stagedKeys()
+	if len(staged) != 1 || staged[0] != "sk-a2" {
+		t.Fatalf("staged %d times, want exactly once and with sk-a2 already on disk: %v", len(staged), staged)
+	}
+	if got := st.Effective().APIKey; got != "sk-a2" {
+		t.Fatalf("effective key = %q, want sk-a2", got)
+	}
+}
+
+// 节点拒绝的候选不进下次启动的配置：a2 被拒后暂存的只有被接受的 b1。
+func TestRouteManagerNeverStagesARejectedKey(t *testing.T) {
+	mgr, _, fake, _ := routeTestSetup(t, []error{quotaRejection()})
+	if handled := mgr.HandleFailure("a1", llmroute.FailureQuota, "insufficient quota"); !handled {
+		t.Fatal("HandleFailure not owned")
+	}
+	<-mgr.waitIdle()
+	staged := fake.stagedKeys()
+	if len(staged) != 1 || staged[0] != "sk-b1" {
+		t.Fatalf("staged = %v, want only b1, after it was saved", staged)
+	}
+	if mgr.CurrentKey() != "b1" {
+		t.Fatalf("applied = %q, want b1", mgr.CurrentKey())
+	}
+}
+
+// 生产适配器的暂存：宿主与 scan 的启动文档、固定的审计文档都从落盘后的设置重新投影，
+// 里面是节点刚接受的那把 Key。
+func TestRouteAdapterStagesDocumentsNamingTheSavedKey(t *testing.T) {
+	st, route := routeTestStore(t)
+	dir := filepath.Dir(st.Path())
+	adapter := routePushAdapter{h: hubConfig{DataDir: dir, LocalHost: &host.Host{}}, st: st}
+	a2, err := route.Project("a2")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := st.Save(settings.File{Model: a2}); err != nil {
+		t.Fatal(err)
+	}
+	if err := adapter.Stage(); err != nil {
+		t.Fatal(err)
+	}
+	configDir := filepath.Join(dir, "host", "config")
+	for _, prefix := range []string{"runtime-", "shared-"} {
+		newest, body := newestDocument(t, configDir, prefix)
+		if !strings.Contains(body, "api_key: sk-a2") {
+			t.Fatalf("%s: the newest launch document %s does not name the saved key:\n%s", prefix, newest, body)
+		}
+	}
+	if body, err := os.ReadFile(filepath.Join(configDir, "audit.yaml")); err != nil || !strings.Contains(string(body), "api_key: sk-a2") {
+		t.Fatalf("the audit document does not name the saved key: %v\n%s", err, body)
+	}
+}
+
+// newestDocument returns the most recently written document with the prefix and
+// its content.
+func newestDocument(t *testing.T, dir, prefix string) (string, string) {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var newest string
+	var newestTime time.Time
+	for _, e := range entries {
+		name := e.Name()
+		if !strings.HasPrefix(name, prefix) || !strings.HasSuffix(name, ".yaml") {
+			continue
+		}
+		info, err := e.Info()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if newest == "" || info.ModTime().After(newestTime) {
+			newest, newestTime = name, info.ModTime()
+		}
+	}
+	if newest == "" {
+		t.Fatalf("no %s document under %s", prefix, dir)
+	}
+	body, err := os.ReadFile(filepath.Join(dir, newest))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return newest, string(body)
 }

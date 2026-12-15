@@ -263,8 +263,8 @@ func main() {
 	// GitHub 情报的审计门用同一个审计程序与模型参数；找不到程序不是启动错误， (4z)
 	// audit.Runner 会把每次审计按 fail closed 处理。
 	auditBin := executor.ResolveBin("cyber-audit")
-	// The harness reads the same values from its own env/flags; the local host
-	// gets them at start, and audit runs get them per run.
+	// The local host reads the same values from its --config documents; audit
+	// runs get them per run. The model never enters the host's environment (4z).
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -334,7 +334,7 @@ func main() {
 
 	// GitHub 工具的契约走宿主环境：这里只有数据目录路径、审计程序路径与 argv，
 	// 令牌仍在 0600 的令牌文件里。整个 env 不写日志。
-	hostEnvGitHub := rulesEnv(githubHostEnv(hostEnv(eff.Env(), sessionEnv, st.OtelEnvList()), data, auditBin, auditArgs), data)
+	hostEnvGitHub := hostLaunchEnv(sessionEnv, st.OtelEnvList(), data, auditBin, auditArgs) // 4z: no model connection; see host_launch.go
 	apiBase := resolvedAPIBase(*addr, *agentAPIBase)
 	localHost, err = host.Start(ctx, host.Config{
 		Bin:     bin,
@@ -343,12 +343,14 @@ func main() {
 		Addr:    *hostAddr,
 		Token:   hubAccessToken(secret, data), // 4z: the Hub credential derives from the instance secret
 		// The host's sessions (commander and executors) inherit this
-		// environment; it carries the session shell init path, the model env and
-		// the settings page's OTLP export pairs, never a token (D109). An
-		// inherited ZRCIN_CONSOLE_TOKEN is dropped below even when zrcin itself
-		// was started with it.
+		// environment; it carries the session shell init path and the
+		// settings page's OTLP export pairs, never a token (D109) and never
+		// the model connection (4z: it travels in the --config documents,
+		// host_launch.go). An inherited ZRCIN_CONSOLE_TOKEN is dropped below
+		// even when zrcin itself was started with it.
 		Env:             hostEnvGitHub,
 		DropEnvPrefixes: []string{"ZRCIN_CONSOLE_TOKEN"},
+		DropEnv:         inheritedModelEnv(), // 4z: a model variable inherited from this process would pin the host to it
 		Args:            harnessArgs,
 		HubArgs:         hubHarnessArgs,
 		// The local host is the one endpoint recorded on disk: its PID is how

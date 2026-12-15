@@ -10,7 +10,10 @@ package main
 // before replacing its provider and reports a ConfigError when the probe
 // fails. There is no restart fallback here — ever. A push the node rejects
 // leaves disk untouched; a host that cannot be reached leaves the switch
-// pending for the next tick.
+// pending for the next tick. A switch the node takes is saved first and only
+// then staged as the next launch's connection: the launch documents are
+// projected from the saved settings, so a crash restart comes up on the key the
+// node actually took.
 //
 // Confirmation has two shapes. A vendor change (provider or model string
 // differs) waits for the agent to report the new binding — positive evidence.
@@ -41,6 +44,11 @@ type routePusher interface {
 	// Push projects m onto the running connection. rejectWindow > 0 selects
 	// the key-only confirmation (quiet window); 0 selects binding confirmation.
 	Push(ctx context.Context, m settings.Model, rejectWindow time.Duration) error
+	// Stage records the saved connection as the next launch's. It is called
+	// after the switch is on disk and projects the launch documents from the
+	// store, so it takes no model: a value that never reached disk cannot be
+	// staged.
+	Stage() error
 	// AgentErrors snapshots the node's reported ConfigErrors (node id → text).
 	AgentErrors(ctx context.Context) (map[string]string, error)
 }
@@ -155,10 +163,6 @@ func (a routePushAdapter) Push(ctx context.Context, m settings.Model, rejectWind
 	if local == nil || !local.Status().Online {
 		return errors.New("本机宿主不在线")
 	}
-	hubArgs, scanArgs, _, err := runtimeHarnessArgs(a.st, a.h.DataDir, m)
-	if err != nil {
-		return err
-	}
 	// Snapshot the node's current ConfigError before pushing: the status has
 	// no revision, so during confirmation an identical error is the previous
 	// candidate's leftover, not a verdict on this key.
@@ -168,16 +172,30 @@ func (a routePushAdapter) Push(ctx context.Context, m settings.Model, rejectWind
 			prevError = ag.ConfigError
 		}
 	}
+	var err error
 	if rejectWindow > 0 {
 		err = host.PushRuntimeConfigWatch(ctx, local.Endpoint(), local.Token(), m.ConnectConfig(), local.Agent(), rejectWindow, prevError)
 	} else {
 		err = host.PushRuntimeConfigVerdict(ctx, local.Endpoint(), local.Token(), m.ConnectConfig(), local.Agent(), m.Provider, m.Model, host.HotApplyTimeout)
 	}
+	return err
+}
+
+// Stage records the saved connection as the next launch's, the way a settings
+// save does: the three harness documents are projected from the store — which
+// already holds the switch — and the supervisor reads them if the host crashes
+// before its next restart. It takes no model on purpose: what goes into the
+// next launch is what is on disk, never a value a caller believes it saved.
+func (a routePushAdapter) Stage() error {
+	if a.st == nil {
+		return errors.New("没有设置存储，备不好下次启动的配置")
+	}
+	m := a.st.Effective()
+	hubArgs, scanArgs, auditArgs, err := runtimeHarnessArgs(a.st, a.h.DataDir, m)
 	if err != nil {
 		return err
 	}
-	// The next launch (crash restart) must come up on this connection too.
-	local.StageConfig(hostEnv(m.Env(), a.h.SessionEnv, a.st.OtelEnvList()), hubArgs, scanArgs)
+	a.h.stageLaunch(m, a.h.launchEnv(a.h.SessionEnv, a.st.OtelEnvList()), hubArgs, scanArgs, auditArgs)
 	return nil
 }
 
@@ -522,9 +540,14 @@ func (m *routeManager) switchTo(r settings.Route, target, reason string) bool {
 	m.lastSwitch = fmt.Sprintf("%s → %s（%s）", m.labelOf(r, previous), t.Label, reason)
 	m.mu.Unlock()
 	// Node accepted: only now does the connection reach the files, so a crash
-	// restart comes up on a key the node actually took.
+	// restart comes up on a key the node actually took. The next launch is
+	// staged after the save for the same reason: its documents are projected
+	// from the store, and a save that failed leaves the previous connection on
+	// disk — staging then would name a key the files do not hold.
 	if err := m.store.Save(settings.File{Model: want}); err != nil {
 		log.Printf("llm_route: 切换已应用但落盘失败：%v", err)
+	} else if err := m.pusher.Stage(); err != nil {
+		log.Printf("llm_route: 切换已应用并落盘，但下次启动的配置没能按它备好：%v", err)
 	}
 	if m.onApply != nil {
 		m.onApply(want)

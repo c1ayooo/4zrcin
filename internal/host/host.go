@@ -71,6 +71,11 @@ type Config struct {
 	// Env is applied. CYBER_* inherited from the parent must not override
 	// the shared model connection.
 	DropEnvPrefixes []string
+	// DropEnv removes inherited variables with exactly these names, like
+	// DropEnvPrefixes but without touching neighbours.
+	// 4z: the model connection reaches the harness through --config alone; a
+	// prefix cannot name it without sweeping the rest of CYBER_*.
+	DropEnv []string
 	// Args configure the scan node (--config, --context-window, …).
 	Args []string
 	// HubArgs configure the Hub process. The Hub and the scan read different
@@ -826,6 +831,7 @@ func (h *Host) childEnv(extra []string) []string {
 		}
 		env = kept
 	}
+	env = dropEnvNames(env, h.cfg.DropEnv) // 4z: exact names, see Config.DropEnv
 	for _, kv := range extra {
 		if k, v, ok := strings.Cut(kv, "="); ok {
 			setEnv(&env, k, v)

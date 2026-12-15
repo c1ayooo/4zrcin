@@ -1614,7 +1614,7 @@ func (h *hub) applyModelPath(m settings.Model, onlineFirst bool, restartReason s
 	hubArgs, args := modelArgs, modelArgs
 	// Audit runs (4z) take their flags per run (SetLLM below); the scan document
 	// would be rejected by cyber-audit at startup.
-	auditArgs := auditArgsFor("", h.cfg.DataDir, modelArgs)
+	auditArgs := auditArgsFor("", h.cfg.DataDir) // 4z: nothing that can change after launch; see runtime_config.go
 	if h.settings != nil && (h.cfg.Nodes != nil || h.cfg.LocalHost != nil) {
 		var err error
 		hubArgs, args, auditArgs, err = runtimeHarnessArgs(h.settings, h.cfg.DataDir, m)
@@ -1643,7 +1643,7 @@ func (h *hub) applyModelPath(m settings.Model, onlineFirst bool, restartReason s
 		// scoped agent token (never the operator's login token) rides along so
 		// harness sessions keep their battlefield API access after a settings
 		// save restarts the host (D109).
-		env := rulesEnv(h.githubHostEnv(hostEnv(m.Env(), h.cfg.SessionEnv, h.otelEnv())), h.cfg.DataDir) // 4z
+		env := h.hostLaunchEnv() // 4z: no model connection in the host env; see host_launch.go
 		restarting = h.cfg.LocalHost.Update(env, hubArgs, args)
 	}
 	h.applyModelState(m)
@@ -1721,10 +1721,8 @@ func (h *hub) applyModelOnline(m settings.Model, hubArgs, args, auditArgs []stri
 	if err := host.PushRuntimeConfig(ctx, local.Endpoint(), local.Token(), m.ConnectConfig(), local.Agent(), m.Provider, m.Model, host.HotApplyTimeout); err != nil {
 		return false, err.Error()
 	}
-	local.StageConfig(rulesEnv(h.githubHostEnv(hostEnv(m.Env(), h.cfg.SessionEnv, h.otelEnv())), h.cfg.DataDir), hubArgs, args) // 4z
-	if h.cfg.Nodes != nil {
-		h.cfg.Nodes.SetLLM(m.Env(), auditArgs)
-	}
+	// 4z: the launch env carries no model connection, and the staging is shared with the account chain (host_launch.go).
+	h.cfg.stageLaunch(m, h.hostLaunchEnv(), hubArgs, args, auditArgs)
 	return true, ""
 }
 

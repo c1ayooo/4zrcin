@@ -172,15 +172,17 @@ Hub、scan 和控制面的分工由当前构建的协议契约确定。节点由
 
 本机宿主的环境默认排除 harness 的基准角色契约（`CYBER_EXCLUDE_TOOLS` 至少含 `benchmark`）：继承值与操作员配置的名单合并后生效，而不是互相覆盖；原生 `subagent` 工具保持可见。
 
+本机宿主的启动环境里没有模型连接，也没有任何一个模型变量（`CYBER_BASE_URL`、`CYBER_API_KEY`、`CYBER_MODEL`、`CYBER_PROVIDER`）。harness 给进程环境里这组变量的优先级高于配置文件，Hub 还会把自己启动时的那组盖到每份下发给节点的配置上：放进去，就压过之后的每一次保存和切换。连接只走启动参数里的 `--config` 文档；从 zrcin 自己环境里继承来的这四个变量，进宿主前被剔除（`host.Config.DropEnv`）。启动环境只有一个出口 `hostLaunchEnv`（`cmd/zrcin/host_launch.go`），开机、保存设置、账号链切换都经它。
+
 模型上下文窗口以 harness 随用量上报的 `usage.detail.context_window` 为准，未上报时按未知（0）表达，控制台显示未知，不设猜测默认值。
 
 同一节点连接内续话沿用原会话和邮箱。会话早于当前节点连接时，控制面以 Hub 时间线恢复历史，再由 `/resume` 结果的 `session_id` 得到续接会话并登记，之后才发起回合。节点重启后可从运行记录重新定位原会话与补读游标；历史恢复失败会写入运行结果。
 
 工具 API 网关（`gateway` 段与 `cyberhub.proxy`）由 scan 进程在启动时绑定到已有工具客户端：它不监听端口，也不新增工具，只替换上游地址与凭据。设置页可编辑这段配置，按实例名填写地址、`kind`、启用开关和凭据；`key`/`url`/`proxy` 在页面上读回为 `***`，保存时保留已保存的值，删除整行即清除。保存前由执行节点离线校验候选配置，配置有变更时重启本机受管宿主后生效。设置页的「出口状态」按同一份配置显示实际出口，并用一次临时 scan 进程按同一选择发起探测；检测无法运行与探测不通分开显示。未指定出口而有多个 clash 实例、选中已停用的实例等形状会被点名，scan 启动时分别拒绝或忽略这些选择。
 
-**模型连接**的真源是 harness 的 `~/.cyber/cyber.yaml`（`llm.providers` 与 `llm.active_profile`），控制台的「设置 → 模型连接」直接读写它。支持 OpenAI 兼容的 chat completions 与 Anthropic Messages 两种协议，流式与非流式都有。保存后优先热应用到在线宿主，失败则重启本机宿主。
+**模型连接**的真源是 harness 的 `~/.cyber/cyber.yaml`（`llm.providers` 与 `llm.active_profile`），控制台的「设置 → 模型连接」直接读写它。支持 OpenAI 兼容的 chat completions 与 Anthropic Messages 两种协议，流式与非流式都有。保存后优先热应用到在线宿主，失败则重启本机宿主。本机宿主、scan 与审计各读一份从同一份设置投影出来的文档（`<data>/host/config/`）：宿主与 scan 的按内容寻址，审计的那份路径固定（`audit.yaml`），每次保存或切换都会重写。
 
-**账号链**是一条路由（`/api/llm-route*`）：若干连接（每厂商一条）加一串扁平的 Key 链，链序就是故障转移顺序。路由只存在 `settings.json`，不进 harness 文件；设置页带 `route_managed` 状态。一次 run 在网关错误上失败即冷却对应的 Key（`internal/llmroute`）：鉴权失败、额度耗尽、限流只冷那一个 Key，请求超时、网络错误与 5xx 冷整条连接的全部 Key；冷却阶梯是 1 分钟、5 分钟、30 分钟，成功即清零。切换是否被节点接受没有正向证据时（只换了 Key），等节点的下一次报告确认；换厂商或模型等可见变化等节点上报新绑定。生效连接不在链上时自动切换挂起，等操作员重新采用（`POST /api/llm-route/readopt`）；`POST /api/llm-route/reset` 手动清冷却。钉选（`pinned`）指定一个 Key，严格钉选（`strict_pin`）让失败只冷却被钉的 Key、不走链。账号链的席位在两条失败路径上（`internal/api/route_failure.go`）：执行器结算钩子与指挥官回合失败都先把失败交给链，链接管了（正在切换账号）就不暂停——run 保持失败不重放，journal 记一条警告；链上没有 Key 可换时才按失败类别暂停项目（认证被拒、额度耗尽、请求超时暂停，限流与瞬时错误不暂停）。失败分类与暂停口径见 [4zcontrol](4zcontrol.md)。
+**账号链**是一条路由（`/api/llm-route*`）：若干连接（每厂商一条）加一串扁平的 Key 链，链序就是故障转移顺序。路由只存在 `settings.json`，不进 harness 文件；设置页带 `route_managed` 状态。一次 run 在网关错误上失败即冷却对应的 Key（`internal/llmroute`）：鉴权失败、额度耗尽、限流只冷那一个 Key，请求超时、网络错误与 5xx 冷整条连接的全部 Key；冷却阶梯是 1 分钟、5 分钟、30 分钟，成功即清零。切换是否被节点接受没有正向证据时（只换了 Key），等节点的下一次报告确认；换厂商或模型等可见变化等节点上报新绑定。切换被节点接受后先落盘，再暂存为下次启动的连接，崩溃重启读到的就是节点刚接受的那把 Key；被拒的候选不进下次启动。审计运行（审计节点与 GitHub 审计门）读固定路径的审计文档，所以会话里触发的 GitHub 审计也跟着当前模型，不需要重启宿主。生效连接不在链上时自动切换挂起，等操作员重新采用（`POST /api/llm-route/readopt`）；`POST /api/llm-route/reset` 手动清冷却。钉选（`pinned`）指定一个 Key，严格钉选（`strict_pin`）让失败只冷却被钉的 Key、不走链。账号链的席位在两条失败路径上（`internal/api/route_failure.go`）：执行器结算钩子与指挥官回合失败都先把失败交给链，链接管了（正在切换账号）就不暂停——run 保持失败不重放，journal 记一条警告；链上没有 Key 可换时才按失败类别暂停项目（认证被拒、额度耗尽、请求超时暂停，限流与瞬时错误不暂停）。失败分类与暂停口径见 [4zcontrol](4zcontrol.md)。
 
 项目用量按指挥官、执行者、辅助运行与裁判分桶（`GET /api/usage/breakdown`），裁判用量按 emitter 分 JEV 与 LLM；未上报的显示未知，不记成 0。
 
