@@ -24,26 +24,9 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/nodesync"
 )
 
-// JoinFile is what a node is given when it is deployed. The control plane
-// writes it (pierdeploy); the node agent reads it and nothing else.
-type JoinFile struct {
-	// ServerURL is the Hub as this node reaches it, its access token in the
-	// userinfo.
-	ServerURL string `json:"server_url"`
-	// APIURL is the console as this node reaches it.
-	APIURL string `json:"api_url"`
-	// NodeToken is the node's credential for the node face. It exists here
-	// and in the control plane's hash; the file is 0600.
-	NodeToken string `json:"node_token"`
-	NodeID    string `json:"node_id"`
-	NodeName  string `json:"node_name"`
-	// Workspace is the control plane's cases root, at the same absolute path
-	// here: the brief names case paths, so they have to resolve.
-	Workspace string `json:"workspace"`
-	// RulesDir is this node's copy of the rule library, handed to the scan as
-	// CYBER_RULES_DIR. Empty places it under the agent's state directory.
-	RulesDir string `json:"rules_dir,omitempty"`
-}
+// JoinFile is the join document the node agent reads (internal/nodesync
+// owns its shape).
+type JoinFile = nodesync.JoinFile
 
 func readJoin(path string) (JoinFile, error) {
 	var j JoinFile

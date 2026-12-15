@@ -365,3 +365,40 @@ func flip(d string) string {
 	}
 	return "0"
 }
+
+// 复现：重新部署的节点要换一枚新令牌才能生成接入文件，而登记里只有摘要；
+// 重发后旧令牌立刻失效，新令牌能打开节点面，记录里的其他字段不变。
+func TestReissueRotatesTheNodeToken(t *testing.T) {
+	reg, err := OpenRegistry(filepath.Join(t.TempDir(), "nodes.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	node, first, err := reg.Issue("lab", "203.0.113.5")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := reg.Update(node.ID, func(n *Node) *Node { n.Bin = "/opt/zrcin/zrcin"; return n }); err != nil {
+		t.Fatal(err)
+	}
+	second, err := reg.Reissue(node.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second == "" || second == first || second == node.Hash {
+		t.Fatalf("new token = %q", second)
+	}
+	if _, ok := reg.Lookup(first); ok {
+		t.Fatal("the old token still opens the node face")
+	}
+	got, ok := reg.Lookup(second)
+	if !ok || got.ID != node.ID || got.Name != "lab" || got.Host != "203.0.113.5" || got.Bin != "/opt/zrcin/zrcin" {
+		t.Fatalf("reissued record = %+v %v", got, ok)
+	}
+	reloaded, _ := OpenRegistry(filepath.Join(filepath.Dir(reg.path), "nodes.json"))
+	if _, ok := reloaded.Lookup(second); !ok {
+		t.Fatal("the new token was not persisted")
+	}
+	if _, err := reg.Reissue("missing"); err == nil {
+		t.Fatal("reissuing a missing node should fail")
+	}
+}

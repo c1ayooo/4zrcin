@@ -221,6 +221,10 @@ type hub struct {
 	// rulePush carries a new rule library revision to the nodes: content
 	// first, then the reload trigger (internal/rulepush).
 	rulePush *rulepush.Pusher // 4z
+	// pier is the one-click node deployment manager (pier_api.go); pierErr
+	// says why this start has none.
+	pier    *pierManager // 4z
+	pierErr string       // 4z
 }
 
 func newHub(ctx context.Context, cfg hubConfig, mgr *project.Manager,
@@ -338,6 +342,13 @@ func newHub(ctx context.Context, cfg hubConfig, mgr *project.Manager,
 		}, log.Printf)
 		lib.SetOnChange(h.rulePush.OnChange)
 		go h.rulePush.Run(ctx)
+	}
+	// 4z: one-click remote node deployment (pier_api.go).
+	if pm, err := newPierManager(h); err != nil {
+		h.pierErr = err.Error()
+		log.Printf("pier: 一键部署不可用：%v", err)
+	} else {
+		h.pier = pm
 	}
 	// The account-chain switch manager. Its precondition and dormancy live in
 	// llm_route.go; here it only gets the pieces the hub already owns: the
@@ -1234,6 +1245,8 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	case strings.HasPrefix(r.URL.Path, nodesync.FacePrefix): // 4z: deployed nodes' face (nodesync_wiring.go)
 		h.serveNode(w, r)
+	case strings.HasPrefix(r.URL.Path, "/api/pier/"): // 4z: one-click remote node deployment (pier_api.go)
+		h.servePier(w, r)
 	case strings.HasPrefix(r.URL.Path, "/agent/"):
 		h.serveAgent(w, r)
 	case strings.HasPrefix(r.URL.Path, "/p/"):

@@ -132,6 +132,34 @@ func (r *Registry) Lookup(token string) (*Node, bool) {
 	return nil, false
 }
 
+// Reissue replaces the node's token with a new one and returns it. The old
+// token stops opening the node face at once; the record keeps only the new
+// hash. Redeploying a node uses it because the registry never stored the
+// plaintext token.
+func (r *Registry) Reissue(id string) (string, error) {
+	id = strings.TrimSpace(id)
+	var token [16]byte
+	if _, err := rand.Read(token[:]); err != nil {
+		return "", err
+	}
+	secret := hex.EncodeToString(token[:])
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	existing, ok := r.byID[id]
+	if !ok {
+		return "", fmt.Errorf("节点 %s 没有部署记录", id)
+	}
+	next := r.clone()
+	cp := *existing
+	cp.Hash = hashToken(secret)
+	next[id] = &cp
+	if err := r.save(next); err != nil {
+		return "", err
+	}
+	r.byID = next
+	return secret, nil
+}
+
 // Get returns a copy of the node's record.
 func (r *Registry) Get(id string) (*Node, bool) {
 	r.mu.Lock()
