@@ -3,7 +3,7 @@
 本仓库的控制面是 [kksty/saker](https://github.com/kksty/saker) 在
 `1682e195ca454441b51456edd5433f978f8e297d` 上的内核，经身份改名后拷入，外加上
 4zrcin 自己的产品代码。引擎是另一套分叉：[kksty/cyber-harness](https://github.com/kksty/cyber-harness)
-的 `saker/fixes` 分支加五个登记过的补丁（33–37），发布在
+的 `saker/fixes` 分支加十一个登记过的补丁（35–45），发布在
 [c1ayooo/cyber-harness](https://github.com/c1ayooo/cyber-harness)，构成与纪律见它自己的
 `FORK.md`。
 
