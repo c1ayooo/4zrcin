@@ -330,7 +330,7 @@ export interface ToolCallRecord {
 export interface ToolsResponse {
   leaderboard: ToolRank[]
   catalog: ToolCatalogEntry[]
-  recent_calls: ToolCallRecord[]
+  recent_calls?: ToolCallRecord[]
   runs_scanned: number
   arsenal: ArsenalTool[]
   arsenal_dirs?: string[]
@@ -2246,6 +2246,59 @@ export interface RuleStatusResponse {
   reported: boolean
   state?: Record<string, unknown>
   push?: RulePushStatus
+}
+
+/** The relay this control plane publishes the Hub and console through
+ *  (pier-deploy.json); auth is masked by the server. */
+export interface PierRelayView {
+  addr: string
+  auth?: string
+  hub_port: number
+  console_port: number
+  publish_addr?: string
+  join_host?: string
+}
+
+/** One published port as the running tunnel last observed it. reachable is
+ *  null when it cannot be probed from this machine (a loopback bind). */
+export interface PierForwardView {
+  publish_port: number
+  local: string
+  bind?: string
+  host: string
+  reachable: boolean | null
+}
+
+export interface PierTunnelResponse {
+  relay: PierRelayView | null
+  published: { alive: boolean; forwards: PierForwardView[] } | null
+}
+
+/** One deployed node in the operator's pier list: the registry record joined
+ *  with the latest heartbeat and the deployment record. */
+export interface PierNodeView {
+  id: string
+  name: string
+  scan_node: string
+  host?: string
+  online: boolean
+  scan_running: boolean
+  version?: string
+  os?: string
+  arch?: string
+  workspace?: string
+  bin?: string
+  rules_revision?: string
+  last_seen?: string
+  service?: string
+  dir?: string
+  project?: string
+  deployed_at?: string
+}
+
+export interface PierNodesResponse {
+  nodes: PierNodeView[]
+  relay: PierRelayView | null
 }
 
 /** One sync's outcome. A failure names its category in error (token, rate

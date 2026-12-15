@@ -9,9 +9,10 @@ import { Executors } from './Executors'
 import { HubSessions } from './HubSessions'
 import { ScanJobs } from './ScanJobs'
 import { ReplView, TerminalView } from './Terminal'
+import { TunnelView } from './Tunnel'
 import { ToolCalls } from './ToolCalls'
 
-export type RuntimeTab = 'sessions' | 'terminal' | 'repl' | 'calls' | 'scans' | 'executors'
+export type RuntimeTab = 'sessions' | 'terminal' | 'repl' | 'calls' | 'scans' | 'tunnel' | 'executors'
 
 const RUNTIME_TABS: readonly TabItem<RuntimeTab>[] = [
   { id: 'sessions', label: '会话' },
@@ -19,6 +20,7 @@ const RUNTIME_TABS: readonly TabItem<RuntimeTab>[] = [
   { id: 'repl', label: 'REPL' },
   { id: 'calls', label: '工具调用' },
   { id: 'scans', label: '扫描作业' },
+  { id: 'tunnel', label: '隧道' },
   { id: 'executors', label: '执行器' },
 ]
 
@@ -40,6 +42,8 @@ export function ExecutionEnv({
           <ReplView />
         ) : tab === 'scans' ? (
           <ScanJobs />
+        ) : tab === 'tunnel' ? (
+          <TunnelView />
         ) : tab === 'executors' ? (
           <Executors />
         ) : (

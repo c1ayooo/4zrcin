@@ -165,7 +165,7 @@ type TabID = OverviewTab | DocsTab | RuntimeTab | CommanderTab | EvidenceTab
 
 const OVERVIEW_TABS = ['overview', 'situation'] as const satisfies readonly OverviewTab[]
 const DOCS_TABS = ['docs', 'access'] as const satisfies readonly DocsTab[]
-const RUNTIME_TABS = ['sessions', 'terminal', 'repl', 'calls', 'scans', 'executors'] as const satisfies readonly RuntimeTab[]
+const RUNTIME_TABS = ['sessions', 'terminal', 'repl', 'calls', 'scans', 'tunnel', 'executors'] as const satisfies readonly RuntimeTab[]
 const COMMANDER_TABS = ['decisions', 'inbox', 'memory'] as const satisfies readonly CommanderTab[]
 const EVIDENCE_TABS = ['evidence', 'facts', 'traffic', 'vulns'] as const satisfies readonly EvidenceTab[]
 

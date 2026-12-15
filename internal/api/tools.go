@@ -77,11 +77,43 @@ type toolRoot struct {
 	Note         string `json:"note,omitempty"`
 }
 
+// 4z：recent_calls——调用记录面板的数据、上限与响应字段。
+// ToolCallRecord is one recent tool call with its arguments and the result
+// text, read from the same run logs as the leaderboard. It is the 调用记录
+// panel's data: the ranking answers "what is this project spending its turns
+// on", the records answer "what exactly happened at that call".
+type ToolCallRecord struct {
+	Tool   string    `json:"tool"`
+	RunID  string    `json:"run_id"`
+	At     time.Time `json:"at"`
+	CallID string    `json:"call_id,omitempty"`
+	// Arguments is the call's own JSON arguments, as the model sent them.
+	Arguments string `json:"arguments,omitempty"`
+	// Result is the result event's text, cut at maxToolCallText: the panel
+	// previews and expands, it is not a log viewer.
+	Result     string `json:"result,omitempty"`
+	OK         *bool  `json:"ok,omitempty"`
+	DurationMS int64  `json:"duration_ms,omitempty"`
+}
+
+const (
+	// maxToolCallRecords caps the merged list the response carries.
+	maxToolCallRecords = 100
+	// maxToolCallFileRecords caps one run log's trailing contribution; the
+	// merge keeps the globally most recent ones.
+	maxToolCallFileRecords = 100
+	maxToolCallText        = 8 << 10
+	maxToolCallArgs        = 4 << 10
+)
+
 type toolsResponse struct {
-	Leaderboard []ToolStat    `json:"leaderboard"`
-	RunsScanned int           `json:"runs_scanned"`
-	Arsenal     []ArsenalTool `json:"arsenal"`
-	ArsenalDirs []string      `json:"arsenal_dirs,omitempty"`
+	Leaderboard []ToolStat `json:"leaderboard"`
+	RunsScanned int        `json:"runs_scanned"`
+	// RecentCalls is the newest calls with arguments and results, newest
+	// first. Empty when the run logs carry no tool events.
+	RecentCalls []ToolCallRecord `json:"recent_calls,omitempty"`
+	Arsenal     []ArsenalTool    `json:"arsenal"`
+	ArsenalDirs []string         `json:"arsenal_dirs,omitempty"`
 	// ToolRoots lists every candidate root with its source, so the console can
 	// show where the harness will actually find tools instead of one guessed
 	// directory. The historical arsenal/arsenal_dirs fields are kept verbatim.
@@ -107,6 +139,9 @@ type toolFile struct {
 	// errors: tool → normalised failure label → count. Read from the failed
 	// result's own text; see failureLabel.
 	errors map[string]map[string]int
+	// recent is the log's trailing tool calls with arguments and results, in
+	// file order (which is chronological). 4z
+	recent []ToolCallRecord
 }
 
 func (s *Server) listTools(w http.ResponseWriter, r *http.Request) {
@@ -117,12 +152,14 @@ func (s *Server) listTools(w http.ResponseWriter, r *http.Request) {
 	roots := s.toolRoots()
 	arsenal, dirs := s.arsenalTools(roots)
 	rows, scanned := s.toolLeaderboard(arsenal)
+	recent := s.recentToolCalls() // 4z
 	// Availability is the running host's declaration, not a filesystem guess: a
 	// dead host reports state/error instead of an empty "successful" catalogue.
 	runtime := s.runtimeCatalogue(r.Context(), runtimeCatalogueTimeout)
 	writeJSON(w, http.StatusOK, toolsResponse{
 		Leaderboard:   rows,
 		RunsScanned:   scanned,
+		RecentCalls:   recent, // 4z
 		Arsenal:       arsenal,
 		ArsenalDirs:   dirs,
 		ToolRoots:     roots,
@@ -184,7 +221,7 @@ func (s *Server) toolLeaderboard(scannedArsenal ...[]ArsenalTool) ([]ToolStat, i
 		cached, ok := s.toolCache[path]
 		s.mu.Unlock()
 		if !ok || cached.size != st.Size() || !cached.mod.Equal(st.ModTime()) {
-			cached = readToolCalls(path, st)
+			cached = readToolCalls(path, st, strings.TrimSuffix(ent.Name(), ".jsonl")) // 4z: run id for recent_calls
 			s.mu.Lock()
 			s.toolCache[path] = cached
 			s.mu.Unlock()
@@ -240,8 +277,31 @@ func (s *Server) toolLeaderboard(scannedArsenal ...[]ArsenalTool) ([]ToolStat, i
 	return out, scanned
 }
 
+// 4z：recentToolCalls 把各缓存日志的尾部调用合并成全局最近列表。
+// recentToolCalls merges every cached run log's trailing calls into the
+// globally most recent list, newest first. Files are re-read only through the
+// leaderboard's cache: a log that has not changed contributes its records
+// again from memory.
+func (s *Server) recentToolCalls() []ToolCallRecord {
+	s.mu.Lock()
+	files := make([]toolFile, 0, len(s.toolCache))
+	for _, cached := range s.toolCache {
+		files = append(files, cached)
+	}
+	s.mu.Unlock()
+	var all []ToolCallRecord
+	for _, f := range files {
+		all = append(all, f.recent...)
+	}
+	sort.Slice(all, func(i, j int) bool { return all[i].At.After(all[j].At) })
+	if len(all) > maxToolCallRecords {
+		all = all[:maxToolCallRecords]
+	}
+	return all
+}
+
 // readToolCalls reads one run log and keeps only what the leaderboard needs.
-func readToolCalls(path string, st os.FileInfo) toolFile {
+func readToolCalls(path string, st os.FileInfo, runID string) toolFile {
 	out := toolFile{
 		size:      st.Size(),
 		mod:       st.ModTime(),
@@ -258,6 +318,7 @@ func readToolCalls(path string, st os.FileInfo) toolFile {
 
 	reader := bufio.NewReaderSize(f, 1<<20)
 	toolsByCall := map[string]string{}
+	pending := map[string]int{} // call_id → index in out.recent（4z）
 	first := true
 	for {
 		line, readErr := reader.ReadString('\n')
@@ -281,6 +342,15 @@ func readToolCalls(path string, st os.FileInfo) toolFile {
 				Raw        json.RawMessage `json:"raw"`
 			}
 			if json.Unmarshal([]byte(trimmed), &ev) == nil && ev.Kind == "tool_call" && ev.Tool != "" {
+				// 4z：调用事件进 recent_calls，等结果回填。
+				rec := ToolCallRecord{Tool: ev.Tool, RunID: runID, At: ev.At, CallID: ev.CallID}
+				if args := toolArguments(ev.Raw); args != "" {
+					rec.Arguments = args
+				}
+				out.recent = append(out.recent, rec)
+				if ev.CallID != "" {
+					pending[ev.CallID] = len(out.recent) - 1
+				}
 				out.calls[ev.Tool]++
 				if ev.CallID != "" {
 					toolsByCall[ev.CallID] = ev.Tool
@@ -305,6 +375,21 @@ func readToolCalls(path string, st os.FileInfo) toolFile {
 					tool = toolsByCall[ev.CallID]
 				}
 				delete(toolsByCall, ev.CallID)
+				// 4z：结果回填进对应调用；孤儿结果单独成条。
+				if idx, ok := pending[ev.CallID]; ok && (ev.Tool == "" || out.recent[idx].Tool == ev.Tool) {
+					delete(pending, ev.CallID)
+					rec := &out.recent[idx]
+					rec.Result = cutToolCallText(ev.Text, maxToolCallText)
+					rec.OK = ev.OK
+					rec.DurationMS = ev.DurationMS
+				} else if ev.CallID != "" {
+					// A result whose call event was not captured (older lines
+					// rotated away): still a detail the operator asked for.
+					out.recent = append(out.recent, ToolCallRecord{
+						Tool: tool, RunID: runID, At: ev.At, CallID: ev.CallID,
+						Result: cutToolCallText(ev.Text, maxToolCallText), OK: ev.OK, DurationMS: ev.DurationMS,
+					})
+				}
 				if tool != "" {
 					out.completed[tool]++
 					// Failure is only counted when the result says so. A result
@@ -330,7 +415,31 @@ func readToolCalls(path string, st os.FileInfo) toolFile {
 			break
 		}
 	}
+	// 4z：单文件只留尾部，合并时再取全局最近。
+	if len(out.recent) > maxToolCallFileRecords {
+		out.recent = out.recent[len(out.recent)-maxToolCallFileRecords:]
+	}
 	return out
+}
+
+// toolArguments reads the call's own argument JSON out of the wrapped event. // 4z
+func toolArguments(raw json.RawMessage) string {
+	var wrapped struct {
+		ToolCall struct {
+			Arguments string `json:"arguments"`
+		} `json:"tool_call"`
+	}
+	if json.Unmarshal(raw, &wrapped) != nil {
+		return ""
+	}
+	return cutToolCallText(wrapped.ToolCall.Arguments, maxToolCallArgs)
+}
+
+func cutToolCallText(text string, limit int) string {
+	if len(text) > limit {
+		return text[:limit]
+	}
+	return text
 }
 
 // toolRoots is the candidate set the console reports. An explicit override

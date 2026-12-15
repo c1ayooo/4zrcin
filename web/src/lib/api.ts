@@ -79,6 +79,8 @@ import type {
   RuleKinds,
   RulePromotion,
   RuleSourceResponse,
+  PierNodesResponse,
+  PierTunnelResponse,
   RuleStatusResponse,
   RuleSourceSyncResponse,
   KBSourceResponse,
@@ -1177,6 +1179,8 @@ export const api = {
   // with its live status when a pass is already running.
   ruleSource: () => get<RuleSourceResponse>('/api/rules/source'),
   ruleStatus: () => get<RuleStatusResponse>('/api/rules/status'),
+  pierNodes: () => get<PierNodesResponse>('/api/pier/nodes'),
+  pierTunnel: () => get<PierTunnelResponse>('/api/pier/tunnel'),
   saveRuleSource: (body: {
     repo: string
     token?: string

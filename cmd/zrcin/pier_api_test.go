@@ -126,6 +126,61 @@ func TestPierDeployRefusesRequestsItCannotRun(t *testing.T) {
 	}
 }
 
+// 复现：隧道接口把中继凭据原样给出去操作员就能看到口令；auth 必须打码，
+// 发布端口的可达状态原样上报，引擎没在跑时如实说 alive=false。
+func TestPierTunnelMasksAuthAndReportsForwards(t *testing.T) {
+	data := t.TempDir()
+	h := &hub{cfg: hubConfig{DataDir: data}}
+	pm, err := newPierManager(h)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.pier = pm
+	if err := pm.store.PutRelay(pierdeploy.RelayRecord{
+		Addr: "203.0.113.5:18443", Auth: "pier:secret-pw",
+		HubPort: 28095, ConsolePort: 28096, PublishAddr: "127.0.0.1", JoinHost: "127.0.0.1",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	// 生产路径里 m.relay 在 newPierManager 时从记录装入、发布时更新；测试直接给同值。
+	cp := pierdeploy.RelayRecord{
+		Addr: "203.0.113.5:18443", Auth: "pier:secret-pw",
+		HubPort: 28095, ConsolePort: 28096, PublishAddr: "127.0.0.1", JoinHost: "127.0.0.1",
+	}
+	pm.relay = &cp
+	rec, out := pierCall(t, h, http.MethodGet, "/api/pier/tunnel", "")
+	if rec.Code != http.StatusOK || out["relay"] == nil || out["published"] != nil {
+		t.Fatalf("no-tunnel response = %d %v", rec.Code, out)
+	}
+	relay := out["relay"].(map[string]any)
+	if relay["auth"] != "pier:***" {
+		t.Fatalf("auth = %v，应当打码", relay["auth"])
+	}
+
+	fwd := tunnel.ForwardStatus{
+		Forward: tunnel.Forward{PublishPort: 28095, Local: "127.0.0.1:18767", Bind: "127.0.0.1"},
+		Host:    "127.0.0.1:28095",
+	}
+	live := true
+	fwd.Reachable = &live
+	pm.tunnel = &fakePublished{fw: []tunnel.ForwardStatus{fwd}}
+	rec, out = pierCall(t, h, http.MethodGet, "/api/pier/tunnel", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("tunnel = %d %v", rec.Code, out)
+	}
+	pub := out["published"].(map[string]any)
+	if pub["alive"] != true {
+		t.Fatalf("published = %v", pub)
+	}
+	forwards := pub["forwards"].([]any)
+	if len(forwards) != 1 || forwards[0].(map[string]any)["publish_port"] != float64(28095) {
+		t.Fatalf("forwards = %v", pub["forwards"])
+	}
+	if strings.Contains(rec.Body.String(), "secret-pw") {
+		t.Fatal("tunnel response leaked the relay password")
+	}
+}
+
 // Binding puts the node into the project allowlist and makes it the default
 // only when the project has none; a later node is appended without replacing
 // the default.
@@ -160,11 +215,14 @@ func TestPierBindingAddsNodeAndKeepsAnExistingDefault(t *testing.T) {
 
 type fakePublished struct {
 	closed bool
+	fw     []tunnel.ForwardStatus
 }
 
-func (f *fakePublished) Host(int) string                { return "relay.example:28095" }
-func (f *fakePublished) Status() []tunnel.ForwardStatus { return nil }
-func (f *fakePublished) Close()                         { f.closed = true }
+func (f *fakePublished) Host(int) string { return "relay.example:28095" }
+func (f *fakePublished) Status() []tunnel.ForwardStatus {
+	return append([]tunnel.ForwardStatus(nil), f.fw...)
+}
+func (f *fakePublished) Close() { f.closed = true }
 
 // 复现：控制面重启后，持久化的部署记录描述的发布不会自己回来，已部署节点被
 // 孤立在中继后面。恢复按记录重建同一份发布：同样的端口、绑定地址与转发目标，

@@ -87,6 +87,8 @@ hook    internal/api/prompt_golden_test.go  dd1c533e59d7  金样夹具带两次�
 hook    internal/api/testdata/prompt-golden/dispatch-and-commander.json  65294c8a7c5c  提示词只差身份改名；哈希按改名后的文本重算（历史行的结束类别随 v19 为中文短语）
 hook    internal/api/commander.go  022943ff9ee2  指挥官轮次的网关故障先交给账号链；指挥官轮次请求模型文本流（会话页对话实时滚动，aopexec/streamtext.go）
 hook    internal/api/usage.go  44b69a95758b  意图用量不含辅助运行（support_runs_test.go）
+hook    internal/api/tools.go  f9a1cef7ddd9  工具调用页的 recent_calls：从运行日志读最近调用（参数、结果、耗时、ok），先入缓存再全局合并取最新（tools.go 内 recentToolCalls）
+hook    internal/api/tools_test.go  5368a08583e4  recent_calls 的行为测试（参数、结果、孤儿结果）
 hook    internal/board/board.go  cb52fdbc284e  热度在读取时算（heat.go）：board 带热事实供料清单，待领活方向带 heat/woken_by/shared_premise，排好序再截断；执行者会话不带清单，指挥官轮次拿回。前提可靠性在读取时算（kalman/premise.go）：待领活行带 premise_reliability，board 带有界的 premise_flips，会话剥除在自有文件 premise.go，同样只给指挥官与操作员；覆盖一次算好，前提索引与覆盖小节共用（PremiseIndexFor）。待领活行另带历史尝试 attempts（结束类别与产出，kalman/output.go），按意图建一次运行索引再取（AttemptsForDB），会话剥除同在 premise.go；带运行完成方向的读时溯源与无产出标注（internal/kalman），溯源复用热度的两张索引，执行者会话同样不带、指挥官轮次拿回、不进决策摘要。决策轮序列（store/rounds.go）：board 带 progress_series（最近 8 个计入轮，取值收在自有文件 rounds.go 一行调用），会话剥除，不进决策摘要。续轮只给变化（工单 11）：View 末尾加提示词副本专用的 Unchanged 字段，折叠行载体 PromptUnchanged、折叠机制与基线类型 Shown 都在自有文件 fold.go，GET /api/board 与执行者投影不经过它
 hook    internal/decider/commander_test.go  41ff6d0456a9  TestRunnerUsesHarnessReportedWindow 的夹具用量改到 token 预算线以下，比值与文案随夹具更新（工单 10）
 hook    internal/decider/decider.go  94d91eeb7a05  交接线按 token 预算：Decision 加 context_line 字段，Handoff 与上下文小节、交接句各留一行调用，交接线与告警线的换算及三分支文案在自有文件 context_budget.go（工单 10）。续轮只给变化（工单 11）：RoundContext 加 Shown 基线字段，CommanderRoundPrompt 在 board.ForPrompt 之后一行 board.Fold，ordinary 与丢弃 PromptDigest 是同一个条件、算一次两处共用

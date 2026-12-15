@@ -86,6 +86,8 @@ func (m *pierManager) serve(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == http.MethodGet && r.URL.Path == "/api/pier/nodes":
 		m.listHTTP(w, r)
+	case r.Method == http.MethodGet && r.URL.Path == "/api/pier/tunnel":
+		m.tunnelHTTP(w, r)
 	case r.Method == http.MethodPost && r.URL.Path == "/api/pier/deploy-node":
 		m.deployHTTP(w, r, "")
 	case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/api/pier/nodes/") && strings.HasSuffix(r.URL.Path, "/redeploy"):
@@ -406,12 +408,29 @@ func (m *pierManager) bindProject(projectID, scanNodeID string) error {
 	return p.SetNodeBinding(nodes, def)
 }
 
-// liveTunnelStatus is what the operator sees about the managed tunnel.
-func (m *pierManager) liveTunnelStatus() map[string]any {
+// tunnelHTTP is GET /api/pier/tunnel: the recorded relay and, when a
+// publication is running, its per-port status. The relay's auth is masked:
+// the operator sees that one is set, never the value.
+func (m *pierManager) tunnelHTTP(w http.ResponseWriter, r *http.Request) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.tunnel == nil {
-		return nil
+	resp := map[string]any{"relay": nil, "published": nil}
+	if m.relay != nil {
+		cp := *m.relay
+		cp.Auth = maskPierAuth(cp.Auth)
+		resp["relay"] = cp
 	}
-	return map[string]any{"forwards": m.tunnel.Status(), "relay": m.relay}
+	if m.tunnel != nil {
+		resp["published"] = map[string]any{"alive": true, "forwards": m.tunnel.Status()}
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// maskPierAuth keeps the relay username and hides the password.
+func maskPierAuth(auth string) string {
+	user, pass, found := strings.Cut(auth, ":")
+	if !found || pass == "" {
+		return auth
+	}
+	return user + ":***"
 }

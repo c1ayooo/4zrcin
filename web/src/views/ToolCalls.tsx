@@ -3,7 +3,7 @@ import { RefreshCw, Trophy } from 'lucide-react'
 import { Badge, Button, Callout, Chip, EmptyState, Meter, SkeletonList, StatTile } from '@cyber/ui'
 import { Page, Panel } from '@/components/Page'
 import { api } from '@/lib/api'
-import { fmtInt, fmtTime } from '@/lib/format'
+import { fmtInt, fmtTime, prettyArguments } from '@/lib/format'
 import { usePoll, type AsyncState } from '@/lib/hooks'
 import {
   TOOL_ROWS_VISIBLE,
@@ -80,38 +80,50 @@ export function ToolCallsView({ data }: { data: AsyncState<ToolsResponse> }) {
             <EmptyState icon={Trophy} title="还没有调用结果" description="运行日志里出现带结果的工具调用后会显示在这里。" />
           ) : (
             <div className="divide-y divide-hairline">
-              {recent.map((call) => (
-                <div key={`${call.run_id}:${call.call_id ?? call.at}:${call.tool}`} data-testid="tool-call-record" className="py-2.5 first:pt-0 last:pb-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="zrcin-break font-mono text-caption font-medium text-ink">{call.tool}</span>
-                    <Badge size="sm" variant={call.ok === false ? 'destructive' : call.ok === true ? 'success' : 'muted'}>
-                      {call.ok === false ? '失败' : call.ok === true ? '成功' : '未知'}
-                    </Badge>
-                    {call.duration_ms !== undefined && (
-                      <span className="zrcin-nums font-mono text-meta text-ink-3">{formatMs(call.duration_ms)}</span>
-                    )}
-                    <span className="zrcin-nums ml-auto font-mono text-meta text-ink-3">{fmtTime(call.at)}</span>
-                  </div>
-                  <p className="zrcin-break mt-1 font-mono text-meta leading-4 text-ink-3">
-                    运行 {call.run_id}{call.arguments ? ` · 参数 ${call.arguments}` : ''}
-                  </p>
-                  {call.result ? (
-                    <>
-                      <p className="zrcin-break mt-1 whitespace-pre-wrap text-caption leading-5 text-ink-2">
-                        {call.result.slice(0, 240)}{call.result.length > 240 ? '…' : ''}
+              {recent.map((call) => {
+                // The summary answers "what happened"; the expansion answers
+                // "exactly what was sent and what came back" — arguments and
+                // the full result, the detail the ranking cannot show.
+                const args = prettyArguments(call.arguments)
+                return (
+                  <details key={`${call.run_id}:${call.call_id ?? call.at}:${call.tool}`} data-testid="tool-call-record" className="group py-2.5 first:pt-0 last:pb-0">
+                    <summary className="cursor-pointer select-none">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="zrcin-break font-mono text-caption font-medium text-ink">{call.tool}</span>
+                        <Badge size="sm" variant={call.ok === false ? 'destructive' : call.ok === true ? 'success' : 'muted'}>
+                          {call.ok === false ? '失败' : call.ok === true ? '成功' : '未知'}
+                        </Badge>
+                        {call.duration_ms !== undefined && (
+                          <span className="zrcin-nums font-mono text-meta text-ink-3">{formatMs(call.duration_ms)}</span>
+                        )}
+                        <span className="zrcin-nums ml-auto font-mono text-meta text-ink-3">{fmtTime(call.at)}</span>
+                      </div>
+                      <p className="zrcin-break mt-1 font-mono text-meta leading-4 text-ink-3">
+                        运行 {call.run_id}{args ? ` · ${args}` : ''}
                       </p>
-                      {call.result.length > 240 && (
-                        <details className="mt-1 text-meta leading-4 text-ink-3">
-                          <summary className="cursor-pointer select-none">展开完整结果</summary>
-                          <pre className="zrcin-scroll zrcin-break mt-1 max-h-64 whitespace-pre-wrap rounded-md bg-surface-2/70 p-2 font-mono text-meta text-ink-2">{call.result}</pre>
-                        </details>
+                    </summary>
+                    <div className="mt-1.5 space-y-1.5 border-l border-hairline pl-3">
+                      {call.arguments && (
+                        <div>
+                          <p className="text-meta leading-4 text-ink-3">参数</p>
+                          <pre className="zrcin-scroll zrcin-break mt-1 max-h-40 whitespace-pre-wrap rounded-md bg-surface-2/70 p-2 font-mono text-meta text-ink-2">{call.arguments}</pre>
+                        </div>
                       )}
-                    </>
-                  ) : (
-                    <p className="mt-1 text-meta text-ink-3">这条调用没有记录结果文本</p>
-                  )}
-                </div>
-              ))}
+                      {call.result ? (
+                        <div>
+                          <p className="text-meta leading-4 text-ink-3">结果</p>
+                          <pre className="zrcin-scroll zrcin-break mt-1 max-h-64 whitespace-pre-wrap rounded-md bg-surface-2/70 p-2 font-mono text-meta text-ink-2">{call.result}</pre>
+                        </div>
+                      ) : (
+                        <p className="text-meta text-ink-3">这条调用没有记录结果文本</p>
+                      )}
+                      {call.call_id && (
+                        <p className="zrcin-nums font-mono text-meta text-ink-3">call {call.call_id}</p>
+                      )}
+                    </div>
+                  </details>
+                )
+              })}
             </div>
           )}
         </Panel>

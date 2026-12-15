@@ -744,3 +744,17 @@ export function runMatchesFilter(run: Run, intent: Intent | undefined, needle: s
     .includes(q)
 }
 
+
+/** prettyArguments formats a tool call's argument JSON for reading: indented,
+ *  one screen-friendly block. Anything that does not parse comes back as it
+ *  was — the raw text is still the honest record. */
+export function prettyArguments(raw?: string): string {
+  if (!raw) return ''
+  const trimmed = raw.trim()
+  if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return trimmed
+  try {
+    return JSON.stringify(JSON.parse(trimmed), null, 2)
+  } catch {
+    return trimmed
+  }
+}

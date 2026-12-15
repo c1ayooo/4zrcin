@@ -469,3 +469,58 @@ func TestToolFailureRequiresExplicitFalse(t *testing.T) {
 		t.Fatal("a recorded failure was not counted")
 	}
 }
+
+// 4z：recent_calls 的行为钉在这里。
+// 复现：调用记录面板吃 recent_calls，但后端从来没算过这个字段，页面永远为空，
+// 而下面的排行（另一条路径）有数。运行日志里的 tool_call/tool_result 本来就带
+// 参数与结果文本：把最近调用按倒序带出来，孤儿结果也保留。
+func TestRecentToolCallsCarryArgumentsAndResults(t *testing.T) {
+	dir := t.TempDir()
+	runs := filepath.Join(dir, "runs")
+	if err := os.MkdirAll(runs, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	r1 := `
+{"kind":"tool_call","tool":"bash","call_id":"c1","at":"2026-01-01T00:00:00Z","raw":{"tool_call":{"arguments":"{\"command\":\"echo hi\"}"}}}
+{"kind":"tool_result","tool":"bash","call_id":"c1","at":"2026-01-01T00:00:01Z","ok":true,"text":"hi\n","duration_ms":12}
+{"kind":"tool_call","tool":"gogo","call_id":"c2","at":"2026-01-02T00:00:00Z","raw":{"tool_call":{"arguments":"{\"target\":\"127.0.0.1:1\"}"}}}
+`
+	if err := os.WriteFile(filepath.Join(runs, "r1.jsonl"), []byte(r1), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	stampJournalVersion(t, filepath.Join(runs, "r1.jsonl"))
+	// An older log whose call line is gone: the result alone is still a detail.
+	r2 := `{"kind":"tool_result","tool":"read","call_id":"c0","at":"2025-12-31T00:00:00Z","ok":false,"text":"exit code 1"}
+`
+	if err := os.WriteFile(filepath.Join(runs, "r2.jsonl"), []byte(r2), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	stampJournalVersion(t, filepath.Join(runs, "r2.jsonl"))
+
+	s := New(nil, nil, dir, filepath.Join(dir, "cases"))
+	s.ArsenalDirs = []string{filepath.Join(dir, "no-arsenal")}
+	got := getTools(t, s)
+
+	if len(got.RecentCalls) != 3 {
+		t.Fatalf("recent_calls = %d 条，想要 3：%+v", len(got.RecentCalls), got.RecentCalls)
+	}
+	// Newest first.
+	if got.RecentCalls[0].Tool != "gogo" || got.RecentCalls[0].RunID != "r1" || got.RecentCalls[0].OK != nil {
+		t.Fatalf("newest call = %+v", got.RecentCalls[0])
+	}
+	if got.RecentCalls[0].Arguments != `{"target":"127.0.0.1:1"}` {
+		t.Fatalf("arguments = %q", got.RecentCalls[0].Arguments)
+	}
+	bash := got.RecentCalls[1]
+	if bash.Tool != "bash" || bash.RunID != "r1" || bash.CallID != "c1" ||
+		bash.OK == nil || !*bash.OK || bash.DurationMS != 12 || bash.Result != "hi\n" {
+		t.Fatalf("bash call = %+v", bash)
+	}
+	if bash.Arguments != `{"command":"echo hi"}` {
+		t.Fatalf("bash arguments = %q", bash.Arguments)
+	}
+	orphan := got.RecentCalls[2]
+	if orphan.RunID != "r2" || orphan.OK == nil || *orphan.OK || orphan.Result != "exit code 1" {
+		t.Fatalf("orphan result = %+v", orphan)
+	}
+}
