@@ -19,18 +19,21 @@ const nodesFile = "pier-nodes.json"
 // record that cannot be read is why this start has no node face: every
 // deployed node then answers "not a case of this instance" rather than
 // being handed an empty registry that would re-issue it.
-func newNodesync(dataDir string, mgr *project.Manager, logf func(string, ...any)) (*nodesync.Registry, *nodesync.Face, error) {
+func newNodesync(dataDir string, mgr *project.Manager, logf func(string, ...any)) (*nodesync.Registry, *nodesync.Face, *nodesync.Coordinator, error) {
 	reg, err := nodesync.OpenRegistry(filepath.Join(dataDir, nodesFile))
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	face := &nodesync.Face{
 		Registry: reg,
 		Queue:    nodesync.NewQueue(),
 		Locate:   caseOwner(mgr),
+		Sync:     &nodesync.CaseSync{},
 		Logf:     logf,
 	}
-	return reg, face, nil
+	coord := nodesync.NewCoordinator(reg, face.Queue)
+	coord.Logf = logf
+	return reg, face, coord, nil
 }
 
 // caseOwner maps an absolute case directory to the project that owns it: a

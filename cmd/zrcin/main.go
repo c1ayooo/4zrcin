@@ -65,6 +65,11 @@ func main() {
 	if maybeShellCLI(os.Args[1:]) {
 		return
 	}
+	// 4z: the node agent (node_cli.go) runs on a deployed node; it takes over
+	// before the server flags and runs until stopped.
+	if maybeNodeCLI(os.Args[1:]) { // 4z
+		return // 4z
+	} // 4z
 	if maybeRunCLI(os.Args[1:]) {
 		return
 	}

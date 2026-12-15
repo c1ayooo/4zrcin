@@ -213,7 +213,10 @@ type hub struct {
 	// nodesErr says why this start has none, and the face then answers 503.
 	nodes    *nodesync.Registry // 4z
 	nodeFace *nodesync.Face     // 4z
-	nodesErr string             // 4z
+	// nodeSync has a deployed node materialise a case before its run and send
+	// back what it wrote (internal/nodesync).
+	nodeSync *nodesync.Coordinator // 4z
+	nodesErr string                // 4z
 }
 
 func newHub(ctx context.Context, cfg hubConfig, mgr *project.Manager,
@@ -299,13 +302,13 @@ func newHub(ctx context.Context, cfg hubConfig, mgr *project.Manager,
 	}
 	// 4z: the deployed nodes' registry and face (nodesync_wiring.go). A record
 	// that cannot be read leaves the face unavailable; the route says why.
-	nodes, face, err := newNodesync(cfg.DataDir, mgr, log.Printf) // 4z
+	nodes, face, sync, err := newNodesync(cfg.DataDir, mgr, log.Printf) // 4z
 	switch {
 	case err != nil:
 		h.nodesErr = err.Error()
 		log.Printf("nodes: 节点面不可用：%v", err)
 	default:
-		h.nodes, h.nodeFace = nodes, face
+		h.nodes, h.nodeFace, h.nodeSync = nodes, face, sync
 	}
 	// The account-chain switch manager. Its precondition and dormancy live in
 	// llm_route.go; here it only gets the pieces the hub already owns: the
@@ -496,6 +499,7 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 	ctx, cancel := context.WithCancel(parent)
 
 	srv := api.New(p.Store, h.cfg.Nodes.Executor(h.cfg.Timeout), p.Dir, p.CaseDir)
+	srv.NodeSync = h.nodeSync // 4z: a deployed node keeps its own copy of the case (nodesync_wiring.go)
 	srv.Ctx = ctx
 	srv.Project = p
 	srv.SetPaused(paused)

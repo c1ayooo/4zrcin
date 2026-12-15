@@ -43,9 +43,10 @@ var keptDirs = []string{".zrcin/briefs/", ".zrcin/media/"}
 
 // Limits on one upload: a single file and one flush as a whole. Going over
 // is reported as an error with the file named, never a dropped file.
-const (
-	MaxFileBytes  = 64 << 20
-	MaxFlushBytes = 256 << 20
+// Variables so tests can lower them.
+var (
+	MaxFileBytes  int64 = 64 << 20
+	MaxFlushBytes int64 = 256 << 20
 )
 
 // Direction says which way a case-relative path may move.
@@ -66,8 +67,10 @@ func DirectionOf(rel string) Direction {
 	if ValidateRel(rel) != nil {
 		return Neither
 	}
+	// A directory is named without its trailing slash when the walk asks
+	// about it, so the prefix is tested both ways.
 	for _, dir := range closedDirs {
-		if strings.HasPrefix(rel, dir) {
+		if strings.HasPrefix(rel, dir) || rel+"/" == dir {
 			return Neither
 		}
 	}
@@ -75,7 +78,7 @@ func DirectionOf(rel string) Direction {
 		return Neither
 	}
 	for _, dir := range keptDirs {
-		if strings.HasPrefix(rel, dir) {
+		if strings.HasPrefix(rel, dir) || rel+"/" == dir {
 			return Neither
 		}
 	}

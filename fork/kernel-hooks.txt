@@ -23,9 +23,9 @@ hook    .gitignore  59d4f5d98ce9  产品自己的忽略项（数据目录、二�
 hook    Makefile  262deafc9424  产品自己的目标：控制面与修复工具、前端、知识拉取，以及 cyber-audit 的构建
 hook    go.mod  21c3f80a3943  模块路径、同级模块 replace（含 4zpier）、引擎镜像
 hook    internal/aop/client.go  dca7c9bca530  本轮带 WAF 出站减速载荷（wafslowdown.go）：间隔为正才附扩展
-hook    internal/aopexec/executor.go  371a4bdcc03b  本轮请求的 WAF 出站减速透传给 TurnOptions；请求要了模型文本流时转发增量事件（streamtext.go）
+hook    internal/aopexec/executor.go  f0f0a561794e  toolEnvFor 让会话环境指向节点自己的 zrcin（已部署节点）；本轮请求的 WAF 出站减速透传给 TurnOptions；请求要了模型文本流时转发增量事件（streamtext.go）
 hook    internal/aopexec/executor_test.go  dae7d209ad51  假宿主记录每轮的 WAF 出站减速载荷（wafslowdown_test.go）；假宿主可发模型文本增量（streamtext_test.go）
-hook    internal/executor/executor.go  88e07a5d0664  请求带 WAF 出站减速间隔 WafSlowdownMS（毫秒，0 为不减速）与模型文本流开关 StreamText
+hook    internal/executor/executor.go  5bc904cc556d  请求带 ToolEnvBin（已部署节点上 zrcin 的路径）；请求带 WAF 出站减速间隔 WafSlowdownMS（毫秒，0 为不减速）与模型文本流开关 StreamText
 hook    internal/ledger/apply.go  cdcead06dab1  声明落账带上定级依据与漏洞剖面（vuln_profile.go）
 hook    internal/ledger/declare.go  2df582bbe249  声明行带 severity_note 与 profile，解析时按结构校验剖面（vuln_profile.go）
 hook    internal/ledger/structured.go  33e3995dccbe  结构化声明按结构校验剖面（vuln_profile.go）
@@ -45,8 +45,8 @@ hook    scripts/fetch-harness.sh  f645956296f3  下载地址换成本项目的�
 # ---- 控制面入口 ----
 hook    cmd/zrcin-gate/main.go  481dd4ed0788  第 8 步内核漂移检查与 -check-fork-drift/-list 模式（forkdrift.go、fork.go）
 hook    cmd/zrcin/auth.go  5e27ffe15de5  操作员账号 + JWT 会话取代单一控制台令牌；宿主环境带 OTLP 对；节点面 /node/ 由节点令牌认证、不经控制台登录（nodesync_wiring.go）；会话可读资产与 WebShell。实现见 auth_accounts.go、auth_pages.go、instance_secret.go
-hook    cmd/zrcin/hub.go  a60bc9fe0b04  产品装配：通知、资产库、规则库与规则/知识源、账号链、GitHub 情报、已部署节点的登记与节点面（nodesync_wiring.go）、发布信标、实例红线、CVSS 向量、设置里的产品段、audit 节点、运行窗口（hub_runwindow.go）参数；复测按报告运行登记、启动时收口遗留复测（hub_retest.go）。处理函数都在同级的自有文件里；--report-eval 旗标送进项目 server 的评测模式（eval_seed.go）；漏洞库镜像带上定级依据、剖面与断言版本
-hook    cmd/zrcin/main.go  dd7f39dd9ab6  实例签名密钥与账号库取代控制台令牌；规则库取代 POC 库；GitHub 情报、通知引擎、OTLP 环境与第三份 harness 文档的装配；4zrouter 中继旗标与启动（routertunnel.go：Hub 与控制台经 4zpier 发布，端口、绑定地址与节点拨的主机可配）；--report-eval 旗标的命令行入口
+hook    cmd/zrcin/hub.go  aeaedd233ee0  产品装配：通知、资产库、规则库与规则/知识源、账号链、GitHub 情报、已部署节点的登记、节点面与文件同步（nodesync_wiring.go）、发布信标、实例红线、CVSS 向量、设置里的产品段、audit 节点、运行窗口（hub_runwindow.go）参数；复测按报告运行登记、启动时收口遗留复测（hub_retest.go）。处理函数都在同级的自有文件里；--report-eval 旗标送进项目 server 的评测模式（eval_seed.go）；漏洞库镜像带上定级依据、剖面与断言版本
+hook    cmd/zrcin/main.go  60c4f55ff825  实例签名密钥与账号库取代控制台令牌；规则库取代 POC 库；GitHub 情报、通知引擎、OTLP 环境与第三份 harness 文档的装配；4zrouter 中继旗标与启动（routertunnel.go：Hub 与控制台经 4zpier 发布，端口、绑定地址与节点拨的主机可配）；节点代理 zrcin node 的命令行入口（node_cli.go）；--report-eval 旗标的命令行入口
 hook    cmd/zrcin/nodehealth.go  5001713de500  节点健康翻转回调，供通知引擎发 node_unhealthy
 hook    cmd/zrcin/runtime_config.go  f19b3b9be410  cyber-audit 是第三个 harness 进程：它的严格解析器拒绝带产品段的 scan 文档，所以多一份只含模型连接的文档，并固定数据目录
 hook    cmd/zrcin/skills.go  e7ab3d6f2498  随带产品自己的六个技能（internal/skills/product-assets）
@@ -72,7 +72,8 @@ hook    internal/aop/terminal.go  cd54914faa8b  OpenTerminalKindArgs：终端打
 hook    internal/aop/workdir.go  167ecf82b698  注明在用的 harness 是 kksty/cyber-harness 的 saker/fixes
 hook    internal/api/access.go  833d93762256  执行者的人工操作请求剥离 kind/reason（WAF 停驻的控制面标记，wafwatch.go）
 hook    internal/api/agent.go  9a785c17b2e0  参与者面挂上产品路由（agent_product_routes.go）
-hook    internal/api/api.go  5ac6a7fab79b  ProductState；网关故障先交给账号链（route_failure.go）；项目面挂上产品路由；冻结路由键；supportPurpose 把复测算作辅助运行；RestorePauseKind 认得运行窗口的暂停；派发处按账本推导本轮的 WAF 出站减速（wafwatch.go）；按证据补写归辅助运行（supportPurpose，判定唯一出处 internal/model/run_purpose.go）；运行列表带读时推出的结束类别（internal/kalman）；意图读取接口带运行完成的读时溯源，执行者的读取不带（kalman_provenance.go，internal/kalman）
+hook    internal/api/api.go  cf12611071f4  ProductState；已部署节点的案例在派发前准备、运行后回推（NodeSync，internal/nodesync）；网关故障先交给账号链（route_failure.go）；项目面挂上产品路由；冻结路由键；supportPurpose 把复测算作辅助运行；RestorePauseKind 认得运行窗口的暂停；派发处按账本推导本轮的 WAF 出站减速（wafwatch.go）；按证据补写归辅助运行（supportPurpose，判定唯一出处 internal/model/run_purpose.go）；运行列表带读时推出的结束类别（internal/kalman）；意图读取接口带运行完成的读时溯源，执行者的读取不带（kalman_provenance.go，internal/kalman）
+hook    internal/api/declaration.go  9b02eec39bee  结构化声明入库前，已部署节点先回推本轮的文件（一行调用，node_flush.go）
 hook    internal/api/evalstop.go  c77aa0e593fd  运行事实到证据集的构造提到一处（internal/kalman.RunEvidence），评估停手线与结算记录共用，这里只留一行调用
 hook    internal/api/goal_continue.go  3f97454a10d6  项目状态带运行窗口的暂停种类与下次启动时刻（run_window.go）
 hook    internal/api/handoff.go  febdfce9de00  交接摘要的尝试列表不含复核/报告/复测运行（support_runs_test.go）

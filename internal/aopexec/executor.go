@@ -214,7 +214,7 @@ func (e *Executor) Run(ctx context.Context, req executor.Request, emit func(exec
 		Eval:       req.Eval,
 		Goal:       req.Goal,
 		EvalRounds: req.EvalRounds,
-		ToolEnv:    sessionToolEnv(req.WorkDir),
+		ToolEnv:    toolEnvFor(req), // 4z: a deployed node calls its own zrcin
 		// The case directory travels on every turn: a resumed turn does not
 		// re-open the session, so the host can only learn the workspace here.
 		WorkDir: req.WorkDir,
@@ -686,6 +686,22 @@ var ErrNoSession = errors.New("要续话，但这个 case 没有 AOP 会话（.z
 // field; discoverable skills use the harness's /skill:name input instead.
 // Do not inline their bodies: that loses the skill's base directory and
 // duplicates the harness's formatting/asset handling.
+// toolEnvFor is the session's control-plane environment. 4z: on a deployed
+// node the shell calls that machine's zrcin (Request.ToolEnvBin); the
+// control plane's own path does not exist there.
+func toolEnvFor(req executor.Request) map[string]string { // 4z
+	env := sessionToolEnv(req.WorkDir)
+	bin := strings.TrimSpace(req.ToolEnvBin)
+	if env == nil || bin == "" {
+		return env
+	}
+	if abs, err := filepath.Abs(bin); err == nil {
+		bin = abs
+	}
+	env["ZRCIN_BIN"] = filepath.ToSlash(bin)
+	return env
+}
+
 func skillPrompt(paths []string, workDir string) (string, error) {
 	if len(paths) == 0 {
 		return "", nil

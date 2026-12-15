@@ -141,6 +141,9 @@ func (s *Server) declareStructured(w http.ResponseWriter, r *http.Request) {
 	}
 	req.DeclaredByRun = run.ID
 	workDir := s.runWorkDir(run)
+	if s.nodeFilesNotYetHere(r, run.Node, workDir, w) { // 4z: a deployed node's evidence (node_flush.go)
+		return // 4z
+	} // 4z
 	res, warnings, evidenceIDs, err := s.Ingest.DeclareStructured(run.ID, run.IntentID, s.CaseRoot, workDir, req.DeclaredFact)
 	if err != nil {
 		if errors.Is(err, ledger.ErrInvalidDeclaration) {

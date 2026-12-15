@@ -40,6 +40,7 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/lifecycle"
 	"github.com/c1ayooo/4zrcin/internal/metrics"
 	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/nodesync" // 4z
 	"github.com/c1ayooo/4zrcin/internal/pocs"
 	"github.com/c1ayooo/4zrcin/internal/project"
 	"github.com/c1ayooo/4zrcin/internal/report"
@@ -231,7 +232,10 @@ type Server struct {
 	// executor brief points at the copy each case carries; the commander
 	// searches the same library through the instance-level /api/kb.
 	KBDir string
-	KB    *kb.Library
+	// NodeSync has a deployed node materialise a case before its run and send
+	// back what it wrote; nil means no deployed nodes (internal/nodesync). 4z
+	NodeSync *nodesync.Coordinator // 4z
+	KB       *kb.Library
 	// ArsenalDirs are the arsenal roots ("<dir>/bin" + manifest.json) this
 	// instance reports. Empty means instance + user defaults (tools.go).
 	ArsenalDirs []string
@@ -2535,12 +2539,22 @@ func (s *Server) dispatch(base context.Context, in model.Intent, runID, nodeID s
 	// acceptance evidence, when the cumulative eval budget is spent, or when the
 	// evaluator itself fails. Nil for a run with no eval criterion.
 	stopLine := s.newEvalStopLine(in, runID, workDir)
+	// 4z: a deployed node keeps its own copy of the case. It has to have this
+	// run's files before the session opens, and its shell calls the zrcin on
+	// that machine (internal/nodesync).
+	if s.NodeSync != nil && s.NodeSync.Deployed(nodeID) {
+		if err := s.NodeSync.Prepare(ctx, nodeID, workDir); err != nil {
+			s.finish(runID, in.ID, model.RunFailed, "节点文件没有准备："+err.Error(), executor.Result{}, 0)
+			return
+		}
+	}
 	res, runErr := s.Exec.Run(ctx, executor.Request{
 		IntentID:   in.ID,
 		Prompt:     prompt,
 		Goal:       strings.TrimSpace(in.Title),
 		WorkDir:    workDir,
 		Node:       nodeID,
+		ToolEnvBin: s.NodeSync.BinFor(nodeID), // 4z
 		Resume:     resume,
 		Skills:     stagedSkills,
 		Eval:       in.Eval,
@@ -2615,6 +2629,16 @@ func (s *Server) dispatch(base context.Context, in model.Intent, runID, nodeID s
 			s.noteModelStall(runID)
 		}
 	})
+	// 4z: what the run wrote is still on the node; settlement and the next
+	// prompt read it here. A flush that fails is recorded on the run, not
+	// hidden: the facts and evidence of this run are then missing, and the
+	// only account of why is this line.
+	if s.NodeSync != nil && s.NodeSync.Deployed(nodeID) {
+		if err := s.NodeSync.Flush(ctx, nodeID, workDir); err != nil {
+			log.Printf("run %s: 节点 %s 的文件没有同步回来：%v", runID, nodeID, err)
+			s.appendEventLogged(runID, "error", map[string]any{"kind": "error", "at": time.Now(), "text": "节点上的文件没有同步回来，本轮的声明与证据可能缺失：" + err.Error()})
+		}
+	}
 	// The case marker is the live cache; the run row is the durable locator.
 	// Persist it after the executor's cursor write and before settlement.
 	s.persistSessionPointer(runID, workDir)

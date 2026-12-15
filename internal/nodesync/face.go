@@ -25,15 +25,17 @@ type Heartbeat struct {
 }
 
 // Sync is what the face needs beyond the registry and the queue: the case
-// operations (bundle, upload) and the rule library, supplied by the control
-// plane. A nil member leaves that route unanswered with a reason.
+// operations. Nil leaves those routes unanswered with a reason.
 type Sync interface {
-	// Bundle writes the case's down-going files as a tar.gz stream.
+	// Bundle writes the case as a tar.gz stream.
 	Bundle(caseDir string, w http.ResponseWriter) error
 	// Upload stores files the node wrote under the case.
 	Upload(nodeID, caseDir string, r *http.Request) (files int, bytes int64, err error)
-	// Rules writes a revision of the rule library as a tar.gz stream, or
-	// answers that the revision is unknown.
+}
+
+// RulesSource is the optional rule library: it serves a revision of the
+// library as a tar.gz stream, or answers that the revision is unknown.
+type RulesSource interface {
 	Rules(revision string, w http.ResponseWriter) error
 }
 
@@ -198,9 +200,17 @@ func (f *Face) upload(w http.ResponseWriter, r *http.Request, node *Node) {
 		fail(w, http.StatusServiceUnavailable, "这个实例没有启用节点文件同步", nil)
 		return
 	}
+	// The body as a whole is bounded too, before it is parsed.
+	r.Body = http.MaxBytesReader(w, r.Body, MaxFlushBytes+(64<<10))
 	files, bytes, err := f.Sync.Upload(node.ID, caseDir, r)
 	if err != nil {
-		f.logf("node %s: 接收 %s 的文件失败：%v", node.ID, caseDir, err)
+		f.logf("node %s: 接收 %s 的文件：%d 个、%d 字节后中止：%v", node.ID, caseDir, files, bytes, err)
+		var tooLarge *http.MaxBytesError
+		if errors.As(err, &tooLarge) {
+			fail(w, http.StatusRequestEntityTooLarge, "上传超过一次的上限", nil)
+			return
+		}
+		fail(w, statusCode(err), "上传被拒绝", err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "files": files, "bytes": bytes})
@@ -212,11 +222,12 @@ func (f *Face) rules(w http.ResponseWriter, r *http.Request, node *Node) {
 		fail(w, http.StatusBadRequest, "需要 revision 参数", nil)
 		return
 	}
-	if f.Sync == nil {
+	src, ok := f.Sync.(RulesSource)
+	if !ok {
 		fail(w, http.StatusServiceUnavailable, "这个实例没有启用节点规则同步", nil)
 		return
 	}
-	if err := f.Sync.Rules(revision, w); err != nil {
+	if err := src.Rules(revision, w); err != nil {
 		f.logf("node %s: 规则包 %s 失败：%v", node.ID, revision, err)
 	}
 }

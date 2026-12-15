@@ -361,6 +361,10 @@ type Request struct {
 	// turn's outbound tool calls; 0 sends nothing. 4z: the WAF outbound
 	// slowdown (internal/api/wafwatch.go).
 	WafSlowdownMS int // 4z
+	// ToolEnvBin is the zrcin executable the session's shell should call,
+	// when it is not the one running this control plane: a deployed node's
+	// copy, on that machine. Empty keeps the control plane's own path. 4z
+	ToolEnvBin string // 4z
 	// StreamText asks for the session's model text as it is generated: each
 	// streamed delta becomes a message_delta event (assistant text, or
 	// reasoning with Role "reasoning"). Off by default — only a run whose
