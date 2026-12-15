@@ -9,6 +9,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/c1ayooo/4zrcin/internal/kalman"
 	"github.com/c1ayooo/4zrcin/internal/model"
 	"github.com/c1ayooo/4zrcin/internal/store"
 )
@@ -312,9 +313,12 @@ func (h *heatIndex) shared(id string, from []string) []string {
 
 // failurePenalty fades with a two-hour half-life: a direction that just failed
 // without producing a fact drops, but it does not stay buried forever.
+//
+// 「有没有产出」与结束类别共用 kalman.HasOutput 这一个判断：失败但账本里落了事实
+// （note 也算）不惩罚。旧行（没有结算记录）在 HasOutput 里按声明数回退，行为不变。
 func (h *heatIndex) failurePenalty(in model.Intent) float64 {
 	r, ok := h.runs[in.RunID]
-	if !ok || r.DeclaredFacts > 0 {
+	if !ok || kalman.HasOutput(r) {
 		return 0
 	}
 	switch r.StopReason {

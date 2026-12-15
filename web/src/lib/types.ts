@@ -996,6 +996,166 @@ export interface BriefArchive {
   at?: string
 }
 
+/** The gain's four acceptance-evidence categories: the evaluator stop line's own keys. */
+export interface SettleGain {
+  facts: number
+  capabilities: number
+  access: number
+  coverage: number
+}
+
+/** One row a run landed, frozen at settlement as a pointer (fact id + assertion version). */
+export interface SettledFactClaim {
+  fact_id: string
+  claim_version: number
+}
+
+/** One frozen premise whose assertion version moved while the run was live. */
+export interface PremiseDrift {
+  fact_id: string
+  from: number
+  /** 0 = the row is no longer in the ledger. */
+  to: number
+}
+
+/**
+ * What one run left in the ledger, written once in the settlement that recorded
+ * the run's terminal status and never rewritten afterwards. Absent on old rows
+ * — absence is "no record", not a zero-output claim.
+ */
+export interface SettleRecord {
+  /** Landed facts other than notes / notes (线索). Any fact, notes included, is output. */
+  facts: number
+  notes: number
+  /** The run's declared originals a reader can verify (a checkable digest). */
+  verified_evidence: number
+  /** Declared originals the ledger has no bytes for (kept as file citations). */
+  missing_evidence: number
+  /** The run's gain over the empty set it started from, in the stop line's keys. */
+  gain: SettleGain
+  /** The provenance list of a run-completed direction, frozen in landing order. */
+  fact_claims?: SettledFactClaim[]
+  /** Frozen premises whose assertion version changed while the run was live. */
+  premise_drift?: PremiseDrift[]
+}
+
+/**
+ * Read-time provenance of a direction a run closed: which rows that run had
+ * landed at settlement (pointers) and which of them have moved since. Served
+ * with the intent read and the intent list for command/operator callers only;
+ * a declared completion keeps its own receipt fields instead, and absence of
+ * this key is not a "no output" claim.
+ */
+export interface DoneProvenance {
+  intent_id: string
+  run_id: string
+  outcome_category?: string
+  /** The settlement's frozen pointers, in landing order. A silent run lands nothing. */
+  facts?: SettledFactClaim[]
+  /** Frozen entries whose current row moved on: corrected, withdrawn, or gone. */
+  changed?: string[]
+}
+
+/**
+ * Read-time reliability annotation of one premise (kalman/premise.go): an
+ * assembly of signals the ledger already holds, never a synthesized score.
+ * Consistent means at least two attributable observations on the same
+ * coverage cell recorded the same result — it is never "verified"; reviews
+ * and retests carry their own rows.
+ */
+export interface PremiseNote {
+  fact: string
+  /** Coverage cell key (host|kind|selector|condition); omitted when the fact
+   *  carries no attributable observation (no result tag, several originals, a
+   *  missing original row, or a hypothesis). Unattributable is not inferred. */
+  cell?: string
+  /** Attributable observations on that cell, this fact's own included. */
+  observations?: number
+  /** True only with at least two observations and all-equal results. */
+  consistent?: boolean
+  /** The fact's own result tag is a negative conclusion (blocked/denied/not-found). */
+  negative?: boolean
+  /** now − observation time, computed at read; a clock value. */
+  age_seconds?: number
+  /** Assertion versions recorded beyond the first. */
+  corrections?: number
+  /** Review verdicts bound to the current assertion version. */
+  verifications?: PremiseVerification[]
+  /** Retest rows bound to the current assertion version. */
+  retests?: PremiseRetest[]
+  /** The entity has a completed action with no newer fact (the coordination
+   *  view's no_fact gap). */
+  unreconciled?: boolean
+}
+
+/** One review verdict bound to the annotated assertion version. */
+export interface PremiseVerification {
+  verdict: string
+  at: string
+}
+
+/** One post-fix retest bound to the annotated assertion version. */
+export interface PremiseRetest {
+  status: string
+  started_at: string
+}
+
+/**
+ * One settled attempt of a direction (kalman/output.go), oldest first,
+ * bounded: the outcome category and what the run landed. Old rows without a
+ * settlement record omit `outcome_category` and carry neither count — absent
+ * `facts`/`notes` read 「没有记录」, never a zero-output claim; a settled run
+ * that landed nothing carries both keys at 0.
+ */
+export interface AttemptRow {
+  run: string
+  outcome_category?: string
+  facts?: number
+  notes?: number
+  started_at: string
+  ended_at?: string
+}
+
+/**
+ * One coverage cell whose attributable observations disagree (kalman/premise.go)
+ * — "the site changed" made visible; which side is right stays the reader's
+ * judgement. Bounded glance, newest first, commander/operator material.
+ */
+export interface PremiseFlip {
+  key: string
+  host: string
+  selector_kind: string
+  selector: string
+  condition?: string
+  /** The differing observations, ordered by observation time. */
+  results: PremiseFlipResult[]
+}
+
+/** One side of a flip: the raw result tag and the fact pointer it came from. */
+export interface PremiseFlipResult {
+  result: string
+  fact: string
+  claim_version: number
+  at: string
+}
+
+/**
+ * One counted decision round (store/rounds.go): the three progress counters
+ * the stall already judged, plus the run-gain sum of the intent runs that
+ * ended inside the round's window. Only counted rounds appear here; the
+ * series is commander/operator material and never enters the decision digest.
+ */
+export interface RoundCell {
+  activity: number
+  knowledge: number
+  acceptance: number
+  gain: SettleGain
+  /** Ended intent runs in the window without a settlement record — "not
+   *  measured", never drawn as a measured zero. */
+  unmeasured?: number
+  at: string
+}
+
 export interface Run {
   native_subagent_calls?: number
   native_subagent_active?: number
@@ -1080,6 +1240,13 @@ export interface Run {
   eval_reason?: string
   /** Structured settlement of this run's handoff. Absent on old rows. */
   ingest?: RunIngest
+  /** What this run left in the ledger, frozen at settlement. Absent on rows
+   *  that never went through that settlement — absence, not a zero-output claim. */
+  settle?: SettleRecord
+  /** Read-time category (completed_with_output | completed_silent |
+   *  failed_with_output | failed_silent | canceled). Served on the runs list
+   *  wrapper; derive it from status + settle where the wrapper is not used. */
+  outcome_category?: string
   /** A satisfied wait this run was started to carry; it is redelivered after an
    *  interrupted dispatch until the executor has confirmed receiving it. */
   wait_delivery?: WaitDelivery
@@ -1420,6 +1587,17 @@ export interface BoardView {
    *  directions are on, and which completed actions changed an entity without a
    *  fact recording the new state. Read-only: no lease, no gate, no refusal. */
   coordination?: Coordination
+  /** Read-time provenance of directions a run closed (bounded, newest first).
+   *  Commander material; the executor's projection strips it. */
+  done_provenance?: DoneProvenance[]
+  /** Bounded glance at coverage cells whose observations disagree, freshest
+   *  first (kalman/premise.go). Commander material; same rank as the blind-spot
+   *  list, and the executor's projection strips it. */
+  premise_flips?: PremiseFlip[]
+  /** The last counted decision rounds, oldest first (store/rounds.go). A cell
+   *  exists only for a counted round: handoff and non-model rounds leave none.
+   *  Commander material; never in the decision digest. */
+  progress_series?: RoundCell[]
   /** Live "consider replacing or closing out this run" notes for runs whose
    *  session crossed a health threshold. Visible material, never an automatic
    *  stop or rotation. */
@@ -1489,6 +1667,13 @@ export interface FrontierItem {
   /** Other open directions built on the same from-facts. Visible duplicate
    *  work; merging or re-aiming is the commander's / operator's call. */
   shared_premise?: string[]
+  /** Read-time reliability annotations of the direction's premises, bounded
+   *  (kalman/premise.go). Commander/operator material; absent on an executor's
+   *  board. Missing annotations are absence, not a clean bill. */
+  premise_reliability?: PremiseNote[]
+  /** The direction's settled attempts, oldest first, bounded
+   *  (kalman/output.go). Absent `outcome_category` = no settlement record. */
+  attempts?: AttemptRow[]
   /** Open descendant directions below this one (the parent may be waiting). */
   /** Structured acceptance manifest with ledger-derived per-member status. */
   acceptance?: Acceptance
@@ -1643,6 +1828,8 @@ export interface DeciderStatus {
   context_tokens?: number
   context_window?: number
   context_percent?: number | null
+  /** Token handoff line; present only when the 200k budget (not the window) sets it. */
+  context_line?: number
   compacted?: boolean
   handoff_missing?: number
   handoff_released?: boolean
@@ -1860,6 +2047,8 @@ export interface Decision {
   context_tokens?: number
   context_window?: number
   context_percent?: number | null
+  /** Token handoff line this round was measured against; absent when the window set it. */
+  context_line?: number
   compacted?: boolean
   handoff?: boolean
   handoff_missing?: number

@@ -93,6 +93,8 @@ make kb-fetch KB_COMMIT=1
 
 预览会打印提交、条目数与将被删除的过期 JSON，不改文件；`KB_COMMIT=1` 才写入，并删除远端已不存在的 `.json`，保留 `README.md`。运行期热更新不写这里，走控制台的 `/api/kb/source`，写入实例数据目录的远端层。手工增改条目在 `templates@master` 完成；两层的归属与接口见[世界知识](docs/kb.md)。
 
+干净检出里没有这些 JSON 时，内核漂移检查（`go run ./cmd/zrcin-gate -check-fork-drift`，本地 gate 的同一步）会失败：`internal/kb/assets/entries/kbNNN.json` 逐条报「上游有、本仓库没有」。先拉取，再跑检查。
+
 ### 数据竞争检测
 
 并发敏感改动（调度/唤醒、store 事务、decider）还应在有 C 工具链的环境跑 race 检测，它需要 `CGO_ENABLED=1` 与 gcc。`make race`、`scripts/race.sh` 与 `scripts/race.ps1` 跑的是同一组包：

@@ -38,6 +38,10 @@ type harness struct {
 	globalRunning func() int
 	profileErr    error
 	planErr       error
+	// 4z: planPremises freezes premise assertion versions onto the planned run
+	// 4z: (the same write the API's PrepareRunInput does); the settlement
+	// 4z: record's premise drift reads them (kalman_settle_test.go).
+	planPremises  map[string]uint64 // 4z
 	browserActive atomic.Int64
 
 	dispatchOverride func(ctx context.Context, in model.Intent, runID string)
@@ -86,7 +90,9 @@ func newHarness(t *testing.T, configure ...func(*harness)) *harness {
 			if h.planErr != nil {
 				return model.Run{}, "", h.planErr
 			}
-			return model.Run{IntentID: in.ID, ContinuedFrom: continuedFrom}, "local", nil
+			// 4z: 前提断言版本随计划冻结（结算记录的前提漂移读它）。
+			run := model.Run{IntentID: in.ID, ContinuedFrom: continuedFrom, PremiseClaimVersions: h.planPremises} // 4z
+			return run, "local", nil
 		},
 		Dispatch: func(ctx context.Context, in model.Intent, runID, nodeID string, resume bool, prompt string, keepPrompt bool) {
 			h.started <- runID

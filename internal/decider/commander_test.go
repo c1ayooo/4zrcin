@@ -475,7 +475,9 @@ func TestSeedContextAfterRestart(t *testing.T) {
 
 // The harness resolves the model's real window and reports it with usage; the
 // control plane must measure against that, not against its profile fallback
-// (D80).
+// (D80). 4z: 夹具用量改到预算线以下（工单 10）——100 万窗口下 50 万现在是交接轮，
+// 那会让本测试断言预算而不是它要断言的「用 harness 上报的窗口」；15 万/100 万
+// 仍可分辨：按 128k 的 profile 兜底同一会话读作 117% 并交接。
 func TestRunnerUsesHarnessReportedWindow(t *testing.T) {
 	st := newStore(t)
 	var prompts []string
@@ -485,17 +487,17 @@ func TestRunnerUsesHarnessReportedWindow(t *testing.T) {
 	r.Commander = func(ctx context.Context, round string, resume bool) (RoundResult, error) {
 		prompts = append(prompts, round)
 		if len(prompts) == 1 {
-			return RoundResult{Tokens: 1, ContextTokens: 500000, ContextWindow: 1000000}, nil
+			return RoundResult{Tokens: 1, ContextTokens: 150000, ContextWindow: 1000000}, nil // 4z: 用量在预算线以下（工单 10）
 		}
 		return RoundResult{Tokens: 1}, nil
 	}
 	r.Run(context.Background(), "first", true)
 	r.Run(context.Background(), "second", true)
-	if !strings.Contains(prompts[1], "500000/1000000（50%）") {
+	if !strings.Contains(prompts[1], "150000/1000000（15%）") { // 4z: 比值随夹具更新（工单 10）
 		t.Fatalf("second round did not use the harness window:\n%s", prompts[1])
 	}
 	if strings.Contains(prompts[1], "## 交接（本轮必做）") {
-		t.Fatal("50% of the harness window must not be a handoff round")
+		t.Fatal("15% of the harness window must not be a handoff round") // 4z: 文案随夹具更新（工单 10）
 	}
 }
 

@@ -10,6 +10,7 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/board"
 	"github.com/c1ayooo/4zrcin/internal/collab"
 	"github.com/c1ayooo/4zrcin/internal/contract"
+	"github.com/c1ayooo/4zrcin/internal/kalman" // 4z: 结束类别与前提可靠性（kalman.go、premise.go）
 	"github.com/c1ayooo/4zrcin/internal/model"
 	"github.com/c1ayooo/4zrcin/internal/retrieval"
 	"github.com/c1ayooo/4zrcin/internal/store"
@@ -293,6 +294,7 @@ func writeSourceFacts(b *strings.Builder, db store.DB, in model.Intent) {
 	b.WriteString("实体归属按本意图的目标实体集合（interest_entity_refs；为空时由挂载/参考事实的 entity_ref 推导）标出：本目标 / 其他目标（类比参考） / 未知目标。跨目标的挂载事实标 premise_out_of_scope：只提示归属不符、不阻止本轮；它仅作类比，不构成本目标证据。\n")
 	used := 0
 	clipped := false
+	notes := kalman.PremiseIndexForDB(db, time.Now()) // 4z: 前提可靠性读时算（kalman/premise.go），只标本意图挂载的前提
 	for _, id := range in.FromFactIDs {
 		f, ok := byID[id]
 		block := ""
@@ -303,6 +305,7 @@ func writeSourceFacts(b *strings.Builder, db store.DB, in model.Intent) {
 			block = fmt.Sprintf("- %s：【挂载的事实无法核对：账本里没有这条记录，按未成立处理；在交接里写明缺失】\n", id)
 		} else {
 			block = renderScopedFact(f, target, true, factConditionLabels(db, f)...)
+			block += premiseReliabilityLine(notes.NoteForFact(id)) // 4z: 可靠性标注一行（kalman_prompt.go）
 		}
 		if used+len([]rune(block)) > factsBudget {
 			clipped = true
@@ -831,7 +834,7 @@ func playbookCrossesTarget(p model.Playbook, facts map[string]model.Fact, target
 // historyRunMax bounds the previous-run index. A direction that was restarted
 // ten times does not need all ten in every later task book: the newest few are
 // what a successor actually checks against, and the rest stays readable by id.
-const historyRunMax = 6
+const historyRunMax = model.HistoryRunMax // 4z: 上限唯一出处（internal/model/run_purpose.go），与 board 的历史尝试同一界
 
 // writeOwnHistory lists this direction's settled runs, newest first. The
 // previous version only repeated the immediate predecessor's end reason; a
@@ -873,8 +876,8 @@ func writeOwnHistory(b *strings.Builder, db store.DB, in model.Intent) {
 		if i == 0 {
 			prefix = "上次结束"
 		}
-		fmt.Fprintf(b, "- `%s` %s %s %s：%s；交接事实 %d 条\n",
-			r.ID, span, r.Status, prefix, clipRunes(runHistoryReason(r), 120), r.DeclaredFacts)
+		fmt.Fprintf(b, "- `%s` %s %s %s：%s；交接事实 %d 条%s\n",
+			r.ID, span, r.Status, prefix, clipRunes(runHistoryReason(r), 120), r.DeclaredFacts, runOutcomeText(r)) // 4z: 历史行带结束类别与产出（kalman_prompt.go）
 	}
 	if hidden > 0 {
 		fmt.Fprintf(b, "- …（更早 %d 次未列出；按 `GET $ZRCIN_BATTLE/runs` 续读）\n", hidden)

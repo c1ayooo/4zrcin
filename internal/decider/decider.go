@@ -27,6 +27,7 @@ type Decision struct {
 	ContextTokens      int                     `json:"context_tokens,omitempty"`
 	ContextWindow      int                     `json:"context_window,omitempty"`
 	ContextPercent     *int                    `json:"context_percent,omitempty"`
+	ContextLine        int                     `json:"context_line,omitempty"` // 4z: 预算交接线（token），预算不起作用时缺席；控制台用它解释低百分比下的交接轮（工单 10）
 	Compacted          bool                    `json:"compacted,omitempty"`
 	Handoff            bool                    `json:"handoff,omitempty"`
 	HandoffMissing     int                     `json:"handoff_missing,omitempty"`
@@ -151,11 +152,15 @@ func (c ContextStatus) PercentPtr() *int {
 	return &p
 }
 
-// Handoff reports whether this round is the 85% round. It is true once per
-// pressure cycle: the round after the handoff keeps working until the harness
-// compacts and the cycle resets.
+// Handoff reports whether this round is the handoff round (window's 85% or the
+// token budget, whichever is smaller). It is true once per pressure cycle: the
+// round after the handoff keeps working until the harness compacts and the
+// cycle resets.
+// 4z: 线是「窗口 85% 与预算取小」（工单 10，换算在 context_budget.go）；
+// 4z: HandoffForced 仍独立成立，未知窗口没有线、不产生到线交接。
 func (c ContextStatus) Handoff() bool {
-	return !c.HandoffDone && !c.HandoffBypassed && (c.HandoffForced || c.Percent() >= HandoffPercent)
+	line := c.Line()
+	return !c.HandoffDone && !c.HandoffBypassed && (c.HandoffForced || line > 0 && c.Used >= line)
 }
 
 // contextSection tells the commander where its own budget stands. It is empty
@@ -184,13 +189,12 @@ func contextSection(c ContextStatus) string {
 		}
 	case c.Percent() > 0:
 		fmt.Fprintf(&sb, "## 上下文\n上一轮结束时约 %d/%d（%d%%）。", c.Used, c.Window, c.Percent())
-		switch {
-		case c.HandoffDone:
+		sb.WriteString(budgetContextLine(c)) // 4z: 预算交接线进上下文小节（工单 10），文案在 context_budget.go
+		if c.HandoffDone {
 			sb.WriteString("\n这个压力周期已经跑过交接轮（不再重复重写同一份笔记）。继续推进；" +
 				"harness 到压缩线会自己压缩，压缩后的第一轮会从笔记接着做。")
-		case c.Percent() >= HandoffWarnPercent && !c.Handoff():
-			fmt.Fprintf(&sb, "\n已接近交接线（%d%%）：交接前只需保证笔记里有当前的判断；一旦觉得前面的细节开始模糊，"+
-				"立即整份重写笔记并收口。", HandoffPercent)
+		} else {
+			sb.WriteString(warnBandSentence(c)) // 4z: 告警带改按预算告警线（工单 10），条件与文案在 context_budget.go
 		}
 	}
 	if sb.Len() == 0 {
@@ -268,6 +272,8 @@ type RoundContext struct {
 	// legacy relative path.
 	StateAPI   string
 	StateToken string
+	// 4z: 续轮折叠的比较基线（工单 11，board.Shown）；nil 不折叠，现有调用方与金标准不变。
+	Shown *board.Shown
 }
 
 // StateFullHeader starts the full-note section of a round prompt. The control
@@ -459,11 +465,8 @@ func CommanderRoundPrompt(b board.View, stateText, docs string, ctx ContextStatu
 	// prefix on every wake.
 	sb.WriteString("当前时间：" + time.Now().Format(time.RFC3339) + "。\n\n")
 	if ctx.Handoff() {
-		if ctx.HandoffForced && ctx.Percent() < HandoffPercent {
-			sb.WriteString("上一轮压缩前没有完成交接：本轮补写笔记；操作员明确请求的动作优先，处理后再交接。\n\n")
-		} else {
-			fmt.Fprintf(&sb, "上下文已经到 %d%%：本轮交接；操作员明确请求的动作优先，处理后写笔记并收口。\n\n", ctx.Percent())
-		}
+		// 4z: 交接句按预算线写 token、不写小百分比（工单 10），修复/预算/窗口三分支文案在 context_budget.go。
+		sb.WriteString(handoffLeadSentence(ctx))
 	} else {
 		// The note body is not always below: a long session already carries it,
 		// and stateSection only re-injects it when memory was actually lost or
@@ -521,7 +524,11 @@ func CommanderRoundPrompt(b board.View, stateText, docs string, ctx ContextStatu
 	// actually be missing (fresh or lost session, planned rotation, compaction,
 	// restart) and is dropped on an ordinary resume, where the session still
 	// holds it.
-	if rc.Resume && !rc.Rotated && !rc.Compacted && !rc.Restarted {
+	// 4z: ordinary（工单 11）与丢弃 PromptDigest 是同一个条件，算一次两处共用；普通续轮只给变化：
+	// 4z: 未变行折叠进 unchanged，基线为 nil 时原样返回（board/fold.go）。
+	ordinary := rc.Resume && !rc.Rotated && !rc.Compacted && !rc.Restarted
+	pv = board.Fold(pv, rc.Shown, ordinary)
+	if ordinary {
 		pv.PromptDigest = nil
 	}
 	if body, err := json.Marshal(pv); err == nil {

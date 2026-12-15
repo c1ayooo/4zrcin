@@ -8,6 +8,7 @@
 import { useEffect, useState } from 'react'
 import { Check, ChevronDown, ChevronRight, Terminal, TriangleAlert, Wrench, X } from 'lucide-react'
 import type { Event, Run } from '../lib/types.ts'
+import { outcomeClass, outcomeLabel, outcomeCategory, settleLine } from '../lib/kalman.ts'
 import type { IntentFactRow, IntentFactsSummary } from '../lib/intent-detail.ts'
 import { MiniMarkdown } from '../components/MiniMarkdown.tsx'
 import { TOOL_KINDS, hhmm } from './model.ts'
@@ -370,11 +371,11 @@ const runStatusWord = (
   return { label: status, cls: 'text-ink-2' }
 }
 
-/** The top panel: status word, the run's key numbers, then the conclusion —
- *  the last model text, or the last problem when the run left no text, or the
- *  plain statement that there is none. The closing reasoning is behind its own
- *  disclosure. 只看失败 is a pressed-state toggle: it filters the step list
- *  only, never the conclusion or the facts. */
+/** The top panel: status word, the run's key numbers, the settlement line, then
+ *  the conclusion — the last model text, or the last problem when the run left
+ *  no text, or the plain statement that there is none. The closing reasoning is
+ *  behind its own disclosure. 只看失败 is a pressed-state toggle: it filters the
+ *  step list only, never the conclusion or the facts. */
 function ConclusionPanel({ process, run, facts, running, failedOnly, onFailedOnly }: {
   process: Process
   run?: Run
@@ -390,7 +391,14 @@ function ConclusionPanel({ process, run, facts, running, failedOnly, onFailedOnl
   // the missing conclusion text.
   const problems = [...(process.prelude?.problems ?? []), ...process.steps.flatMap((s) => s.problems)]
   const lastProblem = problems[problems.length - 1]
-  const status = runStatusWord(run?.status, totals.failedTasks, running)
+  // 已结束且有结束类别的运行：类别就是状态词（状态 + 产出各半），不再把裸状态
+  // 重复一遍；任务失败数不丢——numbers 行的「（失败 N）」接住它。没有类别
+  // （在跑，或没有结算记录的旧行）沿用原状态词，不冒充产出判断。
+  const category = run && run.status !== 'running' ? outcomeCategory(run) : ''
+  const status =
+    category
+      ? { label: outcomeLabel(category), cls: outcomeClass(category), failed: false }
+      : runStatusWord(run?.status, totals.failedTasks, running)
   const numbers = [
     `${totals.steps} 步`,
     `任务 ${totals.tasks}${totals.failedTasks && !status?.failed ? `（失败 ${totals.failedTasks}）` : ''}`,
@@ -418,6 +426,14 @@ function ConclusionPanel({ process, run, facts, running, failedOnly, onFailedOnl
           </button>
         )}
       </div>
+      {/* 结算记录是运行怎么结束和它留下了什么的会合点：一行计数，只在运行结束
+          后出现；没有记录的旧行写「没有记录」，不写全零。 */}
+      {run && run.status !== 'running' && (
+        <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1 border-t border-hairline px-3.5 py-1.5 text-caption">
+          <span className="zrcin-eyebrow flex-none">结算</span>
+          <span className="zrcin-mono zrcin-break min-w-0 text-ink-2">{settleLine(run.settle)}</span>
+        </div>
+      )}
       {conclusion?.text ? (
         <div className="px-3.5 pb-3.5">
           {/* While the run is going this text is just the model's most recent

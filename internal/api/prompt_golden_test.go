@@ -115,6 +115,8 @@ func goldenDB() store.DB {
 			Eval:           "固定验收：拿到 /admin 的 200 响应原文。",
 			Status:         model.StatusPending,
 			CreatedBy:      collab.CommanderID,
+			RunID:          "r_golden2", // 4z: 有已结束的尝试，本意图历史才入档（工单 04）
+			Attempts:       2,           // 4z
 			FromFactIDs:    []string{"f_goldenpremise"},
 			ContextFactIDs: []string{"f_goldenctx"},
 		}},
@@ -128,13 +130,29 @@ func goldenDB() store.DB {
 				Title: "10.0.0.5:8080", Summary: "固定摘要：Tomcat 9.0.31 可达。",
 				Doc:                "FACT_DOC_BODY_MUST_NOT_RIDE_PROMPT",
 				DeclaredConfidence: "observed", Origin: model.OriginDeclared,
-				EvidenceIDs: []string{"ev_golden1"},
+				// 4z: 实体与结果标签让这条前提落进覆盖格（工单 04）：派生事实行
+				// 4z: 才有「前提可靠性」标注可入档。
+				EntityRef:    "host:10.0.0.5",
+				Tags:         []string{model.ResultPrefix + "success"},
+				EvidenceIDs:  []string{"ev_golden1"},
+				ClaimVersion: 1, // 4z: 断言版本固定，派生行才带得出前提标注。
 			},
 			{
 				ID: "f_goldenctx", Kind: "service",
 				Title: "10.0.0.5:22", Summary: "固定参考摘要：SSH 横幅未登记。",
 				DeclaredConfidence: "inferred",
 			},
+		},
+		// 4z: 两次已结束的尝试（卡尔曼支线工单 04）——历史行带结束类别与产出；
+		// 4z: 时刻固定，行内没有读时量。
+		Runs: []model.Run{
+			// 4z: 第一次尝试：失败、有产出。
+			{ID: "r_golden1", IntentID: "in_golden0001", Status: model.RunFailed,
+				StartedAt: time.Date(2026, 12, 1, 10, 0, 0, 0, time.UTC),
+				Settle:    &model.SettleRecord{Facts: 1, Notes: 1}},
+			{ID: "r_golden2", IntentID: "in_golden0001", Status: model.RunFailed,
+				StartedAt: time.Date(2026, 12, 2, 11, 30, 0, 0, time.UTC),
+				Settle:    &model.SettleRecord{Facts: 2}}, // 4z: 第二次尝试：失败、产出更多。
 		},
 	}
 }
@@ -186,6 +204,9 @@ var dispatchMarkers = []struct{ ID, Marker string }{
 	{"untrusted_input", untrustedInputHeading},
 	{"source_facts", "## 派生自这些事实"},
 	{"context_facts", "## 参考事实"},
+	// 4z: 本意图历史是版本化段落：结束类别与产出随结算记录进读面（工单 04），
+	// 一条日志要能定位执行者看到的是哪一版历史行。段落在「简报」之前。
+	{"own_history", "## 本意图历史"},
 	{"brief", "## 简报"},
 	{"recycling", "## 上下文与回收"},
 	// The subtask section is a versioned segment: it is the one place the
@@ -272,7 +293,7 @@ func buildGolden(t *testing.T) goldenDoc {
 	}
 	return goldenDoc{
 		Schema:         "zrcin.prompt-golden/v1",
-		Version:        17,
+		Version:        19, // 4z: 结束类别在历史行里渲染成中文短语（审查要点 10）
 		Description:    "P0-5 提示词/日志金样：固定夹具下的派发任务书与指挥官回合提示词版本化段落、预算常量与日志锚点。",
 		Normalization:  []string{"统一换行到 \\n", "唯一动态数据「当前时间：<RFC3339>」整行替换为「当前时间：<normalized-time>」", "夹具不含绝对路径、随机 id 或平台相关路径"},
 		Budgets:        goldenBudgets(),
@@ -303,6 +324,10 @@ func buildGolden(t *testing.T) goldenDoc {
 			"v15 长链路与自选粒度：项目按事实/意图图的长链路推进，每一步产出的事实成为下一步挂载的前提；意图粒度由指挥官与执行者各自按现场选（一步或一批同现场工作），平台不设固定粒度，只禁止把整条未知路径串成一条；派发首行与执行者 skill 同步（结果成为下一段挂载前提、下一步粒度自己选并可自行派发）。",
 			"v16 关联分工、现场判断与子任务（操作员，2026-12-11）：指挥官回合写明目标机器数不是意图数、并发槽（max_runs）既不是意图数也不是机器数且不按机器分配、意图之间相关联时分工与合作是必须的、对现场的判断写成可能性而不写成定论；派发首行（指挥官来源）补「指挥官不在现场，判断先到现场确认再依赖」；子任务段标题去掉「（可选）」并鼓励 sync/async/fork 三种形态（机制仍只在 harness 工具描述定义）；简报在跑意图标题改为「相关联的先分工，避免重复」。",
 			"v16 接口对齐：任务书的读命令清单去掉已删除的 `inbox`；证据路径说明改为「图里带 `../` 的路径照原样登记、接口证据行的 `uri` 相对 cases 根（登记时前面加 `../`）」；指挥官回合身份不再让指挥官按「核验记录」判断——会话的单条事实读取只带证据行、`/api/reviews` 对所有会话隐藏，采信按正文与证据。",
+			// 4z: 卡尔曼支线工单 04——结算记录与前提可靠性进读面。
+			"v18 结算记录进任务书读面（卡尔曼支线工单 04）：本意图历史每行附「结束类别 <枚举>：事实 N 条、线索 M 条」，读运行行上冻结的结算记录，无记录的旧行保持原样（缺席不是全零）；派生自这些事实的可归属前提附一行「前提可靠性：覆盖格（单次观察 / N 次观察一致 / N 次观察不一致）· 否定结论 · 更正 K 次」，单次观察不标已确认，不可归属或多原件的前提不标；指挥官轮次与控制台的待派发意图行另带历史尝试（attempts）与前提标注（premise_reliability），执行者的会话投影剥除，注意力原因在失败意图上补产出概况。",
+			// 4z: 审查要点 10——类别名的唯一映射在 kalman.CategoryLabel。
+			"v19 本意图历史行里的结束类别渲染成中文短语（失败但有产出、失败且无产出、完成但有产出、完成且无产出、已取消），中文句子不再夹英文枚举；映射只写 kalman.CategoryLabel 一处，JSON（outcome_category、attempts、溯源）保持标识符不变。",
 		},
 	}
 }
@@ -496,11 +521,20 @@ func TestPromptGoldenSectionsExist(t *testing.T) {
 	}
 	// The task source, intent and source-facts anchors must be real, non-empty
 	// versioned segments in the frozen prompt.
-	for _, want := range []string{"task_source", "constraints", "assignment", "untrusted_input", "source_facts", "handoff"} {
+	for _, want := range []string{"task_source", "constraints", "assignment", "untrusted_input", "source_facts", "own_history", "handoff"} { // 4z: own_history 锚点（工单 04）
 		a := anchorByID(t, dispatch, want)
 		if a.Runes <= 0 || a.SectionSHA256 == "" {
 			t.Fatalf("anchor %s is empty: %+v", want, a)
 		}
+	}
+	// 4z: 工单 04 的两处新行入档——历史行的结束类别与产出、派生前提的可靠性
+	// 标注；单次观察不标「已确认」。类别名随 v19 渲染成中文短语。
+	if !strings.Contains(dispatch.Prompt, "结束类别 失败但有产出：事实 2 条") {
+		t.Fatalf("dispatch golden lost the history outcome row:\n%s", dispatch.Prompt)
+	}
+	// 4z: 派生前提的可靠性标注行；单次观察不写「已确认」。
+	if !strings.Contains(dispatch.Prompt, "前提可靠性：覆盖格单次观察") {
+		t.Fatalf("dispatch golden lost the premise reliability note:\n%s", dispatch.Prompt)
 	}
 	commander := scenarioByID(t, doc, "commander")
 	if !strings.Contains(commander.Prompt, decider.StateFullHeader) {

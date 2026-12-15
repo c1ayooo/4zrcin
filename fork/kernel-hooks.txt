@@ -31,7 +31,7 @@ hook    internal/ledger/declare.go  2df582bbe249  声明行带 severity_note 与
 hook    internal/ledger/structured.go  33e3995dccbe  结构化声明按结构校验剖面（vuln_profile.go）
 hook    internal/store/claim.go  f9420b1ad12b  断言指纹末尾带漏洞剖面（缺省省略，旧行哈希不变）
 hook    internal/store/instruction.go  e110436b51fb  辅助运行的冻结输入认得按证据补写的用途（backfill）
-hook    internal/store/snapshot.go  13a734ee8105  读出与写入的行都脱离剖面的切片（detachFact 克隆 Profile，vuln_profile.go）
+hook    internal/store/snapshot.go  1ead880ff070  读出与写入的行都脱离剖面的切片（detachFact 克隆 Profile，vuln_profile.go）；结算记录的前提漂移切片随读脱离（kalman_settle.go）
 hook    scripts/acceptance/README.md  79472bd0e73a  界面验收脚本对着本仓库的前端
 hook    scripts/acceptance/access-ui.cjs  668322467d34  界面验收脚本对着本仓库的前端
 hook    scripts/acceptance/console-gallery.cjs  92b10b4c32e6  界面验收脚本对着本仓库的前端
@@ -72,18 +72,23 @@ hook    internal/aop/terminal.go  cd54914faa8b  OpenTerminalKindArgs：终端打
 hook    internal/aop/workdir.go  167ecf82b698  注明在用的 harness 是 kksty/cyber-harness 的 saker/fixes
 hook    internal/api/access.go  833d93762256  执行者的人工操作请求剥离 kind/reason（WAF 停驻的控制面标记，wafwatch.go）
 hook    internal/api/agent.go  9a785c17b2e0  参与者面挂上产品路由（agent_product_routes.go）
-hook    internal/api/api.go  77b4f21358d9  ProductState；网关故障先交给账号链（route_failure.go）；项目面挂上产品路由；冻结路由键；supportPurpose 把复测算作辅助运行；RestorePauseKind 认得运行窗口的暂停；派发处按账本推导本轮的 WAF 出站减速（wafwatch.go）；按证据补写归辅助运行（supportPurpose）
+hook    internal/api/api.go  5ac6a7fab79b  ProductState；网关故障先交给账号链（route_failure.go）；项目面挂上产品路由；冻结路由键；supportPurpose 把复测算作辅助运行；RestorePauseKind 认得运行窗口的暂停；派发处按账本推导本轮的 WAF 出站减速（wafwatch.go）；按证据补写归辅助运行（supportPurpose，判定唯一出处 internal/model/run_purpose.go）；运行列表带读时推出的结束类别（internal/kalman）；意图读取接口带运行完成的读时溯源，执行者的读取不带（kalman_provenance.go，internal/kalman）
+hook    internal/api/evalstop.go  c77aa0e593fd  运行事实到证据集的构造提到一处（internal/kalman.RunEvidence），评估停手线与结算记录共用，这里只留一行调用
 hook    internal/api/goal_continue.go  3f97454a10d6  项目状态带运行窗口的暂停种类与下次启动时刻（run_window.go）
 hook    internal/api/handoff.go  febdfce9de00  交接摘要的尝试列表不含复核/报告/复测运行（support_runs_test.go）
 hook    internal/api/journal.go  407bd3acc053  保全 HTTP 观察后交给 WAF 判定（wafwatch.go）
 hook    internal/api/node_join.go  2a68eeb0023e  4zrouter 中继发布 Hub 接入端口：接入命令的主机改写与说明（router_join.go）
 hook    internal/api/probes.go  0dc61c814cdb  探针表不含辅助运行（support_runs_test.go）
 hook    internal/api/project_actions.go  a31acd8c2d63  运行窗口暂停的「继续」动作走自己的理由码（run_window.go）
-hook    internal/api/prompt.go  fa1cf7d6cf9f  执行者提示词的本意图历史不含辅助运行（support_runs_test.go）
+hook    internal/api/prompt.go  9cecb5cb48aa  执行者提示词的本意图历史不含辅助运行（support_runs_test.go）；历史上限取 model.HistoryRunMax 一处定义；历史行带结束类别与产出、派生事实行带前提可靠性标注（kalman_prompt.go，工单 04 的读面）
+hook    internal/api/prompt_golden_test.go  dd1c533e59d7  金样夹具带两次已结束的尝试与一条可归属前提，历史行与前提行的新措辞随 v18 入档（工单 04）；历史行的结束类别随 v19 渲染成中文短语（唯一映射 kalman.CategoryLabel）
+hook    internal/api/testdata/prompt-golden/dispatch-and-commander.json  65294c8a7c5c  提示词只差身份改名；哈希按改名后的文本重算（历史行的结束类别随 v19 为中文短语）
 hook    internal/api/commander.go  022943ff9ee2  指挥官轮次的网关故障先交给账号链；指挥官轮次请求模型文本流（会话页对话实时滚动，aopexec/streamtext.go）
-hook    internal/api/testdata/prompt-golden/dispatch-and-commander.json  d180f408e96b  提示词只差身份改名；哈希按改名后的文本重算
 hook    internal/api/usage.go  44b69a95758b  意图用量不含辅助运行（support_runs_test.go）
-hook    internal/board/board.go  bb45e884c7d9  热度在读取时算（heat.go）：board 带热事实供料清单，待领活方向带 heat/woken_by/shared_premise，排好序再截断；执行者会话不带清单，指挥官轮次拿回
+hook    internal/board/board.go  cb52fdbc284e  热度在读取时算（heat.go）：board 带热事实供料清单，待领活方向带 heat/woken_by/shared_premise，排好序再截断；执行者会话不带清单，指挥官轮次拿回。前提可靠性在读取时算（kalman/premise.go）：待领活行带 premise_reliability，board 带有界的 premise_flips，会话剥除在自有文件 premise.go，同样只给指挥官与操作员；覆盖一次算好，前提索引与覆盖小节共用（PremiseIndexFor）。待领活行另带历史尝试 attempts（结束类别与产出，kalman/output.go），按意图建一次运行索引再取（AttemptsForDB），会话剥除同在 premise.go；带运行完成方向的读时溯源与无产出标注（internal/kalman），溯源复用热度的两张索引，执行者会话同样不带、指挥官轮次拿回、不进决策摘要。决策轮序列（store/rounds.go）：board 带 progress_series（最近 8 个计入轮，取值收在自有文件 rounds.go 一行调用），会话剥除，不进决策摘要。续轮只给变化（工单 11）：View 末尾加提示词副本专用的 Unchanged 字段，折叠行载体 PromptUnchanged、折叠机制与基线类型 Shown 都在自有文件 fold.go，GET /api/board 与执行者投影不经过它
+hook    internal/decider/commander_test.go  41ff6d0456a9  TestRunnerUsesHarnessReportedWindow 的夹具用量改到 token 预算线以下，比值与文案随夹具更新（工单 10）
+hook    internal/decider/decider.go  94d91eeb7a05  交接线按 token 预算：Decision 加 context_line 字段，Handoff 与上下文小节、交接句各留一行调用，交接线与告警线的换算及三分支文案在自有文件 context_budget.go（工单 10）。续轮只给变化（工单 11）：RoundContext 加 Shown 基线字段，CommanderRoundPrompt 在 board.ForPrompt 之后一行 board.Fold，ordinary 与丢弃 PromptDigest 是同一个条件、算一次两处共用
+hook    internal/decider/runner.go  12df734e6cce  attention() 一行接缝：注意力原因进入轮次输入前并入失败运行的产出概况（attention_output.go）——账本包不能引用产品包 kalman，接线放在决策轮这一侧（工单 04）。交接线按 token 预算（工单 10）：Status 加 context_line 字段并在字面量里取 BudgetLine 一行，决策行记 d.ContextLine 一行，周期重置改按 ContextStatus.WarnLine 比较，交接轮备注改走 ContextStatus.HandoffNote。续轮只给变化（工单 11）：Runner 加 shown 基线字段，组装 RoundContext 挂基线一行、计划内换会话与 res.Compacted 各一行 Reset、轮次结束按 roundFinishedInput 一行提交或丢弃，生命周期在自有文件 fold_baseline.go
 hook    internal/buildinfo/aopproto.go  570f1e0b1604  vendored 的生成代码多六个包（scan job、Hub 状态、裁决事件库及其依赖）
 hook    internal/buildinfo/git.go  d6b0897a0d7c  harness clone 指引指向本项目的分叉
 hook    internal/buildinfo/tree_test.go  1cf81e657360  同上
@@ -92,15 +97,18 @@ hook    internal/ioa/protocol/README.md  a991f0ab12ed  升级流程里的 harnes
 hook    internal/ioa/protocol/message.go  d57d7583a838  来源头（由 -sync-vendored-sources 生成）
 hook    internal/ioa/v1_conformance_test.go  cc85a13d61df  注解里的 harness 分支名（机械改名改坏了外部专名）
 hook    internal/kb/kb.go  787df7beddc1  远端同步层
-hook    internal/model/model.go  a204b7954f6b  Review.QuoteCheck；人工等待的控制面标记 Kind/Reason（WAF 停驻）；运行记录是否带 WAF 出站减速；事实带定级依据与漏洞剖面
+hook    internal/lifecycle/lifecycle.go  d8c5e9c8b3b6  结算记录在运行终态的同一笔结算里生成并写入运行行（一行调用，internal/kalman）
+hook    internal/lifecycle/lifecycle_test.go  45f698dcccbd  夹具能在计划上冻结前提断言版本，供结算记录的前提漂移用例（kalman_settle_test.go）
+hook    internal/model/model.go  443a9bcfc2e7  Review.QuoteCheck；人工等待的控制面标记 Kind/Reason（WAF 停驻）；运行记录是否带 WAF 出站减速；事实带定级依据与漏洞剖面；运行行带结算记录（settle，internal/kalman）
 hook    internal/project/project.go  a927c064532c  清单里的 auto_report 开关、运行窗口（run_window）与 WAF 识别策略（waf_policy）
 hook    internal/report/report.go  c18a0e039286  自动报告钩子：TrackAuto、OnAutoReady、单条结论的范围、全账本的来源摘要（auto.go）；评测模式报告的「不发布」标记（StartEvalReport）
 hook    internal/settings/guardrail_edit.go  682e3c68c458  守门策略的 on_error
 hook    internal/settings/runtime.go  77b49e91442f  账号链的 Key 也进脱敏清单
 hook    internal/settings/settings.go  60cb96bb8e76  设置里的产品段
 hook    internal/store/collab.go  5a88d2fa3bbf  waf 取消原因加入让出一家：WAF 停驻保留等待、意图落 waiting（wafwatch.go）
-hook    internal/store/memory.go  5416dc5b2258  变更审计覆盖产品行
+hook    internal/store/memory.go  76cc1e1ae5e1  变更审计覆盖产品行；决策轮序列随 Memory 持久（round_series，rounds.go）
 hook    internal/store/operator.go  66d01ec78911  人工等待的 kind 写入门：空或 waf，reason 不脱离 kind（wafwatch.go）
+hook    internal/store/progress.go  8b5a38ac643c  决策轮序列追加一格（一行调用，store/rounds.go）：计入轮在覆写本轮 LastRoundAt 之前取上一轮的观察时间做窗口
 hook    internal/store/rows.go  5aad7319a571  产品行类型（含复测台账）
 hook    internal/store/store.go  5d374bb946ad  产品行类型与 schema 20（含复测台账）
 hook    internal/verifier/verifier.go  de0aee7503cf  复核时检查引文（quotes.go）；复测运行登记接缝 TrackRetest（retest.go）

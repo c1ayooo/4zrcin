@@ -427,6 +427,8 @@
 - **Dialog/Sheet 成对漂移**（§6）：候选 ① Sheet 遮罩向 Dialog 对齐（`/60+blur-[2px]`）；② 保持现状并注释差异是侧滑轻量化的有意设计。影响小，优先级低。
 - **阴影 6 档**（§5.4）：token 三档之外仍有 `shadow-lg/md/sm` 散落，候选收敛到 token 三档，优先级待定。
 - **语义色变体集合不齐**（Badge/Callout/StatusIndicator/StatTile 各缺不同成员，§6）：推荐按"Badge 补 `ai`、Callout 补 `caution`、StatusIndicator 补 `caution/ai`"补齐，先补有真实需求的。
+- **过程视图底部事件流条对已结束且成功的运行仍显示「N 次失败」**（`web/src/console/ProcessView.tsx` 的 `EventStream`）：条上的汇总按 journal 里失败的工具结果计数，`done` 运行只要有过失败的工具调用就显示「N 次失败」（destructive），而同一页结论面板按结束类别给「已完成 · 有产出」——两套口径并列。master 既有（2026-12-14 按代码核对），非本支线引入。候选：`done` 的条改用结束类别或只报事件计数，失败的工具调用留给「只看失败」与步骤行；待裁决。
+- **普通链接手写 focus-visible 环，不走全局 outline**（§3）：§3 定的是 `focus-visible` 走 `app.css` 的全局 outline，只有改用 Radix ring 写法的控件自管；`web/src` 下 34 个文件共 66 处 `focus-visible:ring`，其中 33 个文件先写 `focus-visible:outline-none` 压掉全局 outline，普通链接也手写环（如 `components/MiniMarkdown.tsx:309,325` 的站内与外部链接）。master 既有（同数 34/66），非本支线引入。候选：链接类交还全局 outline，kit 控件按已裁决的 focus 两分法保留；存量随触碰迁移或一次性收敛，待裁决。
 
 ### 待确认项
 

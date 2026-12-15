@@ -159,6 +159,9 @@ func (s *Store) ObserveDecisionRound(limit int) (RoundProgress, error) {
 		out.Escalate = true
 	}
 	now := time.Now().UTC()
+	// 4z: 决策轮序列追加一格（rounds.go）。必须在写入本轮 LastRoundAt 之前调用：
+	// 这一格的窗口起点是上一计入轮的观察时间，覆写之后窗口就空了。
+	appendRoundCell(&mem, out, s.db.Runs, now)
 	mem.LastRoundActivity, mem.LastRoundKnowledge, mem.LastRoundAcceptance = out.Activity, out.Knowledge, out.Acceptance
 	mem.LastRoundAt = &now
 	mem.StallThrough = mem.Seq

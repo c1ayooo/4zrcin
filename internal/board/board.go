@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/c1ayooo/4zrcin/internal/coverage"
+	"github.com/c1ayooo/4zrcin/internal/kalman" // 4z: 前提可靠性投影与运行完成方向的读时溯源
 	"github.com/c1ayooo/4zrcin/internal/model"
 	"github.com/c1ayooo/4zrcin/internal/store"
 )
@@ -80,6 +81,10 @@ type View struct {
 	// cells. It carries labels and the supporting fact id, never prose. The
 	// full list is read on demand through /api/coverage.
 	CoverageBlindSpots []CoverageBlindSpot `json:"coverage_blind_spots,omitempty"`
+	// PremiseFlips is the bounded glance at coverage cells whose attributable
+	// observations disagree, freshest first. It shows that the site changed;
+	// which side is right stays the reader's judgement. 4z: 翻转清单（kalman/premise.go），与盲区清单同级
+	PremiseFlips []kalman.Flip `json:"premise_flips,omitempty"` // 4z
 	// Coordination is the cross-direction occupancy view: which recorded entities
 	// several running directions are on, and which completed external actions
 	// changed an entity without a fact recording the new state. It is read-only:
@@ -90,6 +95,12 @@ type View struct {
 	// and never enters a report (D70). Candidates are shown because the
 	// commander is the only one who can dedupe or promote them.
 	Playbooks PlaybookStats `json:"playbooks"`
+	// DoneProvenance is the read-time provenance of directions a run closed:
+	// the frozen fact pointers from each run's settlement record and which of
+	// those rows have since been corrected or withdrawn, plus the "completed
+	// but silent" marking. Commander material; ForSession strips it and
+	// ForPrompt carries it into the round input (the hot-facts precedent).
+	DoneProvenance []kalman.DoneProvenance `json:"done_provenance,omitempty"` // 4z: 运行完成方向的读时溯源（internal/kalman）
 	// Redispatch counts starts beyond a direction's first attempt: retries,
 	// wake/steer resumes and post-handoff generations. It is "the taskbook was
 	// sent again" made observable, and unlike a bare run count it does not
@@ -102,6 +113,9 @@ type View struct {
 	// only Acceptance can end a dry episode. All three come from the ledger's
 	// write order (created_at), never from a backfillable observed_at.
 	Progress *ProgressStats `json:"progress,omitempty"`
+	// 4z: 决策轮序列（store/rounds.go）：最近 8 个计入轮的三计数加该轮窗口内结束
+	// 的意图运行的运行增益之和；只给指挥官与操作员，会话投影剥掉，不进决策摘要。
+	ProgressSeries []store.RoundCell `json:"progress_series,omitempty"`
 	// IngestPending lists recent intent runs whose handoff settlement did not
 	// commit. It is separate from the run's own outcome: a done run can still
 	// owe facts/evidence, and the operator needs the declaration IDs and byte
@@ -113,6 +127,8 @@ type View struct {
 	// the whole ledger. Build leaves it nil: the API/console board keeps its
 	// exact existing shape.
 	PromptDigest *PromptDigest `json:"prompt_digest,omitempty"`
+	// 4z: 普通续轮提示词副本上的折叠行（工单 11，fold.go）；只在 ForPrompt 之后的副本出现，接口投影不变。
+	Unchanged *PromptUnchanged `json:"unchanged,omitempty"`
 }
 
 // IngestPendingItem is one run with an incomplete handoff settlement.
@@ -204,6 +220,13 @@ type FrontierItem struct {
 	Heat          *Heat    `json:"heat,omitempty"`           // 4z: 方向热度
 	WokenBy       []string `json:"woken_by,omitempty"`       // 4z: 创建之后落在同一实体上的新事实
 	SharedPremise []string `json:"shared_premise,omitempty"` // 4z: 挂了同一条前提的其他开放方向
+	// Premise is the read-time reliability annotation of the direction's
+	// premises (observation count and consistency per cell, age, negative
+	// result, corrections, verifications, unreconciled action). 4z: 前提可靠性（kalman/premise.go），只给指挥官与操作员
+	Premise []kalman.PremiseNote `json:"premise_reliability,omitempty"` // 4z
+	// Attempts is the direction's settled attempt history (outcome category and
+	// output per run), oldest first, bounded. 4z: 历史尝试带结束类别与产出（kalman/output.go），按时间有界，只给指挥官与操作员
+	Attempts []kalman.Attempt `json:"attempts,omitempty"` // 4z
 }
 
 // PortGroup is one port and the hosts that have a service fact on it. The
@@ -582,6 +605,10 @@ func ForPrompt(v View) View {
 	}
 	out.CoverageBlindSpots = promptBlindSpots(v.CoverageBlindSpots)
 	out.HotFacts = promptHotFacts(v.HotFacts, HotFactsCap) // 4z: 供料清单回到指挥官轮次，标题按摘要层截断（heat.go）
+	out.PremiseFlips = v.PremiseFlips                      // 4z: 会话投影剥掉的翻转清单回到指挥官轮次（kalman/premise.go）
+	out.Frontier = promptFrontier(v.Frontier)              // 4z: 前提标注回到指挥官轮次，每行按提示词上限截断（premise.go）；ForSession 已拷贝，原视图未动
+	out.DoneProvenance = v.DoneProvenance                  // 4z: 运行完成的溯源与无产出标注随指挥官轮次带回（不进决策摘要）
+	out.ProgressSeries = v.ProgressSeries                  // 4z: 会话投影剥掉的决策轮序列回到指挥官轮次（store/rounds.go），不进决策摘要
 	out.PromptDigest = promptDigest(out)
 	return out
 }
@@ -611,7 +638,11 @@ func ForSession(v View) View {
 	v.Facts.WithRefsOnly = 0
 	v.RecentFacts = decisionFacts(v.RecentFacts)
 	v.Coverage, v.Ports = nil, nil
-	v.HotFacts = nil // 4z: 热事实是指挥官的供料；执行者自己读账本，排过序的清单会被读成任务队列
+	v.HotFacts = nil                         // 4z: 热事实是指挥官的供料；执行者自己读账本，排过序的清单会被读成任务队列
+	v.PremiseFlips = nil                     // 4z: 翻转清单同理只给指挥官与操作员（kalman/premise.go）
+	v.ProgressSeries = nil                   // 4z: 决策轮序列同理只给指挥官与操作员（store/rounds.go）
+	v.Frontier = sessionFrontier(v.Frontier) // 4z: 前提标注同理剥掉；先拷贝再剥，不动控制台的视图（premise.go）
+	v.DoneProvenance = nil                   // 4z: 运行完成的溯源与无产出标注是指挥官/操作员的核对材料；执行者的 board 不带（ForPrompt 拿回）
 	for i := range v.IngestPending {
 		pending := append([]model.PendingDeclaration(nil), v.IngestPending[i].Pending...)
 		for j := range pending {
@@ -737,6 +768,7 @@ func BuildFromDB(db store.DB, limit int) View {
 			At:         &at,
 		}
 	}
+	v.ProgressSeries = roundSeries(db.Memory) // 4z: 决策轮序列随 Memory 出（rounds.go，拷贝在自有文件）
 	// An incomplete settlement is a delivery state, not a run outcome: keep it
 	// separate from the intent lists and bounded like every other board digest.
 	settlementRuns := append([]model.Run(nil), db.Runs...)
@@ -852,6 +884,9 @@ func BuildFromDB(db store.DB, limit int) View {
 	// annotates the facts that are gone or no longer stand; it is judgement
 	// input for the decider, not a dispatch refusal.
 	heat := heatIndexForDB(db, factsByID, runsByID, now) // 4z: 热度在读取时算（heat.go）
+	cov := coverage.Build(db)                            // 4z: 覆盖一次算好，前提索引与文末覆盖小节共用（kalman/premise.go）
+	rel := kalman.PremiseIndexFor(db, now, cov)          // 4z: 前提可靠性在读取时算（kalman/premise.go）
+	attempts := kalman.AttemptsForDB(db)                 // 4z: 历史尝试按意图建一次运行索引再取（kalman/output.go）
 	frontier := make([]FrontierItem, 0, len(db.Intents))
 	for i := len(db.Intents) - 1; i >= 0; i-- { // 4z: 全部待派发方向先各算一次，排好再截断
 		in := db.Intents[i]
@@ -885,6 +920,8 @@ func BuildFromDB(db store.DB, limit int) View {
 			fi.Declared = r.DeclaredFacts
 		}
 		fi.Heat, fi.WokenBy, fi.SharedPremise = heat.direction(in, &fi) // 4z
+		fi.Premise = rel.ForIntent(in, target)                          // 4z
+		fi.Attempts = attempts.Attempts(in.ID)                          // 4z: 历史尝试（kalman/output.go），走一次建好的运行索引
 		frontier = append(frontier, fi)
 	}
 	// 4z: 边遍历边截会让顺序变成「最新在前」，被新事实唤醒的旧方向到不了列表里；
@@ -894,7 +931,9 @@ func BuildFromDB(db store.DB, limit int) View {
 		frontier = frontier[:limit]
 	}
 	v.Frontier = frontier
-	v.HotFacts = heat.hotFacts(HotFactsCap) // 4z
+	v.HotFacts = heat.hotFacts(HotFactsCap)                                          // 4z
+	v.PremiseFlips = rel.Flips(kalman.FlipLimit)                                     // 4z: 有界的翻转清单（kalman/premise.go）
+	v.DoneProvenance = kalman.DoneProvenanceRows(db, limitDone, factsByID, runsByID) // 4z: 运行完成方向的溯源，复用热度的两张索引（internal/kalman）
 
 	// Declared facts lead regardless of age: a heuristic row is a trace, a
 	// declared row is evidence of work (docs/06, D18).
@@ -1178,7 +1217,7 @@ func BuildFromDB(db store.DB, limit int) View {
 	// Scope-cell coverage: same snapshot, same "what was actually observed"
 	// rule as the host map above. An empty ledger leaves both fields nil so the
 	// existing board JSON keeps its shape; the API still reports zero cells.
-	if cov := coverage.Build(db); len(cov.Cells) > 0 {
+	if len(cov.Cells) > 0 { // 4z: coverage.Build 已提到前提索引处，同一遍结果在这里复用（kalman/premise.go）
 		v.CoverageSummary = &CoverageSummary{
 			Tested:   cov.Tested,
 			Untested: cov.Untested,

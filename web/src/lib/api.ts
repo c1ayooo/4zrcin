@@ -21,6 +21,7 @@ import type {
   ContinueIntentResult,
   Decision,
   DeciderStatus,
+  DoneProvenance,
   DocumentHistoryResponse,
   DocumentKind,
   DocumentSaveResponse,
@@ -704,7 +705,7 @@ export const api = {
 
   intents: async () => {
     const out: Intent[] = []; let cursor = ''; const seen = new Set<string>()
-    do { const page = await get<ReadPage & {intents: Intent[]}>(`${pbase()}/api/intents${queryString({ limit: 500, cursor })}`)
+    do { const page = await get<ReadPage & {intents: Intent[]; done_provenance?: Record<string, DoneProvenance>}>(`${pbase()}/api/intents${queryString({ limit: 500, cursor })}`)
       out.push(...(page.intents ?? [])); if (!page.has_more) break
       if (!page.next_cursor || seen.has(page.next_cursor)) throw new Error('意图分页没有推进')
       cursor = page.next_cursor; seen.add(cursor)
@@ -715,7 +716,7 @@ export const api = {
   // `facts_total` is the full count; the array is one page of at most 200 rows,
   // so the detail must say "共 N 条，这里列出 M 条" instead of hiding the cap.
   intent: (id: string) =>
-    get<{ intent: Intent; facts: Fact[]; facts_total?: number; facts_has_more?: boolean }>(
+    get<{ intent: Intent; facts: Fact[]; facts_total?: number; facts_has_more?: boolean; done_provenance?: DoneProvenance }>(
       `${pbase()}/api/intents/${encodeURIComponent(id)}`,
     ),
   // Continue a finished direction on the harness session its last run left

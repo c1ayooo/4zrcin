@@ -243,6 +243,7 @@ func detachRun(r model.Run) model.Run {
 	r.Infos = append([]string(nil), r.Infos...)
 	r.Ingest = detachIngestOutcome(r.Ingest)
 	r.WaitDelivery = detachWaitDelivery(r.WaitDelivery)
+	r.Settle = detachSettle(r.Settle) // 4z: 结算记录带前提漂移切片，快照不与账本共享底层数组（kalman_settle.go）
 	if r.BriefArchive != nil {
 		archive := *r.BriefArchive
 		r.BriefArchive = &archive

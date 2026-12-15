@@ -9,6 +9,7 @@ import (
 
 	"github.com/c1ayooo/4zrcin/internal/evalstop"
 	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/kalman" // 4z
 	"github.com/c1ayooo/4zrcin/internal/model"
 	"github.com/c1ayooo/4zrcin/internal/store"
 )
@@ -163,29 +164,13 @@ func (l *evalStopLine) record() *model.EvalStop {
 	return l.recorded
 }
 
-// evidence reads this run's acceptance evidence from the ledger: the facts it
-// declared, not notes and not other runs' rows. The second return says the
-// boundary's evidence is incomplete because the legacy file channel has
-// declarations the ledger has not registered yet.
+// evidence reads this run's acceptance evidence from the ledger. The second
+// return says the boundary's evidence is incomplete because the legacy file
+// channel has declarations the ledger has not registered yet.
 func (l *evalStopLine) evidence() (evalstop.Evidence, bool) {
-	out := evalstop.NewEvidence()
-	if l.store != nil {
-		for _, f := range l.store.RunFacts(l.runID) {
-			// Conditions are recorded on the evidence rows; a declaration that
-			// is still pending settlement has none yet, and its coverage key
-			// then carries the scope and result without a condition. The key is
-			// still a key: the same pending declaration re-read adds nothing.
-			var conditions []string
-			for _, id := range f.EvidenceIDs {
-				if ev, ok := l.store.EvidenceByID(id); ok {
-					if label := ev.Conditions.Label(); label != "" {
-						conditions = append(conditions, label)
-					}
-				}
-			}
-			out.AddFact(f, conditions...)
-		}
-	}
+	// 4z: 事实到证据集的构造提到一处（internal/kalman.RunEvidence），评估停手线
+	// 4z: 与运行结算共用同一个口径；这里只留停手线自己的未测边界判断。
+	out := kalman.RunEvidence(l.store, l.runID) // 4z
 	return out, l.pendingFileDeclarations()
 }
 

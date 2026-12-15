@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/c1ayooo/4zrcin/internal/executor"
+	"github.com/c1ayooo/4zrcin/internal/kalman"
 	"github.com/c1ayooo/4zrcin/internal/model"
 	"github.com/c1ayooo/4zrcin/internal/store"
 )
@@ -641,6 +642,9 @@ func (s *Service) Finish(runID, intentID, status, reason string, res executor.Re
 	// that used both) report what it actually declared. Counted before the run
 	// write: the count reads the same lock the update holds.
 	committedFacts := s.o.Store.RunFactCount(runID)
+	// 4z: 结算记录（internal/kalman）：入账已先于这笔结算，两路通道的事实都已带来源
+	// 4z: 运行入库；在写终态的同一笔结算里一次成文，之后不改。
+	settleRec := kalman.Record(s.o.Store, runID) // 4z
 	_, runErr := s.o.Store.UpdateRun(runID, func(r *model.Run) {
 		r.Status = status
 		r.EndedAt = &now
@@ -648,6 +652,7 @@ func (s *Service) Finish(runID, intentID, status, reason string, res executor.Re
 		r.CancelCause = cause
 		r.Events = res.Events
 		r.DeclaredFacts = max(declared, committedFacts)
+		r.Settle = settleRec // 4z: 结算记录随终态写入；nil 只在运行行不存在时出现
 		r.StopReason = res.StopReason
 		r.FailureClass = res.FailureClass
 		if s.o.Redact != nil {

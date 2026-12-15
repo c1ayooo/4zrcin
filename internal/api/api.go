@@ -34,6 +34,7 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/evidence"
 	"github.com/c1ayooo/4zrcin/internal/executor"
 	"github.com/c1ayooo/4zrcin/internal/host"
+	"github.com/c1ayooo/4zrcin/internal/kalman"
 	"github.com/c1ayooo/4zrcin/internal/kb"
 	"github.com/c1ayooo/4zrcin/internal/ledger"
 	"github.com/c1ayooo/4zrcin/internal/lifecycle"
@@ -1110,7 +1111,7 @@ func (s *Server) listIntents(w http.ResponseWriter, r *http.Request) {
 		retrievalError(w, err)
 		return
 	}
-	writeJSON(w, 200, out)
+	writeJSON(w, 200, withDoneProvenance(s, r, out)) // 4z: 运行完成意图的读时溯源按意图 id 随页带出（kalman_provenance.go）
 }
 
 func (s *Server) getIntent(w http.ResponseWriter, r *http.Request) {
@@ -1125,7 +1126,13 @@ func (s *Server) getIntent(w http.ResponseWriter, r *http.Request) {
 		retrievalError(w, err)
 		return
 	}
-	writeJSON(w, 200, map[string]any{"intent": in, "facts": factJSONList(page.Facts), "facts_total": page.Total, "facts_has_more": page.HasMore, "facts_next_cursor": page.NextCursor, "facts_query": "/api/facts?intent=" + in.ID})
+	body := map[string]any{"intent": in, "facts": factJSONList(page.Facts), "facts_total": page.Total, "facts_has_more": page.HasMore, "facts_next_cursor": page.NextCursor, "facts_query": "/api/facts?intent=" + in.ID} // 4z: 原响应形状不变，溯源见下行
+	// 4z: 运行完成落 done 的意图读时溯源（internal/kalman）：只给指挥官与操作员，
+	// 4z: 执行者的读取不带；nil 时不出现，缺席不是「无产出」。
+	if p := kalman.DoneProvenanceFor(s.Store, in); p != nil && !s.caller(r).agent { // 4z
+		body["done_provenance"] = p
+	}
+	writeJSON(w, 200, body)
 }
 
 func (s *Server) runIntent(w http.ResponseWriter, r *http.Request) {
@@ -4250,7 +4257,7 @@ func (s *Server) putState(w http.ResponseWriter, r *http.Request) {
 // itself, so these runs (and the report/review workflow behind them) are
 // invisible on their API surface.
 func supportPurpose(purpose string) bool {
-	return purpose == "report" || purpose == "verifier" || purpose == "retest" || purpose == "backfill" // 4z: retest is support work too; backfill（按证据补写）is support work too
+	return model.IsSupportPurpose(purpose) // 4z: 唯一定义在运行模型（internal/model/run_purpose.go）；retest 与 backfill 也算支持运行
 }
 
 // dismissRunWarnings is the operator's "ignore" for a finished direction's
@@ -4303,7 +4310,7 @@ func (s *Server) listRuns(w http.ResponseWriter, r *http.Request) {
 		}
 		runs = visible
 	}
-	writeJSON(w, 200, map[string]any{"runs": runs})
+	writeJSON(w, 200, map[string]any{"runs": kalman.Rows(runs)}) // 4z: 运行行带读时推出的结束类别（internal/kalman），不改写已有字段
 }
 
 // boardRunWarnings is one run's handoff problems as the board shows them. The

@@ -1844,6 +1844,9 @@ type Run struct {
 	// a run from before this field existed (or a purpose run with no handoff),
 	// not a claim that nothing was declared.
 	Ingest *IngestOutcome `json:"ingest,omitempty"`
+	// 4z: 结算记录（卡尔曼支线）：与终态同一笔结算写入、写一次不再动；nil 是没有走过
+	// 4z: 这笔结算的行（旧运行行），不是全零。生成与结束类别都在 internal/kalman。
+	Settle *SettleRecord `json:"settle,omitempty"` // 4z
 	// WaitDelivery is the satisfied wait this run was started to carry. It is
 	// written in the same claim transaction as the run row and advances through
 	// ready -> archived -> received, so a crash before the executor saw the

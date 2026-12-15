@@ -185,6 +185,8 @@ type Runner struct {
 	// row every five minutes. It resets as soon as work appears or the goal
 	// closes.
 	idleRequested bool
+	// 4z: 续轮折叠的比较基线（工单 11）；生命周期在 fold_baseline.go，只在 Run 的 goroutine 上访问。
+	shown *board.Shown
 }
 
 // ErrRoundTimeout is the cancellation cause of a commander round cut by
@@ -273,6 +275,7 @@ type Status struct {
 	ContextTokens      int                     `json:"context_tokens,omitempty"`
 	ContextWindow      int                     `json:"context_window,omitempty"`
 	ContextPercent     *int                    `json:"context_percent,omitempty"`
+	ContextLine        int                     `json:"context_line,omitempty"` // 4z: 预算交接线（token），预算不起作用时缺席（工单 10）
 	Compacted          bool                    `json:"compacted,omitempty"`
 	HandoffMissing     int                     `json:"handoff_missing,omitempty"`
 	HandoffReleased    bool                    `json:"handoff_released,omitempty"`
@@ -375,6 +378,7 @@ func (r *Runner) Status() Status {
 		ContextTokens:   r.lastContext,
 		ContextWindow:   r.windowLocked(),
 		ContextPercent:  (ContextStatus{Used: r.lastContext, Window: r.windowLocked()}).PercentPtr(),
+		ContextLine:     (ContextStatus{Window: r.windowLocked()}).BudgetLine(), // 4z: 控制台读预算交接线（工单 10），换算在 ContextStatus.BudgetLine
 		Compacted:       r.lastCompacted,
 		HandoffMissing:  r.handoffMissing,
 		HandoffReleased: r.handoffBypassed,
@@ -604,7 +608,7 @@ func (r *Runner) attention() store.AttentionBatch {
 	if r.Store == nil {
 		return store.AttentionBatch{Reasons: []store.AttentionReason{}}
 	}
-	return r.Store.CommanderAttentionAt(r.clock())
+	return withFailedRunOutput(r.Store.Snapshot(), r.Store.CommanderAttentionAt(r.clock())) // 4z: 失败运行的产出概况（attention_output.go），账本包不能引用产品包，接线在决策轮这一侧
 }
 
 // seedContext recovers the session's pressure across a process restart: the AOP
@@ -1567,6 +1571,7 @@ func (r *Runner) Run(ctx context.Context, wake string, force bool) *Decision {
 	}
 	rc.NoteRead = d.NoteRead
 	rc.StaleNoteFacts = staleNoteFacts
+	rc.Shown = r.foldBaseline() // 4z: 续轮折叠的比较基线挂上轮次上下文（工单 11，fold_baseline.go）
 	r.mu.Lock()
 	if d.NoteRead != nil {
 		if r.last == nil {
@@ -1588,6 +1593,7 @@ func (r *Runner) Run(ctx context.Context, wake string, force bool) *Decision {
 			rc.Resume = false
 			rc.Rotated = true
 			rotated = true
+			r.foldBaseline().Reset() // 4z: 计划内换会话清空折叠基线，新会话没见过旧基线的行（工单 11）
 			// A new session is a new pressure cycle. If these flags survived the
 			// rotation, the next climb above 85% would never schedule another
 			// handoff and the note would never be rewritten again.
@@ -1692,6 +1698,7 @@ func (r *Runner) Run(ctx context.Context, wake string, force bool) *Decision {
 		d.ContextWindow = ctxStatus.Window
 	}
 	d.ContextPercent = (ContextStatus{Used: d.ContextTokens, Window: d.ContextWindow}).PercentPtr()
+	d.ContextLine = (ContextStatus{Window: d.ContextWindow}).BudgetLine() // 4z: 决策行记预算交接线（工单 10），预算不起作用时缺席
 	d.NewFacts = len(r.Store.ListFacts("", 0)) - b.Facts.Total
 	timedOut := errors.Is(context.Cause(roundCtx), ErrRoundTimeout)
 	d.MS = time.Since(start).Milliseconds()
@@ -1738,6 +1745,7 @@ func (r *Runner) Run(ctx context.Context, wake string, force bool) *Decision {
 			d.AttentionDelivered = true
 		}
 	}
+	r.settleFoldBaseline(roundFinishedInput) // 4z: 折叠基线只在本轮正常结束时提交，否则丢弃（工单 11，fold_baseline.go）
 	if !d.AttentionDelivered {
 		r.retryFailures++
 		r.retryAfter = r.clock().Add(retryBackoff(r.retryFailures, r.RetryBase, r.heartbeatInterval()))
@@ -1797,6 +1805,7 @@ func (r *Runner) Run(ctx context.Context, wake string, force bool) *Decision {
 		// Compaction ends the pressure cycle. The note may have been written
 		// by the earlier 85% round, before this ordinary round reached the
 		// compaction threshold. Only an unhanded-off cycle needs repair.
+		r.foldBaseline().Reset() // 4z: harness 压缩有损，折叠基线整份清空（工单 11）
 		r.handoffDone = false
 		r.handoffForced = !ctxStatus.HandoffDone && !handoffWrote
 		r.handoffBypassed = false
@@ -1813,7 +1822,8 @@ func (r *Runner) Run(ctx context.Context, wake string, force bool) *Decision {
 		r.handoffDone = false
 	}
 	if window := r.windowLocked(); window > 0 {
-		if pct := (ContextStatus{Used: r.lastContext, Window: window}).Percent(); pct > 0 && pct < HandoffWarnPercent {
+		cs := ContextStatus{Used: r.lastContext, Window: window}
+		if cs.Used > 0 && cs.Used < cs.WarnLine() { // 4z: 周期重置改按预算告警线比较（工单 10），换算在 ContextStatus.WarnLine
 			// A larger window or a much smaller session can leave the warning
 			// band without a compaction event; the next climb is a new cycle.
 			r.handoffDone = false
@@ -1868,7 +1878,7 @@ func (r *Runner) Run(ctx context.Context, wake string, force bool) *Decision {
 	if ctxStatus.Handoff() {
 		// A handoff round deliberately dispatches nothing: counting it as "no
 		// progress" would pollute the no-new-facts observation.
-		note := fmt.Sprintf("上下文 %d%%：本轮是交接轮，重写 state.md 后收口（D80）", ctxStatus.Percent())
+		note := ctxStatus.HandoffNote() // 4z: 交接备注按预算线记 token（工单 10），文案在 ContextStatus.HandoffNote
 		if d.HandoffReleased {
 			note += "；没有写笔记的有效本轮版本回执，交接失败上限已触发，下一轮恢复处理工作"
 		} else if !handoffWrote {

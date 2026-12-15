@@ -184,6 +184,46 @@ func TestFailurePenaltyLowersDirectionAndFades(t *testing.T) {
 	}
 }
 
+// 热度的失败惩罚与结束类别共用「有没有产出」这一个判断，不各算一套：失败但账本里
+// 落了事实（哪怕只是一条 note）就不惩罚；只有结算记录记为零产出的失败才降。旧行
+// （没有结算记录）按声明数回退，行为不变——结算记录是后来才写上运行行的。
+func TestFailurePenaltyReadsSettlementOutput(t *testing.T) {
+	now := heatFixtureNow()
+	ended := now.Add(-time.Hour)
+	intent := model.Intent{
+		ID: "in_a", Status: model.StatusPending, Title: "retry me", RunID: "r1",
+		CreatedAt: now.Add(-2 * time.Hour),
+	}
+	penalty := func(r model.Run) float64 {
+		db := store.DB{Intents: []model.Intent{intent}, Runs: []model.Run{r}}
+		h := newHeatIndex(db, model.FactIndex(nil), map[string]model.Evidence{}, map[string]model.Run{"r1": r}, now)
+		return h.failurePenalty(intent)
+	}
+	failed := func(settle *model.SettleRecord, declared int) model.Run {
+		return model.Run{
+			ID: "r1", IntentID: "in_a", Status: model.RunFailed,
+			StartedAt: now.Add(-2 * time.Hour), EndedAt: &ended,
+			StopReason: "error", DeclaredFacts: declared, Settle: settle,
+		}
+	}
+	if got := penalty(failed(&model.SettleRecord{Facts: 1}, 0)); got != 0 {
+		t.Fatalf("失败但落了 1 条事实，惩罚 = %v，want 0", got)
+	}
+	if got := penalty(failed(&model.SettleRecord{Notes: 1}, 0)); got != 0 {
+		t.Fatalf("失败但只落了一条 note，惩罚 = %v，want 0", got)
+	}
+	if got := penalty(failed(&model.SettleRecord{}, 0)); got <= 0 {
+		t.Fatalf("零产出的失败没有惩罚：%v", got)
+	}
+	// 旧行没有结算记录：按声明数回退，改动前后的行为不变。
+	if got := penalty(failed(nil, 1)); got != 0 {
+		t.Fatalf("旧行声明了事实，惩罚 = %v，want 0", got)
+	}
+	if got := penalty(failed(nil, 0)); got <= 0 {
+		t.Fatalf("旧行零声明没有惩罚：%v", got)
+	}
+}
+
 // The frontier must be ordered before it is cut. Cutting while iterating made
 // the order "newest first", so an older direction that new facts woke never
 // reached the prompt once `limit` newer rows filled the list.

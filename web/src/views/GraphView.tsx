@@ -734,6 +734,7 @@ export function GraphView({ current, projects, board, boardState, onRefresh, loa
         participantID={route.params.get('participant') ?? undefined}
         board={board}
         onBoardReload={boardState.reload}
+        onOpenFact={openFact}
       />
     ) : view === 'docs' ? (
       <DocsHub tab={tab as DocsTab} onTab={selectTab} inbox={inbox} />

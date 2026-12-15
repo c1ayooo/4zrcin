@@ -89,6 +89,9 @@ type Memory struct {
 	LastRoundKnowledge  int        `json:"last_round_knowledge,omitempty"`
 	LastRoundAcceptance int        `json:"last_round_acceptance,omitempty"`
 	LastRoundAt         *time.Time `json:"last_round_at,omitempty"`
+	// 4z: 决策轮序列（rounds.go）：最近 8 个计入轮的三计数加运行增益之和；
+	// 随本轮写入持久，交接轮与超时轮不经过这里。类型与追加在自有文件 rounds.go。
+	RoundSeries []RoundCell `json:"round_series,omitempty"`
 	// CommanderDeadline is the time box the commander set for itself. It rides
 	// this row so it survives a restart with the rest of the commander's
 	// scheduling state; see commander_deadline.go.

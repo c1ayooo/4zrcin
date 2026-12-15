@@ -240,6 +240,7 @@ doc.Before(prompt.SectionTools, "role.tool_policy", func(_ context.Context, in p
 ### 5.2 4zrcin 侧（产品提示词）
 
 - 指挥官回合提示词：`internal/decider/decider.go` 的 `CommanderRoundPrompt(board, stateText, docs, ctxStatus, roundContext)`
+- 执行者任务书：`internal/api/prompt.go` 的 `BuildPrompt*`。「本意图历史」每行带该次尝试的结束类别与产出（事实数、线索数），没有结算记录的旧行不带类别；「派生自这些事实」每行带前提可靠性标注——观察次数与是否一致、是否否定结论、更正次数；没有可归属覆盖格的前提不写，单次观察不标已确认，不重复写年龄。措辞在 `internal/api/kalman_prompt.go`，提示词里只留一行调用。
 - 已存在的守卫测试（改提示词必须同时过，都在 `internal/decider/`）：
   - `prompt_budget_test.go` —— 长度预算
   - `prompt_authorization_count_test.go` —— 授权口径出现次数

@@ -1,19 +1,26 @@
 import { useMemo, useState } from 'react'
-import type { BoardResponse, FrontierItem, Run } from '@/lib/types'
-import { frontierMarkers, type FrontierMarker } from '@/lib/format'
+import { ArrowUpRight } from 'lucide-react'
+import type { BoardResponse, FrontierItem, RoundCell, Run } from '@/lib/types'
+import { fmtTime, frontierMarkers, type FrontierMarker } from '@/lib/format'
 import { fmtTokens } from '@/lib/overview-insights'
+import { factHref } from '@/lib/report-trace'
+import { flipHead, premiseMark, roundAt } from '@/lib/kalman'
 
 // ---------------------------------------------------------------------------
 // 共享现场 — 账本视角，默认打开的会话页视图（docs/04 §2）。
 //
 // 三块面板照静态打样（web/prototype/console-swarm.html）：
 //   ① 意图流 · 待领活：board.frontier 按热度排序（服务端已排，这里再显式排一次）；
-//      热度只解释与排序，不是派发准入，也不自动生成 run。
+//      热度只解释与排序，不是派发准入，也不自动生成 run。行下的前提可靠性标注
+//      是并排的新信息，不进热度、不改排序（卡尔曼支线，kalman/premise.go）。
 //   ② 活跃流 · 在跑：board.running_intents 一行一条 run，读 RunPulse 的最近动作、
 //      上下文占用与静默时长；派发来源取 Run.dispatched_by。
 //   ③ 热事实 · 供料：board.hot_facts 未消费优先；只是提示，不自动生成意图。
+//   ④ 翻转 · 覆盖格 与 ⑤ 决策轮序列：只读的抽看清单（指挥官/操作员材料），
+//      数据为空时整块不渲染（协调面板的在先做法）。
 //
 // 点击任一行下钻：意图→只读意图视图，run→执行会话过程视图（原有 ProcessView/SSE）。
+// 翻转清单里的事实走界面现成的打开方式（?view=graph&fact=，同报告页）。
 // 本组件不连任何事件流，也不写账本；派发是操作员的显式决定，走 api.runIntent。
 // ---------------------------------------------------------------------------
 
@@ -29,6 +36,8 @@ export interface SharedSceneProps {
   dispatchingID?: string
   /** 上一次派发的回执：已派发到哪个 run，或失败原因。 */
   dispatchNote?: string
+  /** 应用内打开一条事实（?view=graph&fact=）；不传时链接退回真实地址。 */
+  onOpenFact?: (factID: string) => void
 }
 
 const markerClass = (tone: FrontierMarker['tone']): string => {
@@ -52,6 +61,70 @@ function SectionHead({ title }: { title: string }) {
   )
 }
 
+/** One fact id, openable the way the interface already opens facts
+ *  (`?view=graph&fact=`, the report page's precedent). A middle click or a
+ *  copied URL still works when no handler is wired. */
+function FactLink({ id, onOpenFact }: { id: string; onOpenFact?: (id: string) => void }) {
+  return (
+    <a
+      href={factHref(id)}
+      onClick={(event) => {
+        if (!onOpenFact) return
+        event.preventDefault()
+        onOpenFact(id)
+      }}
+      title={`打开事实 ${id} 的断言版本、复核与原始证据`}
+      className="inline-flex min-w-0 items-center gap-0.5 rounded font-mono text-meta text-ink-3 underline-offset-2 transition-colors hover:text-primary hover:underline"
+    >
+      <span className="zrcin-break">{id}</span>
+      <ArrowUpRight className="h-3 w-3 flex-none" aria-hidden="true" />
+    </a>
+  )
+}
+
+/** One counter cell of the round series: zero dims to ink-3, a real count
+ *  stays ink-1. */
+const counted = (v: number): { text: string; cls: string } => ({
+  text: String(v),
+  cls: v === 0 ? 'text-ink-3' : 'text-ink-1',
+})
+
+/** One row of the decision-round series (三计数 / 新增 / 未测 三段共用同一形状):
+ *  the label cell plus one number cell per counted round. The td is written
+ *  once here; `cell` carries what differs — the value, its tint and the hover
+ *  text. */
+function SeriesRow({
+  label,
+  rounds,
+  cell,
+  border = false,
+  mutedLabel = false,
+}: {
+  label: string
+  rounds: RoundCell[]
+  cell: (c: RoundCell) => { text: string; cls: string; title?: string }
+  /** 三计数与未测行与上一段之间有分隔线；新增段的分量行没有。 */
+  border?: boolean
+  /** 未测行的标签用更弱的一级文字。 */
+  mutedLabel?: boolean
+}) {
+  return (
+    <tr className={border ? 'border-t border-hairline' : undefined}>
+      <th scope="row" className={`py-0.5 pr-2 text-meta font-normal ${mutedLabel ? 'text-ink-3' : 'text-ink-2'}`}>
+        {label}
+      </th>
+      {rounds.map((c) => {
+        const v = cell(c)
+        return (
+          <td key={c.at} title={v.title} className={`zrcin-nums px-1.5 py-0.5 text-right font-mono text-caption ${v.cls}`}>
+            {v.text}
+          </td>
+        )
+      })}
+    </tr>
+  )
+}
+
 export function SharedScene({
   board,
   runs,
@@ -61,6 +134,7 @@ export function SharedScene({
   onDispatch,
   dispatchingID,
   dispatchNote,
+  onOpenFact,
 }: SharedSceneProps) {
   // 服务端已按热度降序给出 frontier；这里的排序让「热度只排序」在前端也成立，
   // 缺热度的旧账本按 0 处理，保持服务端原有次序。
@@ -73,6 +147,8 @@ export function SharedScene({
   )
   const running = board?.running_intents ?? []
   const hotFacts = board?.hot_facts ?? []
+  const flips = board?.premise_flips ?? []
+  const series = board?.progress_series ?? []
   const runByID = useMemo(() => new Map(runs.map((r) => [r.id, r])), [runs])
 
   const [onlyIntent, setOnlyIntent] = useState('')
@@ -95,6 +171,9 @@ export function SharedScene({
             {frontier.map((item: FrontierItem) => {
               const markers = frontierMarkers(item)
               const heat = item.heat?.score ?? 0
+              // 前提可靠性标注（读时投影，键缺席就不渲染）：与热度标记并排的
+              // 新信息，不并进热度、不改排序。
+              const premise = (item.premise_reliability ?? []).map(premiseMark)
               return (
                 <div key={item.id} className="rounded-lg border border-hairline bg-surface-1 px-3 py-2">
                   <div className="flex items-center gap-2">
@@ -129,6 +208,22 @@ export function SharedScene({
                           className={`rounded border px-1.5 py-px text-meta ${markerClass(m.tone)}`}
                         >
                           {m.label}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {premise.length > 0 && (
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1">
+                      <span className="flex-none text-meta text-ink-3">前提</span>
+                      {premise.map((m) => (
+                        <span
+                          key={m.fact}
+                          title={m.detail}
+                          className={`rounded border px-1.5 py-px text-meta ${
+                            m.warning ? 'border-warning/30 bg-warning/10 text-warning' : 'border-hairline bg-surface-2 text-ink-3'
+                          }`}
+                        >
+                          <span className="font-mono">{m.fact}</span> {m.text}
                         </span>
                       ))}
                     </div>
@@ -235,6 +330,89 @@ export function SharedScene({
           </div>
         )}
       </section>
+
+      {/* 翻转清单：同一条覆盖格上的观察前后结果不同——「现场变了」的可见残留。
+          哪一侧为准归读者判断；事实走界面现成的打开方式。空清单整块不渲染。 */}
+      {flips.length > 0 && (
+        <section aria-label="翻转 · 覆盖格" className="border-t border-hairline">
+          <SectionHead title="④ 翻转 · 覆盖格" />
+          <div className="flex flex-col gap-1 px-2 pb-2">
+            {flips.map((f) => (
+              <div key={f.key} className="rounded-lg border border-hairline bg-surface-1 px-3 py-2">
+                <div className="truncate text-caption font-semibold text-ink-1">{flipHead(f)}</div>
+                <div className="mt-1 flex flex-col gap-0.5">
+                  {f.results.map((r) => (
+                    <div key={`${r.fact}:v${r.claim_version}`} className="flex min-w-0 items-baseline gap-2 text-caption">
+                      <span className="zrcin-mono flex-none rounded border border-border bg-surface-2 px-1 text-meta text-ink-2">
+                        {r.result}
+                      </span>
+                      <FactLink id={r.fact} onOpenFact={onOpenFact} />
+                      <span className="zrcin-mono flex-none text-meta text-ink-3">v{r.claim_version}</span>
+                      <span className="zrcin-mono ml-auto flex-none text-meta text-ink-3">{fmtTime(r.at)}</span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* 决策轮序列：最近几个计入轮的三计数与窗口内运行增益，旧到新。未测量
+          行是「没有结算记录」的运行数——产出未知，不与零产出混写。空序列整块
+          不渲染；序列只进界面，不进决策摘要。 */}
+      {series.length > 0 && (
+        <section aria-label="决策轮序列" className="border-t border-hairline">
+          <SectionHead title="⑤ 决策轮序列" />
+          <div className="overflow-x-auto px-2 pb-3">
+            <table className="min-w-max text-left">
+              <thead>
+                <tr>
+                  <th scope="col" aria-label="计数" />
+                  {series.map((c) => (
+                    <th
+                      key={c.at}
+                      scope="col"
+                      title={fmtTime(c.at)}
+                      className="zrcin-nums px-1.5 pb-1 font-mono text-meta font-normal text-ink-3"
+                    >
+                      {roundAt(c.at)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                <SeriesRow label="动作" border rounds={series} cell={(c) => counted(c.activity)} />
+                <SeriesRow label="知识" border rounds={series} cell={(c) => counted(c.knowledge)} />
+                <SeriesRow label="验收" border rounds={series} cell={(c) => counted(c.acceptance)} />
+                <tr className="border-t border-hairline">
+                  <th scope="row" colSpan={series.length + 1} className="pb-0.5 pt-2 pr-2 text-meta font-normal text-ink-3">新增</th>
+                </tr>
+                <SeriesRow label="事实" rounds={series} cell={(c) => counted(c.gain.facts)} />
+                <SeriesRow label="能力" rounds={series} cell={(c) => counted(c.gain.capabilities)} />
+                <SeriesRow label="访问" rounds={series} cell={(c) => counted(c.gain.access)} />
+                <SeriesRow label="覆盖" rounds={series} cell={(c) => counted(c.gain.coverage)} />
+                <SeriesRow
+                  label="未测"
+                  border
+                  mutedLabel
+                  rounds={series}
+                  cell={(c) => {
+                    const unmeasured = c.unmeasured ?? 0
+                    return unmeasured > 0
+                      ? {
+                          text: String(unmeasured),
+                          cls: 'font-semibold text-warning',
+                          title: `窗口内 ${unmeasured} 个运行没有结算记录，它们的产出未知，不计入上面的新增`,
+                        }
+                      : { text: '—', cls: 'text-ink-3' }
+                  }}
+                />
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
     </div>
   )
 }

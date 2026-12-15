@@ -5,9 +5,11 @@ import { useConsoleLocation, usePoll } from '@/lib/hooks'
 import { navigate } from '@/lib/navigation'
 import { useSessionState } from '@/lib/session-state'
 import { MiniMarkdown } from '@/components/MiniMarkdown'
+import { DoneProvenanceCard } from '@/components/DoneProvenanceCard'
 import { Page } from '@/components/Page'
 import { WorkspaceSidebar } from '@/components/WorkspaceSidebar'
 import { OperatorWaitCard } from '@/components/OperatorWaitCard'
+import { runOutcomeMark } from '@/lib/kalman'
 import { PHASE_LABEL, phaseOf } from '@/lib/decider'
 import { summarizeIntentFacts, type IntentFactsSummary } from '@/lib/intent-detail'
 import type { BoardResponse, Event, Run } from '@/lib/types'
@@ -64,6 +66,7 @@ export function ConsoleView({
   participantID,
   board,
   onBoardReload,
+  onOpenFact,
 }: {
   /** The project whose messages the commander conversation marks as shown. */
   projectID?: string
@@ -71,6 +74,8 @@ export function ConsoleView({
   /** 外壳统一轮询的 board；本页不再自拉 /api/board（一次轮询一个拥有者）。 */
   board?: BoardResponse
   onBoardReload?: () => void
+  /** 应用内打开一条事实（图谱面的 ?fact=）；翻转清单等读面用。 */
+  onOpenFact?: (factID: string) => void
 }) {
   const runs = usePoll(api.runs, 5000)
   const intents = usePoll(api.intents, 5000)
@@ -88,6 +93,13 @@ export function ConsoleView({
   const allIntents = intents.data ?? []
   const groups = useMemo(() => buildIntentGroups(allIntents, allRuns), [allIntents, allRuns])
   const grouped = useMemo(() => groupGroups(groups), [groups])
+  // 完成溯源（board 的有界数组）：done 卡片上补「完成时落账的事实之后被更正
+  // 或撤回」的计数——每次尝试怎么结束的在运行行上已有标记，那半个信号只有
+  // 溯源能给；键缺席的意图不渲染。
+  const provByID = useMemo(
+    () => new Map((board?.done_provenance ?? []).map((p) => [p.intent_id, p])),
+    [board],
+  )
 
   // ---- deep links: run / session / intent / participant → selection ----
   // 深链是进入页面时的定位，不是持续规则：runs 与 intents 每 5 秒换一次快照，
@@ -187,6 +199,13 @@ export function ConsoleView({
     const d = detail.data
     if (!d || d.intentID !== selectedIntentID || !d.detail) return null
     return summarizeIntentFacts(d.detail.facts ?? [], { total: d.detail.facts_total })
+  }, [detail.data, selectedIntentID])
+  // 运行完成落 done 的意图：读时溯源随意图读取带出（指挥官与操作员可见），
+  // 同样只采用键与当前选中意图一致的那份。
+  const provenance = useMemo(() => {
+    const d = detail.data
+    if (!d || d.intentID !== selectedIntentID || !d.detail) return null
+    return d.detail.done_provenance ?? null
   }, [detail.data, selectedIntentID])
 
   // ---- 会话过滤与滚动跟随 ----
@@ -442,25 +461,45 @@ export function ConsoleView({
                       <div className="flex items-center gap-1.5 px-2.5 pb-0.5 pt-1.5">
                         <StatusDot group={key} />
                         <span className="truncate text-ui font-medium text-ink-1">{intent.title}</span>
+                        {(() => {
+                          const changed = provByID.get(intent.id)?.changed?.length ?? 0
+                          return changed > 0 ? (
+                            <span
+                              className="ml-auto flex-none text-meta font-semibold text-warning"
+                              title="完成时落账的事实，之后被更正或撤回的条数"
+                            >
+                              溯源已变 {changed}
+                            </span>
+                          ) : null
+                        })()}
                       </div>
-                      {intentRuns.map((r) => (
-                        <button
-                          key={r.id}
-                          onClick={() => selectSession({ kind: 'exec', runID: r.id })}
-                          className={`w-full rounded-md px-2.5 py-1.5 text-left transition-colors ${
-                            selected.kind === 'exec' && selected.runID === r.id
-                              ? 'bg-surface-3 zrcin-selected'
-                              : 'hover:bg-surface-2'
-                          }`}
-                        >
-                          <div className="truncate text-meta text-ink-2">
-                            {r.id} · {fmtTokens(r.tokens ?? 0)} tok · {r.declared_facts ?? 0} 事实
-                          </div>
-                          <div className="truncate text-meta text-ink-3">
-                            {r.model || r.provider || r.node} · {runDuration(r)} · 上下文 {runContextPct(r)}%
-                          </div>
-                        </button>
-                      ))}
+                      {intentRuns.map((r) => {
+                        // 每次尝试怎么结束的：列表行此前根本不显示运行状态，
+                        // 「失败但有产出」在列表里无从看见。没有结算记录的
+                        // 旧行退回状态词，不冒充产出判断。
+                        const mark = runOutcomeMark(r)
+                        return (
+                          <button
+                            key={r.id}
+                            onClick={() => selectSession({ kind: 'exec', runID: r.id })}
+                            className={`w-full rounded-md px-2.5 py-1.5 text-left transition-colors ${
+                              selected.kind === 'exec' && selected.runID === r.id
+                                ? 'bg-surface-3 zrcin-selected'
+                                : 'hover:bg-surface-2'
+                            }`}
+                          >
+                            <div className="flex min-w-0 items-baseline gap-1.5">
+                              <span className="min-w-0 flex-1 truncate text-meta text-ink-2">
+                                {r.id} · {fmtTokens(r.tokens ?? 0)} tok · {r.declared_facts ?? 0} 事实
+                              </span>
+                              {mark && <span className={`flex-none text-meta font-semibold ${mark.cls}`}>{mark.label}</span>}
+                            </div>
+                            <div className="truncate text-meta text-ink-3">
+                              {r.model || r.provider || r.node} · {runDuration(r)} · 上下文 {runContextPct(r)}%
+                            </div>
+                          </button>
+                        )
+                      })}
                     </div>
                   ),
                 )}
@@ -536,6 +575,9 @@ export function ConsoleView({
         {!operatorWait && answeredWait === selectedIntent.id && (
           <p className="px-1 text-caption text-success" role="status">人工回执已提交，等待原意图恢复</p>
         )}
+        {/* 完成溯源：意图因运行完成而落 done 时，完成时那次运行落账的事实与
+            版本，之后被更正或撤回的带标记；键缺席（旧运行、判定完成）不渲染。 */}
+        {provenance && <DoneProvenanceCard provenance={provenance} facts={detail.data?.detail?.facts} />}
       </section>
     ) : null
 
@@ -634,6 +676,7 @@ export function ConsoleView({
                 onDispatch={(id) => void dispatchFrontier(id)}
                 dispatchingID={dispatchingID}
                 dispatchNote={dispatchNote}
+                onOpenFact={onOpenFact}
               />
             )}
             {cards}
