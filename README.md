@@ -170,7 +170,7 @@ flowchart LR
 - 节点侧的 4z 适配装配在引擎 fork 上：受管 WebShell 与 `ops` 执行体无条件装配，GitHub 与远程连接两个模型工具由 `agent.tools` 选择，WAF 出站减速的节点扩展在 `cyber-scan` 根装配。改这些适配要在 fork 检出里做并按它的纪律登记，不在本仓重写。
 - 围栏只在控制台一侧：节点不装配围栏扩展，执行不在范围规则表与实例红线上做运行时拦截。
 - 界面只在本仓 `web/`，模块仓不带界面。
-- `4zrouter` 是独立的伴生二进制（gost fork），只在 Hub 经中继反连时需要（6.3），不参与编译。
+- `4zrouter` 是独立的伴生二进制（gost v3 源码，已改名），只在 Hub 经中继反连时需要（6.3），不参与编译。
 
 ### 5.3 本仓库目录
 
@@ -247,7 +247,7 @@ make harness                 # HARNESS_DIR 指向 harness 检出（默认 .build
 scripts/fetch-harness.sh <hub-zip-url> <scan-zip-url> [hub-sha256] [scan-sha256]
 ```
 
-在 `nodes.json` 里把节点登记为 `"audit": true` 后即可派发审计意图。Hub 在 NAT 后、需要远程节点反连时还要一个伴生二进制 `4zrouter`（gost fork）：从 [c1ayooo/4zrouter](https://github.com/c1ayooo/4zrouter) 发布页下载，或从同级检出自建 `make -C ../4zrouter linux-amd64`（产出 `../4zrouter/bin/4zrouter-linux-amd64`）。
+在 `nodes.json` 里把节点登记为 `"audit": true` 后即可派发审计意图。Hub 在 NAT 后、需要远程节点反连时还要一个伴生二进制 `4zrouter`（gost v3 源码，已改名）：从 [c1ayooo/4zrouter](https://github.com/c1ayooo/4zrouter) 发布页下载，或从同级检出自建 `make -C ../4zrouter linux-amd64`（产出 `../4zrouter/bin/4zrouter-linux-amd64`）。
 
 ### 6.3 构建与启动控制面
 
@@ -275,15 +275,17 @@ go build -o .\bin\zrcin.exe .\cmd\zrcin
 Hub 在 NAT 后时，远程节点经中继反连：Hub 用 `4zrouter` 把本机接入端口反向发布到一台中继机，节点仍是主动外连方，控制面不需要公网入站：
 
 ```bash
-# 中继机：开放 socks5 端口，冒号开头表示监听所有地址
-4zrouter -L 'socks5://user:pass@:18443'
+# 中继机：开放 socks5 端口，冒号开头表示监听所有地址；bind=true 才允许反向发布
+4zrouter -L 'socks5://user:pass@:18443?bind=true'
 
 # Hub：指向中继，接入端口经中继发布
 ./bin/zrcin --addr 127.0.0.1:8080 --data ./data \
   -router-relay 203.0.113.10:18443 -router-auth user:pass -router-bin ./4zrouter
 ```
 
-中继必须是 socks5：反向转发依赖 SOCKS5 BIND，`http://` 代理不支持 BIND，配置在启动时被拒绝。配置后启动日志里的「执行器接入地址 中继主机:端口」就是 join 命令（`server_url`）使用的主机。
+中继必须是 socks5：反向转发依赖 SOCKS5 BIND，`http://` 代理不支持 BIND，配置在启动时被拒绝。4zrouter 基于 gost v3，中继默认不响应 BIND，必须带 `?bind=true`；漏掉时 4zrouter 照常运行并一直重试，拒绝的原因只写在中继自己的日志里。控制面因此探测接入端口：发布后实例日志记「接入端口已发布」，宽限期内没发布则记「接入端口尚未发布」并指到 `?bind=true`。
+
+发布到中继上的端口默认与 Hub 的端口号相同。中继那边只放行了别的端口，或这个号在中继上已被占用时，用 `-router-port` 指定。配置后启动日志里的「执行器接入地址 中继主机:端口」就是 join 命令（`server_url`）使用的主机。
 
 ### 6.4 命令行参数
 
@@ -313,8 +315,9 @@ Hub 在 NAT 后时，远程节点经中继反连：Hub 用 `4zrouter` 把本机�
 | `-no-decider` | `false` | 只做账本与派发，不启动指挥官 |
 | `-require-host-ready` | `false` | 宿主未就绪就退出；默认降级启动控制台 |
 | `-scope` | 空 | 新项目的授权范围，注入每份派发简报 |
-| `-router-relay` | `ZRCIN_ROUTER_RELAY` | socks5 中继 `host:port`（或 `scheme://[user:pass@]host:port`）；留空时 join 命令只给本机接入地址 |
+| `-router-relay` | `ZRCIN_ROUTER_RELAY` | socks5 中继 `host:port`（或 `scheme://[user:pass@]host:port`），中继一侧须带 `?bind=true` 启动；留空时 join 命令只给本机接入地址 |
 | `-router-auth` | `ZRCIN_ROUTER_AUTH` | 中继凭据 `user:password`，也可写在 `-router-relay` 的 userinfo 里 |
+| `-router-port` | `ZRCIN_ROUTER_PORT` | 发布到中继上的接入端口（1-65535）；留空时用 Hub 自己的端口号 |
 | `-router-bin` | `ZRCIN_ROUTER_BIN` | 4zrouter 可执行文件，默认在 zrcin 同目录及 `PATH` 里找；配置 `-router-relay` 时必需 |
 | `-skills` | 空 | 额外 harness skills，逗号分隔（名字或 `SKILL.md` 路径） |
 | `-report-eval` | `false` | 挂报告评测的灌入与触发接口（`POST /api/eval/seed`、`POST /api/eval/report`），只用于临时数据目录的隔离实例；关着时两条路由是 404 |

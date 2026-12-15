@@ -97,7 +97,7 @@ func main() {
 	harnessConfig := flag.String("harness-config", "", "harness 用户配置（默认 ~/.cyber/cyber.yaml）；控制台「设置」直接读写它")
 	reportEval := flag.Bool("report-eval", false, "挂报告评测的灌入与触发接口（POST /api/eval/seed、/api/eval/report），只用于临时数据目录的隔离实例；关着时两条路由是 404") // 4z
 	// 4z: the 4zrouter relay publishes the Hub access port; flag definitions live in routertunnel.go
-	routerRelay, routerAuth, routerBin := routerFlags(flag.CommandLine) // 4z
+	routerRelay, routerAuth, routerPort, routerBin := routerFlags(flag.CommandLine) // 4z
 	showVersion := flag.Bool("version", false, "打印版本后退出")
 	flag.Parse()
 	// A bare `zrcin` must not start the server: a session shelling out to `$ZRCIN_BIN`
@@ -377,7 +377,7 @@ func main() {
 	}
 	// 4z: a Hub behind NAT is reachable only through the 4zrouter relay — publish the access port (routertunnel.go)
 	if strings.TrimSpace(*routerRelay) != "" { // 4z
-		startRouterTunnelForInstance(ctx, *routerRelay, *routerAuth, *routerBin, localHost.Endpoint()) // 4z
+		startRouterTunnelForInstance(ctx, *routerRelay, *routerAuth, *routerPort, *routerBin, localHost.Endpoint()) // 4z
 	} // 4z
 	// Session pointers from a previous endpoint are unusable — the next retry
 	// would resume a session the live host does not have ("会话属于 18767 不是

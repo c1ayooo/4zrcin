@@ -51,5 +51,5 @@ func rewriteJoinHost(u *url.URL) (string, error) {
 		return "", fmt.Errorf("4zrouter 中继接入地址无效 %q：%w", *published, err)
 	}
 	u.Host = *published
-	return "在共享数据目录启动 scan；server-url 已是 4zrouter 中继发布的 Hub 接入地址（中继把连接转回 Hub），按原样使用即可，保留凭据和 node-id 供重连复用；节点须共享项目文件，--agent-api-base 指定的控制面 API 也必须可达。", nil
+	return "在共享数据目录启动 scan；server-url 已是 4zrouter 中继发布的 Hub 接入地址（中继把连接转回 Hub），按原样使用即可，保留凭据和 node-id 供重连复用；节点须共享项目文件，--agent-api-base 指定的控制面 API 也必须可达。中继须以 -L 'socks5://…?bind=true' 启动，否则接入端口不会被发布。", nil
 }

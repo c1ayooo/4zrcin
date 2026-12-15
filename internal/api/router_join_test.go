@@ -39,6 +39,9 @@ func TestJoinURLUntouchedWithoutRelay(t *testing.T) {
 // 复现：中继发布后 join 命令仍指向 127.0.0.1，远程节点永远连不回 Hub——这正是
 // 中继要解决的场景。发布后 u.Host 必须换成中继地址，凭据在改写后保留，
 // 说明文字不得再让操作员去手改主机。
+//
+// 复现：中继按 gost v3 启动却没带 ?bind=true 时端口不会发布，而拒绝的原因只写在中继
+// 自己的日志里。说明文字必须写明中继的启动方式，操作员在接入页就看得见。
 func TestJoinURLRewrittenThroughRelay(t *testing.T) {
 	publishJoinHost(t, "relay.example.com:18443")
 	u, err := url.Parse("http://127.0.0.1:18766")
@@ -58,6 +61,9 @@ func TestJoinURLRewrittenThroughRelay(t *testing.T) {
 	}
 	if note == joinNoteWithoutRelay || !strings.Contains(note, "中继") {
 		t.Fatalf("已发布时说明文字仍是手改口径：%s", note)
+	}
+	if !strings.Contains(note, "?bind=true") {
+		t.Fatalf("说明文字没写中继的启动方式：%s", note)
 	}
 }
 
@@ -100,6 +106,9 @@ func TestNodeJoinUsesPublishedRelay(t *testing.T) {
 	}
 	if !strings.Contains(resp.Note, "中继") || resp.Note == joinNoteWithoutRelay {
 		t.Fatalf("已发布时说明文字不对：%s", resp.Note)
+	}
+	if !strings.Contains(resp.Note, "?bind=true") {
+		t.Fatalf("接入页说明没写中继的启动方式：%s", resp.Note)
 	}
 }
 

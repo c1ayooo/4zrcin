@@ -235,7 +235,7 @@ LLM 提示词只要求 `ALLOW` 或 `BLOCK`，不确定一律 `ALLOW`；`REVIEW` 
 - **项目绑定**：操作员经 `PUT /api/nodes` 写项目的节点白名单与默认节点（harness 会话 403）；没有绑定的项目回退到本机节点。派发时显式指定的节点必须存在且已绑定，离线或未就绪的节点在派发时拒绝。
 - **运行归属**：run 行的节点记实际执行的位置；执行器不存在时不回退默认节点。
 
-**接入 scan 节点**：`GET /api/nodes/join` 返回带 token 的 Hub 地址（`server_url`）、一条可直接启动 scan 的命令行、工作目录与说明，只有操作员能调（会话 404），响应 `no-store`。跨机器时把 `server-url` 主机改成 Hub 可达地址，保留凭据和 node-id 供重连复用；跨机部署用 `--agent-api-base` 指定 scan 节点可达的控制面地址，并保证控制面 API 可达。Hub 在 NAT 后时用 `-router-relay` 指向一台 socks5 中继，控制面以 4zrouter 反向端口转发把 Hub 接入端口发布到中继，`server_url` 自动改名为中继的 `host:port`，说明文字按已发布口径给出；中继未配置时保持本机地址。
+**接入 scan 节点**：`GET /api/nodes/join` 返回带 token 的 Hub 地址（`server_url`）、一条可直接启动 scan 的命令行、工作目录与说明，只有操作员能调（会话 404），响应 `no-store`。跨机器时把 `server-url` 主机改成 Hub 可达地址，保留凭据和 node-id 供重连复用；跨机部署用 `--agent-api-base` 指定 scan 节点可达的控制面地址，并保证控制面 API 可达。Hub 在 NAT 后时用 `-router-relay` 指向一台 socks5 中继，控制面以 4zrouter 反向端口转发把 Hub 接入端口发布到中继，`server_url` 自动改名为中继的 `host` 加发布的端口（默认与 Hub 端口相同，`-router-port` 可改），说明文字按已发布口径给出并写明中继须以 `?bind=true` 启动（4zrouter 基于 gost v3，默认不响应 BIND；拒绝的原因只出现在中继的日志里）；控制面探测接入端口，把已发布、不可达与迟迟未发布记进实例日志。中继未配置时保持本机地址。
 
 **审计节点**：cyber-audit 是源码与二进制审计 harness，一次性本地进程，是唯一的非宿主形态，没有终端。它产出报告目录（`findings.json` 等），控制面把它翻译成账本交接：confirmed 与 candidate 记为漏洞事实，inconclusive 与 info 记为线索，dismissed 丢弃；失败或退出码非 0 不导入任何内容。每次运行新建报告目录，引用证据只收报告目录内的相对路径。二进制由 `make harness` 与 gate 从 harness 检出按 `arsenal_embed` 构建（三个审计工具打进二进制，运行期不联网），构建清单单独记录它。
 
