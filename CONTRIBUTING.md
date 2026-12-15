@@ -95,6 +95,8 @@ make kb-fetch KB_COMMIT=1
 
 干净检出里没有这些 JSON 时，内核漂移检查（`go run ./cmd/zrcin-gate -check-fork-drift`，本地 gate 的同一步）会失败：`internal/kb/assets/entries/kbNNN.json` 逐条报「上游有、本仓库没有」。先拉取，再跑检查。
 
+拉取走 GitHub 接口。不带令牌时受匿名限速，客户端最多按 `Retry-After` 等 60 秒，再长就报「GitHub 限速」并失败。等得到就过一会儿再拉；等不到就带令牌（`make kb-fetch KB_COMMIT=1 KB_TOKEN=<令牌>`），或者从另一份已经拉过的同级检出把 `internal/kb/assets/entries/*.json` 拷过来应急。
+
 ### 数据竞争检测
 
 并发敏感改动（调度/唤醒、store 事务、decider）还应在有 C 工具链的环境跑 race 检测，它需要 `CGO_ENABLED=1` 与 gcc。`make race`、`scripts/race.sh` 与 `scripts/race.ps1` 跑的是同一组包：
