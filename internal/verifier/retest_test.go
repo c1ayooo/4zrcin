@@ -475,9 +475,11 @@ func TestStartRetestSettlesInBackground(t *testing.T) {
 	waitForRetests(t, st, f.ID, func(rows []model.Retest) bool {
 		return len(rows) == 1 && rows[0].Status != model.RetestInProgress
 	})
-	if v.Busy(f.ID) {
-		t.Fatal("the claim must be released when the run settles")
-	}
+	// 4z: the row concludes first; the review binding and the goroutine's
+	// deferred release follow it. Reading Busy the moment the row settles raced
+	// that tail and failed under load ("the claim must be released when the run
+	// settles"), so the test waits for the release, which still has to happen.
+	waitRetestReleased(t, v, f.ID)
 	rows := st.Retests(f.ID)
 	if len(rows) != 1 || rows[0].Status != model.RetestFixed {
 		t.Fatalf("rows = %+v", rows)
