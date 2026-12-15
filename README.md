@@ -170,7 +170,7 @@ flowchart LR
 - 节点侧的 4z 适配装配在引擎 fork 上：受管 WebShell 与 `ops` 执行体无条件装配，GitHub 与远程连接两个模型工具由 `agent.tools` 选择，WAF 出站减速的节点扩展在 `cyber-scan` 根装配。改这些适配要在 fork 检出里做并按它的纪律登记，不在本仓重写。
 - 围栏只在控制台一侧：节点不装配围栏扩展，执行不在范围规则表与实例红线上做运行时拦截。
 - 界面只在本仓 `web/`，模块仓不带界面。
-- `4zrouter` 是独立的伴生二进制（gost v3 源码，已改名），只在 Hub 经中继反连时需要（6.3），不参与编译。
+- `4zrouter` 是独立的伴生二进制（gost v3 源码，已改名），只在 Hub 经中继反连时需要（6.3）；外壳经伴生模块 4zpier 的 `pier/tunnel` 以子进程驱动它。
 
 ### 5.3 本仓库目录
 
@@ -272,20 +272,21 @@ go build -o .\bin\zrcin.exe .\cmd\zrcin
 .\run.ps1                   # 参数 -Addr / -Data / -Project / -Harness / -Scan / -Timeout
 ```
 
-Hub 在 NAT 后时，远程节点经中继反连：Hub 用 `4zrouter` 把本机接入端口反向发布到一台中继机，节点仍是主动外连方，控制面不需要公网入站：
+Hub 在 NAT 后时，远程节点经中继反连：`4zrouter` 把本机的 Hub 与控制台两个端口反向发布到一台中继机，节点仍是主动外连方，控制面不需要公网入站：
 
 ```bash
 # 中继机：开放 socks5 端口，冒号开头表示监听所有地址；bind=true 才允许反向发布
-4zrouter -L 'socks5://user:pass@:18443?bind=true'
+4zpier relay --listen :18443 --user user --password-env PIER_RELAY_PASSWORD
 
-# Hub：指向中继，接入端口经中继发布
+# Hub：指向中继，两个端口经中继发布；控制台地址让节点上的会话也能访问到
 ./bin/zrcin --addr 127.0.0.1:8080 --data ./data \
-  -router-relay 203.0.113.10:18443 -router-auth user:pass -router-bin ./4zrouter
+  -router-relay 203.0.113.10:18443 -router-auth user:pass -router-bin ./bin/4zrouter \
+  --agent-api-base http://203.0.113.10:8080
 ```
 
-中继必须是 socks5：反向转发依赖 SOCKS5 BIND，`http://` 代理不支持 BIND，配置在启动时被拒绝。4zrouter 基于 gost v3，中继默认不响应 BIND，必须带 `?bind=true`；漏掉时 4zrouter 照常运行并一直重试，拒绝的原因只写在中继自己的日志里。控制面因此探测接入端口：发布后实例日志记「接入端口已发布」，宽限期内没发布则记「接入端口尚未发布」并指到 `?bind=true`。
+中继必须是开了 BIND 的 socks5（`4zpier relay`，或 `4zrouter -L 'socks5://user:pass@:18443?bind=true'`）：反向转发依赖 SOCKS5 BIND，`http://` 代理不支持 BIND，配置在启动时被拒绝。4zrouter 基于 gost v3，中继默认不响应 BIND，漏掉时引擎照常运行并一直重试，拒绝的原因只写在中继自己的日志里。控制面因此探测每个发布端口：发布后实例日志记「端口已发布」，宽限期内没发布则记「端口尚未发布」并指到 `?bind=true`。启动日志里的「执行器接入地址」是节点拨的 Hub，「控制台接入地址」是节点上的会话拨的控制台。
 
-发布到中继上的端口默认与 Hub 的端口号相同。中继那边只放行了别的端口，或这个号在中继上已被占用时，用 `-router-port` 指定。配置后启动日志里的「执行器接入地址 中继主机:端口」就是 join 命令（`server_url`）使用的主机。
+发布到中继上的端口默认与各服务自己的端口号相同。中继那边只放行了别的端口，或这个号在中继上已被占用时，用 `-router-port`、`-router-console-port` 指定。`-router-publish-addr` 把端口绑在中继的某个地址上：填中继的回环地址时只有中继本机的节点够得着，控制台与 Hub 不暴露到公网；这时节点要和中继在同一台机器，`-router-join-host` 填 `127.0.0.1`。会话用的控制面地址由 `--agent-api-base` 决定，默认是本机回环，远端节点访问不到——配置了中继而它仍是回环地址时，启动日志会提示。
 
 ### 6.4 命令行参数
 
@@ -317,8 +318,11 @@ Hub 在 NAT 后时，远程节点经中继反连：Hub 用 `4zrouter` 把本机�
 | `-scope` | 空 | 新项目的授权范围，注入每份派发简报 |
 | `-router-relay` | `ZRCIN_ROUTER_RELAY` | socks5 中继 `host:port`（或 `scheme://[user:pass@]host:port`），中继一侧须带 `?bind=true` 启动；留空时 join 命令只给本机接入地址 |
 | `-router-auth` | `ZRCIN_ROUTER_AUTH` | 中继凭据 `user:password`，也可写在 `-router-relay` 的 userinfo 里 |
-| `-router-port` | `ZRCIN_ROUTER_PORT` | 发布到中继上的接入端口（1-65535）；留空时用 Hub 自己的端口号 |
-| `-router-bin` | `ZRCIN_ROUTER_BIN` | 4zrouter 可执行文件，默认在 zrcin 同目录及 `PATH` 里找；配置 `-router-relay` 时必需 |
+| `-router-port` | `ZRCIN_ROUTER_PORT` | Hub 发布到中继上的端口（1-65535）；留空时用 Hub 自己的端口号 |
+| `-router-console-port` | `ZRCIN_ROUTER_CONSOLE_PORT` | 控制台发布到中继上的端口（1-65535）；留空时用控制台自己的端口号 |
+| `-router-publish-addr` | `ZRCIN_ROUTER_PUBLISH_ADDR` | 发布端口在中继上绑定的地址；留空绑所有地址，填中继的回环地址则只有中继本机的节点可达 |
+| `-router-join-host` | `ZRCIN_ROUTER_JOIN_HOST` | 节点拨的中继主机；留空用 `-router-relay` 里的主机 |
+| `-router-bin` | `ZRCIN_ROUTER_BIN` | 隧道引擎可执行文件（4zrouter），默认在 zrcin 同目录及 `PATH` 里找；配置 `-router-relay` 时必需 |
 | `-skills` | 空 | 额外 harness skills，逗号分隔（名字或 `SKILL.md` 路径） |
 | `-report-eval` | `false` | 挂报告评测的灌入与触发接口（`POST /api/eval/seed`、`POST /api/eval/report`），只用于临时数据目录的隔离实例；关着时两条路由是 404 |
 | `-version` | — | 打印版本后退出 |

@@ -12,8 +12,8 @@ import (
 // upgrade_regression_test.go asserts the untouched loopback URL.
 func publishJoinHost(t *testing.T, host string) {
 	t.Helper()
-	SetRouterJoinHost(host)
-	t.Cleanup(func() { SetRouterJoinHost("") })
+	SetRouterJoinHost(host, "")
+	t.Cleanup(func() { SetRouterJoinHost("", "") })
 }
 
 // 复现：没有配置中继时 join 地址也被改写，操作员拿到一个不存在的"中继"地址，
@@ -85,6 +85,7 @@ func TestJoinRejectsInvalidRelayHost(t *testing.T) {
 // joinResponse mirrors the fields nodeJoin writes.
 type joinResponse struct {
 	ServerURL string `json:"server_url"`
+	APIURL    string `json:"api_url"`
 	Note      string `json:"note"`
 }
 
@@ -92,6 +93,7 @@ type joinResponse struct {
 // 保留；发布值无效时整个请求失败，不发残缺命令。
 func TestNodeJoinUsesPublishedRelay(t *testing.T) {
 	s, _ := newBindingServer(t)
+	s.APIBase = "http://127.0.0.1:18766"
 	publishJoinHost(t, "relay.example.com:18443")
 	rec := call(t, s, "GET", "/api/nodes/join", nil)
 	if rec.Code != 200 {
@@ -103,6 +105,9 @@ func TestNodeJoinUsesPublishedRelay(t *testing.T) {
 	}
 	if resp.ServerURL != "http://tok@relay.example.com:18443" {
 		t.Fatalf("server_url 应指向中继并保留凭据：%s", resp.ServerURL)
+	}
+	if resp.APIURL != "http://127.0.0.1:18766" {
+		t.Fatalf("没有发布控制台时 api_url 应是实例自己的地址：%s", resp.APIURL)
 	}
 	if !strings.Contains(resp.Note, "中继") || resp.Note == joinNoteWithoutRelay {
 		t.Fatalf("已发布时说明文字不对：%s", resp.Note)
@@ -121,5 +126,31 @@ func TestNodeJoinRejectsInvalidRelayHost(t *testing.T) {
 	}
 	if strings.Contains(rec.Body.String(), "server_url") {
 		t.Fatalf("失败响应不得带出 server_url：%s", rec.Body.String())
+	}
+}
+
+// 复现：中继发布后接入命令只给 Hub 的地址，远端节点上的执行者不知道控制台在哪，
+// 读状态和声明都打不到。发布控制台后 api_url 必须给出中继上的地址；发布值无效时
+// 整个请求失败。
+func TestNodeJoinNamesThePublishedConsole(t *testing.T) {
+	s, _ := newBindingServer(t)
+	SetRouterJoinHost("relay.example.com:18443", "http://relay.example.com:18095")
+	t.Cleanup(func() { SetRouterJoinHost("", "") })
+	rec := call(t, s, "GET", "/api/nodes/join", nil)
+	if rec.Code != 200 {
+		t.Fatalf("join: %d %s", rec.Code, rec.Body.String())
+	}
+	var resp joinResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if resp.APIURL != "http://relay.example.com:18095" {
+		t.Fatalf("api_url 应是中继发布的控制台地址：%s", resp.APIURL)
+	}
+	if resp.ServerURL != "http://tok@relay.example.com:18443" {
+		t.Fatalf("server_url 应仍是中继上的 Hub：%s", resp.ServerURL)
+	}
+	if PublishedAPIBase() != "http://relay.example.com:18095" {
+		t.Fatalf("PublishedAPIBase = %s", PublishedAPIBase())
 	}
 }

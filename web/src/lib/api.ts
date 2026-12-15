@@ -658,7 +658,7 @@ export const api = {
 
   nodes: () => get<NodesResponse>(`${pbase()}/api/nodes`),
   nodeJoin: () =>
-    get<{server_url:string;args:string[];workspace:string;note:string}>(`${pbase()}/api/nodes/join`),
+    get<{server_url:string;api_url?:string;args:string[];workspace:string;note:string}>(`${pbase()}/api/nodes/join`),
   setNodes: (nodes: string[], def: string) =>
     put<NodesResponse>(`${pbase()}/api/nodes`, { nodes, default: def }),
 

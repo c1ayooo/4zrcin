@@ -203,7 +203,7 @@ function MachineCard({
   )
 }
 
-type JoinCommand = { args: string[]; note: string; workspace: string }
+type JoinCommand = { args: string[]; note: string; workspace: string; api_url?: string }
 
 export function Executors() {
   const list = usePoll(api.nodes, 4000)
@@ -285,6 +285,7 @@ export function Executors() {
                 <div className="mt-3 space-y-2 text-caption">
                   <p>{join.note}</p>
                   <p className="font-mono zrcin-break">项目目录：{join.workspace}</p>
+                  {join.api_url && <p className="font-mono zrcin-break">控制台：{join.api_url}</p>}
                   <pre className="zrcin-break whitespace-pre-wrap rounded bg-surface-2 p-2">
                     cyber-scan {join.args.map((a) => `'${a.replace(/'/g, "'\"'\"'")}'`).join(' ')}
                   </pre>
