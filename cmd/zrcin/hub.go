@@ -43,6 +43,7 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/llmroute"
 	"github.com/c1ayooo/4zrcin/internal/model"
 	"github.com/c1ayooo/4zrcin/internal/node"
+	"github.com/c1ayooo/4zrcin/internal/nodesync" // 4z
 	"github.com/c1ayooo/4zrcin/internal/pocs"
 	"github.com/c1ayooo/4zrcin/internal/project"
 	"github.com/c1ayooo/4zrcin/internal/report"
@@ -208,6 +209,11 @@ type hub struct {
 	// 回 503 而不是把一个未初始化的服务当成空数据。
 	gh    *ghmonitor.Service
 	ghErr string
+	// 4z: the deployed nodes' registry and their face (internal/nodesync);
+	// nodesErr says why this start has none, and the face then answers 503.
+	nodes    *nodesync.Registry // 4z
+	nodeFace *nodesync.Face     // 4z
+	nodesErr string             // 4z
 }
 
 func newHub(ctx context.Context, cfg hubConfig, mgr *project.Manager,
@@ -290,6 +296,16 @@ func newHub(ctx context.Context, cfg hubConfig, mgr *project.Manager,
 		}
 	} else {
 		h.ghErr = "GitHub 监控不可用：实例数据目录或设置存储未初始化"
+	}
+	// 4z: the deployed nodes' registry and face (nodesync_wiring.go). A record
+	// that cannot be read leaves the face unavailable; the route says why.
+	nodes, face, err := newNodesync(cfg.DataDir, mgr, log.Printf) // 4z
+	switch {
+	case err != nil:
+		h.nodesErr = err.Error()
+		log.Printf("nodes: 节点面不可用：%v", err)
+	default:
+		h.nodes, h.nodeFace = nodes, face
 	}
 	// The account-chain switch manager. Its precondition and dormancy live in
 	// llm_route.go; here it only gets the pieces the hub already owns: the
@@ -1183,6 +1199,8 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/g" || strings.HasPrefix(r.URL.Path, "/g/"):
 		web.Index()(w, r)
 		return
+	case strings.HasPrefix(r.URL.Path, nodesync.FacePrefix): // 4z: deployed nodes' face (nodesync_wiring.go)
+		h.serveNode(w, r)
 	case strings.HasPrefix(r.URL.Path, "/agent/"):
 		h.serveAgent(w, r)
 	case strings.HasPrefix(r.URL.Path, "/p/"):
