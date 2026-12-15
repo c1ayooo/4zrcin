@@ -270,6 +270,7 @@ func (s *Store) Save(f File) error {
 		s.mu.RUnlock()
 	}
 	s.preserveProductSections(&f) // 4z
+	f.migrateSyncIntervals() // 4z: 同步源的旧小时间隔在保存时换算成分钟
 	if s.harness != "" {
 		if err := writeHarnessModel(s.harness, f.Model); err != nil {
 			return err

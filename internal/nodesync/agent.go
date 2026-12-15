@@ -207,6 +207,9 @@ func (c *Client) FetchRules(ctx context.Context, revision string) (io.ReadCloser
 type Agent struct {
 	Client *Client
 	Logf   func(string, ...any)
+	// RulesDir is this node's copy of the rule library: CmdRules brings it to
+	// the revision the control plane names, swapping the directory.
+	RulesDir string
 	// Local maps a control-plane case root to where the same cases live on
 	// this node. A node keeps the control plane's paths (the brief names
 	// them, so they have to resolve), so the map is normally the identity;
@@ -251,6 +254,8 @@ func (a *Agent) Handle(ctx context.Context, cmd Command) Ack {
 		var up UploadResult
 		up, err = a.flush(ctx, cmd.Case, cmd.Paths)
 		ack.Files, ack.Bytes, ack.Missing = up.Files, up.Bytes, up.Missing
+	case CmdRules:
+		ack.Files, err = a.applyRules(ctx, cmd.Revision)
 	default:
 		err = fmt.Errorf("不认识的命令 %q", cmd.Kind)
 	}

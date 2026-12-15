@@ -2221,7 +2221,31 @@ export interface RuleSourceSettings {
   ref: string
   token_set: boolean
   proxy?: string
-  interval_hours: number
+  interval_minutes: number
+}
+
+/** One node's rule sync outcome, as the pusher recorded it. */
+export interface RulePushNode {
+  id: string
+  name: string
+  revision: string
+  content: 'ok' | 'failed' | 'pending'
+  reload: 'ok' | 'failed' | 'pending'
+  error?: string
+  updated_at?: string
+}
+
+export interface RulePushStatus {
+  revision: string
+  triggered_at?: string
+  trigger_error?: string
+  nodes?: RulePushNode[]
+}
+
+export interface RuleStatusResponse {
+  reported: boolean
+  state?: Record<string, unknown>
+  push?: RulePushStatus
 }
 
 /** One sync's outcome. A failure names its category in error (token, rate
@@ -2249,6 +2273,7 @@ export interface RuleSourceState {
   previous_commit?: string
   synced_at?: string
   last_check_at?: string
+  consecutive_failures?: number
   files?: { path: string; kind: string; sha256: string }[]
   last_result?: RuleSourceResult
 }
@@ -2281,7 +2306,7 @@ export interface KBSourceSettings {
   ref: string
   token_set: boolean
   proxy?: string
-  interval_hours: number
+  interval_minutes: number
 }
 
 export interface KBSourceResult {
@@ -2306,6 +2331,7 @@ export interface KBSourceState {
   previous_commit?: string
   synced_at?: string
   last_check_at?: string
+  consecutive_failures?: number
   files?: { path: string; sha256: string }[]
   last_result?: KBSourceResult
 }

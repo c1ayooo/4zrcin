@@ -13,7 +13,7 @@ func TestEveryLibraryWriteRunsTheChangeCallback(t *testing.T) {
 	dir := t.TempDir()
 	store := New(dir)
 	changes := 0
-	store.SetOnChange(func() { changes++ })
+	store.SetOnChange(func(string) { changes++ })
 
 	poc := "id: change-poc\ninfo:\n  name: Change\n  severity: info\n"
 	rows, err := store.Put("pocs/change.yaml", poc, "")
@@ -82,7 +82,7 @@ func TestARefusedWriteDoesNotRunTheChangeCallback(t *testing.T) {
 	dir := t.TempDir()
 	store := New(dir)
 	changes := 0
-	store.SetOnChange(func() { changes++ })
+	store.SetOnChange(func(string) { changes++ })
 	if _, err := store.Put("pocs/empty.yaml", "", ""); err == nil {
 		t.Fatal("an empty rule was accepted")
 	}

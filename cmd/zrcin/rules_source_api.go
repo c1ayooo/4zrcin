@@ -138,6 +138,6 @@ func (h *hub) ruleSourceConfig() rulesource.Config {
 		Ref:      rs.Ref,
 		Token:    rs.Token,
 		Proxy:    rs.Proxy,
-		Interval: time.Duration(rs.IntervalHours) * time.Hour,
+		Interval: time.Duration(rs.IntervalMinutes) * time.Minute,
 	}
 }

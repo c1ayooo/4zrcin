@@ -45,7 +45,7 @@ hook    scripts/fetch-harness.sh  f645956296f3  下载地址换成本项目的�
 # ---- 控制面入口 ----
 hook    cmd/zrcin-gate/main.go  481dd4ed0788  第 8 步内核漂移检查与 -check-fork-drift/-list 模式（forkdrift.go、fork.go）
 hook    cmd/zrcin/auth.go  5e27ffe15de5  操作员账号 + JWT 会话取代单一控制台令牌；宿主环境带 OTLP 对；节点面 /node/ 由节点令牌认证、不经控制台登录（nodesync_wiring.go）；会话可读资产与 WebShell。实现见 auth_accounts.go、auth_pages.go、instance_secret.go
-hook    cmd/zrcin/hub.go  aeaedd233ee0  产品装配：通知、资产库、规则库与规则/知识源、账号链、GitHub 情报、已部署节点的登记、节点面与文件同步（nodesync_wiring.go）、发布信标、实例红线、CVSS 向量、设置里的产品段、audit 节点、运行窗口（hub_runwindow.go）参数；复测按报告运行登记、启动时收口遗留复测（hub_retest.go）。处理函数都在同级的自有文件里；--report-eval 旗标送进项目 server 的评测模式（eval_seed.go）；漏洞库镜像带上定级依据、剖面与断言版本
+hook    cmd/zrcin/hub.go  289e6e9aa4fb  产品装配：通知、资产库、规则库与规则/知识源、账号链、GitHub 情报、已部署节点的登记、节点面与文件同步（nodesync_wiring.go）、规则热更新的推送（internal/rulepush：规则库改动后先送内容再触发宿主广播）、发布信标、实例红线、CVSS 向量、设置里的产品段、audit 节点、运行窗口（hub_runwindow.go）参数；复测按报告运行登记、启动时收口遗留复测（hub_retest.go）。处理函数都在同级的自有文件里；--report-eval 旗标送进项目 server 的评测模式（eval_seed.go）；漏洞库镜像带上定级依据、剖面与断言版本
 hook    cmd/zrcin/main.go  60c4f55ff825  实例签名密钥与账号库取代控制台令牌；规则库取代 POC 库；GitHub 情报、通知引擎、OTLP 环境与第三份 harness 文档的装配；4zrouter 中继旗标与启动（routertunnel.go：Hub 与控制台经 4zpier 发布，端口、绑定地址与节点拨的主机可配）；节点代理 zrcin node 的命令行入口（node_cli.go）；--report-eval 旗标的命令行入口
 hook    cmd/zrcin/nodehealth.go  5001713de500  节点健康翻转回调，供通知引擎发 node_unhealthy
 hook    cmd/zrcin/runtime_config.go  f19b3b9be410  cyber-audit 是第三个 harness 进程：它的严格解析器拒绝带产品段的 scan 文档，所以多一份只含模型连接的文档，并固定数据目录
@@ -105,7 +105,7 @@ hook    internal/project/project.go  a927c064532c  清单里的 auto_report 开�
 hook    internal/report/report.go  c18a0e039286  自动报告钩子：TrackAuto、OnAutoReady、单条结论的范围、全账本的来源摘要（auto.go）；评测模式报告的「不发布」标记（StartEvalReport）
 hook    internal/settings/guardrail_edit.go  682e3c68c458  守门策略的 on_error
 hook    internal/settings/runtime.go  77b49e91442f  账号链的 Key 也进脱敏清单
-hook    internal/settings/settings.go  60cb96bb8e76  设置里的产品段
+hook    internal/settings/settings.go  91c941a71f84  设置里的产品段（保存时把同步源旧的小时间隔换算成分钟，sync_interval.go）
 hook    internal/store/collab.go  5a88d2fa3bbf  waf 取消原因加入让出一家：WAF 停驻保留等待、意图落 waiting（wafwatch.go）
 hook    internal/store/memory.go  76cc1e1ae5e1  变更审计覆盖产品行；决策轮序列随 Memory 持久（round_series，rounds.go）
 hook    internal/store/operator.go  66d01ec78911  人工等待的 kind 写入门：空或 waf，reason 不脱离 kind（wafwatch.go）

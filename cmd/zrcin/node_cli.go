@@ -40,6 +40,9 @@ type JoinFile struct {
 	// Workspace is the control plane's cases root, at the same absolute path
 	// here: the brief names case paths, so they have to resolve.
 	Workspace string `json:"workspace"`
+	// RulesDir is this node's copy of the rule library, handed to the scan as
+	// CYBER_RULES_DIR. Empty places it under the agent's state directory.
+	RulesDir string `json:"rules_dir,omitempty"`
 }
 
 func readJoin(path string) (JoinFile, error) {
@@ -62,6 +65,9 @@ func readJoin(path string) (JoinFile, error) {
 		return j, errors.New("接入文件缺少 node_id")
 	case !filepath.IsAbs(j.Workspace) || filepath.Clean(j.Workspace) != j.Workspace:
 		return j, fmt.Errorf("接入文件里的工作目录 %q 无效：需要规范化的绝对路径", j.Workspace)
+	}
+	if j.RulesDir != "" && (!filepath.IsAbs(j.RulesDir) || filepath.Clean(j.RulesDir) != j.RulesDir) {
+		return j, fmt.Errorf("接入文件里的规则目录 %q 无效：需要规范化的绝对路径", j.RulesDir)
 	}
 	for _, s := range []string{j.NodeID, j.NodeName} {
 		if strings.ContainsAny(s, " \t\n/\\'\"") {
@@ -156,6 +162,9 @@ func runNode(ctx context.Context, j JoinFile, scanBin, stateDir string, logf fun
 	if err := os.MkdirAll(stateDir, 0o700); err != nil {
 		return err
 	}
+	if j.RulesDir == "" {
+		j.RulesDir = filepath.Join(stateDir, "rules")
+	}
 	// The scan's own document; its provider comes from the Hub, so the file
 	// starts empty, as the control plane's local scan does.
 	if err := os.WriteFile(filepath.Join(stateDir, "node.yaml"), nil, 0o600); err != nil {
@@ -163,6 +172,7 @@ func runNode(ctx context.Context, j JoinFile, scanBin, stateDir string, logf fun
 	}
 	client := &nodesync.Client{Base: j.APIURL, Token: j.NodeToken}
 	agent := nodesync.NewAgent(client, logf)
+	agent.RulesDir = j.RulesDir
 
 	scanDone := make(chan struct{})
 	scanCtx, stopScan := context.WithCancel(ctx)
@@ -198,6 +208,7 @@ func superviseScan(ctx context.Context, j JoinFile, scanBin, stateDir string, lo
 	for ctx.Err() == nil {
 		cmd := exec.CommandContext(ctx, scanBin, args...)
 		cmd.Dir = j.Workspace
+		cmd.Env = append(os.Environ(), "CYBER_RULES_DIR="+j.RulesDir)
 		cmd.Stdout, cmd.Stderr = nodeLogWriter{logf}, nodeLogWriter{logf}
 		if err := cmd.Start(); err != nil {
 			logf("node: scan 启动失败（%v），%s 后重试", err, scanBackoff)
@@ -255,6 +266,7 @@ func heartbeatLoop(ctx context.Context, client *nodesync.Client, j JoinFile, sca
 	}
 	beat := func() {
 		hb.ScanRunning = scanCtx.Err() == nil
+		hb.RulesRevision = nodesync.RulesRevision(j.RulesDir)
 		hctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		err := client.Heartbeat(hctx, hb)
 		cancel()

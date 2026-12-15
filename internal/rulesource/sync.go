@@ -30,7 +30,10 @@ const (
 	stateFileName = "state.json"
 
 	initialDelay = 20 * time.Second
-	tickInterval = time.Minute
+	// tickInterval is how often Run looks at the clock and the saved settings:
+	// the interval can be as short as one minute and a failed pass retries
+	// after one, so the tick has to be well under that.
+	tickInterval = 10 * time.Second
 )
 
 // ErrRunning means a pass is already in flight. The console answers it with
@@ -107,6 +110,9 @@ type State struct {
 	LastCheckAt    time.Time `json:"last_check_at,omitempty"`
 	Files          []File    `json:"files,omitempty"`
 	LastResult     *Result   `json:"last_result,omitempty"`
+	// ConsecutiveFailures counts failed passes since the last non-failed one;
+	// the automatic check backs off on it (retryDelays).
+	ConsecutiveFailures int `json:"consecutive_failures,omitempty"`
 }
 
 // Status is the console's read: the live pass plus the persisted state.
@@ -180,7 +186,7 @@ func (m *Manager) Run(ctx context.Context, cfg func() Config) {
 		case <-timer.C:
 		}
 		current := cfg()
-		if due(m.Status().State.LastCheckAt, current.Interval, m.now()) {
+		if due(m.Status().State, current.Interval, m.now()) {
 			if err := m.Sync(current, ""); err != nil && !errors.Is(err, ErrRunning) {
 				log.Printf("rules-source: 自动检查没有启动：%v", err)
 			}
@@ -276,6 +282,11 @@ func (m *Manager) run(ctx context.Context, cfg Config, rollback string) {
 	m.mu.Lock()
 	next.LastCheckAt = m.now()
 	next.LastResult = res
+	if res.Status == StatusFailed {
+		next.ConsecutiveFailures++
+	} else {
+		next.ConsecutiveFailures = 0
+	}
 	m.state = next
 	snapshot := m.state
 	m.mu.Unlock()
@@ -462,13 +473,41 @@ func (m *Manager) persist(state State) error {
 	return os.Rename(name, filepath.Join(m.stateDir, stateFileName))
 }
 
+// retryDelays is the automatic check's backoff after consecutive failed
+// passes, in minutes: 1, 2, 5, 10, then every 15. A failure should not wait a
+// full interval to be retried, and should not hammer the remote either.
+var retryDelays = []time.Duration{
+	time.Minute, 2 * time.Minute, 5 * time.Minute, 10 * time.Minute, 15 * time.Minute,
+}
+
+// retryDelay is the wait after failures consecutive failed passes (1-based).
+func retryDelay(failures int) time.Duration {
+	if failures <= 0 {
+		return 0
+	}
+	i := failures - 1
+	if i >= len(retryDelays) {
+		i = len(retryDelays) - 1
+	}
+	return retryDelays[i]
+}
+
 // due says whether the automatic check should run: never when the interval is
-// off, otherwise once the last check is older than the interval.
-func due(last time.Time, interval time.Duration, now time.Time) bool {
+// off; after a failed pass it retries on the backoff schedule; otherwise once
+// the last check is older than the interval.
+func due(state State, interval time.Duration, now time.Time) bool {
 	if interval <= 0 {
 		return false
 	}
-	return last.IsZero() || !now.Before(last.Add(interval))
+	last := state.LastCheckAt
+	if last.IsZero() {
+		return true
+	}
+	wait := interval
+	if state.LastResult != nil && state.LastResult.Status == StatusFailed && state.ConsecutiveFailures > 0 {
+		wait = retryDelay(state.ConsecutiveFailures)
+	}
+	return !now.Before(last.Add(wait))
 }
 
 func auditNote(cfg Config, res *Result) string {

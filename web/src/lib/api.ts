@@ -79,6 +79,7 @@ import type {
   RuleKinds,
   RulePromotion,
   RuleSourceResponse,
+  RuleStatusResponse,
   RuleSourceSyncResponse,
   KBSourceResponse,
   KBSourceSyncResponse,
@@ -458,7 +459,7 @@ export const api = {
     token?: string
     clear_token?: boolean
     proxy?: string
-    interval_hours: number
+    interval_minutes: number
   }) => put<KBSourceResponse>('/api/kb/source', body),
   syncKBSource: () => post<KBSourceSyncResponse>('/api/kb/source/sync', {}),
   cancelKBSource: () => post<KBSourceSyncResponse>('/api/kb/source/cancel', {}),
@@ -1175,12 +1176,13 @@ export const api = {
   // The pass checks the head first and applies a change; the server answers 409
   // with its live status when a pass is already running.
   ruleSource: () => get<RuleSourceResponse>('/api/rules/source'),
+  ruleStatus: () => get<RuleStatusResponse>('/api/rules/status'),
   saveRuleSource: (body: {
     repo: string
     token?: string
     clear_token?: boolean
     proxy?: string
-    interval_hours: number
+    interval_minutes: number
   }) => put<RuleSourceResponse>('/api/rules/source', body),
   syncRuleSource: () => post<RuleSourceSyncResponse>('/api/rules/source/sync', {}),
   cancelRuleSource: () => post<RuleSourceSyncResponse>('/api/rules/source/cancel', {}),

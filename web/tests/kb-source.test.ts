@@ -41,7 +41,7 @@ function fixture(overrides: Record<string, unknown> = {}) {
       ref: '4z/kb',
       token_set: true,
       proxy: 'http://***@proxy:8080',
-      interval_hours: 6,
+      interval_minutes: 6,
       ...(overrides.settings as object ?? {}),
     },
     status: {
@@ -103,7 +103,7 @@ before(async () => {
             ...sourceView.settings,
             repo: body.repo ?? sourceView.settings.repo,
             ref: body.ref ?? sourceView.settings.ref,
-            interval_hours: body.interval_hours ?? sourceView.settings.interval_hours,
+            interval_minutes: body.interval_minutes ?? sourceView.settings.interval_minutes,
             proxy: body.proxy ?? sourceView.settings.proxy,
             token_set: body.clear_token ? false : sourceView.settings.token_set,
           },
@@ -215,7 +215,7 @@ test('a save never sends an empty token, and clearing is explicit', async () => 
   const body = JSON.parse(first!.body!)
   assert.equal(body.repo, 'acme/kb')
   assert.ok(!('ref' in body), 'no branch is sent: the server stores its default')
-  assert.equal(body.interval_hours, 6)
+  assert.equal(body.interval_minutes, 6)
   assert.ok(!('token' in body), 'an empty token field is not sent')
   assert.ok(!('clear_token' in body), 'nothing is cleared by a plain save')
 

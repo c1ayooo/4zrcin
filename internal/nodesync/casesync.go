@@ -17,7 +17,11 @@ import (
 // CaseSync moves case files: the whole case down as one archive, what the
 // node wrote up as one upload. It is the control plane's side of the node
 // face; the node's side is Client and Agent in this package.
-type CaseSync struct{}
+type CaseSync struct {
+	// RulesDir is the control plane's rule library (rules.go serves it as
+	// archives); empty leaves the rules route unavailable.
+	RulesDir string
+}
 
 // ErrForbiddenPath is a path the node may not send: outside the case, or
 // one the control plane owns.

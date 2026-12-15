@@ -432,17 +432,22 @@ func TestCorruptManifestRefusesSync(t *testing.T) {
 
 func TestDue(t *testing.T) {
 	now := time.Now()
-	if due(now, 0, now.Add(time.Hour)) {
+	if due(State{LastCheckAt: now}, 0, now.Add(time.Hour)) {
 		t.Fatal("interval 0 must disable the timer")
 	}
-	if !due(time.Time{}, time.Hour, now) {
+	if !due(State{}, time.Hour, now) {
 		t.Fatal("a zero last-check must be due")
 	}
-	if due(now, time.Hour, now.Add(30*time.Minute)) {
+	if due(State{LastCheckAt: now}, time.Hour, now.Add(30*time.Minute)) {
 		t.Fatal("not due before the interval")
 	}
-	if !due(now, time.Hour, now.Add(2*time.Hour)) {
+	if !due(State{LastCheckAt: now}, time.Hour, now.Add(2*time.Hour)) {
 		t.Fatal("due after the interval")
+	}
+	// A failed pass retries on the backoff schedule, not the interval.
+	failed := State{LastCheckAt: now, ConsecutiveFailures: 1, LastResult: &Result{Status: StatusFailed}}
+	if due(failed, time.Hour, now.Add(30*time.Second)) || !due(failed, time.Hour, now.Add(time.Minute)) {
+		t.Fatal("first failure retries after one minute")
 	}
 }
 

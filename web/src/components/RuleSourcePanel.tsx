@@ -5,7 +5,7 @@ import { Panel } from '@/components/Page'
 import { api } from '@/lib/api'
 import { fmtTime } from '@/lib/format'
 import { usePoll } from '@/lib/hooks'
-import type { RuleSourceResponse, RuleSourceResult } from '@/lib/types'
+import type { RulePushNode, RuleSourceResponse, RuleSourceResult, RuleStatusResponse } from '@/lib/types'
 
 /** The saved settings as the form edits them. The token starts empty because
  *  the server never echoes it; an empty save keeps the stored one. */
@@ -17,7 +17,7 @@ interface Form {
   clearToken: boolean
 }
 
-const EMPTY_FORM: Form = { repo: '', token: '', proxy: '', interval: 6, clearToken: false }
+const EMPTY_FORM: Form = { repo: '', token: '', proxy: '', interval: 10, clearToken: false }
 
 const RESULT_LABEL: Record<RuleSourceResult['status'], string> = {
   synced: '已同步',
@@ -31,6 +31,12 @@ const RESULT_BADGE: Record<RuleSourceResult['status'], 'success' | 'muted' | 'da
   failed: 'danger',
   canceled: 'muted',
 }
+const PUSH_LABEL: Record<RulePushNode['content'], string> = { ok: '已到', failed: '失败', pending: '等待' }
+const PUSH_BADGE: Record<RulePushNode['content'], 'success' | 'muted' | 'danger'> = {
+  ok: 'success',
+  failed: 'danger',
+  pending: 'muted',
+}
 
 function shortCommit(commit?: string): string {
   return commit ? commit.slice(0, 8) : ''
@@ -43,6 +49,8 @@ function shortCommit(commit?: string): string {
 export function RuleSourcePanel() {
   const confirm = useConfirm()
   const source = usePoll(() => api.ruleSource(), 3000, [])
+  const ruleStatus = usePoll(() => api.ruleStatus(), 3000, [])
+  const push = (ruleStatus.data as RuleStatusResponse | undefined)?.push
   const [form, setForm] = useState<Form>(EMPTY_FORM)
   const [seeded, setSeeded] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -57,7 +65,7 @@ export function RuleSourcePanel() {
       repo: settings.repo,
       token: '',
       proxy: settings.proxy ?? '',
-      interval: settings.interval_hours,
+      interval: settings.interval_minutes,
       clearToken: false,
     })
     setSeeded(true)
@@ -111,8 +119,8 @@ export function RuleSourcePanel() {
   }
 
   async function save() {
-    if (!Number.isInteger(form.interval) || form.interval < 0 || form.interval > 168) {
-      setError('保存失败：自动检查间隔必须是 0..168 的整数小时')
+    if (!Number.isInteger(form.interval) || form.interval < 0 || form.interval > 1440) {
+      setError('保存失败：自动检查间隔必须是 0..1440 的整数分钟')
       return
     }
     setBusy(true)
@@ -124,14 +132,14 @@ export function RuleSourcePanel() {
         token: form.token.trim() || undefined,
         clear_token: form.clearToken || undefined,
         proxy: form.proxy.trim(),
-        interval_hours: form.interval,
+        interval_minutes: form.interval,
       })
       const saved = res.settings
       setForm({
         repo: saved.repo,
         token: '',
         proxy: saved.proxy ?? '',
-        interval: saved.interval_hours,
+        interval: saved.interval_minutes,
         clearToken: false,
       })
       source.reload()
@@ -240,11 +248,11 @@ export function RuleSourcePanel() {
           />
         </Field>
 
-        <Field label="自动检查间隔" hint="小时；0 关闭自动检查">
+        <Field label="自动检查间隔" hint="分钟；0 关闭自动检查">
           <Input
             type="number"
             min={0}
-            max={168}
+            max={1440}
             step={1}
             value={form.interval}
             onChange={e => {
@@ -298,6 +306,9 @@ export function RuleSourcePanel() {
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-1.5 text-caption">
                 <Badge size="sm" variant={RESULT_BADGE[result.status]}>{RESULT_LABEL[result.status]}</Badge>
+                {(state?.consecutive_failures ?? 0) > 0 && (
+                  <span className="text-meta text-ink-3">{`连续失败 ${state?.consecutive_failures} 次`}</span>
+                )}
                 <span className="zrcin-nums font-mono text-meta text-ink-3">
                   {`新增 ${result.added} · 更新 ${result.updated} · 删除 ${result.deleted} · 跳过 ${result.skipped}`}
                 </span>
@@ -324,6 +335,28 @@ export function RuleSourcePanel() {
             </div>
           ) : (
             <p className="text-caption leading-5 text-ink-3">尚未同步。</p>
+          )}
+          {push?.revision && (
+            <div data-testid="rule-push" className="space-y-1 border-t border-hairline pt-2 text-caption text-ink-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span>节点下发</span>
+                <span className="font-mono text-meta text-ink-3">{push.revision.slice(0, 8)}</span>
+                {push.trigger_error ? (
+                  <Badge size="sm" variant="danger">触发失败</Badge>
+                ) : push.triggered_at && (
+                  <span className="text-meta text-ink-3">{`上次触发 ${fmtTime(push.triggered_at)}`}</span>
+                )}
+              </div>
+              {push.trigger_error && <p className="zrcin-break text-meta text-ink-3">{push.trigger_error}</p>}
+              {(push.nodes ?? []).map((node: RulePushNode) => (
+                <div key={node.id} className="flex flex-wrap items-center gap-1.5">
+                  <span className="font-mono text-meta text-ink-2">{node.name || node.id}</span>
+                  <Badge size="sm" variant={PUSH_BADGE[node.content]}>{`内容${PUSH_LABEL[node.content]}`}</Badge>
+                  <Badge size="sm" variant={PUSH_BADGE[node.reload]}>{`重载${PUSH_LABEL[node.reload]}`}</Badge>
+                  {node.error && <span className="zrcin-break text-meta text-ink-3">{node.error}</span>}
+                </div>
+              ))}
+            </div>
           )}
           <div className="flex flex-wrap items-center justify-end gap-2">
             {previous && (

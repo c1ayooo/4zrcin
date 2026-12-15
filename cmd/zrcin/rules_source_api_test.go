@@ -113,13 +113,13 @@ func TestRuleSourceAPISavesSettingsWithoutEchoingTheToken(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &view); err != nil {
 		t.Fatal(err)
 	}
-	if view.Settings.Repo != settings.DefaultRuleSourceRepo || view.Settings.IntervalHours != settings.DefaultRuleSourceIntervalHours {
+	if view.Settings.Repo != settings.DefaultRuleSourceRepo || view.Settings.IntervalMinutes != settings.DefaultRuleSourceIntervalMinutes {
 		t.Fatalf("defaults = %+v", view.Settings)
 	}
 
 	rec = call(t, h, http.MethodPut, "/api/rules/source",
 		// No ref: the console has no branch field, so the default branch is stored.
-		`{"repo":"acme/rules","token":"ghp_secret","interval_hours":0}`)
+		`{"repo":"acme/rules","token":"ghp_secret","interval_minutes":0}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("PUT = %d: %s", rec.Code, rec.Body.String())
 	}
@@ -129,10 +129,10 @@ func TestRuleSourceAPISavesSettingsWithoutEchoingTheToken(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &view); err != nil {
 		t.Fatal(err)
 	}
-	if !view.Settings.TokenSet || view.Settings.IntervalHours != 0 || view.Settings.Repo != "acme/rules" {
+	if !view.Settings.TokenSet || view.Settings.IntervalMinutes != 0 || view.Settings.Repo != "acme/rules" {
 		t.Fatalf("saved view = %+v", view.Settings)
 	}
-	if got := store.RuleSource(); got.Token != "ghp_secret" || got.IntervalHours != 0 || got.Ref != settings.DefaultRuleSourceRef {
+	if got := store.RuleSource(); got.Token != "ghp_secret" || got.IntervalMinutes != 0 || got.Ref != settings.DefaultRuleSourceRef {
 		t.Fatalf("stored = %+v", got)
 	}
 }
@@ -147,7 +147,7 @@ func TestRuleSourceAPIRejectsAnInvalidSave(t *testing.T) {
 
 func TestRuleSourceAPISyncRunsOnePassAndRefusesAConcurrentOne(t *testing.T) {
 	h, store, lib := ruleSourceTestHub(t)
-	if err := store.SetRuleSource(settings.RuleSourceInput{Repo: "acme/rules", Ref: "main", IntervalHours: 0}); err != nil {
+	if err := store.SetRuleSource(settings.RuleSourceInput{Repo: "acme/rules", Ref: "main", IntervalMinutes: 0}); err != nil {
 		t.Fatal(err)
 	}
 	// The test server replaces the production API root, so the manager's own

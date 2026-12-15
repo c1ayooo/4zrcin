@@ -17,7 +17,7 @@ interface Form {
   clearToken: boolean
 }
 
-const EMPTY_FORM: Form = { repo: '', token: '', proxy: '', interval: 6, clearToken: false }
+const EMPTY_FORM: Form = { repo: '', token: '', proxy: '', interval: 10, clearToken: false }
 
 const RESULT_LABEL: Record<KBSourceResult['status'], string> = {
   synced: '已同步',
@@ -57,7 +57,7 @@ export function KBSourcePanel() {
       repo: settings.repo,
       token: '',
       proxy: settings.proxy ?? '',
-      interval: settings.interval_hours,
+      interval: settings.interval_minutes,
       clearToken: false,
     })
     setSeeded(true)
@@ -117,14 +117,14 @@ export function KBSourcePanel() {
         token: form.token.trim() || undefined,
         clear_token: form.clearToken || undefined,
         proxy: form.proxy.trim(),
-        interval_hours: form.interval,
+        interval_minutes: form.interval,
       })
       const saved = res.settings
       setForm({
         repo: saved.repo,
         token: '',
         proxy: saved.proxy ?? '',
-        interval: saved.interval_hours,
+        interval: saved.interval_minutes,
         clearToken: false,
       })
       source.reload()
@@ -232,11 +232,11 @@ export function KBSourcePanel() {
         />
       </Field>
 
-      <Field label="自动检查间隔" hint="小时；0 关闭自动检查">
+      <Field label="自动检查间隔" hint="分钟；0 关闭自动检查">
         <Input
           type="number"
           min={0}
-          max={168}
+          max={1440}
           step={1}
           value={form.interval}
           onChange={e => {
@@ -290,6 +290,9 @@ export function KBSourcePanel() {
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-1.5 text-caption">
               <Badge size="sm" variant={RESULT_BADGE[result.status]}>{RESULT_LABEL[result.status]}</Badge>
+              {(state?.consecutive_failures ?? 0) > 0 && (
+                <span className="text-meta text-ink-3">{`连续失败 ${state?.consecutive_failures} 次`}</span>
+              )}
               <span className="zrcin-nums font-mono text-meta text-ink-3">
                 {`新增 ${result.added} · 更新 ${result.updated} · 删除 ${result.deleted} · 跳过 ${result.skipped}`}
               </span>

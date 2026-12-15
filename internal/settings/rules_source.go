@@ -17,13 +17,9 @@ import (
 
 // Defaults for a store that has never saved a rule source.
 const (
-	DefaultRuleSourceRepo          = "c1ayooo/templates"
-	DefaultRuleSourceRef           = "master"
-	DefaultRuleSourceIntervalHours = 6
-	// MaxRuleSourceIntervalHours bounds the automatic check interval to one
-	// week. A larger value is almost always a typo, and the operator can still
-	// press "立即同步" whenever they want.
-	MaxRuleSourceIntervalHours = 168
+	DefaultRuleSourceRepo            = "c1ayooo/templates"
+	DefaultRuleSourceRef             = "master"
+	DefaultRuleSourceIntervalMinutes = DefaultSyncIntervalMinutes
 )
 
 var (
@@ -32,8 +28,8 @@ var (
 )
 
 // RuleSource is the stored rule source. A nil section means the defaults
-// above; a saved section uses its own values, and IntervalHours 0 is the
-// operator's explicit "off".
+// above; a saved section uses its own values, and IntervalMinutes 0 is the
+// operator's explicit "off". A legacy interval_hours is read as minutes once.
 type RuleSource struct {
 	Repo string `json:"repo,omitempty"`
 	Ref  string `json:"ref,omitempty"`
@@ -42,30 +38,39 @@ type RuleSource struct {
 	Token string `json:"token,omitempty"`
 	// Proxy is the sync's dedicated egress. Empty means the process
 	// environment's proxy settings, else direct.
-	Proxy         string `json:"proxy,omitempty"`
-	IntervalHours int    `json:"interval_hours"`
+	Proxy string `json:"proxy,omitempty"`
+	// IntervalMinutes is the automatic check cadence; 0 is the operator's
+	// explicit "off".
+	IntervalMinutes int `json:"interval_minutes"`
+	// LegacyIntervalHours reads a file saved before intervals were minutes.
+	// The effective value is hours*60; saves never write this field again.
+	LegacyIntervalHours *int `json:"interval_hours,omitempty"`
 }
 
 // RuleSourceInput is one console save. An empty Token keeps the stored one;
 // ClearToken removes it. Proxy follows the masked-credential convention: a
 // mask sent back keeps the stored credentials.
 type RuleSourceInput struct {
-	Repo          string `json:"repo"`
-	Ref           string `json:"ref"`
-	Token         string `json:"token,omitempty"`
-	ClearToken    bool   `json:"clear_token,omitempty"`
-	Proxy         string `json:"proxy,omitempty"`
-	IntervalHours int    `json:"interval_hours"`
+	Repo       string `json:"repo"`
+	Ref        string `json:"ref"`
+	Token      string `json:"token,omitempty"`
+	ClearToken bool   `json:"clear_token,omitempty"`
+	Proxy      string `json:"proxy,omitempty"`
+	// IntervalMinutes is the automatic check cadence; 0 is the operator's
+	// explicit "off".
+	IntervalMinutes int `json:"interval_minutes"`
 }
 
 // RuleSourceView is the API shape: the token is never echoed, only whether one
 // is stored; the proxy's credentials are masked.
 type RuleSourceView struct {
-	Repo          string `json:"repo"`
-	Ref           string `json:"ref"`
-	TokenSet      bool   `json:"token_set"`
-	Proxy         string `json:"proxy,omitempty"`
-	IntervalHours int    `json:"interval_hours"`
+	Repo     string `json:"repo"`
+	Ref      string `json:"ref"`
+	TokenSet bool   `json:"token_set"`
+	Proxy    string `json:"proxy,omitempty"`
+	// IntervalMinutes is the automatic check cadence; 0 is the operator's
+	// explicit "off".
+	IntervalMinutes int `json:"interval_minutes"`
 }
 
 // RuleSource returns the effective settings with defaults applied. A stored
@@ -75,7 +80,7 @@ func (s *Store) RuleSource() RuleSource {
 	s.mu.RLock()
 	stored := s.f.RuleSource
 	s.mu.RUnlock()
-	out := RuleSource{Repo: DefaultRuleSourceRepo, Ref: DefaultRuleSourceRef, IntervalHours: DefaultRuleSourceIntervalHours}
+	out := RuleSource{Repo: DefaultRuleSourceRepo, Ref: DefaultRuleSourceRef, IntervalMinutes: DefaultRuleSourceIntervalMinutes}
 	if stored == nil {
 		return out
 	}
@@ -86,7 +91,7 @@ func (s *Store) RuleSource() RuleSource {
 	if strings.TrimSpace(out.Ref) == "" {
 		out.Ref = DefaultRuleSourceRef
 	}
-	out.IntervalHours = stored.IntervalHours
+	out.IntervalMinutes = syncIntervalMinutes(stored.IntervalMinutes, stored.LegacyIntervalHours)
 	return out
 }
 
@@ -94,11 +99,11 @@ func (s *Store) RuleSource() RuleSource {
 func (s *Store) RuleSourceView() RuleSourceView {
 	rs := s.RuleSource()
 	return RuleSourceView{
-		Repo:          rs.Repo,
-		Ref:           rs.Ref,
-		TokenSet:      strings.TrimSpace(rs.Token) != "",
-		Proxy:         MaskProxyCredentials(rs.Proxy),
-		IntervalHours: rs.IntervalHours,
+		Repo:            rs.Repo,
+		Ref:             rs.Ref,
+		TokenSet:        strings.TrimSpace(rs.Token) != "",
+		Proxy:           MaskProxyCredentials(rs.Proxy),
+		IntervalMinutes: rs.IntervalMinutes,
 	}
 }
 
@@ -116,8 +121,8 @@ func ValidateRuleSource(in RuleSourceInput) error {
 		strings.HasSuffix(ref, "/") || strings.Contains(ref, "..") {
 		return fmt.Errorf("分支或标签不合法：%q", in.Ref)
 	}
-	if in.IntervalHours < 0 || in.IntervalHours > MaxRuleSourceIntervalHours {
-		return fmt.Errorf("自动检查间隔必须在 0..%d 小时之间（0 为关闭）", MaxRuleSourceIntervalHours)
+	if in.IntervalMinutes < 0 || in.IntervalMinutes > MaxSyncIntervalMinutes {
+		return fmt.Errorf("自动检查间隔必须在 0..%d 分钟之间（0 为关闭）", MaxSyncIntervalMinutes)
 	}
 	return nil
 }
@@ -158,12 +163,13 @@ func (s *Store) SetRuleSource(in RuleSourceInput) error {
 		return err
 	}
 	f.RuleSource = &RuleSource{
-		Repo:          strings.TrimSpace(in.Repo),
-		Ref:           strings.TrimSpace(in.Ref),
-		Token:         token,
-		Proxy:         proxy,
-		IntervalHours: in.IntervalHours,
+		Repo:            strings.TrimSpace(in.Repo),
+		Ref:             strings.TrimSpace(in.Ref),
+		Token:           token,
+		Proxy:           proxy,
+		IntervalMinutes: in.IntervalMinutes,
 	}
+	f.migrateSyncIntervals()
 	b, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
 		return err

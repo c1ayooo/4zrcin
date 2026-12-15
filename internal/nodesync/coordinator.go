@@ -29,11 +29,10 @@ func NewCoordinator(reg *Registry, q *Queue) *Coordinator {
 // join with; anything else — the local node, a node from nodes.json — is not
 // deployed and runs the way it always did.
 func (c *Coordinator) deployed(nodeID string) (*Node, bool) {
-	id, ok := strings.CutPrefix(strings.TrimSpace(nodeID), "scan_")
-	if !ok || c.Registry == nil {
+	if c.Registry == nil {
 		return nil, false
 	}
-	return c.Registry.Get(id)
+	return c.Registry.Get(strings.TrimPrefix(strings.TrimSpace(nodeID), "scan_"))
 }
 
 // Deployed says whether runs on this execution node go through file sync.
@@ -68,6 +67,11 @@ func (c *Coordinator) Flush(ctx context.Context, nodeID, caseDir string, paths .
 	return c.call(ctx, nodeID, Command{Kind: CmdFlush, Case: caseDir, Paths: paths})
 }
 
+// PushRules has the node fetch and swap in one revision of the rule library.
+func (c *Coordinator) PushRules(ctx context.Context, nodeID, revision string) error {
+	return c.call(ctx, nodeID, Command{Kind: CmdRules, Revision: revision})
+}
+
 func (c *Coordinator) call(ctx context.Context, nodeID string, cmd Command) error {
 	n, ok := c.deployed(nodeID)
 	if !ok {
@@ -83,7 +87,11 @@ func (c *Coordinator) call(ctx context.Context, nodeID string, cmd Command) erro
 		return fmt.Errorf("节点上没有这些文件：%s", strings.Join(ack.Missing, "、"))
 	}
 	if c.Logf != nil {
-		c.Logf("node %s: %s %s 完成：%d 个文件，%d 字节", n.ID, cmd.Kind, caseName(cmd.Case), ack.Files, ack.Bytes)
+		if cmd.Case != "" {
+			c.Logf("node %s: %s %s 完成：%d 个文件，%d 字节", n.ID, cmd.Kind, caseName(cmd.Case), ack.Files, ack.Bytes)
+		} else {
+			c.Logf("node %s: %s %s 完成：%d 个文件，%d 字节", n.ID, cmd.Kind, cmd.Revision, ack.Files, ack.Bytes)
+		}
 	}
 	return nil
 }

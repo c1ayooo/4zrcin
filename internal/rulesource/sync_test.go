@@ -708,17 +708,71 @@ func TestSyncPrivateRepoNeedsTheSavedToken(t *testing.T) {
 
 func TestDue(t *testing.T) {
 	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
-	if due(time.Time{}, 6*time.Hour, now) != true {
+	if !due(State{}, 6*time.Hour, now) {
 		t.Fatal("a never-checked source is due")
 	}
-	if due(now.Add(-5*time.Hour), 6*time.Hour, now) {
+	if due(State{LastCheckAt: now.Add(-5 * time.Hour)}, 6*time.Hour, now) {
 		t.Fatal("a five-hour-old check is not due at six hours")
 	}
-	if !due(now.Add(-6*time.Hour), 6*time.Hour, now) {
+	if !due(State{LastCheckAt: now.Add(-6 * time.Hour)}, 6*time.Hour, now) {
 		t.Fatal("a six-hour-old check is due")
 	}
-	if due(now.Add(-1000*time.Hour), 0, now) {
+	if due(State{LastCheckAt: now.Add(-1000 * time.Hour)}, 0, now) {
 		t.Fatal("interval 0 disables the automatic check")
+	}
+}
+
+// 复现：失败后不再等满一个间隔；按 1、2、5、10、15 分钟退避重试，连续失败次数
+// 记在状态里。成功一次清零。
+func TestFailureBackoffRetriesBeforeTheInterval(t *testing.T) {
+	now := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	failed := func(failures int) State {
+		return State{LastCheckAt: now, ConsecutiveFailures: failures, LastResult: &Result{Status: StatusFailed}}
+	}
+	if due(failed(1), 6*time.Hour, now.Add(30*time.Second)) {
+		t.Fatal("第一次失败后不到 1 分钟不该重试")
+	}
+	if !due(failed(1), 6*time.Hour, now.Add(time.Minute)) {
+		t.Fatal("第一次失败后 1 分钟应当重试")
+	}
+	if due(failed(3), 6*time.Hour, now.Add(4*time.Minute)) || !due(failed(3), 6*time.Hour, now.Add(5*time.Minute)) {
+		t.Fatal("第三次失败后 5 分钟应当重试")
+	}
+	if due(failed(9), 6*time.Hour, now.Add(14*time.Minute)) || !due(failed(9), 6*time.Hour, now.Add(15*time.Minute)) {
+		t.Fatal("连续失败最多退到 15 分钟")
+	}
+	ok := State{LastCheckAt: now, LastResult: &Result{Status: StatusUnchanged}}
+	if due(ok, 10*time.Minute, now.Add(9*time.Minute)) || !due(ok, 10*time.Minute, now.Add(10*time.Minute)) {
+		t.Fatal("成功的一轮仍按间隔走")
+	}
+}
+
+func TestConsecutiveFailuresCountUpAndReset(t *testing.T) {
+	f := newFakeGitHub(t)
+	f.addCommit("c1", map[string]string{"fingers/http/web.yaml": fingerFile("remote-finger")})
+	wrapped := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer secret" {
+			http.NotFound(w, r)
+			return
+		}
+		f.serve(w, r)
+	}))
+	defer wrapped.Close()
+	ts := newTestSync(t, wrapped.URL)
+	for i := 1; i <= 2; i++ {
+		res := ts.sync(t, sourceConfig("acme/private"), "")
+		if res.Status != StatusFailed {
+			t.Fatalf("pass %d: %+v", i, res)
+		}
+		if got := ts.m.Status().State.ConsecutiveFailures; got != i {
+			t.Fatalf("after %d failures the count = %d", i, got)
+		}
+	}
+	ok := sourceConfig("acme/private")
+	ok.Token = "secret"
+	res := ts.sync(t, ok, "")
+	if res.Status != StatusSynced || ts.m.Status().State.ConsecutiveFailures != 0 {
+		t.Fatalf("success should reset the count: %+v count=%d", res, ts.m.Status().State.ConsecutiveFailures)
 	}
 }
 

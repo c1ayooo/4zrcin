@@ -261,9 +261,11 @@ func (h *hub) serveRulesStatus(w http.ResponseWriter, r *http.Request) {
 		rulesError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{
-		"reported": reported, "state": state,
-	})
+	resp := map[string]any{"reported": reported, "state": state}
+	if h.rulePush != nil {
+		resp["push"] = h.rulePush.Status()
+	}
+	writeJSON(w, http.StatusOK, resp)
 }
 
 // uploadRules takes one rule file or an archive of them into the library.

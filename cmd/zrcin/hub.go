@@ -43,7 +43,8 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/llmroute"
 	"github.com/c1ayooo/4zrcin/internal/model"
 	"github.com/c1ayooo/4zrcin/internal/node"
-	"github.com/c1ayooo/4zrcin/internal/nodesync" // 4z
+	"github.com/c1ayooo/4zrcin/internal/nodesync"
+	"github.com/c1ayooo/4zrcin/internal/rulepush" // 4z
 	"github.com/c1ayooo/4zrcin/internal/pocs"
 	"github.com/c1ayooo/4zrcin/internal/project"
 	"github.com/c1ayooo/4zrcin/internal/report"
@@ -217,6 +218,9 @@ type hub struct {
 	// back what it wrote (internal/nodesync).
 	nodeSync *nodesync.Coordinator // 4z
 	nodesErr string                // 4z
+	// rulePush carries a new rule library revision to the nodes: content
+	// first, then the reload trigger (internal/rulepush).
+	rulePush *rulepush.Pusher // 4z
 }
 
 func newHub(ctx context.Context, cfg hubConfig, mgr *project.Manager,
@@ -302,13 +306,38 @@ func newHub(ctx context.Context, cfg hubConfig, mgr *project.Manager,
 	}
 	// 4z: the deployed nodes' registry and face (nodesync_wiring.go). A record
 	// that cannot be read leaves the face unavailable; the route says why.
-	nodes, face, sync, err := newNodesync(cfg.DataDir, mgr, log.Printf) // 4z
+	rulesDir := ""
+	if lib != nil {
+		rulesDir = lib.Dir
+	}
+	nodes, face, sync, err := newNodesync(cfg.DataDir, rulesDir, mgr, log.Printf) // 4z
 	switch {
 	case err != nil:
 		h.nodesErr = err.Error()
 		log.Printf("nodes: 节点面不可用：%v", err)
 	default:
 		h.nodes, h.nodeFace, h.nodeSync = nodes, face, sync
+	}
+	// 4z: rule hot update (internal/rulepush). A library write wakes the
+	// pusher; it sends content to the nodes and then triggers the Hub's
+	// config broadcast. Without the node face the local scan still reloads;
+	// only the deployed nodes are missing.
+	if lib != nil {
+		var queue *nodesync.Queue
+		if face != nil {
+			queue = face.Queue
+		}
+		h.rulePush = rulepush.New(lib, h.nodes, h.nodeSync, queue, func() (string, string) {
+			if h.cfg.LocalHost == nil {
+				return "", ""
+			}
+			if !h.cfg.LocalHost.Status().Online {
+				return "", ""
+			}
+			return h.cfg.LocalHost.Endpoint(), h.cfg.LocalHost.Token()
+		}, log.Printf)
+		lib.SetOnChange(h.rulePush.OnChange)
+		go h.rulePush.Run(ctx)
 	}
 	// The account-chain switch manager. Its precondition and dormancy live in
 	// llm_route.go; here it only gets the pieces the hub already owns: the
