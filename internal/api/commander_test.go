@@ -25,6 +25,8 @@ type commanderExec struct {
 	window    int
 	compacted bool
 	during    func()
+	// stream 在 Run 的 emit 回调可用时被调用，让测试模拟模型的流式增量。
+	stream func(emit func(executor.Event))
 }
 
 func (e *commanderExec) Name() string { return "commander-stub" }
@@ -34,6 +36,9 @@ func (e *commanderExec) Run(ctx context.Context, req executor.Request, emit func
 	e.req = req
 	if e.during != nil {
 		e.during()
+	}
+	if e.stream != nil {
+		e.stream(emit)
 	}
 	return executor.Result{ExitCode: 0, ContextWindow: e.window, Compacted: e.compacted}, nil
 }

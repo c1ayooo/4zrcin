@@ -1289,7 +1289,15 @@ func (r *Runner) supervisionWorthwhile(b board.View) bool {
 // debounce coalesces bursts, with a maximum of five quiet windows (15s by
 // default). Progressive facts can arrive indefinitely; they must not starve
 // the commander by resetting the quiet timer forever.
+//
+// 4z（2026-12-16）：强制唤醒不等安静窗。安静窗是给普通事实突发做合并的；操作员
+// （或重启恢复、截止时间）明确要的这一轮再等 3 秒，只是把消息到回答的延迟又拉
+// 长一截。强制唤醒一到手立即进轮次，等待中途来的强制唤醒同样插队；普通唤醒
+// 照旧合并、照旧刷新安静窗。
 func (r *Runner) debounce(ctx context.Context, reason string) (string, bool) {
+	if isForced(reason) {
+		return reason, true
+	}
 	d := r.Debounce
 	if d <= 0 {
 		d = 3 * time.Second
@@ -1307,9 +1315,12 @@ func (r *Runner) debounce(ctx context.Context, reason string) (string, bool) {
 		case <-deadline.C:
 			return reason, true
 		case next := <-r.wake:
-			if isForced(next) || !isForced(reason) {
-				// Keep the strongest reason: forced beats normal, and a later
-				// normal wake must not downgrade an already-forced round.
+			// 4z: 强制唤醒插队——保住最强的理由，并且现在就开始，不再等下一个
+			// 安静窗。
+			if isForced(next) {
+				return next, true
+			}
+			if !isForced(reason) {
 				reason = next
 			}
 			if !t.Stop() {

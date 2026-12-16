@@ -74,6 +74,10 @@ type Observer struct {
 	observerID  string
 	notified    int64
 	pending     []Record
+
+	// 4z: poke wakes the Run loop for an immediate pass; writers land a record and
+	// call Poke so consumers see it in milliseconds instead of at the next tick.
+	poke chan struct{}
 }
 
 // NewObserver opens (or creates) the observer state under dir. Existing records
@@ -93,7 +97,7 @@ func NewObserver(client *Client, dir string) (*Observer, error) {
 	if err != nil {
 		return nil, err
 	}
-	o := &Observer{client: client, dir: dir, seen: make(map[string]bool), startedAt: time.Now().UTC(), observerID: fmt.Sprintf("%x", sha256.Sum256([]byte(abs)))}
+	o := &Observer{client: client, dir: dir, seen: make(map[string]bool), startedAt: time.Now().UTC(), observerID: fmt.Sprintf("%x", sha256.Sum256([]byte(abs))), poke: make(chan struct{}, 1)} // 4z: poke 通道
 	ack, err := os.ReadFile(o.notificationPath())
 	if err == nil {
 		o.notified, err = strconv.ParseInt(string(ack), 10, 64)
@@ -287,6 +291,18 @@ func (o *Observer) notifyPending() error {
 	return nil
 }
 
+// 4z: Poke asks the Run loop for an immediate pass. A writer that just landed a
+// record in IOA calls it so the observation (and everything riding it: the
+// console projection push, the commander wake) happens now, not at the next
+// tick. It never blocks and coalesces: one pending poke is enough, the pass
+// reads everything durable so far.
+func (o *Observer) Poke() {
+	select {
+	case o.poke <- struct{}{}:
+	default:
+	}
+}
+
 // Run polls until ctx is canceled. Errors are reported through onError; a
 // transient host restart must not stop the observer forever.
 func (o *Observer) Run(ctx context.Context, interval time.Duration, onError func(error)) {
@@ -303,6 +319,7 @@ func (o *Observer) Run(ctx context.Context, interval time.Duration, onError func
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
+		case <-o.poke: // 4z: 写入方 Poke 触发立即读取
 		}
 	}
 }

@@ -83,6 +83,9 @@ func (s *Server) latestSessionRun(workDir string) (model.Run, bool) {
 	wantPurpose, wantIntent := "", ""
 	if workDir == filepath.Clean(s.CommanderDir()) {
 		wantPurpose = "commander"
+	} else if workDir == filepath.Clean(s.ChatDir()) {
+		// 4z: 对话车道是独立会话；指针按自己的 purpose 匹配，不与决策轮互串。
+		wantPurpose = "commander-chat"
 	} else {
 		rel, err := filepath.Rel(s.CaseRoot, workDir)
 		if err != nil || rel == "." || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) ||
@@ -97,8 +100,12 @@ func (s *Server) latestSessionRun(workDir string) (model.Run, bool) {
 		if run.SessionID == "" || run.SessionURL == "" {
 			continue
 		}
-		if wantPurpose == "commander" {
-			if run.Purpose != "commander" {
+		// 4z: 两个指挥官车道各按自己的 purpose 匹配。此前 commander-chat 落进
+		// IntentID 分支，而对话 run 与决策 run 的 IntentID 都是空串——决策轮的
+		// 会话被当成对话车道最近的会话接回来，harness 以「session already runs
+		// in workspace commander」拒绝对话轮（2026-12-16 E2E 复现）。
+		if wantPurpose != "" {
+			if run.Purpose != wantPurpose {
 				continue
 			}
 		} else if run.IntentID != wantIntent {

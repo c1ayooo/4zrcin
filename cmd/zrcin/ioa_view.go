@@ -152,7 +152,8 @@ func (h *hub) onNativeIOA(rec ioa.Record) error {
 			failures = append(failures, fmt.Errorf("native commander scheduling: %w", err))
 			continue
 		}
-		k.dec.Wake("message")
+		// 4z（2026-12-16 裁决①）：发给指挥官的会话消息不再唤醒决策轮，消息由
+		// 对话车道承接；决策轮仍经收件箱注入看到原文，由账本变化等既有唤醒覆盖。
 	}
 	h.bounceUndeliverableNative(rec)
 	return errors.Join(failures...)

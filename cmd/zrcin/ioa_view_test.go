@@ -200,10 +200,22 @@ func TestDirectedNativeCommanderMailUsesPausedTrackedScheduler(t *testing.T) {
 	h := &hub{kits: map[string]*kit{p.ID: {proj: p, srv: srv, dec: r}}}
 	mail := ioa.Record{Envelope: &ioa.Envelope{Version: 1, Event: ioa.EventMessage, Target: ioa.Address{SessionID: "commander-native"}}}
 	h.onNativeIOA(mail)
+	// 4z（2026-12-16 裁决①）：发给指挥官的会话消息不再唤醒决策轮——暂停与否
+	// 都一样；消息只登记 native_request 关注点，由对话车道承接，决策轮经
+	// 收件箱注入看到原文。这里锁住「不买轮」与「登记不丢」两侧。
 	select {
 	case <-calls:
 		t.Fatal("paused native mail started a model")
 	case <-time.After(20 * time.Millisecond):
+	}
+	registered := false // 4z: 锁「登记不丢」侧（4z，2026-12-16 裁决①）
+	for _, a := range p.Store.CommanderAttention().Reasons {
+		if a.Code == "native_request" {
+			registered = true
+		}
+	}
+	if !registered {
+		t.Fatal("native mail lost its scheduling record")
 	}
 	r.Resume()
 	for n := range 2 {
@@ -211,8 +223,8 @@ func TestDirectedNativeCommanderMailUsesPausedTrackedScheduler(t *testing.T) {
 		h.onNativeIOA(mail)
 		select {
 		case <-calls:
-		case <-time.After(time.Second):
-			t.Fatal("native message was not scheduled")
+			t.Fatal("native mail woke the decision round; it must ride the chat lane instead") // 4z: 锁「不买轮」侧
+		case <-time.After(100 * time.Millisecond):
 		}
 	}
 	_, _ = p.Store.UpdateIntent(in.ID, func(in *model.Intent) { in.Status = model.StatusDone })

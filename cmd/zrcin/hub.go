@@ -42,6 +42,7 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/kbsource"
 	"github.com/c1ayooo/4zrcin/internal/llmroute"
 	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/modelclient"
 	"github.com/c1ayooo/4zrcin/internal/node"
 	"github.com/c1ayooo/4zrcin/internal/nodesync"
 	"github.com/c1ayooo/4zrcin/internal/pocs"
@@ -193,6 +194,8 @@ type hub struct {
 	ioaClients map[string]*ioa.Client
 	ioaSources map[string]*ioa.Observer
 	ioaChanges ioaChangeSignal
+	// 4z: 指挥官轮次开始广播；serveProjectIOAStream 借它推 commander_round 帧。
+	roundStarted roundStartedSignal
 	// nativeScopeBuilds counts snapshotNativeScopes calls: observation for the
 	// projection-cost test, which pins one participant-map build per console
 	// page instead of one per record.
@@ -571,6 +574,14 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 	}
 	if h.settings != nil {
 		srv.ModelSettings = func() (string, string, int) { m := h.settings.Effective(); return m.Provider, m.Model, m.ContextWindow }
+		// Side questions answer on the same gateway the runs record: the
+		// project's model settings resolved at call time, so a settings edit
+		// applies to the next answer. A wrong/missing configuration surfaces
+		// as 503 from the endpoint, never as a fallback to another model.
+		srv.SideModelClient = func() (*modelclient.Client, error) {
+			m := h.settings.Effective()
+			return modelclient.NewWithProvider(m.BaseURL, m.APIKey, m.Model, m.Provider)
+		}
 	}
 	// The account chain answers gateway failures before the kernel's pause
 	// path: a handled failure means the chain is switching accounts; an
@@ -793,6 +804,11 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 	srv.NativeMessageLookup = func(id string) (api.NativeMessage, bool) {
 		return h.lookupNativeMessage(k, id)
 	}
+	// 4z: 对话车道的最近对话同样取自 IOA 投影——操作员与指挥官两个方向的消息，
+	// 没有游标（历史要能重复进提示词，由调用方按条数与字节预算截取）。
+	srv.ChatHistory = func() ([]api.NativeMessage, error) {
+		return h.commanderChatHistory(k)
+	}
 	// Send-time IOA writes resolve the recipient through this project's session
 	// markers and runs; a producer that switched off the ledger message service
 	// needs exactly one transport. Only wired when this instance has the IOA
@@ -869,6 +885,11 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 			}
 		}
 		srv.Decider = r
+		// 4z: 一轮指挥官的 run 行落账即广播，serveProjectIOAStream 推
+		// commander_round 帧；前端立即重读 runs 并连这一轮的事件流。
+		srv.CommanderRoundStarted = func(runID, purpose string) {
+			h.roundStarted.notify(commanderRoundFrame{RunID: runID, Purpose: purpose})
+		}
 		if paused {
 			if pauseReason == "" {
 				pauseReason = "项目已暂停：等你点「继续项目」"
