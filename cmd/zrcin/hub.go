@@ -25,6 +25,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/c1ayooo/4zfence/globalfence" // 4z: 候选登记的红线臂（assets_review.go）
 	"github.com/c1ayooo/4znotify/notify"
 	"github.com/c1ayooo/4zrcin/internal/aopexec"
 	"github.com/c1ayooo/4zrcin/internal/api"
@@ -676,6 +677,21 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 	srv.ProductState().AssetLibrary = assets
 	// Hub 配置视图拨同一条管理端点（设置 → 模型连接的「Hub 实际生效的值」）。
 	srv.ProductState().HubConfigLink = h.settingsOnlineLink
+	// The candidate registration's red-line arm (assets_review.go) reads this
+	// hook; it was never assigned, so the instance red lines never reached the
+	// review while docs/assets.md promised the opposite. A live closure over
+	// the settings store: a red-line save takes effect for the next
+	// registration without re-attaching; nil set = arm off. (4z)
+	if h.settings != nil {
+		srv.ProductState().FenceSet = func() *globalfence.Set {
+			fence, ok := h.settings.Fence()
+			if !ok {
+				return nil
+			}
+			set := fence.WireSet()
+			return &set
+		}
+	}
 	if h.cfg.MaxEvidence > 0 {
 		srv.Ingest.MaxEvidence = h.cfg.MaxEvidence
 	}
