@@ -53,8 +53,8 @@ hook    cmd/zrcin/skills.go  e7ab3d6f2498  随带产品自己的六个技能（i
 hook    cmd/zrcin/ioa_stream.go  26623d80a1a6  4z: 指挥官一轮的 run 行落账即经项目事件流推一帧 commander_round（run_id+purpose）；会话页据此立即重读 runs 并连这一轮的事件流，不再靠期待窗口轮询
 hook    cmd/zrcin/hub_post_message.go  471b14d2e01e  4z: 控制台消息落账后立即 Poke 本机 IOA 观察者，投影推送与指挥官唤醒不等下一个 tick
 hook    cmd/zrcin/ioa_native_inbox.go  6793fa450c97  4z: commanderChatHistory 从 IOA 投影取最近的操作员↔指挥官对话（不带游标与 saved 过滤），对话轮提示词的最近对话来源（2026-12-16 裁决①）
-hook    cmd/zrcin/ioa_view.go  1a16d534aca3  4z: 发给指挥官的会话消息不再唤醒决策轮（2026-12-16 裁决①）；消息由对话车道承接，决策轮经收件箱注入看到原文
-hook    cmd/zrcin/ioa_view_test.go  88ee095ccdcb  4z: 锁「会话消息不唤醒决策轮」与「native_request 关注点登记不丢」两侧（2026-12-16 裁决①）
+hook    cmd/zrcin/ioa_view.go  47a6eef49be9  4z: 只有 kind=chat 的对话车道消息不唤醒决策轮，directive 保留唤醒（2026-12-16 裁决①，c48bbc8 修正）；决策轮经收件箱注入看到原文
+hook    cmd/zrcin/ioa_view_test.go  4aafa25162ec  4z: 锁「directive 唤醒决策轮、kind=chat 不唤醒」与「native_request 关注点登记不丢」两侧（2026-12-16 裁决①，c48bbc8 修正）
 hook    internal/api/native_inbox.go  506f9bfd7122  4z: commanderMailBodySection——live 投递进已结束会话的消息，收件箱注入处带原文一次，模型不必再读 IOA（2026-12-16）
 hook    internal/api/session_pointer.go  867db4b50688  4z: 对话车道（purpose=commander-chat）是独立会话，会话指针按自己的 purpose 匹配，不与决策轮互串（2026-12-16 裁决①）
 hook    internal/api/commander_test.go  74d73ce17a82  4z: 夹具 commanderExec 加 stream 钩子，测试可模拟模型的流式增量（对话回复交付的复现测试用）
