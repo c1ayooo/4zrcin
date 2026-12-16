@@ -16,8 +16,8 @@ import type { BoardResponse, Event, Run } from '@/lib/types'
 import { CommanderConversation, ConversationStreamStatus } from './CommanderConversation'
 import { CommanderComposer } from './CommanderComposer'
 import { useIOAStream } from '@/lib/ioa-stream'
-import { latestCommanderRound, latestRoundWake, roundAnswers } from '@/lib/commander-round'
-import { commanderConversation } from '@/lib/commander-conversation'
+import { latestRoundOf } from '@/lib/commander-round'
+import type { ConversationMessage } from '@/lib/commander-conversation'
 import { CommanderThreadEntry } from './CommanderThreadEntry'
 import { SharedScene } from './SharedScene'
 import { fmtTokens } from '@/lib/overview-insights'
@@ -35,8 +35,9 @@ import {
   type GroupKey,
   type IntentGroup,
 } from './model'
-import { buildProcess } from './process'
+import { buildSummaryProcess } from './process'
 import { ProcessView } from './ProcessView'
+import { SideQuestionsEntry, SideQuestionsPanel } from './SideQuestions'
 import { NEAR_BOTTOM_PX, fromBottom, nextPinned, type ScrollSample } from './scroll-follow.ts'
 import { useRunEventsStream } from './stream'
 
@@ -77,9 +78,22 @@ export function ConsoleView({
   /** 应用内打开一条事实（图谱面的 ?fact=）；翻转清单等读面用。 */
   onOpenFact?: (factID: string) => void
 }) {
+  // 指挥官对话轮的开始由通信流的 commander_round 帧即时带回（run 行落账即推，
+  // 见 lib/ioa-stream），前端据此立即重读 runs 并连上这一轮的事件流；不再有
+  // 期待窗口轮询。平时 runs 仍是 5 秒轮询（board 轮询由外壳统一拥有）。
   const runs = usePoll(api.runs, 5000)
   const intents = usePoll(api.intents, 5000)
   const location = useConsoleLocation()
+
+  // 发送成功：立即重读 board 与 runs 各一次（新消息本身也走发送成功即回显，
+  // 见 CommanderComposer.onEcho）。轮次的开始不再靠这里轮询等。
+  const expectRound = useCallback(() => {
+    onBoardReload?.()
+    void runs.reload()
+  }, [onBoardReload, runs.reload])
+  // 发送成功即回显：回执里的已发送行转成对话行，投影推来同一条后按消息 id
+  // 交还（mergeConversationEcho 去重）。只增不清：重复的那条会在合并时被丢掉。
+  const [echoedMessages, setEchoedMessages] = useState<ConversationMessage[]>([])
 
   // 默认落在共享现场：账本是全队共用的现场，先看前沿/活跃流/热事实再下钻到
   // 某个会话。选中态在会话里持久，操作员点过某条 run 后刷新保持原样。
@@ -161,20 +175,55 @@ export function ConsoleView({
   // 意图选中态：没有执行会话的意图，右栏只读展示。
   const sessionlessIntent = selected.kind === 'intent' ? findIntent(allIntents, selected.intentID) : undefined
 
-  // ---- one active stream: the selected exec run, or the commander's round ----
+  // ---- one active stream: the selected exec run, or the chat round ----
   // 意图选中态与共享现场不连任何 run 的事件流。
-  const latestRound = useMemo(() => latestCommanderRound(allRuns), [allRuns])
-  const ioaData = useIOAStream().data
-  const ioaMessages = ioaData?.messages
-  const ioaParticipants = ioaData?.participants
-  const conversationThread = useMemo(() => commanderConversation(ioaMessages, ioaParticipants), [ioaMessages, ioaParticipants])
-  // 指挥官最近一轮：只有在回应操作员写的话时才进对话（思考中 / 过程），也只为它连事件流。
-  const roundShown = Boolean(selected.kind === 'commander' && latestRound && roundAnswers(latestRound, conversationThread, latestRoundWake(board?.decider)))
+  const ioaStream = useIOAStream()
+  // 对话车道（4z）：发给指挥官的会话消息不再唤醒决策轮，由 purpose=commander-chat
+  // 的对话轮承接；决策轮唤醒的轮次不再进对话（消息原文经决策轮的收件箱注入
+  // 到达，对话投影里也有完整历史）。
+  const [pendingChatRunID, setPendingChatRunID] = useState('')
+  const chatRun = useMemo(() => latestRoundOf(allRuns, 'commander-chat'), [allRuns])
+  // commander_round 帧：一轮的 run 行已落账。只认对话轮的帧——决策轮的帧
+  // 不把任何轮次接进对话。
+  const consumedRoundRef = useRef(0)
+  useEffect(() => {
+    const frame = ioaStream.roundStarted
+    if (!frame || frame.at === consumedRoundRef.current) return
+    consumedRoundRef.current = frame.at
+    if (frame.purpose !== 'commander-chat') return
+    void runs.reload()
+    setPendingChatRunID(frame.run_id)
+  }, [ioaStream.roundStarted, runs.reload])
+  // 进入指挥官对话而本地还不知道对话轮（刷新、换项目后回来）：问一次当前/
+  // 最近对话轮，接上它的事件流。
+  const knownChatRunID = pendingChatRunID || chatRun?.id || ''
+  useEffect(() => {
+    if (selected.kind !== 'commander' || knownChatRunID) return
+    let alive = true
+    void api
+      .commanderChatRound()
+      .then((round) => {
+        if (alive && round?.run_id) setPendingChatRunID(round.run_id)
+      })
+      .catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [selected.kind, knownChatRunID])
   const activeStreamRunID =
-    selected.kind === 'exec' ? selected.runID : roundShown ? (latestRound as Run).id : null
-  const { events: streamEvents, status: streamStatus } = useRunEventsStream(activeStreamRunID)
+    selected.kind === 'exec' ? selected.runID : selected.kind === 'commander' ? knownChatRunID || null : null
+  // 两个流都读折叠模式：对话轮的回合行与过程视图的工具摘要都来自它。
+  const { events: streamEvents, status: streamStatus } = useRunEventsStream(activeStreamRunID, { mode: 'summary' })
   const execEvents = streamEvents
-  const commanderRound = roundShown ? { run: latestRound as Run, events: streamEvents } : null
+  // 对话轮的 Run 行：runs 轮询里已有就用它；帧点名而轮询还没带到时，先用帧
+  // 给的事实（id + 运行中）接流，状态词等轮询补齐，不编造其余字段。
+  const chatRunShown =
+    selected.kind === 'commander' && knownChatRunID
+      ? chatRun?.id === knownChatRunID
+        ? chatRun
+        : { id: knownChatRunID, intent_id: '', node: '', purpose: 'commander-chat', status: 'running', started_at: new Date().toISOString() }
+      : null
+  const commanderRound = chatRunShown ? { run: chatRunShown as Run, events: streamEvents } : null
 
   // ---- conclusions: the selected intent's ledger facts (8s while selected) ----
   const selectedIntentID = selectedIntent?.id ?? ''
@@ -513,11 +562,15 @@ export function ConsoleView({
   // ---- right column pieces ----
   const events = execEvents
 
-  // 过程视图：结论先行、一轮=一步（docs/04 §7）。事实按声明时间锚进步骤。
+  // 过程视图（4z）：平铺行读折叠流——每个工具调用一行、连续推理并成一块；
+  // 结论面板与事实清单保持原样。展开才经原文区间接口取详情。
   const process = useMemo(
-    () => (selected.kind === 'exec' ? buildProcess(events, factsSummary?.rows ?? []) : null),
-    [events, selected.kind, factsSummary],
+    () => (selected.kind === 'exec' ? buildSummaryProcess(events) : null),
+    [events, selected.kind],
   )
+  // 旁路提问：桌面在右栏内开侧板，窄容器开抽屉；切换会话即收起。
+  const [sideOpen, setSideOpen] = useState(false)
+  useEffect(() => setSideOpen(false), [selected.kind === 'exec' ? selected.runID : ''])
 
   const cards =
     selected.kind === 'exec' && selectedIntent ? (
@@ -664,9 +717,18 @@ export function ConsoleView({
               {selected.kind === 'exec' && streamStatus === 'live' && <span className="ml-auto whitespace-nowrap text-meta text-success">● SSE 已连接</span>}
               {selected.kind === 'exec' && streamStatus === 'closed' && <span className="ml-auto whitespace-nowrap text-meta text-ink-3">● 已结束</span>}
               {selected.kind === 'exec' && streamStatus === 'error' && <span className="ml-auto whitespace-nowrap text-meta text-destructive">● 流中断</span>}
+              {selected.kind === 'exec' && selectedRun && (
+                <SideQuestionsEntry
+                  runID={selectedRun.id}
+                  open={sideOpen}
+                  onToggle={() => setSideOpen((v) => !v)}
+                  className={streamStatus === 'idle' ? 'ml-auto' : ''}
+                />
+              )}
             </div>
 
-          <div ref={scrollRef} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto">
+          <div className="relative flex min-h-0 min-w-0 flex-1 flex-col @3xl:flex-row">
+          <div ref={scrollRef} onScroll={onScroll} className="min-h-0 min-w-0 flex-1 overflow-y-auto">
             {selected.kind === 'shared' && (
               <SharedScene
                 board={board}
@@ -686,6 +748,7 @@ export function ConsoleView({
                 projectID={projectID}
                 onCount={setConversationLength}
                 round={commanderRound}
+                echoed={echoedMessages}
                 onOpenIntent={(intentID) => {
                   const group = groups.find((g) => g.intent.id === intentID)
                   if (group?.runs.length) selectSession({ kind: 'exec', runID: group.runs[0].id })
@@ -693,12 +756,28 @@ export function ConsoleView({
                 }}
               />
             )}
-            {selected.kind === 'exec' && process && (
-              <ProcessView process={process} run={selectedRun} facts={factsSummary} events={execEvents} running={selectedRun?.status === 'running'} />
+
+            {selected.kind === 'commander' && (
+              <CommanderComposer
+                onSent={expectRound}
+                // 回执确认即回显：对话车道的回执消息已经是线程行，直接收进
+                // 回显清单；投影推来同一条后按事件 id 交还 durable 副本。
+                onEcho={(message) => setEchoedMessages((prev) => [...prev, message])}
+                onRoundStarted={(runID) => {
+                  setPendingChatRunID(runID)
+                  void runs.reload()
+                }}
+              />
+            )}
+            {selected.kind === 'exec' && process && selectedRun && (
+              <ProcessView runID={selectedRun.id} process={process} run={selectedRun} facts={factsSummary} events={execEvents} running={selectedRun?.status === 'running'} />
             )}
           </div>
 
-          {selected.kind === 'commander' && <CommanderComposer onSent={() => onBoardReload?.()} />}
+            {/* 旁路提问：桌面在右栏内开侧板；窄容器由面板自己开抽屉。 */}
+            {selected.kind === 'exec' && selectedRun && sideOpen && (
+              <SideQuestionsPanel runID={selectedRun.id} onClose={() => setSideOpen(false)} />
+            )}
 
           {showJump && (selected.kind === 'commander' || selectedRun?.status === 'running') && (
             <button
@@ -708,6 +787,7 @@ export function ConsoleView({
               ↓ 回到最新
             </button>
           )}
+          </div>
           </div>
         </div>
       </div>

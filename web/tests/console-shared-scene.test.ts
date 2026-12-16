@@ -158,5 +158,5 @@ test('ConsoleView 接线：默认共享现场、board 走外壳 prop、派发走
   assert.match(src, /onBoardReload\?\.\(\)/, '派发后经外壳刷新 board')
   assert.match(src, /api\.runIntent\(intentID\)/)
   assert.match(src, /<SharedScene[\s\S]{0,400}onDispatch=/)
-  assert.match(src, /<ProcessView process=\{process\}/)
+  assert.match(src, /<ProcessView runID=\{selectedRun\.id\} process=\{process\}/)
 })

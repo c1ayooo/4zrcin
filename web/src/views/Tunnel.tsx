@@ -116,7 +116,7 @@ export function TunnelView() {
                 发布进程没有在跑：重新部署或对节点执行 redeploy 会拉起；实例重启后控制面也会按部署记录自动恢复。
               </Callout>
             )}
-            <Panel title="代理关系" extra={<span className="text-caption text-ink-3">拖拽平移 · 滚轮缩放</span>}>
+            <Panel title="代理关系" extra={<span className="text-caption text-ink-3">拖拽平移 · 滚轮缩放 · 画布右上角复位</span>}>
               <TunnelCanvas
                 relay={tunnel.data.relay}
                 forwards={tunnel.data.published?.forwards ?? []}

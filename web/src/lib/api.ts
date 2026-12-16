@@ -34,6 +34,9 @@ import type {
   FenceConfig,
   DirectiveRequest,
   DirectiveResponse,
+  CommanderChatResponse,
+  CommanderChatRound,
+  SideQuestionExchange,
   OperatorFile,
   Evidence,
   Event,
@@ -807,6 +810,15 @@ export const api = {
   directive: (body: DirectiveRequest) =>
     post<DirectiveResponse>(`${pbase()}/api/directives`, body),
 
+  // 对话车道（4z）：发给指挥官的会话消息走这条入口——同一条 IOA 记录（kind=chat，
+  // 服务端写入）加一轮 purpose=commander-chat 的对话轮，不再唤醒决策轮。轮次
+  // 后台起跑，POST 返回即拿 run_id；回复经该 run 的事件流读取。同一项目同时
+  // 只允许一轮（409 commander_chat_busy）；重试同 key 同文本回 created:false。
+  commanderChat: (body: { text: string; idempotency_key: string }) =>
+    post<CommanderChatResponse>(`${pbase()}/api/commander/chat`, body),
+  commanderChatRound: () =>
+    get<{ run: CommanderChatRound | null }>(`${pbase()}/api/commander/chat`).then((r) => r.run),
+
   // Operator-uploaded files of the project. The multipart body sets its own
   // Content-Type, so this request does not go through the JSON helpers.
   uploadFile: (file: File) => {
@@ -820,9 +832,37 @@ export const api = {
 
   // SSE tail of a run journal. The server sends `append` frames whose SSE `id`
   // is the journal line number, so EventSource's native Last-Event-ID replay
-  // resumes without loss or duplication.
-  runEventsStreamURL: (runID: string) =>
-    `${pbase()}/api/runs/${encodeURIComponent(runID)}/events/stream`,
+  // resumes without loss or duplication. `mode=summary` reads the folded
+  // stream (会话页过程视图)：一段 turn 一行、tool_call 与结果折成一行摘要，
+  // id 仍是行号游标；逐字原文走 runEventRange。
+  runEventsStreamURL: (runID: string, mode?: 'summary') =>
+    `${pbase()}/api/runs/${encodeURIComponent(runID)}/events/stream${mode ? `?mode=${mode}` : ''}`,
+
+  // 展开接口（4z）：按 1 起的行号闭区间取日志原文行。摘要行带它覆盖的行号，
+  // 展开时才取这一段的逐字事件。超过 2000 行是 400——把区间拆小。
+  runEventRange: (runID: string, from: number, to: number) =>
+    get<{ events: { position: number; event: Event }[]; total: number }>(
+      `${pbase()}/api/runs/${encodeURIComponent(runID)}/events${queryString({ from, to })}`,
+    ),
+
+  // 旁路提问（4z）：对一个执行会话的无工具单次补全。每 run 同时只允许一条
+  // 进行中（409）；答案经 SSE 快照流式推送；问题与答案不落账本。
+  sideQuestions: (runID: string) =>
+    get<{ items: SideQuestionExchange[]; current: SideQuestionExchange | null }>(
+      `${pbase()}/api/runs/${encodeURIComponent(runID)}/side-questions`,
+    ),
+  createSideQuestion: (runID: string, body: { question: string; client_request_id: string }) =>
+    post<SideQuestionExchange>(
+      `${pbase()}/api/runs/${encodeURIComponent(runID)}/side-questions`,
+      body,
+    ),
+  cancelSideQuestion: (runID: string, requestID: string) =>
+    post<{ cancelled: boolean }>(
+      `${pbase()}/api/runs/${encodeURIComponent(runID)}/side-questions/${encodeURIComponent(requestID)}/cancel`,
+      {},
+    ),
+  sideQuestionEventsURL: (runID: string, requestID: string) =>
+    `${pbase()}/api/runs/${encodeURIComponent(runID)}/side-questions/${encodeURIComponent(requestID)}/events`,
 
   // The three project documents. One call returns all three with their revision;
   // a save carries the revision it read, so a newer write cannot be overwritten

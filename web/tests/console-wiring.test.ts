@@ -14,12 +14,14 @@ test('运行页只接新过程视图：页签状态、旧视图与旧派生全�
 
   // 执行会话右栏的视图选择状态整体删除：没有页签可切。
   assert.doesNotMatch(source, /execView/, '不再读写 console.execView')
-  // 新过程视图的接线：props 按视图契约逐个传入。
+  // 新过程视图的接线：props 按视图契约逐个传入（runID 供展开取原文区间）。
   assert.match(
     source,
-    /<ProcessView process=\{process\} run=\{selectedRun\} facts=\{factsSummary\} events=\{execEvents\} running=\{selectedRun\?\.status === 'running'\} \/>/,
+    /<ProcessView runID=\{selectedRun\.id\} process=\{process\} run=\{selectedRun\} facts=\{factsSummary\} events=\{execEvents\} running=\{selectedRun\?\.status === 'running'\} \/>/,
     '新过程视图按契约接线',
   )
+  // 过程模型读折叠流（4z）：步骤列表平铺自 buildSummaryProcess。
+  assert.match(source, /buildSummaryProcess\(events\)/, '过程视图读折叠流的过程模型')
   // 被新实现取代的旧视图、折叠块与派生不再出现。
   for (const gone of ['ObservationView', 'EvtBar', 'StepCard', 'PreludeCard', 'ProcessSummaryCard', 'buildObservation', 'ObsTurnCard', 'ObsFacts']) {
     assert.doesNotMatch(source, new RegExp(`\\b${gone}\\b`), `${gone} 已删除`)
@@ -121,12 +123,13 @@ test('没有执行会话的意图：左栏卡片走选中态，右栏有意图�
   assert.match(source, /selected\.kind === 'intent'/, '右栏有意图选中态分支')
   assert.match(source, /GROUP_LABEL\[groupOfIntent\(/, '页头状态标签用所在分组的状态标签')
   // 事件流：这种选中态不连任何 run 的流——activeStreamRunID 只在执行会话
-  // 选中态取 run id；指挥官对话只在最近一轮回应操作员的话时为它连一条。
+  // 选中态取 run id；指挥官选中态只连对话轮（commander-chat）。
   assert.match(
     source,
-    /const activeStreamRunID =\s*selected\.kind === 'exec' \? selected\.runID : roundShown \? \(latestRound as Run\)\.id : null/,
-    '意图选中态不连事件流',
+    /const activeStreamRunID =\s*\n\s*selected\.kind === 'exec' \? selected\.runID : selected\.kind === 'commander' \? knownChatRunID \|\| null : null/,
+    '意图选中态不连事件流；对话只连对话轮',
   )
+  assert.doesNotMatch(source, /\broundShown\b|\broundAnswers\b|\blatestRoundWake\b/, '决策轮的唤醒判定已删除：对话只承接对话轮')
   // 深链：?intent= 意图有执行会话时照旧选中会话；没有执行会话就选中意图
   // 视图，不再判断状态。
   assert.match(
@@ -186,4 +189,26 @@ test('深链只应用一次：轮询换来新快照也不重选，手动选择�
   }
   assert.match(takeover![1], /appliedDeepLink\.current =/, '手动选择把去参后的键记为已应用')
   assert.match(takeover![1], /navigate\([\s\S]*?, true\)/, '写地址用 replace，不新增历史条目')
+})
+
+test('对话轮由 commander_round 帧即时接进对话；决策轮的帧不进对话；期待窗口轮询已删除', async () => {
+  // 失败场景（2026-12-15，操作员反馈）：发完消息要等三份慢快照——IOA 观察者
+  // 的 5 秒 tick（已由写入唤醒解决）、/api/runs 的 5 秒轮询（轮次发现）与
+  // board 的 5 秒轮询——「思考中」才出现。轮次发现这半由事件流推的
+  // commander_round 帧承担：run 行落账即推，前端立即重读 runs 并按 run id 把
+  // 这一轮接进对话。
+  // 2026-12-16（4z 对话车道）：只有 purpose=commander-chat 的帧接进对话——
+  // 发给指挥官的会话消息不再唤醒决策轮，决策轮经收件箱注入看到消息原文。
+  const source = await read('console/ConsoleView.tsx')
+  assert.doesNotMatch(source, /roundWaitUntil|expectRound.*10_000/, '期待窗口轮询已删除')
+  assert.match(source, /const runs = usePoll\(api\.runs, 5000\)/, 'runs 平时 5 秒轮询，不再有快慢两档')
+  assert.match(source, /ioaStream\.roundStarted/, '通信流的轮次开始帧被消费')
+  assert.match(source, /frame\.purpose !== 'commander-chat'\) return/, '只有对话轮的帧接进对话')
+  assert.match(source, /latestRoundOf\(allRuns, 'commander-chat'\)/, '对话只接 commander-chat 轮')
+  assert.match(source, /commanderChatRound\(\)/, '进入对话而本地没有轮次时读一次当前/最近对话轮')
+  assert.match(
+    source,
+    /<CommanderComposer[\s\S]*?onSent=\{expectRound\}[\s\S]*?onEcho=[\s\S]*?onRoundStarted=/,
+    '输入框发送成功既重读快照也回显消息，回执的 run id 立即接流',
+  )
 })

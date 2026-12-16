@@ -89,7 +89,7 @@ const apiStub = stub('api', 'lib/api', [
   'export class ApiError extends Error { constructor(message, status, code) { super(message); this.status = status; this.code = code } }',
   'export const api = {',
   '  intents: async () => __intents,',
-  "  directive: async (body) => { __calls.push(body); return { kind: 'message', target: 'commander', persistent: false, created: true, delivery: 'accepted' } },",
+  "  commanderChat: async (body) => { __calls.push(body); return { run_id: 'run_chat1', created: true, message_id: 'm_app1' } },",
   "  uploadFile: async (file) => { __uploads.push(file); if (__ctrl.hold) await __ctrl.hold; return { id: 'file_abc2345', name: file.name, size: file.size, sha256: 'x', at: '2026-12-14T01:00:00Z', path: 'operator-files/file_abc2345', url: '/api/files/file_abc2345', content_url: '/api/files/file_abc2345/content' } },",
   "  deleteFile: async (id) => { __deletes.push(id) },",
   "  fileContentURL: (id) => `/p/alpha/api/files/${id}/content`,",
@@ -401,10 +401,8 @@ test('输入框：没有说明段，发出的就是指挥官读到的那一条',
   await act(async () => { send().props.onClick(); await flush() })
   assert.equal(calls.length, 1)
   assert.equal(calls[0].text, '先补 /api 的授权模型')
-  assert.equal(calls[0].target, 'commander')
-  assert.equal(calls[0].persistent, false)
-  assert.equal(calls[0].steer, false)
-  assert.equal('intent_id' in calls[0], false)
+  // 对话车道（4z）：消息走 POST /api/commander/chat，幂等键必填。
+  assert.match(calls[0].idempotency_key, /^[0-9a-f]{32}$/)
   assert.equal(sent, 1)
   // 发送成功才清草稿；草稿记在指挥官对话自己的键下，不占概览那份。
   assert.equal(textarea().props.value, '')
@@ -459,4 +457,50 @@ test('上传：先显示上传中，完成后带大小，随消息各占一行�
   await act(async () => { renderer!.root.findByType('input').props.onChange({ target: { files: [file], value: '' } }); await flush() })
   await act(async () => { renderer!.root.findByProps({ 'aria-label': '移除 targets.txt' }).props.onClick(); await flush() })
   assert.deepEqual(deletes, ['file_abc2345'])
+})
+
+test('发送成功即回显：回执的 message_id 与原文立刻交给 onEcho；run_id 交给 onRoundStarted', async () => {
+  // 失败场景（2026-12-15 实测）：投影推送要等观察与投影链路，消息被决策轮
+  // 挡住时更晚；发送成功的一瞬对话里就该有刚发的话。对话车道（4z）的回执
+  // 带 message_id（应用事件 id）与 run_id：Composer 用原文造回显行交给
+  // onEcho，run_id 交给 onRoundStarted 立即接流，都不等投影。
+  const echoed: { key: string; side: string; body: string }[] = []
+  let roundID = ''
+  await act(async () => {
+    renderer = create(
+      React.createElement(CommanderComposer, {
+        onEcho: (m: { key: string; side: string; body: string }) => echoed.push(m),
+        onRoundStarted: (id: string) => { roundID = id },
+      }),
+    )
+  })
+  const textarea = () => renderer!.root.findByType('textarea')
+  await act(async () => { textarea().props.onChange({ target: { value: '刚发的话', selectionStart: 4 } }) })
+  await act(async () => { renderer!.root.findAll((node: ReactTestInstance) => node.props['aria-label'] === '发送')[0].props.onClick(); await flush() })
+  assert.equal(calls.length, 1)
+  assert.deepEqual(
+    echoed.map((m) => ({ key: m.key, side: m.side, body: m.body })),
+    [{ key: 'm_app1', side: 'operator', body: '刚发的话' }],
+  )
+  assert.equal(roundID, 'run_chat1')
+})
+
+test('对话渲染回显行；投影推来同一条后按消息 id 去重，只有一行', async () => {
+  const echo = {
+    key: 'ioa-9', side: 'operator', body: '刚发的话', createdAt: '2026-12-14T01:10:00Z',
+    status: 'accepted', statusLabel: '—', statusHint: '', kindLabel: '',
+  }
+  await mountConversation(live(thread), 'p-echo', { echoed: [echo] })
+  assert.ok(rows().some((row) => texts(row).includes('刚发的话')), '投影没到时回显行就在对话里')
+  // 投影随后推来同一条记录（传输 id ioa-9）：回显行让位，仍只有一行。
+  await act(async () => {
+    renderer!.update(
+      React.createElement(
+        Context.Provider,
+        { value: live([...thread, { ioa_message_id: 'ioa-9', from: 'operator', to: 'commander', kind: 'directive', text: '刚发的话', status: 'delivered', created_at: '2026-12-14T01:10:00Z' }]) },
+        React.createElement(CommanderConversation, { projectID: 'p-echo', echoed: [echo] }),
+      ),
+    )
+  })
+  assert.equal(rows().filter((row) => texts(row).includes('刚发的话')).length, 1)
 })

@@ -3,8 +3,9 @@ import { useGraphPalette } from '@/graph/use-palette'
 import type { PierForwardView, PierNodeView, PierRelayView } from '@/lib/types'
 
 // 隧道拓扑画布：控制面 → 引擎 → 中继 → 发布端口 → 节点 的固定链路，用图谱页的
-// 视觉语言渲染（同一份画布调色板、pill 卡片、hairline 边）。链路是确定的，所以
-// 布局固定；相机只提供平移与缩放。类型用颜色区分，状态（在线/可达）用状态点。
+// 视觉语言渲染（同一份画布调色板、pill 卡片、hairline 边与点阵背景）。链路是
+// 确定的，所以布局固定；相机只提供平移与缩放，且视野永远钳在链路范围内——
+// 空平移或越界缩放不会把内容推出画面。
 
 export type TunnelNodeKind = 'control' | 'engine' | 'relay' | 'port' | 'node'
 
@@ -37,8 +38,39 @@ interface TunnelLink {
   color?: string
 }
 
-function hexRatio(): number {
-  return typeof window !== 'undefined' && window.devicePixelRatio ? window.devicePixelRatio : 1
+// 链路内容的世界坐标范围（含边距）。相机的可见窗口被钳在里面。
+const WORLD = { x0: 30, y0: 30, x1: 970, y1: 230 }
+
+interface Camera {
+  x: number
+  y: number
+  k: number
+}
+
+/** 把相机钳到内容范围内：屏幕上至少能看到内容盒的一个角。 */
+function clampCam(cam: Camera, w: number, h: number): Camera {
+  if (w <= 0 || h <= 0) return cam
+  const k = Math.min(3, Math.max(0.5, cam.k))
+  // 视口的世界尺寸。
+  const vw = w / k
+  const vh = h / k
+  // 相机的合法区间：视口必须与内容盒相交（留 40 的余量）。
+  const minX = WORLD.x1 + 40 - vw
+  const maxX = WORLD.x0 - 40 + vw
+  const minY = WORLD.y1 + 40 - vh
+  const maxY = WORLD.y0 - 40 + vh
+  return {
+    k,
+    x: Math.min(maxX, Math.max(minX, cam.x)),
+    y: Math.min(maxY, Math.max(minY, cam.y)),
+  }
+}
+
+function centerCam(w: number, h: number): Camera {
+  const cx = (WORLD.x0 + WORLD.x1) / 2
+  const cy = (WORLD.y0 + WORLD.y1) / 2
+  const k = Math.min(1.6, Math.max(0.5, Math.min(w / (WORLD.x1 - WORLD.x0 + 60), h / (WORLD.y1 - WORLD.y0 + 60))))
+  return clampCam({ x: w / 2 - cx * k, y: h / 2 - cy * k, k }, w, h)
 }
 
 function buildCards(relay: PierRelayView, forwards: PierForwardView[], nodes: PierNodeView[], palette: ReturnType<typeof useGraphPalette>): TunnelCard[] {
@@ -92,7 +124,7 @@ export function TunnelCanvas({ relay, forwards, nodes, alive }: {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const wrapRef = useRef<HTMLDivElement | null>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
-  const [cam, setCam] = useState({ x: 0, y: 0, k: 1 })
+  const [cam, setCam] = useState<Camera>({ x: 0, y: 0, k: 1 })
   const dragRef = useRef<{ px: number; py: number; cx: number; cy: number } | null>(null)
 
   const cards = useMemo(() => buildCards(relay, forwards, nodes, palette), [relay, forwards, nodes, palette])
@@ -121,11 +153,31 @@ export function TunnelCanvas({ relay, forwards, nodes, alive }: {
     return () => ro.disconnect()
   }, [])
 
-  // 首次有尺寸时把链路居中。
+  // 首次有尺寸时把链路居中（之后保留用户的相机）。
   useEffect(() => {
     if (size.w > 0 && size.h > 0) {
-      setCam(cam => (cam.x === 0 && cam.y === 0 && cam.k === 1 ? { x: size.w / 2 - 520, y: size.h / 2 - 130, k: 1 } : cam))
+      setCam(cam => (cam.x === 0 && cam.y === 0 && cam.k === 1 ? centerCam(size.w, size.h) : cam))
     }
+  }, [size])
+
+  // 滚轮缩放必须用非被动监听：React 的 onWheel 是 passive 的，preventDefault
+  // 无效，浏览器会把滚轮继续交给页面处理。
+  useEffect(() => {
+    const canvas = canvasRef.current
+    if (!canvas) return
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault()
+      const rect = canvas.getBoundingClientRect()
+      const mx = e.clientX - rect.left
+      const my = e.clientY - rect.top
+      setCam(cam => {
+        const factor = e.deltaY < 0 ? 1.1 : 0.9
+        const k = Math.min(3, Math.max(0.5, cam.k * factor))
+        return clampCam({ k, x: mx - ((mx - cam.x) * k) / cam.k, y: my - ((my - cam.y) * k) / cam.k }, size.w, size.h)
+      })
+    }
+    canvas.addEventListener('wheel', onWheel, { passive: false })
+    return () => canvas.removeEventListener('wheel', onWheel)
   }, [size])
 
   // 绘制。
@@ -134,19 +186,30 @@ export function TunnelCanvas({ relay, forwards, nodes, alive }: {
     if (!canvas || typeof canvas.getContext !== 'function' || size.w === 0 || size.h === 0) return
     const ctx = canvas.getContext('2d')
     if (!ctx) return
-    const dpr = hexRatio()
+    const dpr = typeof window !== 'undefined' && window.devicePixelRatio ? window.devicePixelRatio : 1
     canvas.width = Math.round(size.w * dpr)
     canvas.height = Math.round(size.h * dpr)
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    // 底色 + 点阵：与图谱页同一层背景，空视野可辨认，不是一整块深色。
     ctx.fillStyle = palette.colors.background
     ctx.fillRect(0, 0, size.w, size.h)
+    ctx.save()
+    ctx.fillStyle = palette.dots
+    const step = 24
+    const ox = ((cam.x % step) + step) % step
+    const oy = ((cam.y % step) + step) % step
+    for (let x = ox; x < size.w; x += step) {
+      for (let y = oy; y < size.h; y += step) {
+        ctx.fillRect(x, y, 1.5, 1.5)
+      }
+    }
+    ctx.restore()
 
     ctx.save()
     ctx.translate(cam.x, cam.y)
     ctx.scale(cam.k, cam.k)
     const byId = new Map(cards.map(c => [c.id, c]))
 
-    // 边：hairline 的半透明线，虚线表示"转发回本机"的反向语义。
     for (const link of links) {
       const a = byId.get(link.from)
       const b = byId.get(link.to)
@@ -154,7 +217,7 @@ export function TunnelCanvas({ relay, forwards, nodes, alive }: {
       ctx.beginPath()
       ctx.moveTo(a.x + a.w / 2, a.y)
       ctx.lineTo(b.x + b.w / 2, b.y)
-      ctx.strokeStyle = link.color ?? palette.colors.hairline
+      ctx.strokeStyle = link.color ?? palette.divider
       ctx.lineWidth = link.dashed ? 1 : 1.5
       ctx.setLineDash(link.dashed ? [5, 4] : [])
       ctx.stroke()
@@ -169,7 +232,6 @@ export function TunnelCanvas({ relay, forwards, nodes, alive }: {
       }
     }
 
-    // 卡片：surface 底、类型色描边、标题 + mono 副行、右上角状态点。
     for (const c of cards) {
       roundRectPath(ctx, c.x - c.w / 2, c.y - c.h / 2, c.w, c.h, 9)
       ctx.fillStyle = palette.colors.surface
@@ -201,6 +263,16 @@ export function TunnelCanvas({ relay, forwards, nodes, alive }: {
 
   return (
     <div ref={wrapRef} className="relative h-64 w-full overflow-hidden rounded-lg border border-hairline" data-testid="tunnel-canvas">
+      <button
+        type="button"
+        data-testid="tunnel-canvas-reset"
+        aria-label="复位视角"
+        title="复位视角"
+        className="absolute right-2 top-2 z-10 rounded-md border border-hairline bg-surface-2/80 px-2 py-0.5 text-meta text-ink-2 hover:text-ink"
+        onClick={() => setCam(centerCam(size.w, size.h))}
+      >
+        复位
+      </button>
       <canvas
         ref={canvasRef}
         className="h-full w-full cursor-grab active:cursor-grabbing"
@@ -210,29 +282,10 @@ export function TunnelCanvas({ relay, forwards, nodes, alive }: {
         }}
         onPointerMove={e => {
           const d = dragRef.current
-          if (d) setCam(cam => ({ ...cam, x: d.cx + (e.clientX - d.px), y: d.cy + (e.clientY - d.py) }))
+          if (d) setCam(cam => clampCam({ ...cam, x: d.cx + (e.clientX - d.px), y: d.cy + (e.clientY - d.py) }, size.w, size.h))
         }}
         onPointerUp={() => { dragRef.current = null }}
-        onWheel={e => {
-          e.preventDefault()
-          const factor = e.deltaY < 0 ? 1.1 : 0.9
-          setCam(cam => {
-            const k = Math.min(3, Math.max(0.5, cam.k * factor))
-            const rect = e.currentTarget.getBoundingClientRect()
-            const mx = e.clientX - rect.left
-            const my = e.clientY - rect.top
-            return { k, x: mx - ((mx - cam.x) * k) / cam.k, y: my - ((my - cam.y) * k) / cam.k }
-          })
-        }}
       />
-      <div className="pointer-events-none absolute bottom-2 left-2 flex flex-wrap items-center gap-2 rounded-md bg-surface-2/80 px-2 py-1" data-testid="tunnel-legend">
-        {Object.entries(TUNNEL_TYPES).map(([kind, t]) => (
-          <span key={kind} className="inline-flex items-center gap-1 text-meta text-ink-2">
-            <span className="inline-block h-2 w-2 rounded-sm" style={{ background: t.token }} />
-            {t.label}
-          </span>
-        ))}
-      </div>
     </div>
   )
 }

@@ -1364,6 +1364,44 @@ export interface DirectiveResponse {
   escalation?: { id: string; intent_id?: string }
 }
 
+/** 对话车道（4z，2026-12-16）：POST /api/commander/chat 的回执。操作员消息本身
+ *  是一条 IOA 记录（kind=chat，服务端写），对话轮后台起跑，回复经该 run 的事件流
+ *  读取。重试同 key 同文本回 created:false（此时没有 message_id——第一条消息
+ *  已经在投影里）。 */
+export interface CommanderChatResponse {
+  run_id: string
+  created: boolean
+  message_id?: string
+}
+
+/** GET /api/commander/chat 的当前/最近对话轮。 */
+export interface CommanderChatRound {
+  run_id: string
+  purpose: string
+  status: string
+  exit_reason?: string
+  started_at?: string
+  ended_at?: string
+}
+
+/** 旁路提问（4z）：一次无工具补全的问答记录，POST/GET
+ *  /api/runs/{id}/side-questions。问题与答案不落账本，只存在于旁路服务与
+ *  这份内存状态里。 */
+export interface SideQuestionExchange {
+  id: string
+  run_id: string
+  client_request_id: string
+  question: string
+  /** 流式到达：running 期间是已生成的部分。 */
+  answer: string
+  status: string
+  error?: string
+  model?: string
+  sequence: number
+  created_at: string
+  updated_at: string
+}
+
 /** Result of POST /api/intents/{id}/continue (202): the next turn on the
  *  previous run's harness session. */
 export interface ContinueIntentResult {
@@ -1406,6 +1444,17 @@ export interface Event {
   duration_ms?: number
   /** Harness status payload (compaction, context budget, …). */
   state?: string
+  /** 摘要事件流的折叠帧（?mode=summary）：message_delta 整个 turn 一行、
+   *  tool_summary 一次调用一行；原文行没有这个标记。 */
+  folded?: boolean
+  /** tool_summary：调用行的日志行号（展开区间起点）。 */
+  call_line?: number
+  /** tool_summary：true 表示直到流结束都没有等到配对的结果（「未返回」）。 */
+  result_missing?: boolean
+  /** tool_summary：参数首行（服务端从 raw 提取）。 */
+  arguments?: string
+  /** 事件流帧覆盖的日志行号（SSE id；折叠帧取它合并的最大行号）。 */
+  line?: number
   input_tokens?: number
   output_tokens?: number
   cached_input_tokens?: number
