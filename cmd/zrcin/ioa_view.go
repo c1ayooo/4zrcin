@@ -152,8 +152,13 @@ func (h *hub) onNativeIOA(rec ioa.Record) error {
 			failures = append(failures, fmt.Errorf("native commander scheduling: %w", err))
 			continue
 		}
-		// 4z（2026-12-16 裁决①）：发给指挥官的会话消息不再唤醒决策轮，消息由
-		// 对话车道承接；决策轮仍经收件箱注入看到原文，由账本变化等既有唤醒覆盖。
+		// 4z（2026-12-16 裁决①修正）：只有对话车道自己的消息（kind=chat）不唤醒
+		// 决策轮——它由车道承接，决策轮再醒一轮只会重复处理同一条原文。directive
+		// （下发框的指令）语义是要决策轮处理的，保留唤醒：此前一刀切摘掉唤醒，
+		// 下发在账本安静时彻底无人回应（E2E 实测「你是谁」09:06 落账无响应）。
+		if kind, _ := rec.Content["kind"].(string); kind != "chat" {
+			k.dec.Wake("message")
+		}
 	}
 	h.bounceUndeliverableNative(rec)
 	return errors.Join(failures...)

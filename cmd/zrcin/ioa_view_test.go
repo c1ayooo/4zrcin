@@ -198,7 +198,10 @@ func TestDirectedNativeCommanderMailUsesPausedTrackedScheduler(t *testing.T) {
 	r.Pause()
 	r.Start(ctx)
 	h := &hub{kits: map[string]*kit{p.ID: {proj: p, srv: srv, dec: r}}}
-	mail := ioa.Record{Envelope: &ioa.Envelope{Version: 1, Event: ioa.EventMessage, Target: ioa.Address{SessionID: "commander-native"}}}
+	// 4z（裁决①修正）：本测试的邮件是对话车道承接的 kind=chat；directive 的
+	// 唤醒语义在 ioa_no_wake_test.go 单独锁。
+	mail := ioa.Record{Envelope: &ioa.Envelope{Version: 1, Event: ioa.EventMessage, Target: ioa.Address{SessionID: "commander-native"}},
+		Content: map[string]any{"kind": "chat"}}
 	h.onNativeIOA(mail)
 	// 4z（2026-12-16 裁决①）：发给指挥官的会话消息不再唤醒决策轮——暂停与否
 	// 都一样；消息只登记 native_request 关注点，由对话车道承接，决策轮经
