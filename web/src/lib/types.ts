@@ -2774,6 +2774,8 @@ export interface AssetMember {
   /** 操作员定义的归属；0 = 未归属，unit 为其名。 */
   unit_id?: number
   unit?: string
+  /** 实例级身份图里的同一身份行 id；全局图未挂载或解析失败时省略。 */
+  global_asset_id?: number
   attrs?: Record<string, unknown>
   first_seen: string
   last_seen: string
@@ -2836,6 +2838,8 @@ export interface LibraryAsset {
   /** 操作员定义的归属；0 = 未归属，unit 为其名。 */
   unit_id?: number
   unit?: string
+  /** 实例级身份图里的同一身份行 id；全局图未挂载或解析失败时省略。 */
+  global_asset_id?: number
   attrs?: Record<string, unknown>
   first_seen: string
   last_seen: string

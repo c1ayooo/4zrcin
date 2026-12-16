@@ -20,9 +20,13 @@ import (
 	shellmodel "github.com/c1ayooo/4zrcin/internal/model"
 )
 
-// Service owns the library handle and the mirror counters.
+// Service owns the library handle and the mirror counters. Global is the
+// instance-level identity graph's store, shared by every project's service in
+// one process (nil when the graph failed to open at boot — the shell degrades
+// to project-only mirroring and omits the global_asset_id field).
 type Service struct {
-	Store *assetstore.Store
+	Store  *assetstore.Store
+	Global *assetstore.Store
 
 	mirrored atomic.Int64
 	skipped  atomic.Int64
@@ -42,6 +46,11 @@ func (s *Service) Failed() int64   { return s.failed.Load() }
 // never inflates the count. A withdrawn fact withdraws its source (and
 // reports false: nothing was mirrored); everything else re-mirrors, which
 // the store upserts into a fresh assertion version.
+//
+// When the identity graph is attached, the same entity is mirrored there too
+// (MirrorIdentity: whitelist attrs, no evidence). A graph write failure only
+// logs and unmarks this project's global link — the next attach re-projects
+// the whole membership; the project store and the fact write are untouched.
 func (s *Service) MirrorFact(projectID string, f shellmodel.Fact, uris []string) bool {
 	if s == nil || s.Store == nil {
 		return false
@@ -59,6 +68,7 @@ func (s *Service) MirrorFact(projectID string, f shellmodel.Fact, uris []string)
 		if err := s.Store.WithdrawSource(projectID, f.ID); err != nil {
 			log.Printf("assetmirror: project %s fact %s 无来源可撤：%v", projectID, f.ID, err)
 		}
+		s.withdrawGlobal(projectID, f.ID)
 		return false
 	}
 	entity, ok := EntityForFact(f)
@@ -67,9 +77,10 @@ func (s *Service) MirrorFact(projectID string, f shellmodel.Fact, uris []string)
 		log.Printf("assetmirror: project %s fact %s 标题、受影响资产与实体引用都不构成资产（%q），未镜像", projectID, f.ID, f.Title)
 		return false
 	}
+	ref := assetstore.SourceRef{ProjectID: projectID, FactID: f.ID, AssertVer: int64(f.ClaimVersion)}
 	_, err := s.Store.Mirror(assetstore.MirrorInput{
 		Entity:     entity,
-		Source:     assetstore.SourceRef{ProjectID: projectID, FactID: f.ID, AssertVer: int64(f.ClaimVersion)},
+		Source:     ref,
 		Evidence:   uris,
 		ObservedAt: observedAt(f),
 	})
@@ -78,8 +89,33 @@ func (s *Service) MirrorFact(projectID string, f shellmodel.Fact, uris []string)
 		log.Printf("assetmirror: project %s fact %s 镜像失败（不影响账本）：%v", projectID, f.ID, err)
 		return false
 	}
+	if s.Global != nil {
+		if _, err := s.Global.MirrorIdentity(assetstore.MirrorInput{
+			Entity:     entity,
+			Source:     ref,
+			ObservedAt: observedAt(f),
+		}); err != nil {
+			// The identity graph missed this entity; the next attach re-projects
+			// the whole membership (the link marker is cleared), so nothing is
+			// silently lost — but this process serves a stale graph until then.
+			log.Printf("assetmirror: project %s fact %s 全局身份镜像失败（下次挂载补齐）：%v", projectID, f.ID, err)
+			unmarkGlobalLinked(s)
+		}
+	}
 	s.mirrored.Add(1)
 	return true
+}
+
+// withdrawGlobal withdraws the fact's source row in the identity graph. A
+// fact that never reached the graph has no row there — the same normal no-op
+// the project store reports.
+func (s *Service) withdrawGlobal(projectID, factID string) {
+	if s.Global == nil {
+		return
+	}
+	if err := s.Global.WithdrawSource(projectID, factID); err != nil {
+		log.Printf("assetmirror: project %s fact %s 全局无来源可撤：%v", projectID, factID, err)
+	}
 }
 
 func observedAt(f shellmodel.Fact) time.Time {

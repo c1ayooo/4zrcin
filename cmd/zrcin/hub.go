@@ -163,7 +163,12 @@ type hub struct {
 	// parsed (startup, not a live failure). It is served with the project index
 	// so the console can say it; nil means this start quarantined nothing.
 	vulnQuarantine *vulnQuarantine
-	static         http.Handler
+	// globalAssets is the instance-level identity graph (assets_api.go, 4z):
+	// shared by every project's mirror service, closed at drain. nil when the
+	// file failed to open at boot — project libraries mirror as before and the
+	// global_asset_id field is omitted everywhere.
+	globalAssets *assetsmirror.Service
+	static       http.Handler
 	// probe answers "is this node actually reachable" for the 态势 page; it is
 	// cached for a few seconds.
 	probe *nodeProber
@@ -261,6 +266,7 @@ func newHub(ctx context.Context, cfg hubConfig, mgr *project.Manager,
 		rules:         lib, // 4z
 		vulns:         vulns,
 		static:        web.Static(),
+		globalAssets:  openGlobalAssets(cfg.DataDir), // 4z: 实例级身份图；打开失败降级为 nil，不阻断启动
 		probe:         newNodeProber(cfg.Nodes),
 		egress:        newEgressProber(egressBinary(cfg.LocalHost), egressDocument(st)),
 		kits:          map[string]*kit{},
@@ -662,9 +668,11 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 	srv.SkillsDir = h.cfg.SkillsDir
 	// The asset library is the project's own (docs/assets.md; 4z): opened with the
 	// project, at <项目目录>/assets/assets.db. The handle is structurally
-	// scoped — this server cannot reach another project's store. nil on an
+	// scoped — this server cannot reach another project's facts or evidence.
+	// The instance-level identity graph rides along when it opened at boot:
+	// identities are shared, observations stay per project. nil on an
 	// open failure; this project's asset endpoints answer 503 then.
-	assets, assetBackfillDone := attachAssetLibrary(p)
+	assets, assetBackfillDone := attachAssetLibrary(p, h.globalAssets)
 	srv.ProductState().AssetLibrary = assets
 	// Hub 配置视图拨同一条管理端点（设置 → 模型连接的「Hub 实际生效的值」）。
 	srv.ProductState().HubConfigLink = h.settingsOnlineLink
@@ -2755,6 +2763,14 @@ func (h *hub) deleteProject(w http.ResponseWriter, r *http.Request, id string) {
 			log.Printf("project: %s 关闭资产库失败：%v", id, err)
 		}
 	}
+	// The identity graph is instance-level: this project's member and source
+	// rows must not outlive the engagement. Only the rows go — asset rows are
+	// identities other projects may share, so no id in the graph moves. (4z)
+	if h.globalAssets != nil && k != nil && k.assets != nil {
+		if err := h.globalAssets.Store.ResetProject(p.ID); err != nil {
+			log.Printf("project: %s 清理全局资产图失败：%v（该项目的成员行留着，不影响其他项目）", id, err)
+		}
+	}
 	if err := os.RemoveAll(p.Dir); err != nil {
 		// The directory is still here, so the project must stay usable: an
 		// operator can retry the delete or keep working. The old kit's context
@@ -2877,6 +2893,13 @@ func (h *hub) DrainAll(timeout time.Duration) int {
 		}(k, p.ID)
 	}
 	wg.Wait()
+	// The identity graph is instance-level: every project's boot pass (backfill
+	// + link) was waited on above, so no writer is left. (4z)
+	if h.globalAssets != nil {
+		if err := h.globalAssets.Store.Close(); err != nil {
+			log.Printf("shutdown: 关闭全局资产图失败：%v", err)
+		}
+	}
 	return canceled
 }
 

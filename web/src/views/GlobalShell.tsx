@@ -27,9 +27,9 @@ import { createPrefetchRegistry } from '@/lib/prefetch'
 // The instance view: the fleet 态势 page, projects, the shared vulnerability
 // library, the template library, the application catalog and the model
 // settings. None of it belongs to one engagement, so it lives outside /p/<id>/
-// and never shows a project selector. The asset library is a project's own
-// (docs/assets.md), so it has no global page: it lives in the project shell
-// under 证据 → 资产.
+// and never shows a project selector. The asset library's pages are a
+// project's own (docs/assets.md) — the instance-level identity graph has no
+// interface — so assets live in the project shell under 证据 → 资产.
 const GLOBAL_NAV = [
   { id: 'fleet', label: '态势', icon: Radar },
   { id: 'projects', label: '项目', icon: FolderKanban },

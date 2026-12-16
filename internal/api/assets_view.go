@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"strconv"
 	"strings"
@@ -38,13 +39,40 @@ type assetJSON struct {
 	// UnitID 与 Unit 是操作员定义的归属；Unit 省略即未归属。
 	UnitID int64  `json:"unit_id"`
 	Unit   string `json:"unit,omitempty"`
+	// GlobalAssetID is this identity's row in the instance-level identity
+	// graph (docs/assets.md「全局资产图与项目挂接」): the same IP / domain / …
+	// seen in two projects resolves to the same id there. 0（省略）when the
+	// graph did not open at boot or the lookup failed — everything else
+	// answers as before.
+	GlobalAssetID int64 `json:"global_asset_id,omitempty"`
 }
 
-func toAssetJSON(a assetstore.Asset, coverage assetstore.CoverageState, units map[int64]string) assetJSON {
+// globalIDLookup batch-resolves the rows' identities in the identity graph.
+// nil means "omit the field": the graph may be absent (open failure degraded
+// the boot) or the lookup failed — both are degraded reads, not errors.
+func (s *Server) globalIDLookup(items []assetstore.Asset) map[[2]string]int64 {
+	lib := s.ProductState().AssetLibrary
+	if lib == nil || lib.Global == nil || len(items) == 0 {
+		return nil
+	}
+	pairs := make([][2]string, 0, len(items))
+	for _, a := range items {
+		pairs = append(pairs, [2]string{string(a.Type), a.Key})
+	}
+	ids, err := lib.Global.IDsByTypeKey(pairs)
+	if err != nil {
+		log.Printf("assets: 全局身份解析失败（本响应省略 global_asset_id）：%v", err)
+		return nil
+	}
+	return ids
+}
+
+func toAssetJSON(a assetstore.Asset, coverage assetstore.CoverageState, units map[int64]string, globalIDs map[[2]string]int64) assetJSON {
 	out := assetJSON{
 		ID: a.ID, Type: string(a.Type), Key: a.Key, Label: a.Label, ParentID: a.ParentID,
 		Attrs: a.Attrs, FirstSeen: formatAssetTime(a.FirstSeen), LastSeen: formatAssetTime(a.LastSeen),
 		Coverage: string(coverage), UnitID: a.UnitID,
+		GlobalAssetID: globalIDs[[2]string{string(a.Type), a.Key}],
 	}
 	if name, ok := units[a.UnitID]; ok {
 		out.Unit = name
@@ -130,9 +158,11 @@ func (s *Server) searchAssets(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
+	units := unitNames(s.ProductState().AssetLibrary.Store)
+	gids := s.globalIDLookup(res.Items)
 	items := make([]assetJSON, 0, len(res.Items))
 	for _, a := range res.Items {
-		items = append(items, toAssetJSON(a, "", unitNames(s.ProductState().AssetLibrary.Store)))
+		items = append(items, toAssetJSON(a, "", units, gids))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"items": items, "next_cursor": res.NextCursor,
@@ -142,9 +172,9 @@ func (s *Server) searchAssets(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// assetDetail lists one asset with its source rows. The library is the
-// project's own store, so every source row is this project's — no narrowing
-// left to do.
+// assetDetail lists one asset with its source rows. Sources carry project ids
+// in the shared schema, but this store only ever holds this project's rows
+// (docs/assets.md)：来源行原样返回，无需再筛。
 func (s *Server) assetDetail(w http.ResponseWriter, r *http.Request) {
 	if !s.requireLibrary(w) {
 		return
@@ -192,7 +222,7 @@ type assetSourceJSON struct {
 // assetGroups walks a member set up to its roots and groups children under
 // them. Parents of members are members themselves (Mirror writes the whole
 // chain into membership), so the walk closes inside the set.
-func assetGroups(items []assetstore.Asset, coverage map[int64]assetstore.CoverageState, honeypot map[int64]*honeypotView, units map[int64]string) []map[string]any {
+func assetGroups(items []assetstore.Asset, coverage map[int64]assetstore.CoverageState, honeypot map[int64]*honeypotView, units map[int64]string, globalIDs map[[2]string]int64) []map[string]any {
 	byID := make(map[int64]assetstore.Asset, len(items))
 	children := make(map[int64][]assetstore.Asset, len(items))
 	for _, a := range items {
@@ -208,7 +238,7 @@ func assetGroups(items []assetstore.Asset, coverage map[int64]assetstore.Coverag
 	}
 	out := make([]map[string]any, 0, len(roots))
 	for _, root := range roots {
-		rootJSON := toAssetJSON(root, coverage[root.ID], units)
+		rootJSON := toAssetJSON(root, coverage[root.ID], units, globalIDs)
 		if hp := honeypot[root.ID]; hp != nil {
 			rootJSON.Honeypot = hp
 		}
@@ -216,7 +246,7 @@ func assetGroups(items []assetstore.Asset, coverage map[int64]assetstore.Coverag
 		kids := children[root.ID]
 		list := make([]assetJSON, 0, len(kids))
 		for _, k := range kids {
-			kid := toAssetJSON(k, coverage[k.ID], units)
+			kid := toAssetJSON(k, coverage[k.ID], units, globalIDs)
 			if hp := honeypot[k.ID]; hp != nil {
 				kid.Honeypot = hp
 			}
@@ -273,7 +303,7 @@ func (s *Server) listAssetMembers(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"groups": assetGroups(items, byID, honeypotOf, unitNames(s.ProductState().AssetLibrary.Store)),
+		"groups": assetGroups(items, byID, honeypotOf, unitNames(s.ProductState().AssetLibrary.Store), s.globalIDLookup(items)),
 		"coverage": map[string]int64{
 			"tested": coverage.Tested, "untested": coverage.Untested, "outside": coverage.Outside,
 		},
@@ -470,6 +500,11 @@ func (s *Server) registerAssetCandidate(w http.ResponseWriter, r *http.Request) 
 		}
 		return
 	}
+	// 登记的链不经事实镜像：登记成功后把本项目的成员重新投影进全局身份图
+	//（幂等，覆盖刚登记的候选链），失败只记日志，下次挂载补齐。(4z)
+	if _, err := s.ProductState().AssetLibrary.LinkGlobal(s.Project.ID); err != nil {
+		log.Printf("assets: 项目 %s 登记候选 %d 后链接全局图失败（下次挂载补齐）：%v", s.Project.ID, id, err)
+	}
 	writeJSON(w, http.StatusOK, registerResponse{Status: "registered", Checked: review.checked, Recorded: recorded})
 }
 
@@ -497,7 +532,8 @@ func (s *Server) dropAssetCandidate(w http.ResponseWriter, r *http.Request) {
 
 // ---- library face ----
 // 查询语言搜索、tree、单位、导出与重建：本项目自己那份库（docs/assets.md）
-// 的完整操作面。tree 与重建按库整体走——库里只有本项目的行，无需再筛。
+// 的完整操作面。tree 与重建按库整体走——库里只有本项目的行，无需再筛；
+// global_asset_id 从实例级身份图批量解析。
 
 func (s *Server) assetTree(w http.ResponseWriter, r *http.Request) {
 	if !s.requireLibrary(w) {
@@ -509,18 +545,30 @@ func (s *Server) assetTree(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	units := unitNames(s.ProductState().AssetLibrary.Store)
-	out := make([]map[string]any, 0, len(roots))
+	type treeRoot struct {
+		asset    assetstore.Asset
+		children []assetstore.Asset
+	}
+	trees := make([]treeRoot, 0, len(roots))
+	all := make([]assetstore.Asset, 0, len(roots)*2)
 	for _, root := range roots {
 		children, err := s.ProductState().AssetLibrary.Store.Children(root.ID)
 		if err != nil {
 			writeErr(w, http.StatusInternalServerError, err.Error())
 			return
 		}
-		kids := make([]assetJSON, 0, len(children))
-		for _, k := range children {
-			kids = append(kids, toAssetJSON(k, "", units))
+		trees = append(trees, treeRoot{asset: root, children: children})
+		all = append(all, root)
+		all = append(all, children...)
+	}
+	gids := s.globalIDLookup(all)
+	out := make([]map[string]any, 0, len(trees))
+	for _, t := range trees {
+		kids := make([]assetJSON, 0, len(t.children))
+		for _, k := range t.children {
+			kids = append(kids, toAssetJSON(k, "", units, gids))
 		}
-		out = append(out, map[string]any{"asset": toAssetJSON(root, "", units), "children": kids})
+		out = append(out, map[string]any{"asset": toAssetJSON(t.asset, "", units, gids), "children": kids})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"roots": out,
@@ -666,7 +714,10 @@ func (s *Server) assetExport(w http.ResponseWriter, r *http.Request) {
 // assetRebuild wipes this project's derived library and re-runs the backfill
 // synchronously — small libraries finish in milliseconds, and a synchronous
 // answer can carry the resulting counts. The ledger is read-only; one rebuild
-// at a time, a second click answers 409.
+// at a time, a second click answers 409. The identity graph loses only this
+// project's rows: asset rows are identities other projects may share, so
+// their ids (and every other project's membership) stay put, and this
+// project's identities re-point at the same global rows after the backfill.
 func (s *Server) assetRebuild(w http.ResponseWriter, r *http.Request) {
 	if !s.requireLibrary(w) {
 		return
@@ -684,7 +735,16 @@ func (s *Server) assetRebuild(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusServiceUnavailable, err.Error())
 		return
 	}
+	if g := s.ProductState().AssetLibrary.Global; g != nil { // 4z
+		if err := g.ResetProject(s.Project.ID); err != nil {
+			writeErr(w, http.StatusServiceUnavailable, err.Error())
+			return
+		}
+	}
 	facts := s.ProductState().AssetLibrary.Backfill(s.Project.ID, s.Store)
+	if _, err := s.ProductState().AssetLibrary.LinkGlobal(s.Project.ID); err != nil { // 4z
+		log.Printf("assets: 项目 %s 重建后链接全局图失败（下次挂载补齐）：%v", s.Project.ID, err)
+	}
 	if facts > 0 {
 		// projects 字段沿用旧响应形状：单项目库里就是 0 或 1。
 		writeJSON(w, http.StatusOK, map[string]any{"rebuilt": true, "facts": facts, "projects": 1})
