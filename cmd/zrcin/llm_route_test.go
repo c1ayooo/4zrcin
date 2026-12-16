@@ -167,6 +167,78 @@ func quotaRejection() error {
 	return &host.NodeRejection{Text: "provider probe failed: API error (402): insufficient quota"}
 }
 
+// 超时类首次失败、后台切换逐个被拒直到耗尽：与凭据类一样欠一次暂停——同步
+// 路径的超时耗尽会暂停，异步走完全链的耗尽不能因为类别不同就静默继续，让
+// 项目在坏连接上一轮轮空转。
+func TestRouteManagerTimeoutExhaustionPausesAsync(t *testing.T) {
+	var pausedClass, pausedReason string
+	mgr, _, fake, _ := routeTestSetup(t, []error{quotaRejection()}, func(m *routeManager) {
+		m.onPause = func(class, reason string) { pausedClass, pausedReason = class, reason }
+	})
+	if !mgr.HandleFailure("a1", llmroute.FailureTimeout, "API error (408): timeout") {
+		t.Fatal("HandleFailure not owned although b1 was selectable")
+	}
+	<-mgr.waitIdle()
+	if pausedClass != "timeout" || pausedReason == "" {
+		t.Fatalf("async exhaustion after a timeout did not pause: class=%q reason=%q", pausedClass, pausedReason)
+	}
+	pushes := fake.recorded()
+	if len(pushes) != 2 || pushes[1].Model.APIKey != "sk-a1" {
+		t.Fatalf("pushes = %+v, want b1 rejected then compensate a1", pushes)
+	}
+}
+
+// 切换成功即清欠账：欠账只属于「由那次失败启动、最后耗尽」的走链。中途换成
+// 功后链恢复健康，之后再来一次限流耗尽（按口径不暂停），不能按过期的凭据
+// 类别把项目暂停掉。
+func TestRouteManagerSuccessfulSwitchClearsTheOwedPause(t *testing.T) {
+	var pausedClass string
+	mgr, _, fake, _ := routeTestSetup(t, []error{nil, quotaRejection()}, func(m *routeManager) {
+		m.onPause = func(class, reason string) { pausedClass = class }
+	})
+	if !mgr.HandleFailure("a1", llmroute.FailureQuota, "insufficient quota") {
+		t.Fatal("HandleFailure not owned")
+	}
+	<-mgr.waitIdle()
+	if mgr.CurrentKey() != "a2" {
+		t.Fatalf("applied = %q, want the successful switch to a2", mgr.CurrentKey())
+	}
+	if !mgr.HandleFailure("a2", llmroute.FailureRate, "429") {
+		t.Fatal("rate failure on the applied key stays owned")
+	}
+	<-mgr.waitIdle()
+	if pausedClass != "" {
+		t.Fatalf("stale credential debt paused the project on a rate exhaustion: %q", pausedClass)
+	}
+	if pushes := fake.recorded(); len(pushes) != 3 {
+		t.Fatalf("pushes = %d, want a2, b1 rejected, compensate a2", len(pushes))
+	}
+}
+
+// 链耗尽又不暂停的类别（限流/瞬时）：接管是真的（连接保持），「正在切换账号」
+// 不是——裁决的理由句如实说耗尽，不许诺一个不会发生的切换。
+func TestRoutedFailureExhaustedRateReportsTruthNotASwitchPromise(t *testing.T) {
+	mgr, _, _, _ := routeTestSetup(t, []error{nil, nil})
+	if !mgr.HandleFailure("a1", llmroute.FailureQuota, "insufficient quota") {
+		t.Fatal("HandleFailure not owned")
+	}
+	<-mgr.waitIdle()
+	if !mgr.HandleFailure("a2", llmroute.FailureRate, "429") {
+		t.Fatal("rate failure stays owned")
+	}
+	<-mgr.waitIdle()
+	if mgr.CurrentKey() != "b1" {
+		t.Fatalf("applied = %q, want b1", mgr.CurrentKey())
+	}
+	handled, reason := mgr.handleRoutedFailure("b1", "rate", "429")
+	if !handled {
+		t.Fatal("a rate exhaustion stays handled: the class never pauses")
+	}
+	if reason == "" || strings.Contains(reason, "正在切换账号") {
+		t.Fatalf("exhausted rate verdict = %q; must report the exhaustion, not a switch promise", reason)
+	}
+}
+
 // 同家换号：拒绝窗口确认（无正面证据），成功后落盘并刷新生效连接。
 func TestRouteManagerKeyOnlySwitch(t *testing.T) {
 	mgr, st, fake, _ := routeTestSetup(t, nil)

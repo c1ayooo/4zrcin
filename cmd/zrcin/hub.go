@@ -584,20 +584,15 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 		}
 	}
 	// The account chain answers gateway failures before the kernel's pause
-	// path: a handled failure means the chain is switching accounts; an
-	// exhausted chain hands the pause back with a truthful reason. No route
-	// (tests, no settings) keeps the kernel's behaviour untouched.
+	// path: a handled failure means the chain is switching accounts (or, when
+	// the chain is exhausted on a class that never pauses, that the connection
+	// stays put — the reason says so); an exhausted pausable class hands the
+	// pause back with a truthful reason. No route (tests, no settings) keeps
+	// the kernel's behaviour untouched.
 	if h.route != nil {
 		p := srv.ProductState()
 		p.RouteCurrentKey = h.route.CurrentKey
-		p.RouteFailure = func(keyID, class, msg string) (bool, string) {
-			f := llmroute.FailureFromClass(class)
-			handled := h.route.HandleFailure(keyID, f, msg)
-			if !handled && (f == llmroute.FailureAuth || f == llmroute.FailureQuota || f == llmroute.FailureTimeout) && h.route.exhaustedActive() {
-				return false, "账号链上全部可用账号均不可用"
-			}
-			return handled, ""
-		}
+		p.RouteFailure = h.route.handleRoutedFailure
 	}
 	// The webshell ledger's sealer (docs/webshell.md): the key follows the
 	// instance secret, so a restart opens what the previous process sealed.

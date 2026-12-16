@@ -114,8 +114,13 @@ func (s *Server) offerToRoute(runID string, res executor.Result, why, operatorNo
 	handled, routeReason := s.ProductState().RouteFailure(s.frozenRouteKey(runID), class.String(), msg)
 	s.forgetRunKey(runID)
 	if handled {
-		s.addProviderWarning(runID, fmt.Sprintf(
-			"模型网关拒绝（%s）；账号链已接管，正在切换账号，本 run 保持失败不重放", class))
+		// 默认理由是「正在切换账号」；链耗尽又不暂停的类别（限流/瞬时）接管
+		// 但不会切，路由给的理由句如实说耗尽，照带不重写。
+		note := fmt.Sprintf("模型网关拒绝（%s）；账号链已接管，正在切换账号，本 run 保持失败不重放", class)
+		if routeReason != "" {
+			note = fmt.Sprintf("模型网关拒绝（%s）；%s", class, routeReason)
+		}
+		s.addProviderWarning(runID, note)
 		return
 	}
 	if class.Pauses() {

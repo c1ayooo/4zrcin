@@ -65,9 +65,9 @@ type routeManager struct {
 	// onApply runs after a confirmed switch is on disk: refresh the projects'
 	// context budgets and the commander's model label.
 	onApply func(settings.Model)
-	// onPause is invoked when the chain exhausts while the last failure was a
-	// credential rejection: the shell pauses as the single-key path would
-	// have. nil in tests.
+	// onPause is invoked when the chain exhausts while a pausable failure
+	// (auth/quota/timeout) started the walk: the shell pauses as the
+	// synchronous-exhaustion path would have. nil in tests.
 	onPause func(class, reason string)
 
 	// rejectWindow is the key-only confirmation window; a variable so tests
@@ -80,12 +80,15 @@ type routeManager struct {
 	precondition string
 
 	mu sync.Mutex
-	// lastCredentialFailure is the class ("auth"/"quota") of the most recent
-	// route-handled credential failure: a chain that then exhausts reports
-	// that class from its async callback and clears it here. Empty = no debt.
-	lastCredentialFailure string
-	applied               string // key id believed to run on the node (confirmed or adopted)
-	dormant               string // why auto-switching is suspended; empty = active
+	// owedPause is the class ("auth"/"quota"/"timeout") of the most recent
+	// route-handled failure that pauses on exhaustion: HandleFailure owed a
+	// pause if the candidate walk it started ends with nothing selectable
+	// (chainExhausted reports it and clears it). A successful switch spends
+	// the debt — the chain recovered, so a later exhaustion is a new event
+	// whose own class decides. Empty = no debt.
+	owedPause string
+	applied   string // key id believed to run on the node (confirmed or adopted)
+	dormant   string // why auto-switching is suspended; empty = active
 	// readopt is the operator's explicit takeover of an off-chain running
 	// connection. It stays set until a chain key is actually applied, so an
 	// unreachable host parks the switch and the next tick retries instead of
@@ -304,10 +307,13 @@ func (m *routeManager) HandleFailure(keyID string, f llmroute.Failure, msg strin
 	}
 	if _, ok := m.tracker.Select(r); ok {
 		m.mu.Lock()
-		if f == llmroute.FailureAuth {
-			m.lastCredentialFailure = "auth"
-		} else if f == llmroute.FailureQuota {
-			m.lastCredentialFailure = "quota"
+		switch f {
+		case llmroute.FailureAuth:
+			m.owedPause = "auth"
+		case llmroute.FailureQuota:
+			m.owedPause = "quota"
+		case llmroute.FailureTimeout:
+			m.owedPause = "timeout"
 		}
 		m.mu.Unlock()
 		m.Trigger("run failure: switch away from " + keyID)
@@ -333,6 +339,24 @@ func (m *routeManager) exhaustedActive() bool {
 	}
 	_, selectable := m.tracker.Select(r)
 	return !selectable
+}
+
+// handleRoutedFailure is the RouteFailure hook's body (hub wiring): the
+// HandleFailure verdict plus the truthful reason. Handled normally means
+// "switching". Handled while exhausted means the class never pauses (rate,
+// connection) and the connection stays put — the reason says so instead of
+// promising a switch that will not happen. Not handled while exhausted hands
+// the pause back with the chain's own reason.
+func (m *routeManager) handleRoutedFailure(keyID, class, msg string) (bool, string) {
+	f := llmroute.FailureFromClass(class)
+	handled := m.HandleFailure(keyID, f, msg)
+	if !handled && (f == llmroute.FailureAuth || f == llmroute.FailureQuota || f == llmroute.FailureTimeout) && m.exhaustedActive() {
+		return false, "账号链上全部可用账号均不可用"
+	}
+	if handled && m.exhaustedActive() {
+		return true, fmt.Sprintf("账号链已耗尽（%s 按口径不暂停）：连接保持现状，run 保持失败不重放", class)
+	}
+	return handled, ""
 }
 
 // CurrentKey is the key the node is believed to be running.
@@ -537,6 +561,7 @@ func (m *routeManager) switchTo(r settings.Route, target, reason string) bool {
 	m.pending = ""
 	m.lastErr = ""
 	m.readopt = false // the takeover landed; later off-chain edits must go dormant again
+	m.owedPause = ""  // the walk this failure started found a home: the debt is spent
 	m.lastSwitch = fmt.Sprintf("%s → %s（%s）", m.labelOf(r, previous), t.Label, reason)
 	m.mu.Unlock()
 	// Node accepted: only now does the connection reach the files, so a crash
@@ -559,19 +584,20 @@ func (m *routeManager) switchTo(r settings.Route, target, reason string) bool {
 // chainExhausted is the one exhaustion exit: keep serving with the running
 // key and re-push it so the Hub's stored config names a key the node accepted
 // (the Hub commits unconditionally, so a rejected candidate may be what its
-// store holds right now). When the walk ran out while handling a credential
-// rejection, the shell owes the same pause the synchronous-exhaustion path
-// takes.
+// store holds right now). When the walk ran out while handling a pausable
+// failure (auth/quota/timeout), the shell owes the same pause the
+// synchronous-exhaustion path takes.
 func (m *routeManager) chainExhausted(r settings.Route, reason string) {
 	m.compensate(r, reason)
 	m.mu.Lock()
-	owes := m.lastCredentialFailure
-	m.lastCredentialFailure = ""
+	owes := m.owedPause
+	m.owedPause = ""
 	m.mu.Unlock()
 	if owes != "" && m.onPause != nil {
-		// The class that owed the pause is the one that failed last: reporting
-		// it verbatim keeps the badge and the notification on the failure the
-		// operator must repair (a quota exhaustion must not read as auth).
+		// The class that owed the pause is the one that started the walk:
+		// reporting it verbatim keeps the badge and the notification on the
+		// failure the operator must repair (a quota exhaustion must not read
+		// as auth).
 		m.onPause(owes, "账号链上全部可用账号均不可用")
 	}
 }
