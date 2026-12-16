@@ -2,16 +2,19 @@ import { useMemo, useState } from 'react'
 import { Boxes, Download, Network, RefreshCw, Search, Upload } from 'lucide-react'
 import { Badge, Button, Callout, Chip, EmptyState, Input, Sheet, SheetContent, SheetHeader, SheetTitle, SkeletonList } from '@cyber/ui'
 import { Page } from '@/components/Page'
+import { AssetCanvas, ASSET_TYPE_LEGEND } from '@/components/AssetCanvas'
 import { ASSET_LIBRARY_CHIPS, coverageDot, groupVisibleUnderChip, type AssetLibraryChip } from '@/lib/asset-library'
-import { assetCards, type AssetCard } from '@/lib/asset-graph'
+import { assetCorrespondence, assetRowMeta } from '@/lib/asset-graph'
 import { api } from '@/lib/api'
 import { useLoad } from '@/lib/hooks'
-import type { AssetMember, AssetSearchResponse, AssetSourceRow } from '@/lib/types'
+import type { AssetGroup, AssetMember, AssetSearchResponse, AssetSourceRow } from '@/lib/types'
 
 /**
- * 资产页（项目一级导航）：按根资产分卡，卡内按派生类型分行展示子域名、IP、
- * 服务（端口 / URL）与端点。派生字段只从服务端 attrs 读取，不重新判定关系；
- * 覆盖态也照服务端给出的原样显示。点标题或任一行开同一个事实来源抽屉。
+ * 资产页（项目一级导航）：左画布 + 右清单两栏。画布只承载结构——从属边
+ * （根资产 → 下级）与解析边（子域名 record_value → IP，虚线）；端口、URL、
+ * 服务名这些数据行在侧栏清单里逐行可读，画布不再把数据压成色点（上一版
+ * 星点画布的失败原因）。派生字段只从服务端 attrs 读取，不重新判定关系；
+ * 点画布节点或清单行开同一个事实来源抽屉。
  */
 
 const TYPE_LABELS: Record<string, string> = {
@@ -19,81 +22,80 @@ const TYPE_LABELS: Record<string, string> = {
 }
 const typeLabel = (t: string) => TYPE_LABELS[t] ?? t
 
-const rowButtonClass = 'flex w-full min-w-0 items-center gap-2 px-2 py-1.5 text-left transition-colors hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50'
+const LEGEND_TOKEN: Record<string, string> = Object.fromEntries(ASSET_TYPE_LEGEND.map((e) => [e.type, e.token]))
 
-function AssetCardView({ card, selected, onOpen }: { card: AssetCard; selected: number | null; onOpen: (id: number) => void }) {
-  const dot = coverageDot(card.root.coverage)
+function TypeDot({ type }: { type: string }) {
   return (
-    <article className="flex min-w-0 flex-col rounded-xl border border-hairline bg-card">
-      <header className="flex shrink-0 flex-wrap items-center gap-2 border-b border-hairline px-4 py-3">
-        <Network className="h-4 w-4 shrink-0 text-ink-3" aria-hidden="true" />
-        <button
-          type="button"
-          onClick={() => onOpen(card.root.id)}
-          className="zrcin-break min-w-0 flex-1 truncate text-left font-mono text-ui font-medium text-ink hover:underline"
-          title={card.root.label}
-        >
-          {card.root.label}
-        </button>
-        <Badge size="sm" variant="muted">{typeLabel(card.root.type)}</Badge>
-        {dot && (
-          <span className={`text-eyebrow font-medium ${dot.tone === 'success' ? 'text-success' : 'text-warning'}`} title={dot.label}>
-            {dot.label}
-          </span>
-        )}
-        <span className="zrcin-nums shrink-0 font-mono text-meta text-ink-3">{card.children} 下级</span>
-      </header>
-      <div className="min-h-0 flex-1 px-4 py-3">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-meta text-ink-3">
-          <span>派生服务 <span className="zrcin-nums font-mono text-ink-2">{card.services}</span></span>
-          <span>端口 <span className="zrcin-nums font-mono text-ink-2">{card.ports}</span></span>
-          <span>URL <span className="zrcin-nums font-mono text-ink-2">{card.urls}</span></span>
-        </div>
-        {card.sections.length === 0 ? (
-          <p className="mt-3 text-caption text-ink-3">这个根资产还没有下级实体。</p>
-        ) : (
-          <div className="mt-3 space-y-3">
-            {card.sections.map((section) => (
-              <section key={section.key} className="border-t border-hairline pt-3 first:border-t-0 first:pt-0">
-                <h3 className="mb-1.5 text-meta font-medium text-ink-2">
-                  {section.label}
-                  <span className="zrcin-nums ml-1.5 font-mono text-ink-3">{section.rows.length}</span>
-                </h3>
-                <ul role="list" className="divide-y divide-hairline">
-                  {section.rows.map((row) => {
-                    const rowDot = coverageDot(row.coverage)
-                    return (
-                      <li key={row.id}>
-                        <button
-                          type="button"
-                          onClick={() => onOpen(row.id)}
-                          className={rowButtonClass + (selected === row.id ? ' bg-surface-2' : '')}
-                        >
-                          <span className="zrcin-break min-w-0 flex-1 truncate font-mono text-caption text-ink" title={row.label}>
-                            {row.label}
-                          </span>
-                          {row.url && (
-                            <span className="max-w-[38%] shrink-0 truncate font-mono text-meta text-ink-3" title={row.url}>
-                              {row.url}
-                            </span>
-                          )}
-                          {row.meta && <span className="shrink-0 font-mono text-meta text-ink-3">{row.meta}</span>}
-                          {rowDot && (
-                            <span className={`text-eyebrow ${rowDot.tone === 'success' ? 'text-success' : 'text-warning'}`} title={rowDot.label}>
-                              {rowDot.label}
-                            </span>
-                          )}
-                        </button>
-                      </li>
-                    )
-                  })}
-                </ul>
-              </section>
-            ))}
-          </div>
-        )}
-      </div>
-    </article>
+    <span
+      className="inline-block h-2 w-2 shrink-0 rounded-full"
+      style={{ background: LEGEND_TOKEN[type] ?? 'var(--ink-3)' }}
+      aria-hidden="true"
+    />
+  )
+}
+
+function CoverageMark({ coverage }: { coverage?: AssetMember['coverage'] }) {
+  const dot = coverageDot(coverage)
+  if (!dot) return null
+  return (
+    <span className={`shrink-0 text-eyebrow font-medium ${dot.tone === 'success' ? 'text-success' : 'text-warning'}`} title={dot.label}>
+      {dot.label}
+    </span>
+  )
+}
+
+const rowButtonClass = 'flex w-full min-w-0 items-center gap-2 px-3 py-1.5 text-left transition-colors hover:bg-surface-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50'
+
+function ListRows({ groups, selectedID, onOpen }: { groups: AssetGroup[]; selectedID: number | null; onOpen: (id: number) => void }) {
+  return (
+    <ul role="list" className="divide-y divide-hairline">
+      {groups.map((g) => (
+        <li key={g.asset.id}>
+          <button
+            type="button"
+            onClick={() => onOpen(g.asset.id)}
+            className={rowButtonClass + (selectedID === g.asset.id ? ' bg-surface-2' : '')}
+          >
+            <TypeDot type={g.asset.type} />
+            <span className="zrcin-break min-w-0 flex-1 truncate font-mono text-caption font-medium text-ink" title={g.asset.label}>
+              {g.asset.label}
+            </span>
+            {g.children.length > 0 && (
+              <span className="zrcin-nums shrink-0 font-mono text-meta text-ink-3">{g.children.length} 下级</span>
+            )}
+            <CoverageMark coverage={g.asset.coverage} />
+          </button>
+          {g.children.length > 0 && (
+            <ul role="list">
+              {g.children.map((c) => {
+                const m = assetRowMeta(c)
+                return (
+                  <li key={c.id}>
+                    <button
+                      type="button"
+                      onClick={() => onOpen(c.id)}
+                      className={rowButtonClass + ' pl-7' + (selectedID === c.id ? ' bg-surface-2' : '')}
+                    >
+                      <TypeDot type={c.type} />
+                      <span className="zrcin-break min-w-0 flex-1 truncate font-mono text-caption text-ink-2" title={c.label}>
+                        {c.label}
+                      </span>
+                      {m.meta && <span className="shrink-0 font-mono text-meta text-ink-3">{m.meta}</span>}
+                      {m.url && (
+                        <span className="max-w-[36%] shrink-0 truncate font-mono text-meta text-ink-3" title={m.url}>
+                          {m.url}
+                        </span>
+                      )}
+                      <CoverageMark coverage={c.coverage} />
+                    </button>
+                  </li>
+                )
+              })}
+            </ul>
+          )}
+        </li>
+      ))}
+    </ul>
   )
 }
 
@@ -131,8 +133,8 @@ export function AssetsGraph() {
       .map((g) => ({ asset: g.asset, children: g.children.filter((c) => searchIDs.has(c.id)) }))
       .filter((g) => searchIDs.has(g.asset.id) || g.children.length > 0)
   }, [groups, chip, searching, searchIDs])
-  const cards = useMemo(() => assetCards(shownGroups), [shownGroups])
-  const total = cards.reduce((sum, card) => sum + 1 + card.children, 0)
+  const resolutions = useMemo(() => assetCorrespondence(shownGroups), [shownGroups])
+  const total = shownGroups.reduce((sum, g) => sum + 1 + g.children.length, 0)
 
   async function openAsset(id: number) {
     const all: AssetMember[] = shownGroups.flatMap((g) => [g.asset, ...g.children])
@@ -202,49 +204,83 @@ export function AssetsGraph() {
         </>
       }
     >
-      {members.error && (
-        <Callout tone="destructive">
-          {members.error}
-          <Button size="xs" variant="outline" className="ml-2" onClick={() => members.reload()}>重试</Button>
-        </Callout>
-      )}
-      {search.error && <Callout tone="destructive">{search.error}</Callout>}
+      <div className="@container">
+        {members.error && (
+          <Callout tone="destructive">
+            {members.error}
+            <Button size="xs" variant="outline" className="ml-2" onClick={() => members.reload()}>重试</Button>
+          </Callout>
+        )}
+        {search.error && <Callout tone="destructive">{search.error}</Callout>}
 
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative w-[220px] max-w-full">
-          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-3" aria-hidden="true" />
-          <Input
-            value={expr}
-            onChange={(e) => setExpr(e.target.value)}
-            placeholder="搜索资产…"
-            aria-label="搜索资产"
-            className="h-8 pl-8 text-caption"
-            spellCheck={false}
-            autoComplete="off"
-          />
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative w-[220px] max-w-full">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-ink-3" aria-hidden="true" />
+            <Input
+              value={expr}
+              onChange={(e) => setExpr(e.target.value)}
+              placeholder="搜索资产…"
+              aria-label="搜索资产"
+              className="h-8 pl-8 text-caption"
+              spellCheck={false}
+              autoComplete="off"
+            />
+          </div>
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="资产过滤">
+            {ASSET_LIBRARY_CHIPS.filter((c) => c.id !== 'candidates').map((entry) => (
+              <Chip key={entry.id} active={chip === entry.id} onClick={() => setChip(entry.id)}>
+                {entry.label}
+              </Chip>
+            ))}
+          </div>
         </div>
-        <div className="flex flex-wrap gap-1.5" role="group" aria-label="资产过滤">
-          {ASSET_LIBRARY_CHIPS.filter((c) => c.id !== 'candidates').map((entry) => (
-            <Chip key={entry.id} active={chip === entry.id} onClick={() => setChip(entry.id)}>
-              {entry.label}
-            </Chip>
-          ))}
-        </div>
+
+        {members.loading ? (
+          <div className="mt-3"><SkeletonList count={3} /></div>
+        ) : shownGroups.length === 0 ? (
+          <div className="mt-3">
+            <EmptyState icon={Boxes} title={searching ? '查询没有命中' : '还没有资产'} description="换一个条件，或先导入扫描结果。" />
+          </div>
+        ) : (
+          <div className="mt-3 flex min-w-0 flex-col gap-3 @3xl:flex-row">
+            <div className="min-w-0 flex-1 space-y-2">
+              <AssetCanvas
+                groups={shownGroups}
+                resolutions={resolutions}
+                selectedID={selectedID}
+                onOpen={(id) => void openAsset(id)}
+              />
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-meta text-ink-3">
+                <span>颜色=类型：</span>
+                {ASSET_TYPE_LEGEND.map((entry) => (
+                  <span key={entry.type} className="inline-flex items-center gap-1">
+                    <span className="inline-block h-2 w-2 rounded-sm" style={{ background: entry.token }} />
+                    {entry.label}
+                  </span>
+                ))}
+                <span className="inline-flex items-center gap-1">
+                  <span className="inline-block h-px w-4 border-t border-hairline" aria-hidden="true" />
+                  实线=从属
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <Network className="h-3 w-3 text-info" aria-hidden="true" />
+                  虚线=解析到
+                </span>
+              </div>
+            </div>
+            <aside data-testid="asset-list" className="flex w-full shrink-0 flex-col @3xl:w-[320px]">
+              <div className="zrcin-panel overflow-hidden rounded-xl">
+                <p className="border-b border-hairline bg-surface-2/50 px-3 py-2 text-meta text-ink-3">
+                  资产清单 · {total}
+                </p>
+                <div className="max-h-[480px] overflow-y-auto overscroll-contain">
+                  <ListRows groups={shownGroups} selectedID={selectedID} onOpen={(id) => void openAsset(id)} />
+                </div>
+              </div>
+            </aside>
+          </div>
+        )}
       </div>
-
-      {members.loading ? (
-        <div className="mt-3"><SkeletonList count={3} /></div>
-      ) : cards.length === 0 ? (
-        <div className="mt-3">
-          <EmptyState icon={Boxes} title={searching ? '查询没有命中' : '还没有资产'} description="换一个条件，或先导入扫描结果。" />
-        </div>
-      ) : (
-        <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-2 2xl:grid-cols-3">
-          {cards.map((card) => (
-            <AssetCardView key={card.root.id} card={card} selected={selectedID} onOpen={(id) => void openAsset(id)} />
-          ))}
-        </div>
-      )}
 
       <Sheet open={!!detail} onOpenChange={(open) => !open && closeDetail()}>
         <SheetContent side="right" className="w-full sm:max-w-lg">

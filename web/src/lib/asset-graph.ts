@@ -28,11 +28,19 @@ export interface AssetGraphEdge {
 
 export interface AssetGraphLayout {
   nodes: AssetGraphNode[]
+  /** 从属边：同一根资产下的父子，从 assets_view 的分组直接来。 */
   edges: AssetGraphEdge[]
+  /** 解析边：子域名 record_value → IP，与从属边分开返回、分开渲染。 */
+  resolutionEdges: AssetGraphEdge[]
 }
 
 const TYPE_ORDER: Record<string, number> = {
   root_domain: 0, subdomain: 1, ip: 2, service: 3, endpoint: 4, app: 5,
+}
+
+/** 节点 pill 的画布宽度：与 AssetCanvas 的渲染宽度同一条公式，布局据此留距。 */
+function pillWidth(label: string): number {
+  return Math.min(220, Math.max(64, 24 + label.length * 7))
 }
 
 type Seed = { value: number }
@@ -49,10 +57,13 @@ function next(seed: Seed): number {
 /**
  * 纯几何布局：根节点成环铺开，子节点挂在根周围，再跑若干步斥力/弹簧收敛。
  * 节点上限由调用方给的 groups 决定（页面截断到 500），seeded 保证可复现。
+ * resolutions 是解析对应（子域名→IP）：作为第二类弱弹簧参与收敛，单独返回，
+ * 不与从属边混在一份输出里。两端不在节点集里的解析对跳过——同一份 groups
+ * 推出来的 id 必然在集里，这条护栏只为调用方手拼输入时保住确定性。
  */
 export function layoutAssetGraph(
   groups: AssetGroup[],
-  opts: { width: number; height: number; iterations?: number; seed?: number } = { width: 800, height: 600 },
+  opts: { width: number; height: number; iterations?: number; seed?: number; resolutions?: AssetResolution[] } = { width: 800, height: 600 },
 ): AssetGraphLayout {
   const iterations = opts.iterations ?? 180
   const seed: Seed = { value: opts.seed ?? 0x9e3779b9 }
@@ -69,7 +80,7 @@ export function layoutAssetGraph(
   const nodes: AssetGraphNode[] = []
   const edges: AssetGraphEdge[] = []
 
-  const rootRadius = Math.min(w, h) * 0.28
+  const rootRadius = Math.min(w, h) * 0.42
   roots.forEach((group, gi) => {
     const angle = roots.length === 1 ? 0 : (gi / roots.length) * Math.PI * 2
     const rx = cx + Math.cos(angle) * rootRadius
@@ -80,7 +91,7 @@ export function layoutAssetGraph(
       x: rx, y: ry, vx: 0, vy: 0,
     })
     group.children.forEach((child) => {
-      const jitter = (next(seed) - 0.5) * rootRadius * 0.9
+      const jitter = (next(seed) - 0.5) * rootRadius * 1.2
       nodes.push({
         id: child.id, label: child.label, type: child.type,
         coverage: child.coverage, root: false,
@@ -91,8 +102,14 @@ export function layoutAssetGraph(
   })
 
   const byID = new Map(nodes.map((n) => [n.id, n]))
-  const repulsion = Math.max(w, h) / (nodes.length + 4) * 3
-  const spring = Math.min(w, h) * 0.09
+  const resolutionEdges: AssetGraphEdge[] = []
+  for (const r of opts.resolutions ?? []) {
+    if (byID.has(r.subdomainID) && byID.has(r.ipID)) {
+      resolutionEdges.push({ source: r.subdomainID, target: r.ipID })
+    }
+  }
+
+  const repulsion = Math.max(w, h) / (nodes.length + 4) * 8
 
   for (let step = 0; step < iterations; step++) {
     // 斥力：所有节点两两排斥，密集区自然散开。
@@ -112,30 +129,34 @@ export function layoutAssetGraph(
         b.vx -= fx; b.vy -= fy
       }
     }
-    // 弹簧：同一根资产下的子节点向根收拢。
-    for (const edge of edges) {
+    // 弹簧：同一根资产下的子节点向根收拢，目标距离按两枚 pill 的宽度算——
+    // 固定距离会让宽标签叠在一起；解析边更弱，它表达的是「指向同一台机器」，
+    // 不改变从属层级的主次。
+    const springs: Array<{ edge: AssetGraphEdge; factor: number }> = edges.map((edge) => ({ edge, factor: 0.02 }))
+    for (const edge of resolutionEdges) springs.push({ edge, factor: 0.008 })
+    for (const { edge, factor } of springs) {
       const s = byID.get(edge.source)!
       const t = byID.get(edge.target)!
       const dx = t.x - s.x
       const dy = t.y - s.y
       const d = Math.max(Math.sqrt(dx * dx + dy * dy), 1)
-      const f = (d - spring) * 0.02
+      const rest = (pillWidth(s.label) + pillWidth(t.label)) / 2 + 30
+      const f = (d - rest) * factor
       const fx = (dx / d) * f
       const fy = (dy / d) * f
       s.vx += fx; s.vy += fy
       t.vx -= fx; t.vy -= fy
     }
-    // 向心 + 阻尼，避免整体漂出画布。
+    // 阻尼收敛；边界钳位防漂出。没有向心力：弹簧把结构锚在根上，居中交给
+    // 相机的 fit——向心会把整张图压回画布中心，pill 全叠在一起。
     for (const n of nodes) {
-      n.vx += (cx - n.x) * 0.004
-      n.vy += (cy - n.y) * 0.004
       n.vx *= 0.82
       n.vy *= 0.82
       n.x = Math.max(16, Math.min(w - 16, n.x + n.vx))
       n.y = Math.max(16, Math.min(h - 16, n.y + n.vy))
     }
   }
-  return { nodes, edges }
+  return { nodes, edges, resolutionEdges }
 }
 
 export interface AssetTypeSlice {
@@ -157,38 +178,11 @@ export function assetTypeDistribution(groups: AssetGroup[]): AssetTypeSlice[] {
     .sort((a, b) => b.count - a.count || a.type.localeCompare(b.type))
 }
 
-/** 卡片里的一行派生资产：只展示 attrs 里真实存在的字段，缺项不补空话。 */
-export interface AssetCardRow {
-  id: number
-  label: string
-  type: string
+/** 清单行派生 meta 的一行：只展示 attrs 里真实存在的字段，缺项不补空话。 */
+export interface AssetRowMeta {
   meta?: string
   url?: string
-  coverage?: AssetCoverageState
 }
-
-export interface AssetCardSection {
-  key: string
-  label: string
-  rows: AssetCardRow[]
-}
-
-export interface AssetCard {
-  root: AssetMember
-  children: number
-  services: number
-  ports: number
-  urls: number
-  sections: AssetCardSection[]
-}
-
-const CARD_SECTIONS: readonly { key: string; label: string; types: readonly string[] }[] = [
-  { key: 'subdomain', label: '子域名', types: ['subdomain'] },
-  { key: 'ip', label: 'IP', types: ['ip'] },
-  { key: 'service', label: '服务', types: ['service'] },
-  { key: 'endpoint', label: '端点 / URL', types: ['endpoint'] },
-  { key: 'app', label: '应用', types: ['app'] },
-]
 
 function attrValue(value: unknown): string | undefined {
   if (typeof value === 'string') return value || undefined
@@ -196,64 +190,66 @@ function attrValue(value: unknown): string | undefined {
   return undefined
 }
 
-function cardRow(member: AssetMember): AssetCardRow {
-  const a = member.attrs ?? {}
-  let meta: string | undefined
-  let url: string | undefined
-  if (member.type === 'service') {
-    const name = attrValue(a.service_name) ?? (a.service_type === 'http' ? 'HTTP 服务' : '服务')
-    const port = attrValue(a.port)
-    meta = port ? `${name} · ${port}` : name
-    url = attrValue(a.url)
-  } else if (member.type === 'endpoint') {
-    meta = [attrString(a.method), attrValue(a.path)].filter(Boolean).join(' ')
-    url = attrValue(a.url)
-  } else if (member.type === 'subdomain') {
-    meta = attrValue(a.record_type)
-  } else if (member.type === 'app') {
-    meta = attrValue(a.bundle_id)
-  }
-  return { id: member.id, label: member.label, type: member.type, meta, url, coverage: member.coverage }
-}
-
 function attrString(value: unknown): string | undefined {
   return typeof value === 'string' ? value : undefined
 }
 
-/** 按根资产拆卡：服务、端口、URL 都从成员自带的 attrs 读，不在前端重判关系。 */
-export function assetCards(groups: AssetGroup[]): AssetCard[] {
-  return groups.map((group) => {
-    const ports = new Set<string>()
-    const urls = new Set<string>()
-    for (const child of group.children) {
-      const a = child.attrs ?? {}
-      const port = attrValue(a.port)
-      if (child.type === 'service' && port) ports.add(port)
-      const url = attrValue(a.url)
-      if ((child.type === 'service' || child.type === 'endpoint') && url) urls.add(url)
+/** 清单行的类型化摘要：服务=名字·端口、端点=方法 路径、子域名=记录类型、应用=包名。 */
+export function assetRowMeta(member: AssetMember): AssetRowMeta {
+  const a = member.attrs ?? {}
+  if (member.type === 'service') {
+    const name = attrValue(a.service_name) ?? (a.service_type === 'http' ? 'HTTP 服务' : '服务')
+    const port = attrValue(a.port)
+    return { meta: port ? `${name} · ${port}` : name, url: attrValue(a.url) }
+  }
+  if (member.type === 'endpoint') {
+    return { meta: [attrString(a.method), attrValue(a.path)].filter(Boolean).join(' '), url: attrValue(a.url) }
+  }
+  if (member.type === 'subdomain') return { meta: attrValue(a.record_type) }
+  if (member.type === 'app') return { meta: attrValue(a.bundle_id) }
+  return {}
+}
+
+/** 一条解析对应：子域名 → 它的解析记录点名的 IP 成员。 */
+export interface AssetResolution {
+  subdomainID: number
+  ipID: number
+}
+
+function trimAddr(value: string): string {
+  return value.trim().toLowerCase()
+}
+
+/**
+ * 域名 ↔ IP 的解析对应：只读服务端 attrs——子域名的 `record_value`（解析记录）
+ * 与 IP 成员的 key/label 精确匹配。没有解析记录就不连：前端不重判关系，
+ * 不从名字推断、不按父链猜。
+ */
+export function assetCorrespondence(groups: AssetGroup[]): AssetResolution[] {
+  const ips = new Map<string, number>()
+  const collect = (m: AssetMember) => {
+    if (m.type !== 'ip') return
+    ips.set(trimAddr(m.key), m.id)
+    ips.set(trimAddr(m.label), m.id)
+  }
+  for (const g of groups) {
+    collect(g.asset)
+    for (const c of g.children) collect(c)
+  }
+  const out: AssetResolution[] = []
+  for (const g of groups) {
+    for (const c of [...g.children, g.asset]) {
+      if (c.type !== 'subdomain') continue
+      const raw = c.attrs?.record_value
+      if (!Array.isArray(raw)) continue
+      for (const value of raw) {
+        if (typeof value !== 'string') continue
+        const ipID = ips.get(trimAddr(value))
+        if (ipID !== undefined && ipID !== c.id) out.push({ subdomainID: c.id, ipID })
+      }
     }
-    const sections = CARD_SECTIONS
-      .map((section) => ({
-        key: section.key,
-        label: section.label,
-        rows: group.children
-          .filter((child) => section.types.includes(child.type))
-          .map(cardRow),
-      }))
-      .filter((section) => section.rows.length > 0)
-    // 未知类型不冒名、不丢行：原样保留在最后一段。
-    const known = new Set(CARD_SECTIONS.flatMap((s) => [...s.types]))
-    const other = group.children.filter((child) => !known.has(child.type)).map(cardRow)
-    if (other.length) sections.push({ key: 'other', label: '其它', rows: other })
-    return {
-      root: group.asset,
-      children: group.children.length,
-      services: group.children.filter((child) => child.type === 'service').length,
-      ports: ports.size,
-      urls: urls.size,
-      sections,
-    }
-  })
+  }
+  return out
 }
 
 export interface OverviewAssetSlice {

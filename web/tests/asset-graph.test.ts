@@ -1,18 +1,20 @@
-// 资产图谱布局与类型分布的复现测试。
+// 资产图谱布局、解析对应与类型分布的复现测试。
 //
 // 失败原因：资产从证据 tab 升为独立页后，图谱区第一次渲染依赖一份确定性布局——
 //   - 同一批资产两次布局必须得到同一坐标，否则深链定位与截图不可复现；
 //   - 每个根/子资产恰好一个节点，每条从属恰好一条边；
+//   - 解析对应（子域名 record_value → IP）是第二类边：单独返回，不在前端
+//     重判关系——缺解析记录就不连，不从名字推断、不按父链猜；
 //   - 类型分布按真实分组计数，不合并未知类型、不丢子节点。
-// 边界：空库、单根无子、含未知类型都覆盖。
+// 边界：空库、单根无子、含未知类型、无解析记录都覆盖。
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { assetCards, assetTypeDistribution, layoutAssetGraph, overviewAssetComposition } from '../src/lib/asset-graph.ts'
+import { assetCorrespondence, assetRowMeta, assetTypeDistribution, layoutAssetGraph, overviewAssetComposition } from '../src/lib/asset-graph.ts'
 import type { AssetGroup } from '../src/lib/types.ts'
 
-function member(id: number, type: string, label = `a${id}`) {
+function member(id: number, type: string, label = `a${id}`, attrs?: Record<string, unknown>) {
   return {
-    id, type, label, key: label, parent_id: 0,
+    id, type, label, key: label, parent_id: 0, attrs,
     first_seen: '2026-01-01T00:00:00Z', last_seen: '2026-01-01T00:00:00Z',
   }
 }
@@ -46,6 +48,46 @@ test('同一输入两次布局坐标完全一致（可复现）', () => {
     a.nodes.map((n) => [n.id, n.x, n.y]),
     b.nodes.map((n) => [n.id, n.x, n.y]),
   )
+})
+
+test('解析对应：record_value 点到 IP 成员就连一条，缺记录或对不上就不连', () => {
+  const groups: AssetGroup[] = [
+    { asset: member(1, 'root_domain', 'example.com'), children: [
+      member(2, 'subdomain', 'app.example.com', { record_value: ['10.0.0.5', '10.9.9.9'] }),
+      member(3, 'ip', '10.0.0.5'),
+    ] },
+    { asset: member(4, 'ip', '10.0.0.7'), children: [] },
+    { asset: member(5, 'subdomain', 'bare.example.com'), children: [] },
+  ]
+  const res = assetCorrespondence(groups)
+  // 只连真实存在的解析：10.0.0.5 命中成员 3；10.9.9.9 不在库里不编造；
+  // bare 没有解析记录不连。
+  assert.deepEqual(res, [{ subdomainID: 2, ipID: 3 }])
+})
+
+test('解析对应按 key 与 label 双路匹配，大小写与空白不敏感', () => {
+  const groups: AssetGroup[] = [
+    { asset: member(1, 'root_domain', 'example.com'), children: [member(2, 'subdomain', 'a.example.com', { record_value: [' 2001:DB8::1 '] })] },
+    { asset: member(3, 'ip', '2001:db8::1'), children: [] },
+  ]
+  assert.deepEqual(assetCorrespondence(groups), [{ subdomainID: 2, ipID: 3 }])
+})
+
+test('布局带解析边：单独返回、参与收敛但保持确定性', () => {
+  const groups: AssetGroup[] = [
+    { asset: member(1, 'root_domain', 'example.com'), children: [member(2, 'subdomain', 'app.example.com', { record_value: ['10.0.0.5'] })] },
+    { asset: member(3, 'ip', '10.0.0.5'), children: [] },
+  ]
+  const resolutions = assetCorrespondence(groups)
+  const a = layoutAssetGraph(groups, { width: 800, height: 600, resolutions })
+  const b = layoutAssetGraph(groups, { width: 800, height: 600, resolutions })
+  assert.deepEqual(a.resolutionEdges, [{ source: 2, target: 3 }])
+  assert.deepEqual(a.nodes.map((n) => [n.id, n.x, n.y]), b.nodes.map((n) => [n.id, n.x, n.y]))
+  // 从属边不混入解析边：2 的从属是根 1，解析是 3。
+  assert.deepEqual(a.edges, [{ source: 1, target: 2 }])
+  // 解析对的两端不在节点集里时跳过（护栏，正常调用方给不出这种输入）。
+  const stray = layoutAssetGraph(groups, { width: 800, height: 600, resolutions: [{ subdomainID: 2, ipID: 999 }] })
+  assert.deepEqual(stray.resolutionEdges, [])
 })
 
 test('布局坐标落在画布内', () => {
@@ -93,34 +135,24 @@ test('概览资产构成合并域名与接口地址，service 计入接口地址
   ])
 })
 
-// 失败原因：卡片若直接列 label，服务只显示一个 host:port，端口和 URL 无从
+// 失败原因：清单行若直接列 label，服务只显示一个 host:port，端口和 URL 无从
 // 读起；若前端自己拼 URL，又会把 attrs 里没有的字段编出来。边界：服务/端点
-// 才读 url，只有服务读 port，未知类型原样进「其它」段。
-test('根资产卡按 attrs 派生服务、端口与 URL，未知类型不丢行', () => {
+// 才读 url，未知类型不给任何派生摘要（不冒名、不编空话）。
+test('清单行按 attrs 派生摘要：服务=名字·端口、端点=方法 路径、未知类型为空', () => {
   const groups: AssetGroup[] = [{
     asset: member(1, 'root_domain', 'example.com'),
     children: [
       { ...member(2, 'subdomain', 'a.example.com'), attrs: { record_type: 'A' } },
       { ...member(3, 'ip', '10.0.0.9') },
       { ...member(4, 'service', 'example.com:443'), attrs: { service_name: 'HTTPS', service_type: 'http', port: 443, url: 'https://example.com' } },
-      { ...member(5, 'service', 'example.com:80'), attrs: { service_name: 'HTTP', service_type: 'http', port: 80, url: 'http://example.com' } },
       { ...member(6, 'endpoint', 'GET /api'), attrs: { method: 'GET', path: '/api', url: 'https://example.com' } },
       { ...member(7, 'weird_type', 'mystery') },
     ],
   }]
-  const [card] = assetCards(groups)
-  assert.equal(card.root.label, 'example.com')
-  assert.equal(card.children, 6)
-  assert.equal(card.services, 2)
-  assert.equal(card.ports, 2)
-  assert.equal(card.urls, 2, '服务与端点的同一个 URL 只算一次')
-  assert.deepEqual(card.sections.map((s) => s.key), ['subdomain', 'ip', 'service', 'endpoint', 'other'])
-  const service = card.sections.find((s) => s.key === 'service')!.rows[0]
-  assert.equal(service.meta, 'HTTPS · 443')
-  assert.equal(service.url, 'https://example.com')
-  const endpoint = card.sections.find((s) => s.key === 'endpoint')!.rows[0]
-  assert.equal(endpoint.meta, 'GET /api')
-  assert.equal(card.sections.find((s) => s.key === 'subdomain')!.rows[0].meta, 'A')
-  assert.equal(card.sections.find((s) => s.key === 'other')!.rows[0].label, 'mystery')
-  assert.deepEqual(assetCards([]), [])
+  const [sub, ip, service, endpoint, mystery] = groups[0].children.map(assetRowMeta)
+  assert.deepEqual(sub, { meta: 'A' })
+  assert.deepEqual(ip, {})
+  assert.deepEqual(service, { meta: 'HTTPS · 443', url: 'https://example.com' })
+  assert.deepEqual(endpoint, { meta: 'GET /api', url: 'https://example.com' })
+  assert.deepEqual(mystery, {})
 })
