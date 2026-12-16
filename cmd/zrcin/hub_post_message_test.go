@@ -13,7 +13,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings" // 4z: 测试断言用
+	"sync"    // 4z: 测试并发保护
 	"testing"
+	"time" // 4z: 测延迟窗口
 
 	"github.com/c1ayooo/4zrcin/internal/api"
 	"github.com/c1ayooo/4zrcin/internal/collab"
@@ -139,5 +142,89 @@ func TestPostMessageResolvesLiveSessionOrSentinel(t *testing.T) {
 	}
 	if source, _ := liveMeta["source"].(map[string]any); source["session_id"] != commanderSentinel(p.ID) {
 		t.Fatalf("live source = %v, want the commander sentinel", liveMeta["source"])
+	}
+}
+
+// 4z: 失败场景（2026-12-15，操作员反馈）：下发成功后消息要几秒才出现在对话里、
+// 指挥官迟迟不醒——写 IOA 成功后没人唤醒观察者，记录要等下一个 5 秒 tick。
+// 这里锁住接线：postMessage 写成功必须立即 Poke 本机观察者，通知在一个
+// tick 之内发生。
+func TestPostMessagePokesTheObserverSoTheRecordIsSeenNow(t *testing.T) {
+	var mu sync.Mutex
+	var history []string
+	seq := 0
+	ioaSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.Method == http.MethodPost && r.URL.Path == "/ioa/spaces/sp/messages":
+			var body map[string]any
+			if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+				t.Errorf("decode: %v", err)
+				return
+			}
+			mu.Lock()
+			seq++
+			n := seq
+			created := time.Now().Add(time.Second).UTC().Format(time.RFC3339Nano)
+			row, _ := json.Marshal(map[string]any{"id": fmt.Sprintf("msg-%d", n), "created_at": created, "meta": body["meta"]})
+			history = append(history, string(row))
+			mu.Unlock()
+			_, _ = w.Write([]byte(fmt.Sprintf(`{"id":"msg-%d"}`, n)))
+		case r.URL.Path == "/ioa/spaces":
+			_, _ = w.Write([]byte(`[{"id":"sp","name":"default"}]`))
+		case r.URL.Path == "/ioa/nodes":
+			_, _ = w.Write([]byte(`[{"id":"web-id","name":"cyber.web"},{"id":"agent-id","name":"local"}]`))
+		case r.URL.Path == "/ioa/spaces/sp/messages":
+			mu.Lock()
+			rows := strings.Join(history, ",")
+			mu.Unlock()
+			_, _ = w.Write([]byte("[" + rows + "]"))
+		default:
+			t.Errorf("unexpected request %s %s", r.Method, r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	defer ioaSrv.Close()
+
+	root := t.TempDir()
+	mgr, err := project.Open(filepath.Join(root, "projects"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := mgr.Create("project", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = p.Store.Close() })
+	srv := api.New(p.Store, nil, root, p.CaseDir)
+	reg, err := node.New([]node.Spec{{ID: "local", AOP: ioaSrv.URL, Token: "tok"}}, "local")
+	if err != nil {
+		t.Fatal(err)
+	}
+	obs, err := ioa.NewObserver(ioa.New(ioaSrv.URL, "tok", ""), filepath.Join(root, "ioa"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	notified := make(chan struct{}, 1)
+	obs.OnRecord = func(ioa.Record) error { notified <- struct{}{}; return nil }
+	h := &hub{cfg: hubConfig{Nodes: reg, IOA: obs}, ioaClients: map[string]*ioa.Client{}}
+	k := &kit{proj: p, srv: srv}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go obs.Run(ctx, 5*time.Second, func(err error) { t.Errorf("observer error: %v", err) })
+
+	sent := time.Now()
+	if _, err := h.postMessage(ctx, k, api.PostMessageRequest{
+		ToParticipantID: collab.OperatorID, From: collab.OperatorID,
+		Kind: "say", EventID: "evt-poke", Text: "接线核对",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case <-notified:
+		if latency := time.Since(sent); latency > 1200*time.Millisecond {
+			t.Fatalf("record observed %v after the send (tick is 5s): the poke did not reach the observer in time", latency)
+		}
+	case <-time.After(1200 * time.Millisecond):
+		t.Fatal("postMessage did not wake the observer: the record waits for the next 5s tick")
 	}
 }

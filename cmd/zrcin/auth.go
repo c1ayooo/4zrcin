@@ -19,6 +19,7 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/account"
 	"github.com/c1ayooo/4zrcin/internal/api"
 	"github.com/c1ayooo/4zrcin/internal/collab"
+	"github.com/c1ayooo/4zrcin/internal/nodesync" // 4z
 )
 
 // Console authentication: one operator account (username + bcrypt password),
@@ -738,6 +739,9 @@ func (a *consoleAuth) wrap(next http.Handler) http.Handler {
 	// binding before any handler runs; passing the path through here is not an
 	// authentication decision.
 	mux.Handle("/agent/", next)
+	// 4z: the deployed nodes' face authenticates with its own node tokens
+	// (internal/nodesync); the face validates the token before any handler.
+	mux.Handle(strings.TrimSuffix(nodesync.FacePrefix, "/")+"/", next) // 4z
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if role, scope, ok := a.authorize(r); ok {
 			ip := clientIP(r)

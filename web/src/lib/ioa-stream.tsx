@@ -1,17 +1,23 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
 import { api, ApiError } from '@/lib/api'
 import { deepEqual } from '@/lib/equal'
+import { parseCommanderRoundFrame, type CommanderRoundFrame } from '@/lib/commander-round-frame'
 import type { IOAObservations } from '@/lib/types'
 
 export type IOAStreamStatus = 'connecting' | 'live' | 'reconnecting' | 'unavailable'
 type Conversation = Pick<IOAObservations, 'messages' | 'participants'>
 type Snapshot = { conversation: Conversation; liveUpdate: boolean }
 
+export type { CommanderRoundFrame }
+
 function useConnection(url: string) {
   const [snapshot, setSnapshot] = useState<Snapshot>()
   const [status, setStatus] = useState<IOAStreamStatus>('connecting')
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
+  // 4z: 最近一帧 commander_round。at 让同一次开始只被消费一次（比较引用即可，
+  // 这里带时间戳是为测试与调试可见）。
+  const [roundStarted, setRoundStarted] = useState<CommanderRoundFrame & { at: number }>()
 
   useEffect(() => {
     const source = new EventSource(url)
@@ -43,6 +49,13 @@ function useConnection(url: string) {
       }
       setStatus('unavailable')
     })
+    // 4z: 指挥官一轮开始了（run 行已落账）。消费者（会话页）据此立即重读
+    // runs 并连上这一轮的事件流；解析失败就当没有这帧，轮询兜底仍在。
+    source.addEventListener('commander_round', (event: MessageEvent<string>) => {
+      if (!active) return
+      const frame = parseCommanderRoundFrame(event.data)
+      if (frame) setRoundStarted({ ...frame, at: Date.now() })
+    })
     source.onerror = () => {
       if (!active) return
       if (source.readyState !== EventSource.CLOSED) {
@@ -73,7 +86,7 @@ function useConnection(url: string) {
   }
 
   const data = snapshot?.conversation
-  return { data, liveUpdate: snapshot?.liveUpdate ?? false, status, error, reload, loading: !data && (status === 'connecting' || status === 'reconnecting') }
+  return { data, liveUpdate: snapshot?.liveUpdate ?? false, status, error, reload, roundStarted, loading: !data && (status === 'connecting' || status === 'reconnecting') }
 }
 
 const IOAStreamContext = createContext<ReturnType<typeof useConnection> | null>(null)

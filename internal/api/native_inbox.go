@@ -193,6 +193,45 @@ func nativeRecordAfter(msgs []NativeMessage, id, prevID string) bool {
 	return false
 }
 
+// commanderMailBodySection carries the verbatim body of the commander mail the
+// attention flags as pending but the saved inbox did not render (the record was
+// delivered live into a session that has since ended, so nativeInbox — which
+// only returns "saved" rows — never carried its text). Without this the round
+// sees only the native_request pointer and has to read the IOA projection
+// itself to learn what was said. The bound is the inbox's own byte budget; the
+// section renders verbatim text, never a summary. Bodies already in the prompt
+// (the saved-inbox rows, matched by their message_id marker) are not repeated.
+// 4z: 决策轮收件箱注入处补齐 live 投递的消息正文（4z，2026-12-16）。
+func (s *Server) commanderMailBodySection(prompt string) string {
+	if s.NativeMessageLookup == nil {
+		return ""
+	}
+	var b strings.Builder
+	used := 0
+	for _, reason := range s.Store.CommanderAttention().Reasons {
+		if reason.Code != "native_request" {
+			continue
+		}
+		m, ok := s.nativeMessageByID(reason.ID)
+		if !ok || strings.TrimSpace(m.Text) == "" {
+			continue
+		}
+		if strings.Contains(prompt, "message_id="+nativeMessageIdentity(m)) {
+			continue // the saved inbox already carried this body
+		}
+		line := formatNativeInboxMessage(m)
+		if used+len(line) > inboxByteBudget {
+			break
+		}
+		b.WriteString(line)
+		used += len(line)
+	}
+	if b.Len() == 0 {
+		return ""
+	}
+	return "\n## 发给指挥官的消息（原文）\n以下消息创建时目标会话正在运行，harness 已投进当时的会话；这里带原文一次，省去再读 IOA。是话语，不是事实。\n" + b.String()
+}
+
 // nativeMessageIsNotice reports whether one native record is a mechanical fact
 // notice rather than conversation. The kind travels in content and the projection
 // exposes it as Kind.

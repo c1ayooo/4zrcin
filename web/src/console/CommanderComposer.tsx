@@ -8,18 +8,16 @@
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { ArrowUp, AtSign, Paperclip, X } from 'lucide-react'
 import { Button, Textarea } from '@cyber/ui'
-import { api } from '@/lib/api'
+import { ApiError, api } from '@/lib/api'
 import { useSessionState } from '@/lib/session-state'
-import { composeMessage, insertMention, mentionQuery } from '@/lib/commander-conversation'
 import {
-  directiveErrorMessage,
-  directiveFingerprint,
-  directiveKeyFor,
-  directiveRequest,
-  oneShotDirections,
-  randomRequestKey,
-  type DirectiveDraft,
-} from '@/lib/directive'
+  chatEchoConversationMessage,
+  composeMessage,
+  insertMention,
+  mentionQuery,
+  type ConversationMessage,
+} from '@/lib/commander-conversation'
+import { directiveFingerprint, directiveKeyFor, oneShotDirections, randomRequestKey } from '@/lib/directive'
 import { usePoll } from '@/lib/hooks'
 import { fmtBytes } from '@/lib/format'
 import type { OperatorFile } from '@/lib/types'
@@ -27,6 +25,18 @@ import type { OperatorFile } from '@/lib/types'
 /** The server's limit for one directive, attachments included. */
 const MAX_RUNES = 4000
 const MAX_FILES = 5
+
+/** One line for a refused chat send. Occupied (409 commander_chat_busy) is a
+ *  normal state, not a failure; the server's own codes name the rest. */
+export function chatErrorMessage(error: unknown): string {
+  if (error instanceof ApiError) {
+    if (error.code === 'commander_chat_busy') return '已有对话轮在跑，等它结束再发。'
+    if (error.code === 'commander_chat_paused') return '项目已暂停或正在删除：恢复后再发。'
+    if (error.code === 'commander_chat_idempotency_conflict') return '同一幂等键已用于另一条消息：修改正文后重试。'
+    if (error.code === 'message_transport_unavailable') return '消息传输未配置，这条消息没有发出。'
+  }
+  return error instanceof Error ? error.message : String(error)
+}
 
 interface Attachment {
   key: string
@@ -37,7 +47,17 @@ interface Attachment {
   error?: string
 }
 
-export function CommanderComposer({ onSent }: { onSent?: () => void }) {
+export function CommanderComposer({
+  onSent,
+  onEcho,
+  onRoundStarted,
+}: {
+  onSent?: () => void
+  /** 回执确认服务端已收这条消息：成功即回显，不等通信流的投影推送。 */
+  onEcho?: (message: ConversationMessage) => void
+  /** 对话轮已起跑：回执的 run_id，页面据此立即接上这一轮的事件流。 */
+  onRoundStarted?: (runID: string) => void
+}) {
   const [text, setText] = useSessionState('composer.commander.text', '')
   const [savedKey, setSavedKey] = useSessionState('composer.commander.request', { fingerprint: '', key: '' })
   const [attachments, setAttachments] = useState<Attachment[]>([])
@@ -92,7 +112,7 @@ export function CommanderComposer({ onSent }: { onSent?: () => void }) {
         .uploadFile(file)
         .then((uploaded) => setAttachments((current) => current.map((a) => (a.key === key ? { ...a, file: uploaded } : a))))
         .catch((e: unknown) =>
-          setAttachments((current) => current.map((a) => (a.key === key ? { ...a, error: directiveErrorMessage(e) } : a))),
+          setAttachments((current) => current.map((a) => (a.key === key ? { ...a, error: e instanceof Error ? e.message : String(e) } : a))),
         )
     }
     if (picker.current) picker.current.value = ''
@@ -113,21 +133,29 @@ export function CommanderComposer({ onSent }: { onSent?: () => void }) {
       setError(`正文加附件共 ${content.length} 字，超过 ${MAX_RUNES} 字`)
       return
     }
-    const draft: DirectiveDraft = { text: content, target: 'commander', intentID: '' }
-    keyRef.current = directiveKeyFor(keyRef.current, directiveFingerprint(draft), randomRequestKey)
+    // 对话车道（4z）：会话消息走 POST /api/commander/chat——不唤醒决策轮，由
+    // purpose=commander-chat 的对话轮承接。幂等键沿用下发的机制：同内容复用
+    // 同一个键，传输重试不会写出第二条记录。
+    const fingerprint = directiveFingerprint({ text: content, target: 'commander', intentID: '' })
+    keyRef.current = directiveKeyFor(keyRef.current, fingerprint, randomRequestKey)
     setSavedKey(keyRef.current)
     setBusy(true)
     setError('')
     try {
-      await api.directive(directiveRequest(draft, keyRef.current.key))
+      const res = await api.commanderChat({ text: content, idempotency_key: keyRef.current.key })
       // Only a successful server answer clears the draft: never optimistic.
       setText('')
       setAttachments([])
       keyRef.current = { fingerprint: '', key: '' }
       setSavedKey(keyRef.current)
+      // 4z: 回执带 message_id（这条记录的应用事件 id）与 run_id——立即回显，
+      // 投影随后推来同一条时按事件 id 交还 durable 副本；重试（created:false）
+      // 的回执没有 message_id，第一条消息本来就在投影里，不回显不编造。
+      if (res.message_id) onEcho?.(chatEchoConversationMessage(res.message_id, content))
+      onRoundStarted?.(res.run_id)
       onSent?.()
     } catch (e) {
-      setError(directiveErrorMessage(e))
+      setError(chatErrorMessage(e))
     } finally {
       setBusy(false)
     }
@@ -192,6 +220,11 @@ export function CommanderComposer({ onSent }: { onSent?: () => void }) {
             </li>
           ))}
         </ul>
+      )}
+      {error && (
+        <p role="alert" className="mb-2 text-meta leading-4 text-destructive">
+          {error}
+        </p>
       )}
       <div className="relative">
         {matches.length > 0 && (
@@ -277,11 +310,6 @@ export function CommanderComposer({ onSent }: { onSent?: () => void }) {
           <ArrowUp className="size-4" aria-hidden="true" />
         </Button>
       </div>
-      {error && (
-        <p role="alert" className="mt-2 text-meta leading-4 text-destructive">
-          {error}
-        </p>
-      )}
     </div>
   )
 }

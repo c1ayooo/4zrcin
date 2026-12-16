@@ -77,40 +77,14 @@ export function roundIndex(createdAt: readonly (string | undefined)[], startedAt
   return index < 0 ? createdAt.length : index
 }
 
-/** The commander's latest round by start time, or null when it has run none. */
-export function latestCommanderRound(runs: readonly Run[]): Run | null {
+/** The latest round of one purpose by start time, or null when none ran.
+ *  对话车道（4z）：会话页的对话只承接 purpose=commander-chat 的对话轮——决策轮
+ *  （purpose=commander）不再进对话，它经收件箱注入看到消息原文。 */
+export function latestRoundOf(runs: readonly Run[], purpose: string): Run | null {
   let latest: Run | null = null
   for (const run of runs) {
-    if (run.purpose !== 'commander') continue
+    if (run.purpose !== purpose) continue
     if (!latest || Date.parse(run.started_at) > Date.parse(latest.started_at)) latest = run
   }
   return latest
-}
-
-/** Wake reasons that mean "the operator asked for this round". */
-const OPERATOR_WAKES = new Set(['message', 'operator'])
-
-/**
- * Whether the thread should show a round: only one the operator's own message
- * (or 「开始运行」) woke, and only while it runs or right after it settled. A
- * round woken by the ledger, a heartbeat or a deadline is the commander
- * looking at the project, not an answer to what the operator wrote.
- */
-export function roundAnswers(
-  run: Run,
-  thread: readonly { side: string; createdAt?: string }[],
-  wake: string | undefined,
-): boolean {
-  if (!wake || !OPERATOR_WAKES.has(wake)) return false
-  if (!thread.some((message) => message.side === 'operator')) return false
-  const last = thread.at(-1)?.createdAt
-  return Date.parse(run.started_at) > (last ? Date.parse(last) : 0)
-}
-
-/** The wake reason of the commander's latest round: the live one, or the last that ran. */
-export function latestRoundWake(status: { activity?: { wake?: string; phase?: string }; last_wake?: string } | undefined): string | undefined {
-  if (!status) return undefined
-  const activity = status.activity
-  if (activity?.wake && activity.phase && activity.phase !== 'idle') return activity.wake
-  return status.last_wake ?? activity?.wake
 }

@@ -23,6 +23,7 @@ interface Recorded {
 let requests: Recorded[] = []
 let sourceView: any
 let sourceFailure = false
+let ruleStatus: any = { reported: false }
 
 const globals = globalThis as Record<string, any>
 const saved: Record<string, any> = {}
@@ -42,7 +43,7 @@ function fixture(overrides: Record<string, unknown> = {}) {
       ref: 'main',
       token_set: true,
       proxy: 'http://***@proxy:8080',
-      interval_hours: 6,
+      interval_minutes: 6,
       ...(overrides.settings as object ?? {}),
     },
     status: {
@@ -104,7 +105,7 @@ before(async () => {
             ...sourceView.settings,
             repo: body.repo ?? sourceView.settings.repo,
             ref: body.ref ?? sourceView.settings.ref,
-            interval_hours: body.interval_hours ?? sourceView.settings.interval_hours,
+            interval_minutes: body.interval_minutes ?? sourceView.settings.interval_minutes,
             proxy: body.proxy ?? sourceView.settings.proxy,
             token_set: body.clear_token ? false : sourceView.settings.token_set,
           },
@@ -112,7 +113,7 @@ before(async () => {
       }
       return json(sourceView)
     }
-    if (path.startsWith('/api/rules/status')) return json({ reported: false })
+    if (path.startsWith('/api/rules/status')) return json(ruleStatus)
     if (path.startsWith('/api/rules')) return json({ rules: [], matched: 0 })
     return json({})
   }
@@ -220,8 +221,32 @@ test('a failed pass keeps its reason visible', async () => {
   assert.match(text, /新增 0/)
 })
 
+test('the node push block shows each node\'s content and reload result', async () => {
+  sourceView = fixture()
+  ruleStatus = {
+    reported: false,
+    push: {
+      revision: 'abcdef1234567890',
+      triggered_at: '2026-12-01T00:00:01Z',
+      nodes: [
+        { id: 'n1', name: 'remote', revision: 'abcdef1234567890', content: 'ok', reload: 'failed', error: '版本不符' },
+        { id: 'n2', name: 'lab', revision: 'abcdef1234567890', content: 'pending', reload: 'pending', error: '节点不在线，重连后补发' },
+      ],
+    },
+  }
+  await mount()
+  const text = markup()
+  assert.match(text, /节点下发/)
+  assert.match(text, /remote/)
+  assert.match(text, /内容已到/)
+  assert.match(text, /重载失败/)
+  assert.match(text, /版本不符/)
+  assert.match(text, /内容等待/)
+  ruleStatus = { reported: false }
+})
+
 test('a never-synced source says so without inventing a schedule', async () => {
-  sourceView = fixture({ settings: { interval_hours: 0 }, state: { last_result: undefined } })
+  sourceView = fixture({ settings: { interval_minutes: 0 }, state: { last_result: undefined } })
   await mount()
   const text = markup()
   assert.match(text, /尚未同步/)
@@ -238,7 +263,7 @@ test('a save never sends an empty token, and clearing is explicit', async () => 
   const body = JSON.parse(first!.body!)
   assert.equal(body.repo, 'acme/rules')
   assert.ok(!('ref' in body), 'no branch is sent: the server stores its default')
-  assert.equal(body.interval_hours, 6)
+  assert.equal(body.interval_minutes, 6)
   assert.ok(!('token' in body), 'an empty token field is not sent')
   assert.ok(!('clear_token' in body), 'nothing is cleared by a plain save')
 

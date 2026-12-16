@@ -42,10 +42,13 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/kbsource"
 	"github.com/c1ayooo/4zrcin/internal/llmroute"
 	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/modelclient"
 	"github.com/c1ayooo/4zrcin/internal/node"
+	"github.com/c1ayooo/4zrcin/internal/nodesync"
 	"github.com/c1ayooo/4zrcin/internal/pocs"
 	"github.com/c1ayooo/4zrcin/internal/project"
 	"github.com/c1ayooo/4zrcin/internal/report"
+	"github.com/c1ayooo/4zrcin/internal/rulepush" // 4z
 	"github.com/c1ayooo/4zrcin/internal/rules"
 	"github.com/c1ayooo/4zrcin/internal/rulesource"
 	"github.com/c1ayooo/4zrcin/internal/settings"
@@ -61,6 +64,9 @@ type hubConfig struct {
 	// APIBase is this console's own URL. The commander session calls the
 	// control-plane API with it (D78).
 	APIBase string
+	// ConsoleAddr is this machine's console listener address (host:port), what
+	// the relay publication forwards back to. 4z
+	ConsoleAddr string
 	// 4z: the instance's signing secret replaces the kernel's console token.
 	// InstanceSecret is the instance's JWT signing key. The local host does
 	// not get the operator's session credential: zrcin derives the scoped
@@ -188,6 +194,8 @@ type hub struct {
 	ioaClients map[string]*ioa.Client
 	ioaSources map[string]*ioa.Observer
 	ioaChanges ioaChangeSignal
+	// 4z: 指挥官轮次开始广播；serveProjectIOAStream 借它推 commander_round 帧。
+	roundStarted roundStartedSignal
 	// nativeScopeBuilds counts snapshotNativeScopes calls: observation for the
 	// projection-cost test, which pins one participant-map build per console
 	// page instead of one per record.
@@ -208,6 +216,21 @@ type hub struct {
 	// 回 503 而不是把一个未初始化的服务当成空数据。
 	gh    *ghmonitor.Service
 	ghErr string
+	// 4z: the deployed nodes' registry and their face (internal/nodesync);
+	// nodesErr says why this start has none, and the face then answers 503.
+	nodes    *nodesync.Registry // 4z
+	nodeFace *nodesync.Face     // 4z
+	// nodeSync has a deployed node materialise a case before its run and send
+	// back what it wrote (internal/nodesync).
+	nodeSync *nodesync.Coordinator // 4z
+	nodesErr string                // 4z
+	// rulePush carries a new rule library revision to the nodes: content
+	// first, then the reload trigger (internal/rulepush).
+	rulePush *rulepush.Pusher // 4z
+	// pier is the one-click node deployment manager (pier_api.go); pierErr
+	// says why this start has none.
+	pier    *pierManager // 4z
+	pierErr string       // 4z
 }
 
 func newHub(ctx context.Context, cfg hubConfig, mgr *project.Manager,
@@ -290,6 +313,49 @@ func newHub(ctx context.Context, cfg hubConfig, mgr *project.Manager,
 		}
 	} else {
 		h.ghErr = "GitHub 监控不可用：实例数据目录或设置存储未初始化"
+	}
+	// 4z: the deployed nodes' registry and face (nodesync_wiring.go). A record
+	// that cannot be read leaves the face unavailable; the route says why.
+	rulesDir := ""
+	if lib != nil {
+		rulesDir = lib.Dir
+	}
+	nodes, face, sync, err := newNodesync(cfg.DataDir, rulesDir, mgr, log.Printf) // 4z
+	switch {
+	case err != nil:
+		h.nodesErr = err.Error()
+		log.Printf("nodes: 节点面不可用：%v", err)
+	default:
+		h.nodes, h.nodeFace, h.nodeSync = nodes, face, sync
+	}
+	// 4z: rule hot update (internal/rulepush). A library write wakes the
+	// pusher; it sends content to the nodes and then triggers the Hub's
+	// config broadcast. Without the node face the local scan still reloads;
+	// only the deployed nodes are missing.
+	if lib != nil {
+		var queue *nodesync.Queue
+		if face != nil {
+			queue = face.Queue
+		}
+		h.rulePush = rulepush.New(lib, h.nodes, h.nodeSync, queue, func() (string, string) {
+			if h.cfg.LocalHost == nil {
+				return "", ""
+			}
+			if !h.cfg.LocalHost.Status().Online {
+				return "", ""
+			}
+			return h.cfg.LocalHost.Endpoint(), h.cfg.LocalHost.Token()
+		}, log.Printf)
+		lib.SetOnChange(h.rulePush.OnChange)
+		go h.rulePush.Run(ctx)
+	}
+	// 4z: one-click remote node deployment (pier_api.go).
+	if pm, err := newPierManager(h); err != nil {
+		h.pierErr = err.Error()
+		log.Printf("pier: 一键部署不可用：%v", err)
+	} else {
+		h.pier = pm
+		go pm.resumeLoop(ctx) // 4z: a restart converges to the recorded publication (pier_api.go)
 	}
 	// The account-chain switch manager. Its precondition and dormancy live in
 	// llm_route.go; here it only gets the pieces the hub already owns: the
@@ -480,6 +546,7 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 	ctx, cancel := context.WithCancel(parent)
 
 	srv := api.New(p.Store, h.cfg.Nodes.Executor(h.cfg.Timeout), p.Dir, p.CaseDir)
+	srv.NodeSync = h.nodeSync // 4z: a deployed node keeps its own copy of the case (nodesync_wiring.go)
 	srv.Ctx = ctx
 	srv.Project = p
 	srv.SetPaused(paused)
@@ -507,6 +574,14 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 	}
 	if h.settings != nil {
 		srv.ModelSettings = func() (string, string, int) { m := h.settings.Effective(); return m.Provider, m.Model, m.ContextWindow }
+		// Side questions answer on the same gateway the runs record: the
+		// project's model settings resolved at call time, so a settings edit
+		// applies to the next answer. A wrong/missing configuration surfaces
+		// as 503 from the endpoint, never as a fallback to another model.
+		srv.SideModelClient = func() (*modelclient.Client, error) {
+			m := h.settings.Effective()
+			return modelclient.NewWithProvider(m.BaseURL, m.APIKey, m.Model, m.Provider)
+		}
 	}
 	// The account chain answers gateway failures before the kernel's pause
 	// path: a handled failure means the chain is switching accounts; an
@@ -729,6 +804,11 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 	srv.NativeMessageLookup = func(id string) (api.NativeMessage, bool) {
 		return h.lookupNativeMessage(k, id)
 	}
+	// 4z: 对话车道的最近对话同样取自 IOA 投影——操作员与指挥官两个方向的消息，
+	// 没有游标（历史要能重复进提示词，由调用方按条数与字节预算截取）。
+	srv.ChatHistory = func() ([]api.NativeMessage, error) {
+		return h.commanderChatHistory(k)
+	}
 	// Send-time IOA writes resolve the recipient through this project's session
 	// markers and runs; a producer that switched off the ledger message service
 	// needs exactly one transport. Only wired when this instance has the IOA
@@ -805,6 +885,11 @@ func (h *hub) attachState(p *project.Project, paused bool, pauseReason string) *
 			}
 		}
 		srv.Decider = r
+		// 4z: 一轮指挥官的 run 行落账即广播，serveProjectIOAStream 推
+		// commander_round 帧；前端立即重读 runs 并连这一轮的事件流。
+		srv.CommanderRoundStarted = func(runID, purpose string) {
+			h.roundStarted.notify(commanderRoundFrame{RunID: runID, Purpose: purpose})
+		}
 		if paused {
 			if pauseReason == "" {
 				pauseReason = "项目已暂停：等你点「继续项目」"
@@ -1183,6 +1268,10 @@ func (h *hub) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/g" || strings.HasPrefix(r.URL.Path, "/g/"):
 		web.Index()(w, r)
 		return
+	case strings.HasPrefix(r.URL.Path, nodesync.FacePrefix): // 4z: deployed nodes' face (nodesync_wiring.go)
+		h.serveNode(w, r)
+	case strings.HasPrefix(r.URL.Path, "/api/pier/"): // 4z: one-click remote node deployment (pier_api.go)
+		h.servePier(w, r)
 	case strings.HasPrefix(r.URL.Path, "/agent/"):
 		h.serveAgent(w, r)
 	case strings.HasPrefix(r.URL.Path, "/p/"):

@@ -247,6 +247,22 @@ func (c *Client) Check(ctx context.Context) (Result, error) {
 	return c.chatOpenAI(ctx, msgs, false)
 }
 
+// ChatPlain makes one plain-text completion over the given transcript: no JSON
+// mode (the answer is prose, not a decision object) and no tool definitions —
+// the caller cannot request tools through this path because none are ever
+// serialised. Auxiliary prose callers (side questions) use it so a side answer
+// cannot turn into a tool call on the wire.
+// 4z: 旁路提问的无工具补全入口（4z，2026-12-16）。
+func (c *Client) ChatPlain(ctx context.Context, msgs []Message) (Result, error) {
+	if len(msgs) == 0 {
+		return Result{}, fmt.Errorf("空对话")
+	}
+	if c.Provider == ProviderAnthropic {
+		return c.chatAnthropic(ctx, msgs)
+	}
+	return c.chatOpenAI(ctx, msgs, false)
+}
+
 func (c *Client) chatOpenAI(ctx context.Context, msgs []Message, jsonMode bool) (Result, error) {
 	max := c.MaxTokens
 	reqBody := chatRequest{

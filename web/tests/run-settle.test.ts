@@ -142,9 +142,8 @@ after(async () => {
 })
 
 const emptyProcess = () => ({
-  steps: [],
-  summaryFacts: [],
-  totals: { steps: 0, tasks: 0, failedTasks: 0, problems: 0, llmMs: 0, toolMs: 0 },
+  items: [],
+  totals: { tools: 0, failedTools: 0, toolMs: 0 },
 })
 
 test('溯源卡列出完成时的事实与版本，被更正的条目带标记', () => {
@@ -177,7 +176,7 @@ test('完成但无产出依据的意图在溯源卡里标注，不列事实行',
 test('过程视图：失败但有产出的运行显示结束标记与结算计数', () => {
   const r = run({ outcome_category: 'failed_with_output', settle: settle() })
   const html = renderToStaticMarkup(
-    React.createElement(ProcessView, { process: emptyProcess(), run: r, facts: null, events: [], running: false }),
+    React.createElement(ProcessView, { runID: 'r_9', process: emptyProcess(), run: r, facts: null, events: [], running: false }),
   )
   assert.match(html, /失败 · 有产出/)
   assert.match(html, /事实 2/)
@@ -187,7 +186,7 @@ test('过程视图：失败但有产出的运行显示结束标记与结算计�
 test('过程视图：旧运行行的结算行写「没有记录」，不写全零', () => {
   const r = run({})
   const html = renderToStaticMarkup(
-    React.createElement(ProcessView, { process: emptyProcess(), run: r, facts: null, events: [], running: false }),
+    React.createElement(ProcessView, { runID: 'r_9', process: emptyProcess(), run: r, facts: null, events: [], running: false }),
   )
   assert.match(html, /没有记录/)
   assert.doesNotMatch(html, /有产出/)
@@ -197,7 +196,7 @@ test('过程视图：旧运行行的结算行写「没有记录」，不写全�
 test('过程视图：在跑的运行不出现结算行', () => {
   const r = run({ status: 'running', settle: settle() })
   const html = renderToStaticMarkup(
-    React.createElement(ProcessView, { process: emptyProcess(), run: r, facts: null, events: [], running: false }),
+    React.createElement(ProcessView, { runID: 'r_9', process: emptyProcess(), run: r, facts: null, events: [], running: false }),
   )
   assert.doesNotMatch(html, /结算/)
 })

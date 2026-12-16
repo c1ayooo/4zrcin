@@ -673,3 +673,151 @@ export function buildProcess(events: Event[], rows: IntentFactRow[]): Process {
   if (preludeStep) process.prelude = preludeStep
   return process
 }
+
+// --- 摘要事件流的过程模型（4z，2026-12-16） ---------------------------------
+//
+// 过程视图改读 ?mode=summary 的折叠流：每个工具调用一行（工具名 + 参数首行 +
+// 成败 + 时长），连续推理并成一块；逐字原文在展开时才经
+// GET /api/runs/{id}/events?from=&to= 取（buildProcess 读那段原文，复用上面
+// 的解析与渲染）。这里只折帧，不解释成败——账本仍是真值。
+
+/** One thinking block: consecutive folded turns of one role. */
+export interface SummaryThought {
+  kind: 'thought'
+  /** Stable key: the block's last journal line. */
+  id: string
+  /** Journal range this block covers (inclusive), for the raw expansion. */
+  from: number
+  to: number
+  role: string
+  text: string
+}
+
+/** One tool call with its paired result, as the server folded them. */
+export interface SummaryTool {
+  kind: 'tool'
+  id: string
+  from: number
+  to: number
+  tool: string
+  callID: string
+  /** First line of the arguments; absent when the raw payload was missing. */
+  argsLine: string
+  durationMs?: number
+  ok?: boolean
+  resultMissing?: boolean
+  callLine: number
+}
+
+/** One error / warning the journal recorded. */
+export interface SummaryProblem {
+  kind: 'problem'
+  id: string
+  from: number
+  to: number
+  tone: 'error' | 'warn'
+  text: string
+}
+
+export type SummaryItem = SummaryThought | SummaryTool | SummaryProblem
+
+export interface SummaryProcess {
+  /** Last non-empty assistant text of the folded stream, with the last
+   *  reasoning block as the closing thought. */
+  conclusion?: { text: string; reasoning?: string }
+  /** The flat list, in journal order. */
+  items: SummaryItem[]
+  totals: {
+    tools: number
+    failedTools: number
+    toolMs: number
+  }
+}
+
+const SUMMARY_ITEM_KINDS = new Set(['message_delta', 'tool_summary', 'error', 'warning'])
+
+/**
+ * Fold the summary stream's frames into the flat process. Consecutive turns of
+ * one role merge into a single block (a frame with no journal line — the
+ * 「未返回」summary keeps its call's line — cannot anchor a range and is
+ * dropped rather than guessed at). Callers keep ownership of their arrays.
+ */
+export function buildSummaryProcess(frames: readonly Event[]): SummaryProcess {
+  const items: SummaryItem[] = []
+  let lastItemTo = 0
+  let conclusion: SummaryProcess['conclusion']
+  let closingReasoning = ''
+  for (const ev of frames) {
+    if (!SUMMARY_ITEM_KINDS.has(ev.kind)) continue
+    const line = ev.line ?? 0
+    switch (ev.kind) {
+      case 'message_delta': {
+        const role = ev.role === 'reasoning' ? 'reasoning' : 'assistant'
+        const text = ev.text ?? ''
+        if (!text) break
+        if (role === 'assistant') {
+          conclusion = { text }
+          if (closingReasoning) conclusion.reasoning = closingReasoning
+        } else {
+          closingReasoning = text
+          if (conclusion) conclusion.reasoning = text
+        }
+        if (!line) break
+        const last = items[items.length - 1]
+        // 连续推理并成一块：同角色的相邻块延长，而不是各占一行。
+        if (last && last.kind === 'thought' && last.role === role && line > last.to) {
+          last.text = `${last.text}\n\n${text}`
+          last.to = line
+          lastItemTo = line
+          break
+        }
+        items.push({ kind: 'thought', id: `t${line}`, from: lastItemTo + 1, to: line, role, text })
+        lastItemTo = line
+        break
+      }
+      case 'tool_summary': {
+        const item: SummaryTool = {
+          kind: 'tool',
+          id: `c${line}`,
+          from: ev.call_line ? ev.call_line : lastItemTo + 1,
+          to: line,
+          tool: ev.tool ?? 'tool',
+          callID: ev.call_id ?? '',
+          argsLine: ev.arguments ?? '',
+          callLine: ev.call_line ?? line,
+        }
+        if (typeof ev.duration_ms === 'number') item.durationMs = ev.duration_ms
+        if (ev.ok !== undefined) item.ok = ev.ok
+        if (ev.result_missing) item.resultMissing = true
+        if (!line) break
+        // 同一 call 的后帧替换前帧：执行中先出 pending 帧，结果（或结算的
+        // 「未返回」、重连重发的同一帧）到达后按 call_id 换掉它——不叠层，
+        // 工具计数不翻倍。替换保留前帧的位置，行序仍是日志序。
+        const at = item.callID ? items.findIndex((it) => it.kind === 'tool' && it.callID === item.callID) : -1
+        if (at >= 0) items[at] = item
+        else items.push(item)
+        lastItemTo = Math.max(lastItemTo, line)
+        break
+      }
+      case 'error':
+      case 'warning': {
+        const text = (ev.text ?? '').trim()
+        if (!text || !line) break
+        items.push({ kind: 'problem', id: `p${line}`, from: lastItemTo + 1, to: line, tone: ev.kind === 'error' ? 'error' : 'warn', text })
+        lastItemTo = line
+        break
+      }
+    }
+  }
+  if (conclusion && closingReasoning) conclusion.reasoning = closingReasoning
+  const tools = items.filter((item): item is SummaryTool => item.kind === 'tool')
+  return {
+    conclusion,
+    items,
+    totals: {
+      tools: tools.length,
+      failedTools: tools.filter((tool) => tool.ok === false).length,
+      toolMs: tools.reduce((n, tool) => n + (tool.durationMs ?? 0), 0),
+    },
+  }
+}

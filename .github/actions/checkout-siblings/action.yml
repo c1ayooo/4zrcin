@@ -79,3 +79,10 @@ runs:
         repository: c1ayooo/4zfence
         path: work/4zfence
         token: ${{ inputs.token }}
+
+    - name: 4zpier
+      uses: actions/checkout@v4
+      with:
+        repository: c1ayooo/4zpier
+        path: work/4zpier
+        token: ${{ inputs.token }}

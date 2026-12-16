@@ -643,3 +643,60 @@ test('stepIdea 取叙述首个非空行为一句引言：剥 markdown 标记、�
   assert.equal(stepIdea(''), '')
   assert.equal(stepIdea('   \n \n'), '')
 })
+
+// ---- 摘要折叠流的按键替换（4z，2026-12-16 评审⑧⑨） ------------------------
+//
+// 失败场景：执行中的 tool_call 现在先出一帧 pending（不带 ok，前端读「进行中」），
+// 结果帧、结算的「未返回」帧和断线重连重发的同一帧都带同一 call_id——前端按
+// call_id 替换前帧，绝不叠层、工具计数不翻倍。这里锁 buildSummaryProcess 的
+// 替换语义；stream.ts 的传输层 append 同样按 call_id 替换（同一条注释）。
+
+import { buildSummaryProcess } from '../src/console/process.ts'
+
+const summaryFrame = (line: number, callID: string, over: Record<string, unknown> = {}): any => ({
+  kind: 'tool_summary',
+  tool: 'shell',
+  call_id: callID,
+  arguments: 'cmd',
+  call_line: 3,
+  line,
+  ...over,
+})
+
+test('摘要流：结果帧按 call_id 替换执行中的 pending 帧，不叠层', () => {
+  const frames = [
+    summaryFrame(3, 'c1'), // 执行中：pending，无 ok
+    summaryFrame(9, 'c1', { ok: false, duration_ms: 4200, line: 9 }), // 结果到达
+  ]
+  const p = buildSummaryProcess(frames)
+  const tools = p.items.filter((i: any) => i.kind === 'tool')
+  assert.equal(tools.length, 1, '同一 call 的 pending 与结果折成一行')
+  assert.equal(tools[0].ok, false, '替换后带结果帧的成败')
+  assert.equal(tools[0].durationMs, 4200)
+  assert.equal(tools[0].to, 9, '行号取结果帧（原文展开的锚点）')
+  assert.equal(p.totals.tools, 1, '工具计数不翻倍')
+  assert.equal(p.totals.failedTools, 1)
+})
+
+test('摘要流：结算「未返回」替换 pending，且重连重发的同帧只留一份', () => {
+  const frames = [
+    summaryFrame(3, 'c9'),
+    summaryFrame(5, 'c9', { result_missing: true, line: 5 }), // 结算补的「未返回」
+    summaryFrame(6, 'c9', { result_missing: true, line: 6 }), // 重连重发：新派生 id
+  ]
+  const p = buildSummaryProcess(frames)
+  const tools = p.items.filter((i: any) => i.kind === 'tool')
+  assert.equal(tools.length, 1, '重发按 call_id 替换，不叠层')
+  assert.equal(tools[0].resultMissing, true, '终帧是「未返回」')
+  assert.equal(p.totals.tools, 1)
+})
+
+test('摘要流：不同 call 各占一行，无 call_id 的帧照旧追加', () => {
+  const frames = [
+    summaryFrame(3, 'c1'),
+    summaryFrame(4, 'c2'),
+    summaryFrame(7, '', { ok: true, call_line: undefined }),
+  ]
+  const p = buildSummaryProcess(frames)
+  assert.equal(p.items.filter((i: any) => i.kind === 'tool').length, 3, '不同 call 不互相替换')
+})

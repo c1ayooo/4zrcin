@@ -6,6 +6,7 @@ import { api } from '@/lib/api'
 import {
   bodySegments,
   commanderConversation,
+  mergeConversationEcho,
   operatorInboxKeys,
   type ConversationMessage,
   type ConversationSide,
@@ -243,19 +244,23 @@ export function RoundRow({ run, events }: { run: Run; events: readonly Event[] }
 export function CommanderConversation({
   projectID,
   round,
+  echoed,
   onCount,
   onOpenIntent,
 }: {
   projectID?: string
   /** The commander's latest round, when the thread should show it. */
   round?: { run: Run; events: readonly Event[] } | null
+  /** 发送成功即回显的行：投影推来同一条后按消息 id 交还给 durable 副本。 */
+  echoed?: ConversationMessage[]
   onCount?: (count: number) => void
   onOpenIntent?: (intentID: string) => void
 }) {
   const observed = useIOAStream()
   const messages = observed.data?.messages
   const participants = observed.data?.participants
-  const thread = useMemo(() => commanderConversation(messages, participants), [messages, participants])
+  const projected = useMemo(() => commanderConversation(messages, participants), [messages, participants])
+  const thread = useMemo(() => mergeConversationEcho(projected, echoed ?? []), [projected, echoed])
   const shown = useMemo(() => operatorInboxKeys(messages, participants).join('\n'), [messages, participants])
   const roundChars = useMemo(() => (round ? foldRound(round.events).chars : 0), [round])
   const count = thread.length + roundChars

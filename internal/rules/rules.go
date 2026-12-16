@@ -1,9 +1,11 @@
 // Package rules owns the instance's rule library (docs/rules.md): the files
-// under <data>/rules that the node watches, the node's report of what it runs
-// next to them, and the merged list the console shows. The library has twelve
-// kinds, one top-level directory each; an instance rule covers
-// the built-in one with the same identity, and whether a rule is in effect is
-// the node's word, read from its report and never assumed here.
+// under <data>/rules, the node's report of what it runs next to them, and
+// the merged list the console shows. The library has twelve kinds, one
+// top-level directory each; an instance rule covers the built-in one with
+// the same identity, and whether a rule is in effect is the node's word,
+// read from its report and never assumed here. Every write brings the
+// library's revision mark up to date and tells the rule pusher
+// (revision.go), which sends the revision to the nodes.
 package rules
 
 import (
@@ -231,9 +233,9 @@ type Store struct {
 	builtinCount map[string]int
 	builtinIdent map[string]map[string]bool
 	promotions   map[string]promotionRecord
-	// onChange runs after a write that changed the library; the node sync
-	// registers it to push the new snapshot. It is called outside the lock.
-	onChange func()
+	// onChange runs after a write that changed the library, with the new
+	// revision; the rule pusher registers it. It is called outside the lock.
+	onChange func(revision string)
 	// tombMu serialises the control plane's deleted-generated-path list,
 	// stored outside the mirrored directory.
 	tombMu sync.Mutex
@@ -243,25 +245,6 @@ type Store struct {
 }
 
 func New(dir string) *Store { return &Store{Dir: dir} }
-
-// SetOnChange registers the callback every successful library write runs
-// after it invalidates the cached signature. A nil callback is a no-op.
-func (s *Store) SetOnChange(fn func()) {
-	s.mu.Lock()
-	s.onChange = fn
-	s.mu.Unlock()
-}
-
-// changed runs the write callback outside the store lock, so the callback is
-// free to read the directory (the sync snapshot does).
-func (s *Store) changed() {
-	s.mu.Lock()
-	fn := s.onChange
-	s.mu.Unlock()
-	if fn != nil {
-		fn()
-	}
-}
 
 // List returns one page of the merged library and how many rows the filter
 // keeps before paging.

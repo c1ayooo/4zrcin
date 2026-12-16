@@ -128,12 +128,12 @@ func TestKBSourceAPISavesSettingsWithoutEchoingTheToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	if view.Settings.Repo != settings.DefaultKBSourceRepo || view.Settings.Ref != settings.DefaultKBSourceRef ||
-		view.Settings.IntervalHours != settings.DefaultKBSourceIntervalHours {
+		view.Settings.IntervalMinutes != settings.DefaultKBSourceIntervalMinutes {
 		t.Fatalf("defaults = %+v", view.Settings)
 	}
 
 	rec = kbCall(t, h, http.MethodPut, "/api/kb/source",
-		`{"repo":"acme/kb","ref":"main","token":"ghp_secret","interval_hours":0}`)
+		`{"repo":"acme/kb","ref":"main","token":"ghp_secret","interval_minutes":0}`)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("PUT = %d: %s", rec.Code, rec.Body.String())
 	}
@@ -143,10 +143,10 @@ func TestKBSourceAPISavesSettingsWithoutEchoingTheToken(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &view); err != nil {
 		t.Fatal(err)
 	}
-	if !view.Settings.TokenSet || view.Settings.IntervalHours != 0 || view.Settings.Repo != "acme/kb" {
+	if !view.Settings.TokenSet || view.Settings.IntervalMinutes != 0 || view.Settings.Repo != "acme/kb" {
 		t.Fatalf("saved view = %+v", view.Settings)
 	}
-	if got := store.KBSource(); got.Token != "ghp_secret" || got.IntervalHours != 0 {
+	if got := store.KBSource(); got.Token != "ghp_secret" || got.IntervalMinutes != 0 {
 		t.Fatalf("stored = %+v", got)
 	}
 }
@@ -165,7 +165,7 @@ func TestKBSourceAPIRejectsAnInvalidSave(t *testing.T) {
 
 func TestKBSourceAPISyncRunsOnePassAndRefusesAConcurrentOne(t *testing.T) {
 	h, store, lib, _ := kbSourceTestHub(t)
-	if err := store.SetKBSource(settings.KBSourceInput{Repo: "acme/kb", Ref: "main", IntervalHours: 0}); err != nil {
+	if err := store.SetKBSource(settings.KBSourceInput{Repo: "acme/kb", Ref: "main", IntervalMinutes: 0}); err != nil {
 		t.Fatal(err)
 	}
 	gate := &kbAPIFakeGitHub{release: make(chan struct{}), started: make(chan struct{})}

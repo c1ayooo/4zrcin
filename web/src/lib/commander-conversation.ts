@@ -13,7 +13,7 @@
 // The addressing-header reader is ported from the Saker console (kksty/saker,
 // web/src/lib/ioa.ts, AGPL-3.0), the kernel this control plane is built on: it
 // reads the same header forms the control plane writes.
-import type { IOAProjectedMessage, IOAProjectedParticipant } from './types'
+import type { IOAProjectedMessage, IOAProjectedParticipant, SentMessage } from './types'
 
 /** The commander's participant id; reserved, and stable across its sessions. */
 export const COMMANDER_ID = 'commander'
@@ -102,6 +102,9 @@ export type ConversationSide = typeof OPERATOR_ID | typeof COMMANDER_ID
 export interface ConversationMessage {
   /** Stable render key: the IOA message id, else the application event id. */
   key: string
+  /** The application event id when the projection carried one; an echo whose
+   *  event id the thread already holds is the same record and folds away. */
+  eventID?: string
   side: ConversationSide
   /** The body as its recipient got it; a stated placeholder when IOA carries none. */
   body: string
@@ -215,6 +218,7 @@ export function commanderConversation(
       const text = body.trim() !== '' ? body : '（无正文）'
       return [{
         key: message.ioa_message_id?.trim() || message.event_id?.trim() || `conversation-row-${order}`,
+        eventID: message.event_id?.trim() || undefined,
         side: from,
         body: text,
         createdAt: (message.created_at ?? '').trim(),
@@ -250,6 +254,93 @@ export function unseenForOperator(keys: readonly string[], seen: ReadonlySet<str
   let count = 0
   for (const key of keys) if (!seen.has(key)) count += 1
   return count
+}
+
+// ---------------------------------------------------------------------------
+// 发送成功即回显。POST /api/directives 的回执里就有这条消息（sendOutgoing 返回
+// 的行），通信流的投影随后才会带上同一条——回显让操作员在发送成功的一瞬看到
+// 自己的话，而不是等一轮投影推送。两份是同一条记录：投影行的键是 ioa 传输 id
+// （回执的 delivery_id），没有传输 id 时退回应用 id（回执的 id）。
+// ---------------------------------------------------------------------------
+
+/** The sent row the directive receipt carries, exactly as the API returned it. */
+export type EchoedDirective = Pick<
+  SentMessage,
+  'id' | 'event_id' | 'text' | 'kind' | 'status' | 'created_at'
+> & { delivery_id?: string }
+
+/** The render key a projection row will carry for the same record. */
+function echoKey(echo: EchoedDirective): string {
+  return echo.delivery_id?.trim() || echo.id?.trim() || ''
+}
+
+/** Turn the receipt's row into a thread message the conversation can render. */
+export function echoedConversationMessage(echo: EchoedDirective): ConversationMessage {
+  const delivery = deliveryLabel(echo.status ?? '')
+  const text = (echo.text ?? '').trim() !== '' ? echo.text : '（无正文）'
+  return {
+    key: echoKey(echo),
+    side: OPERATOR_ID,
+    body: text,
+    createdAt: (echo.created_at ?? '').trim(),
+    status: echo.status ?? '',
+    statusLabel: delivery.label,
+    statusHint: delivery.hint,
+    kindLabel: conversationKindLabel((echo.kind ?? '').trim()),
+  }
+}
+
+// 对话车道（4z）的回显：POST /api/commander/chat 的回执带 message_id（这条
+// 消息的应用事件 id）与 run_id，但回执里没有整行记录——正文就是发出的原文，
+// 这里用它造回显行；投影随后推来同一条（投影键是 ioa 传输 id），按事件 id
+// 交还 durable 副本。
+
+/** The optimistic row for one chat send: the message id the receipt carried. */
+export function chatEchoConversationMessage(messageID: string, text: string): ConversationMessage {
+  return {
+    key: messageID,
+    eventID: messageID,
+    side: OPERATOR_ID,
+    body: text.trim() !== '' ? text : '（无正文）',
+    createdAt: new Date().toISOString(),
+    // The delivery position is what the projection will say; until it arrives
+    // this row claims only that the server accepted the record.
+    status: '',
+    statusLabel: '',
+    statusHint: '',
+    kindLabel: '',
+  }
+}
+
+/**
+ * Thread plus echoes, oldest first. An echo whose key — or whose application
+ * event id — the projection already carries is dropped: the two are the same
+ * record, so the row hands over to the durable copy instead of doubling.
+ * The directive echo keys by the transport id and matches directly; the chat
+ * echo only knows the event id, which the projection keeps beside its own key.
+ */
+export function mergeConversationEcho(
+  thread: readonly ConversationMessage[],
+  echoes: readonly ConversationMessage[],
+): ConversationMessage[] {
+  const seen = new Set<string>()
+  for (const message of thread) {
+    if (message.key) seen.add(message.key)
+    if (message.eventID) seen.add(message.eventID)
+  }
+  const out = thread.slice()
+  for (const echo of echoes) {
+    if (!echo.key || seen.has(echo.key) || (echo.eventID && seen.has(echo.eventID))) continue
+    if (echo.eventID) seen.add(echo.eventID)
+    seen.add(echo.key)
+    out.push(echo)
+  }
+  return out.sort((a, b) => {
+    const atA = Date.parse(a.createdAt)
+    const atB = Date.parse(b.createdAt)
+    if (Number.isFinite(atA) && Number.isFinite(atB) && atA !== atB) return atA - atB
+    return 0
+  })
 }
 
 // ---------------------------------------------------------------------------

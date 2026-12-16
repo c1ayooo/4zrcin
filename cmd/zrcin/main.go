@@ -65,6 +65,11 @@ func main() {
 	if maybeShellCLI(os.Args[1:]) {
 		return
 	}
+	// 4z: the node agent (node_cli.go) runs on a deployed node; it takes over
+	// before the server flags and runs until stopped.
+	if maybeNodeCLI(os.Args[1:]) { // 4z
+		return // 4z
+	} // 4z
 	if maybeRunCLI(os.Args[1:]) {
 		return
 	}
@@ -97,7 +102,7 @@ func main() {
 	harnessConfig := flag.String("harness-config", "", "harness 用户配置（默认 ~/.cyber/cyber.yaml）；控制台「设置」直接读写它")
 	reportEval := flag.Bool("report-eval", false, "挂报告评测的灌入与触发接口（POST /api/eval/seed、/api/eval/report），只用于临时数据目录的隔离实例；关着时两条路由是 404") // 4z
 	// 4z: the 4zrouter relay publishes the Hub access port; flag definitions live in routertunnel.go
-	routerRelay, routerAuth, routerBin := routerFlags(flag.CommandLine) // 4z
+	routerOpts := routerFlags(flag.CommandLine) // 4z
 	showVersion := flag.Bool("version", false, "打印版本后退出")
 	flag.Parse()
 	// A bare `zrcin` must not start the server: a session shelling out to `$ZRCIN_BIN`
@@ -377,9 +382,9 @@ func main() {
 			log.Fatalf("本机宿主: %v", err)
 		}
 	}
-	// 4z: a Hub behind NAT is reachable only through the 4zrouter relay — publish the access port (routertunnel.go)
-	if strings.TrimSpace(*routerRelay) != "" { // 4z
-		startRouterTunnelForInstance(ctx, *routerRelay, *routerAuth, *routerBin, localHost.Endpoint()) // 4z
+	// 4z: a Hub behind NAT is reachable only through the 4zrouter relay — publish the Hub and the console (routertunnel.go)
+	if routerOpts.configured() { // 4z
+		startRouterTunnelForInstance(ctx, routerOpts, localHost.Endpoint(), "http://"+*addr, apiBase) // 4z
 	} // 4z
 	// Session pointers from a previous endpoint are unusable — the next retry
 	// would resume a session the live host does not have ("会话属于 18767 不是
@@ -475,6 +480,7 @@ func main() {
 		LocalHost:      localHost,
 		IOA:            observer,
 		APIBase:        apiBase,
+		ConsoleAddr:    listener.Addr().String(), // 4z: what the relay publication forwards to
 		InstanceSecret: secret,
 		SessionEnv:     sessionEnv,
 		Collab:         collab.NewRegistry(24 * time.Hour),

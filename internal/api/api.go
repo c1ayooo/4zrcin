@@ -40,6 +40,8 @@ import (
 	"github.com/c1ayooo/4zrcin/internal/lifecycle"
 	"github.com/c1ayooo/4zrcin/internal/metrics"
 	"github.com/c1ayooo/4zrcin/internal/model"
+	"github.com/c1ayooo/4zrcin/internal/modelclient"
+	"github.com/c1ayooo/4zrcin/internal/nodesync" // 4z
 	"github.com/c1ayooo/4zrcin/internal/pocs"
 	"github.com/c1ayooo/4zrcin/internal/project"
 	"github.com/c1ayooo/4zrcin/internal/report"
@@ -211,6 +213,11 @@ type Server struct {
 	// fall back to the ledger message service must do so rather than drop the
 	// message.
 	PostMessage func(ctx context.Context, req PostMessageRequest) (string, error)
+	// 4z: CommanderRoundStarted 在一轮指挥官的 run 行落账之后、模型调用之前
+	// 被调一次，参数是 run id 与 purpose。会话页用它推一帧 commander_round，
+	// 让前端立即重读 runs 并连上这一轮的事件流，而不是等下一次轮询。必须
+	// 不阻塞；nil 表示没人听，跳过即可。
+	CommanderRoundStarted func(runID, purpose string)
 	// ReplayTrackedSession probes the run's tracked host session at boot. It
 	// returns the folded Result of the run's turn, whether that turn has a
 	// terminal, the delivery cursor the probe reached, and an error. New wires
@@ -231,13 +238,27 @@ type Server struct {
 	// executor brief points at the copy each case carries; the commander
 	// searches the same library through the instance-level /api/kb.
 	KBDir string
-	KB    *kb.Library
+	// NodeSync has a deployed node materialise a case before its run and send
+	// back what it wrote; nil means no deployed nodes (internal/nodesync). 4z
+	NodeSync *nodesync.Coordinator // 4z
+	KB       *kb.Library
 	// ArsenalDirs are the arsenal roots ("<dir>/bin" + manifest.json) this
 	// instance reports. Empty means instance + user defaults (tools.go).
 	ArsenalDirs []string
 	// ModelSettings supplies the single model gateway identity for run records.
 	settingsMu    sync.RWMutex
 	ModelSettings func() (provider, model string, contextWindow int)
+	// SideModelClient builds the model client a side question answers on, with
+	// the project's model routing and settings (same gateway ModelSettings
+	// names). nil means side questions are unavailable (503, no silent
+	// fallback to another model). The hub wires it from the settings store;
+	// tests supply a fake. See internal/api/sidequestion.go.
+	// 4z: 旁路提问用的模型客户端入口；nil 即 503，不静默换模型。
+	SideModelClient func() (*modelclient.Client, error)
+	// sideMu guards the side-question registries below (sidequestion.go).
+	// 4z: 旁路提问的每 run 内存登记（4z，2026-12-16）。
+	sideMu   sync.Mutex
+	sideRuns map[string]*sideRunState
 	// LocalNode is the node the control plane started. A named profile is
 	// served by a local host pool, so only this node can honour one.
 	LocalNode string
@@ -339,6 +360,23 @@ type Server struct {
 	// holding the exported ZRCIN_AUTH does not go stale between rounds.
 	commanderMu    sync.Mutex
 	commanderIdent *collab.Identity
+	// chatMu guards the chat lane's own credential and idempotency map. The
+	// chat session (purpose=commander-chat) is a second live commander session;
+	// its token must not share the decision session's identity or lock.
+	// 4z: 对话车道的独立凭据与幂等表（2026-12-16 裁决①）。幂等表落盘
+	// （commander-chat-keys.json，commander_chat.go 的 saveChatKeys）后重启仍防
+	// 第二轮：chatKeysSeq 是落盘顺序号，chatKeysLoaded 是每进程只读一次的闩。
+	chatMu         sync.Mutex
+	chatIdent      *collab.Identity
+	chatLive       bool
+	chatKeys       map[string]chatEntry
+	chatKeysSeq    int64 // 4z: 幂等表落盘的顺序号
+	chatKeysLoaded bool  // 4z: 幂等表每进程只读一次
+	// ChatHistory supplies the recent operator↔commander conversation from the
+	// IOA projection, oldest first (wired by the hub next to NativeInbox). Nil
+	// means no projection; the chat prompt then carries only the current message.
+	// 4z: 对话轮提示词的历史来源（2026-12-16 裁决①）。
+	ChatHistory func() ([]NativeMessage, error)
 	// browserActive is guarded by accessMu. Native network I/O does not hold
 	// that lock, so occupancy remains readable and conflicts fail promptly.
 	browserActive map[string]bool
@@ -675,6 +713,9 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/commander/deadline", s.getCommanderDeadline)
 	mux.HandleFunc("PUT /api/commander/deadline", s.setCommanderDeadline)
 	mux.HandleFunc("DELETE /api/commander/deadline", s.clearCommanderDeadline)
+	// 4z: 指挥官对话车道——会话消息不再唤醒决策轮，对话在这里起独立一轮。
+	mux.HandleFunc("POST /api/commander/chat", s.postCommanderChat)
+	mux.HandleFunc("GET /api/commander/chat", s.getCommanderChat)
 	mux.HandleFunc("POST /api/intents/{id}/operator", s.requestOperator)
 	mux.HandleFunc("POST /api/intents/{id}/operator/complete", s.completeOperator)
 	mux.HandleFunc("GET /api/nodes", s.listNodes)
@@ -721,6 +762,11 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/graph/export", s.graphExport)
 	mux.HandleFunc("GET /api/facts/{id}/history", s.factHistory)
 	mux.HandleFunc("GET /api/runs/{id}/output", s.runOutput)
+	// 4z: 旁路提问的四条路由（4z，2026-12-16）。
+	mux.HandleFunc("POST /api/runs/{id}/side-questions", s.createSideQuestion)
+	mux.HandleFunc("GET /api/runs/{id}/side-questions", s.listSideQuestions)
+	mux.HandleFunc("GET /api/runs/{id}/side-questions/{requestID}/events", s.sideQuestionEvents)
+	mux.HandleFunc("POST /api/runs/{id}/side-questions/{requestID}/cancel", s.cancelSideQuestion)
 	mux.HandleFunc("GET /api/runs/{id}/history", s.runHistory)
 	mux.HandleFunc("GET /api/runs/{id}/commands", s.runCommands)
 	mux.HandleFunc("GET /api/runs/{id}/media/{name}", s.runMedia)
@@ -2535,12 +2581,22 @@ func (s *Server) dispatch(base context.Context, in model.Intent, runID, nodeID s
 	// acceptance evidence, when the cumulative eval budget is spent, or when the
 	// evaluator itself fails. Nil for a run with no eval criterion.
 	stopLine := s.newEvalStopLine(in, runID, workDir)
+	// 4z: a deployed node keeps its own copy of the case. It has to have this
+	// run's files before the session opens, and its shell calls the zrcin on
+	// that machine (internal/nodesync).
+	if s.NodeSync != nil && s.NodeSync.Deployed(nodeID) {
+		if err := s.NodeSync.Prepare(ctx, nodeID, workDir); err != nil {
+			s.finish(runID, in.ID, model.RunFailed, "节点文件没有准备："+err.Error(), executor.Result{}, 0)
+			return
+		}
+	}
 	res, runErr := s.Exec.Run(ctx, executor.Request{
 		IntentID:   in.ID,
 		Prompt:     prompt,
 		Goal:       strings.TrimSpace(in.Title),
 		WorkDir:    workDir,
 		Node:       nodeID,
+		ToolEnvBin: s.NodeSync.BinFor(nodeID), // 4z
 		Resume:     resume,
 		Skills:     stagedSkills,
 		Eval:       in.Eval,
@@ -2615,6 +2671,16 @@ func (s *Server) dispatch(base context.Context, in model.Intent, runID, nodeID s
 			s.noteModelStall(runID)
 		}
 	})
+	// 4z: what the run wrote is still on the node; settlement and the next
+	// prompt read it here. A flush that fails is recorded on the run, not
+	// hidden: the facts and evidence of this run are then missing, and the
+	// only account of why is this line.
+	if s.NodeSync != nil && s.NodeSync.Deployed(nodeID) {
+		if err := s.NodeSync.Flush(ctx, nodeID, workDir); err != nil {
+			log.Printf("run %s: 节点 %s 的文件没有同步回来：%v", runID, nodeID, err)
+			s.appendEventLogged(runID, "error", map[string]any{"kind": "error", "at": time.Now(), "text": "节点上的文件没有同步回来，本轮的声明与证据可能缺失：" + err.Error()})
+		}
+	}
 	// The case marker is the live cache; the run row is the durable locator.
 	// Persist it after the executor's cursor write and before settlement.
 	s.persistSessionPointer(runID, workDir)
@@ -5156,6 +5222,36 @@ func (s *Server) runEvents(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, 403, "只能读取自己意图的事件日志；其他意图通过事实与证据读取")
 			return
 		}
+	}
+	// from=&to= reads raw journal lines by 1-based position (inclusive), the
+	// expansion endpoint the summary event stream points at: a folded summary
+	// line names its journal range, this returns the verbatim lines in it.
+	// 4z: 摘要事件流的原文展开端点（4z，2026-12-16）。
+	if r.URL.Query().Get("from") != "" || r.URL.Query().Get("to") != "" {
+		from, _ := strconv.Atoi(r.URL.Query().Get("from"))
+		to, _ := strconv.Atoi(r.URL.Query().Get("to"))
+		if from < 1 {
+			writeErr(w, 400, "from 必须是 1 起的行号")
+			return
+		}
+		if to < from {
+			to = from
+		}
+		if to-from+1 > 2000 {
+			writeErr(w, 400, "一次最多取 2000 行原文；把区间拆小")
+			return
+		}
+		events, total, err := readRunEventRange(s.DataDir, id, from, to)
+		if err != nil {
+			if os.IsNotExist(err) {
+				writeErr(w, 404, "这次运行没有事件日志：它没有写 runs/"+id+".jsonl。")
+				return
+			}
+			writeErr(w, 500, "读取运行日志失败："+err.Error())
+			return
+		}
+		writeJSON(w, 200, map[string]any{"events": events, "total": total, "from": from, "to": to})
+		return
 	}
 	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
 	if limit <= 0 || limit > 2000 {

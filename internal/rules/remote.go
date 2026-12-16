@@ -112,6 +112,8 @@ func (s *Store) ApplyRemote(writes map[string][]byte, removes []string) error {
 			return err
 		}
 	}
-	s.invalidate()
+	// A synced batch is a library write like any other: the revision mark
+	// follows it and the pusher hears of the new revision.
+	s.changed()
 	return nil
 }

@@ -152,6 +152,12 @@ func (h *hub) postMessage(ctx context.Context, k *kit, req api.PostMessageReques
 	if err != nil {
 		return "", fmt.Errorf("写 IOA 失败：%w", err)
 	}
+	// 4z: 记录已落账：立即唤醒本机空间的观察者，让控制台投影的推送和指挥官的
+	// 唤醒发生在现在，而不是下一个 5 秒 tick（profile 观察者照旧走 tick——
+	// 一次多余的空读取比给每个远端源都接唤醒线便宜）。
+	if h.cfg.IOA != nil {
+		h.cfg.IOA.Poke()
+	}
 	return msgID, nil
 }
 

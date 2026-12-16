@@ -44,6 +44,9 @@ test('工具目录默认打开全部工具，调用记录留在执行环境的�
 
   const calls = readFileSync(new URL('../src/views/ToolCalls.tsx', import.meta.url), 'utf8')
   assert.match(calls, /调用记录/)
-  assert.match(calls, /call\.result\.slice\(0, 240\)/)
+  // 每条记录可展开：参数与完整结果都在详情里，summary 只留一行概况。
+  assert.match(calls, /<details [^>]*data-testid="tool-call-record"/)
+  assert.match(calls, /prettyArguments\(call\.arguments\)/)
+  assert.match(calls, /\{call\.result\}/)
   assert.match(calls, /项目调用排行/)
 })

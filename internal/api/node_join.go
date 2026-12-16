@@ -42,6 +42,14 @@ func (s *Server) nodeJoin(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 500, "无法生成节点标识")
 		return
 	}
+	// 4z: api_url is the console as a node on another machine reaches it — the
+	// relay's address when one is published, otherwise this instance's own
+	// API base. Remote sessions call the participant face there.
+	apiURL := PublishedAPIBase() // 4z
+	if apiURL == "" {
+		apiURL = s.APIBase
+	}
 	w.Header().Set("Cache-Control", "no-store")
-	writeJSON(w, 200, map[string]any{"server_url": u.String(), "args": []string{"agent", "--transport", "web", "--server-url", u.String(), "--node-id", hex.EncodeToString(nodeID[:]), "--node-name", "worker", "--observe", "http", "--timeout", "0"}, "workspace": s.CaseRoot, "note": note}) // 4z: note text lives with the relay rewrite (router_join.go)
+	// 4z: api_url rides with the relay addresses.
+	writeJSON(w, 200, map[string]any{"server_url": u.String(), "api_url": apiURL, "args": []string{"agent", "--transport", "web", "--server-url", u.String(), "--node-id", hex.EncodeToString(nodeID[:]), "--node-name", "worker", "--observe", "http", "--timeout", "0"}, "workspace": s.CaseRoot, "note": note}) // 4z: note text lives with the relay rewrite (router_join.go)
 }

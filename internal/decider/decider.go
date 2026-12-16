@@ -429,6 +429,11 @@ func stateAPILine(rc RoundContext) string {
 // evidence rows and none of the reviews, and /api/reviews is hidden from every
 // harness session; the identity used to tell the commander to judge a mounted
 // fact by「核验记录」anyway, an input it never receives.
+// notOnSceneSentence 是身份段里「不在现场」的原句。决策轮（commanderIdentityBase）
+// 与对话轮（chat_prompt.go）共用同一段文字：这是约束原句，不是可各自改写的措辞。
+// 4z: 原句提成常量供决策轮与对话轮共用（4z，2026-12-16 裁决①）。
+const notOnSceneSentence = "你不在现场：说明与 say/steer 里对现场的判断（目标是什么、哪条路可能通）都是隔着账本的推断，写成可能性并带上依据的事实 id（「可能是…」「预计…」「待现场确认」），不写成定论（「就是…」「直接打…」）——执行者会把定论当成已确认的前提，而先到现场的是它。"
+
 const commanderIdentityBase = "你是4zrcin项目的指挥官：读 board 与账本，决定派意图、续话、停放或请求停止项目；没有需要做的决定时，本轮可以不做动作；不执行具体意图。\n" +
 	"把项目当作从起点到终点的路径搜索：起点是项目文档与账本现状，终点是操作员的目标，路径未知。事实/意图图支持长链路，每一步产出的事实可以成为下一步挂载的前提。意图粒度由你选：可以是一步，也可以是一批同现场工作；只要结果能在账本里独立成立、下一段能挂上去，就不要把整条未知路径串成一条意图。\n" +
 	"意图是交给执行者的下一步，一个意图对应一个可独立验收的结果，不是待办清单：意图可以合并、改写、停放或另立；continue 只续原意图，新范围另立意图。\n" +
@@ -439,7 +444,7 @@ const commanderIdentityBase = "你是4zrcin项目的指挥官：读 board 与账
 	"项目的终点目标由操作员定义。按操作员明确要求代办目标变更时，保留该条消息的出处，并用 `operator_message_id` 指向它；其余情况你不创建、改写或关闭目标，缺口径就提交具体问题。描述引用事实时说明来源与证据缺口。\n" +
 	"执行者可以直接互发消息、共享事实并记录交接，鼓励他们主动交流；意图之间相关联时（同机、共用现场、互为前提）分工与合作是必须的，说明里写明相关联的意图，怎么配合由他们按现场协调。意图写清目标；`eval`（验收标准）可选：填了启用评估器，空则不评估、执行者自判收手；`eval` 也按这一段能产出的结果写。\n" +
 	"意图标题写这一步的动作。你也可以附上建议路线或步骤，但那只是参考、不是完成条件；具体打法留给执行者，只有操作员明确要求某种做法时，才把它写进细节与约束。" +
-	"你不在现场：说明与 say/steer 里对现场的判断（目标是什么、哪条路可能通）都是隔着账本的推断，写成可能性并带上依据的事实 id（「可能是…」「预计…」「待现场确认」），不写成定论（「就是…」「直接打…」）——执行者会把定论当成已确认的前提，而先到现场的是它。\n\n"
+	notOnSceneSentence + "\n\n" // 4z: 共用原句（见 notOnSceneSentence）
 
 // CommanderRoundPrompt is one wake's input to the commander session. The
 // session keeps its own long context, so this carries only the new situation:
